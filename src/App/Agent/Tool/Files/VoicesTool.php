@@ -9,7 +9,7 @@ use Mercurius\Llm\ToolDefinition;
 use OpenCCK\App\Agent\Media\AttachmentIntake;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Tool\Args;
-use OpenCCK\App\Agent\Tool\AskedEveryTime;
+use OpenCCK\App\Agent\Tool\ExactGrantOnly;
 use OpenCCK\App\Agent\Tool\Available;
 use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
@@ -35,7 +35,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/internet.md#известные-голоса
  */
-final class VoicesTool extends SandboxTool implements GrantKeyed, DecidedByMember, Available, AskedEveryTime {
+final class VoicesTool extends SandboxTool implements GrantKeyed, DecidedByMember, Available, ExactGrantOnly {
     public const NAME = 'voices';
 
     public function __construct(
@@ -103,9 +103,9 @@ final class VoicesTool extends SandboxTool implements GrantKeyed, DecidedByMembe
         return str_starts_with($context, 'member:') || $context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL;
     }
 
-    /** The key the card names; no grant of it is ever used ({@see AskedEveryTime}). */
+    /** The member's grant for good of this action ({@see ExactGrantOnly}): remembering voices, or forgetting them. */
     public function grantKey(array $args): string {
-        return 'voice-' . (Args::string($args, 'action') ?? '') . ':' . mb_strtolower(trim(Args::string($args, 'name') ?? ''));
+        return \OpenCCK\App\Agent\GrantKeys::VOICE . (Args::string($args, 'action') === 'forget' ? 'forget' : 'remember');
     }
 
     public function describe(array $args): string {

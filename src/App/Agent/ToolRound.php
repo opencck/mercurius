@@ -324,8 +324,7 @@ final class ToolRound {
      * @param array<string, mixed> $args
      */
     private function grantFor(RunState $state, Tool\Tool $tool, array $args, string $name): bool {
-        // spec: brief/internet.md#известные-голоса — some calls are asked for every time, whatever was granted
-        if ($this->approvals === null || $tool instanceof Tool\AskedEveryTime) {
+        if ($this->approvals === null) {
             return false;
         }
         $run = $this->runs->find($state->run->id) ?? $state->run;

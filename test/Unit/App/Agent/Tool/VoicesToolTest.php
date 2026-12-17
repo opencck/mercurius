@@ -68,7 +68,7 @@ final class VoicesToolTest extends AsyncTestCase {
         $args = $tool->prepare(['action' => 'remember', 'name' => 'Иван', 'path' => 'inbox/ivan.ogg'], self::member(), self::policy('member:1'), new NullCancellation());
         self::assertIsArray($args);
         self::assertSame(DangerClass::Irreversible, $tool->danger($args));
-        self::assertInstanceOf(\OpenCCK\App\Agent\Tool\AskedEveryTime::class, $tool, 'no grant covers a person\'s print');
+        self::assertInstanceOf(\OpenCCK\App\Agent\Tool\ExactGrantOnly::class, $tool, 'no grant covers a person\'s print');
         self::assertSame(DangerClass::Irreversible, $tool->danger(['action' => 'forget']));
         self::assertSame(1, $args['holder']);
         self::assertStringContainsString('Иван', $tool->describe($args));

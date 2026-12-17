@@ -28,6 +28,8 @@ final class GrantKeys {
     public const MACHINE_HARDLINE = 'machine-hardline:';
     /** a command with raised rights on a machine */
     public const MACHINE_SUDO = 'machine-sudo:';
+    /** remembering or forgetting a known voice: granted only exactly (spec: brief/internet.md#известные-голоса) */
+    public const VOICE = 'voice-';
     /** a write into a place of the hardline list */
     public const FILE_WRITE_HARDLINE = 'file-write-hardline:';
 
@@ -39,6 +41,7 @@ final class GrantKeys {
         self::SSH_HARDLINE, self::SSH_SUDO, self::FILE_WRITE_HARDLINE, self::AGENT_OWNERS_SCOPE, self::MACHINE_HARDLINE,
         self::MACHINE_SUDO, self::HELD_MACHINE, self::MACHINE_SECRET, 'ssh-never:', 'file-write-never:', 'owners-area:', // glossary: old name
         'machine-never:', // glossary: old name
+        self::VOICE,
     ];
 
     /**
