@@ -134,7 +134,9 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
             $local = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'send-' . bin2hex(random_bytes(8));
             try {
                 // spec: brief/channels.md#возможности-мессенджера — and no more than the channel of this chat takes
-                $limit = min($this->messenger->uploadLimit(), \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $chat)->uploadLimitBytes);
+                $limit = \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $chat)->uploadLimitBytes;
+                // a channel over several messengers says only the limit of its first one: the chat's own is above
+                $limit = $this->messenger instanceof \Mercurius\Messenger\ChatCapabilities ? $limit : min($this->messenger->uploadLimit(), $limit);
                 try {
                     $size = $this->sandbox->fetchTo($this->holder($args, $context), $limits, $path, $limit, $local, $context->cancellation);
                 } catch (SandboxFailure $e) {

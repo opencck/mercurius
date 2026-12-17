@@ -312,9 +312,14 @@ $placeFeed = new \OpenCCK\App\Peer\PlaceFeed(
     static fn(): DateTimeImmutable => new DateTimeImmutable(),
 );
 $messenger->useFeed($placeFeed);
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($placeFeed, $settingsService, $logger): void {
+// spec: brief/client-app.md#большие-файлы-чатов — files over the bounds of the memory and the base, on the disk
+$fileShelf = new \OpenCCK\App\Api\FileShelf(PATH_ROOT . '/storage/app/files', \OpenCCK\App\Api\FileShelf::totalOf(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'APP_FILES_DISK_MB')), $logger);
+$placeFeed->useShelf($fileShelf);
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($placeFeed, $fileShelf, $settingsService, $logger): void {
     try {
-        $placeFeed->prune(max(0, (int) ($settingsService->current('PLACE_FEED_DAYS') ?? '0')));
+        $feedDays = max(0, (int) ($settingsService->current('PLACE_FEED_DAYS') ?? '0'));
+        $placeFeed->prune($feedDays);
+        $fileShelf->prune($feedDays);
     } catch (\Throwable $e) {
         $logger->warning('The feed of places was not pruned', ['error' => $e->getMessage()]);
     }

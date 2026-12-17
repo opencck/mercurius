@@ -51,7 +51,7 @@ final class AgentExport {
         try {
             ($this->run)(['pg_dump', '-h', $this->db['host'], '-p', (string) $this->db['port'], '-U', $this->db['user'], '-d', $this->db['name'], '-Fc', '-f', $work . '/db.dump'], ['PGPASSWORD' => $this->db['password']]);
             // the same names as bin/backup.sh: app/... ; the exports and the imports themselves stay out
-            ($this->run)(['tar', '-czf', $work . '/app.tar.gz', '--exclude=./exports', '--exclude=./import', '--transform=s,^\.,app,', '-C', $this->storage, '.'], []);
+            ($this->run)(['tar', '-czf', $work . '/app.tar.gz', '--exclude=./exports', '--exclude=./import', '--exclude=./files', '--transform=s,^\.,app,', '-C', $this->storage, '.'], []);
             if ($this->workspace !== null) {
                 ($this->workspace)($work . '/workspace.tar.gz', $cancellation);
             } else {

@@ -106,6 +106,20 @@ final class PlaceFeedTest extends TestCase {
         self::assertNull($this->repository->kept($entry->id, 0));
     }
 
+    /**
+     * What is not copied is taken from the messenger later, by the id it gave the file when it was sent.
+     *
+     * spec: brief/client-app.md#видео-в-чате
+     */
+    public function testABigFileKeepsTheIdTheMessengerGaveIt(): void {
+        $big = str_repeat('x', PlaceFeed::FILE_MAX + 1);
+        $this->feed->sentFile('-100', null, '10', 'film.mp4', $big, 'video', null, 'BAACfilm');
+        $this->feed->sentFile('-100', null, '11', 'small.mp4', 'x', 'video', null, 'BAACsmall');
+
+        $entries = $this->entries();
+        self::assertSame([['BAACfilm', false], ['BAACsmall', true]], array_map(static fn(PlaceFeedEntry $e): array => [$e->files[0]['fileId'], $e->files[0]['kept']], $entries));
+    }
+
     public function testALongTextIsCut(): void {
         $this->feed->sent('-100', null, '9', str_repeat('я', PlaceFeedEntry::TEXT_MAX + 50), null);
 

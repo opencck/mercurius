@@ -12,6 +12,7 @@ use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Service\MessageMeta;
 use OpenCCK\Domain\Messenger\RelayedSender;
 use OpenCCK\Domain\Peer\PlaceFeedEntry;
+use OpenCCK\App\Api\FileShelf;
 use OpenCCK\Domain\Repository\PlaceFeedRepository;
 
 /**
@@ -43,6 +44,17 @@ final class PlaceFeed {
         private readonly Closure $messengerOf,
         private readonly Closure $now,
     ) {}
+
+    private ?FileShelf $shelf = null;
+
+    /**
+     * Where the files of the bot over FILE_MAX go, so people still watch and save them from the client.
+     *
+     * spec: brief/client-app.md#большие-файлы-чатов
+     */
+    public function useShelf(FileShelf $shelf): void {
+        $this->shelf = $shelf;
+    }
 
     /** @var (Closure(string, PlaceFeedEntry): void)|null */
     private ?Closure $listener = null;
@@ -133,33 +145,38 @@ final class PlaceFeed {
      *
      * spec: brief/network.md#чтение-мест-агентами — what the bot sends in places goes to their feed
      */
-    public function sentFileAt(string $chatId, ?string $threadId, string $messageId, string $name, string $path, string $kind, ?string $caption): void {
+    public function sentFileAt(string $chatId, ?string $threadId, string $messageId, string $name, string $path, string $kind, ?string $caption, ?string $fileId = null): void {
         $size = @filesize($path);
         if ($size === false) {
             return;
         }
         $bytes = $size <= self::FILE_MAX ? @file_get_contents($path) : false;
-        $this->record($chatId, $threadId, $messageId, $name, $bytes === false ? null : $bytes, $size, $kind, $caption);
+        $this->record($chatId, $threadId, $messageId, $name, $bytes === false ? null : $bytes, $size, $kind, $caption, $fileId, $path);
     }
 
-    /** The bot sent a file: a copy is kept as long as the feed is, when it is not too big. */
-    public function sentFile(string $chatId, ?string $threadId, string $messageId, string $name, string $bytes, string $kind, ?string $caption): void {
-        $this->record($chatId, $threadId, $messageId, $name, $bytes, strlen($bytes), $kind, $caption);
+    /**
+     * The bot sent a file: a copy is kept as long as the feed is, when it is not too big; a bigger one is taken from the
+     * messenger when asked, by the id it gave the file (`$fileId`).
+     */
+    public function sentFile(string $chatId, ?string $threadId, string $messageId, string $name, string $bytes, string $kind, ?string $caption, ?string $fileId = null): void {
+        $this->record($chatId, $threadId, $messageId, $name, $bytes, strlen($bytes), $kind, $caption, $fileId);
     }
 
     /** @param string|null $bytes the file, when it is to be kept; null — only named */
-    private function record(string $chatId, ?string $threadId, string $messageId, string $name, ?string $bytes, int $size, string $kind, ?string $caption): void {
+    private function record(string $chatId, ?string $threadId, string $messageId, string $name, ?string $bytes, int $size, string $kind, ?string $caption, ?string $fileId, ?string $path = null): void {
         $messenger = ($this->messengerOf)($chatId);
         if (!$this->place($messenger, $chatId)) {
             return;
         }
         $kept = $bytes !== null && $size <= self::FILE_MAX;
-        $file = ['kind' => $kind, 'name' => $name, 'mime' => A2a::mediaType('', $name), 'size' => $size, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => $kept];
+        $file = ['kind' => $kind, 'name' => $name, 'mime' => A2a::mediaType('', $name), 'size' => $size, 'fileId' => $fileId ?? '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => $kept];
         $from = $this->sender($chatId, $name);
         $entry = new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, $from['name'], self::words($caption ?? ''), null, [$file], ($this->now)(), $from['userId']);
         $id = $this->feed->put($entry);
         if ($kept && $id > 0) {
             $this->feed->keep($id, 0, $bytes);
+        } elseif ($path !== null && $id > 0) {
+            $this->shelf?->keep(FileShelf::FEED, $id . ':0', $name, $path);
         }
         // told once the copy is kept: a client asking for the file at once gets it
         if ($id > 0) {
@@ -182,6 +199,9 @@ final class PlaceFeed {
     public function deleted(string $chatId, string $messageId): void {
         $entry = $this->feed->remove(($this->messengerOf)($chatId), $chatId, $messageId);
         if ($entry !== null) {
+            foreach (array_keys($entry->files) as $no) {
+                $this->shelf?->forget(FileShelf::FEED, $entry->id . ':' . $no);
+            }
             $this->tell('delete', $entry);
         }
     }

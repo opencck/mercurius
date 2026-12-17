@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Api;
+
+use OpenCCK\App\Api\FileShelf;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+
+/** spec: brief/client-app.md#большие-файлы-чатов */
+final class FileShelfTest extends TestCase {
+    private string $root;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shelf-' . bin2hex(random_bytes(6));
+        mkdir($this->root);
+    }
+
+    protected function tearDown(): void {
+        foreach (array_merge(self::paths($this->root . '/*/*'), self::paths($this->root . '/*.src')) as $file) {
+            unlink($file);
+        }
+        array_map('rmdir', self::paths($this->root . '/*'));
+        rmdir($this->root);
+        parent::tearDown();
+    }
+
+    /** @return list<string> */
+    private static function paths(string $pattern): array {
+        $found = glob($pattern);
+        return $found === false ? [] : $found;
+    }
+
+    private function shelf(int $total = 100, ?float $free = null): FileShelf {
+        return new FileShelf($this->root, $total, new NullLogger(), static fn(): ?float => $free);
+    }
+
+    private function source(string $bytes): string {
+        $path = $this->root . '/' . bin2hex(random_bytes(4)) . '.src';
+        file_put_contents($path, $bytes);
+        return $path;
+    }
+
+    public function testAFileIsCopiedAndGivenWithItsName(): void {
+        $source = $this->source('VIDEO');
+        self::assertTrue($this->shelf()->keep('ws:c1', 'm1', 'серия 1.mp4', $source));
+        unlink($source);
+
+        $file = $this->shelf()->find('ws:c1', 'm1');
+        self::assertNotNull($file, 'another process finds it');
+        self::assertSame(['серия 1.mp4', 5, 'VIDEO'], [$file['name'], $file['size'], file_get_contents($file['path'])]);
+        self::assertNull($this->shelf()->find('ws:c2', 'm1'), 'a file belongs to its chat');
+        self::assertNull($this->shelf()->find('ws:c1', '../../m1'));
+    }
+
+    public function testTheOldestFilesLeaveForANewOneAndWhatCannotFitIsNotTaken(): void {
+        $shelf = $this->shelf(10);
+        self::assertTrue($shelf->keep('a', '1', 'x', $this->source('12345')));
+        self::assertTrue($shelf->keep('b', '2', 'x', $this->source('12345')));
+        foreach (self::paths($this->root . '/' . sha1('a') . '/*') as $file) {
+            touch($file, time() - 100);
+        }
+
+        self::assertTrue($shelf->keep('c', '3', 'x', $this->source('123')));
+        self::assertSame([false, true, true], [$shelf->has('a', '1'), $shelf->has('b', '2'), $shelf->has('c', '3')]);
+        self::assertFalse($shelf->keep('c', '4', 'x', $this->source('12345678901')), 'bigger than the shelf');
+        self::assertTrue($shelf->has('b', '2'), 'nothing leaves for a file that is not taken');
+        self::assertFalse($this->shelf(100, 1000.0)->keep('c', '5', 'x', $this->source('1')), 'the disk is nearly full');
+    }
+
+    public function testFilesGoWithTheirMessageTheirChatAndTheirAge(): void {
+        $shelf = $this->shelf();
+        foreach (['1', '2', '3'] as $id) {
+            $shelf->keep('ws:c1', $id, 'x', $this->source('x'));
+        }
+        $shelf->forget('ws:c1', '1');
+        self::assertSame([false, true], [$shelf->has('ws:c1', '1'), $shelf->has('ws:c1', '2')]);
+        $shelf->forgetChat('ws:c1');
+        self::assertSame([false, false], [$shelf->has('ws:c1', '2'), $shelf->has('ws:c1', '3')]);
+
+        $shelf->keep(FileShelf::FEED, '7:0', 'x', $this->source('x'));
+        $shelf->keep('ws:c2', '1', 'x', $this->source('x'));
+        foreach (self::paths($this->root . '/*/*') as $file) {
+            touch($file, time() - 3 * 86_400);
+        }
+        $shelf->prune(0);
+        self::assertTrue($shelf->has(FileShelf::FEED, '7:0'));
+        $shelf->prune(2);
+        self::assertSame([false, true], [$shelf->has(FileShelf::FEED, '7:0'), $shelf->has('ws:c2', '1')], 'the age is of the feed only');
+    }
+
+    public function testTheBoundComesFromTheEnvironment(): void {
+        self::assertSame([4096 * 1_048_576, 4096 * 1_048_576, 10 * 1_048_576, 0],
+            array_map(FileShelf::totalOf(...), [null, 'много', '10', '0']));
+    }
+}

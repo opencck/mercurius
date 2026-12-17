@@ -111,6 +111,33 @@ final class AppFilesHandlerTest extends AsyncTestCase {
         })());
     }
 
+    /** spec: brief/client-app.md#большие-файлы-чатов */
+    public function testABigFileGoesFromTheDiskAsAStreamWithItsTypeNameAndSize(): void {
+        $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shelf-' . bin2hex(random_bytes(6));
+        $shelf = new \OpenCCK\App\Api\FileShelf($root, 1_000_000, new NullLogger(), static fn(): ?float => null);
+        $bytes = "\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41" . str_repeat('v', 200_000);
+        file_put_contents($root . '.src', $bytes);
+        try {
+            self::assertTrue($shelf->keep($this->chat, 'm1', 'серия.mp4', $root . '.src'));
+            $this->files = new AppFiles(shelf: $shelf);
+            $handler = $this->handler();
+
+            $answer = $this->request('GET', $this->downloadTicket('m1'), handler: $handler);
+            self::assertSame(200, $answer->getStatus());
+            self::assertSame(['video/mp4', (string) strlen($bytes), "attachment; filename*=UTF-8''" . rawurlencode('серия.mp4'), 'sandbox'],
+                array_map($answer->getHeader(...), ['content-type', 'content-length', 'content-disposition', 'content-security-policy']));
+            self::assertSame($bytes, \Amp\ByteStream\buffer($answer->getBody()));
+            self::assertSame(404, $this->request('GET', $this->downloadTicket('m1', $this->roman), handler: $handler)->getStatus(), 'of a chat one does not read');
+
+            $this->files->recorded($this->chat, ['type' => 'delete', 'id' => 'm1']);
+            self::assertSame(404, $this->request('GET', $this->downloadTicket('m1'), handler: $handler)->getStatus());
+        } finally {
+            unlink($root . '.src');
+            $shelf->forgetChat($this->chat);
+            @rmdir($root);
+        }
+    }
+
     public function testTheBytesOfAnUploadAreKeptForTheMessageOfItsMember(): void {
         [$id, $ticket] = $this->uploadTicket(4);
 

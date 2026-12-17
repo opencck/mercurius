@@ -482,6 +482,46 @@ final class AppPlacesTest extends TestCase {
         self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => self::PLACE, 'text' => 'ещё', 'clientId' => 'f2', 'files' => [['file' => $upload['file']]]]), 'an upload goes once');
     }
 
+    /** spec: brief/client-app.md#большие-файлы-чатов */
+    public function testABigFileOfTheBotIsGivenFromTheShelfToTheReadersOfItsPlaceOnly(): void {
+        $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shelf-' . bin2hex(random_bytes(6));
+        $shelf = new \OpenCCK\App\Api\FileShelf($root, 100_000_000, new NullLogger(), static fn(): ?float => null);
+        $this->feed->useShelf($shelf);
+        $path = $root . '.src';
+        file_put_contents($path, str_repeat('x', \OpenCCK\App\Peer\PlaceFeed::FILE_MAX + 1));
+        try {
+            $this->feed->sentFileAt(self::GROUP, '7', '4', 'film.mp4', $path, 'video', null);
+            $entry = $this->feedRows->page('telegram', self::GROUP, '7', null, null, null, 10)[0];
+            $places = new AppPlaces($this->feedRows, $this->bot, $this->ws, $this->members, $this->groups, $this->bot->download(...), new NullLogger(), shelf: $shelf);
+            $place = AppPlaces::parse(self::PLACE);
+            self::assertNotNull($place);
+            $other = AppPlaces::parse('telegram:' . self::GROUP . '#8');
+            self::assertNotNull($other);
+            self::assertSame([true, false, false], [$places->shelved($place, $entry->id . ':0'), $places->shelved($other, $entry->id . ':0'), $places->shelved($place, $entry->id . ':1')]);
+            $this->feed->deleted(self::GROUP, '4');
+            self::assertFalse($shelf->has(\OpenCCK\App\Api\FileShelf::FEED, $entry->id . ':0'), 'a deleted message takes its file with it');
+        } finally {
+            unlink($path);
+            @rmdir($root . '/' . sha1(\OpenCCK\App\Api\FileShelf::FEED));
+            @rmdir($root);
+        }
+    }
+
+    /** spec: brief/client-app.md#видео-в-чате */
+    public function testABigVideoOfTheBotIsTakenFromTheMessengerAndOneNobodyHasIsOnlyNamed(): void {
+        $big = str_repeat('x', \OpenCCK\App\Peer\PlaceFeed::FILE_MAX + 1);
+        $this->bot->downloads['BAAC'] = $big;
+        $this->feed->sentFile(self::GROUP, '7', '4', 'film.mp4', $big, 'video', null, 'BAAC');
+        $this->feed->sentFile(self::GROUP, '7', '5', 'old.mp4', $big, 'video', null);
+        $items = self::items($this->result($this->rita, 'chat.history', ['chat' => self::PLACE]));
+        self::assertCount(2, $items);
+
+        $file = self::fileOf($items[0]);
+        $this->result($this->rita, 'files.get', ['chat' => self::PLACE, 'file' => $file]);
+        self::assertSame(strlen($big), strlen($this->files->get(self::PLACE, $file)['bytes'] ?? ''));
+        self::assertSame([['name' => 'old.mp4', 'mime' => 'video/mp4', 'size' => strlen($big), 'file' => null]], $items[1]['files'] ?? null);
+    }
+
     public function testAFileOfThePlaceIsGivenByTicketFromTheCopyOrTheMessenger(): void {
         $this->feed->sentFile(self::GROUP, '7', '4', 'a.png', "\x89PNG", 'photo', null);
         $this->bot->downloads['AgAC'] = 'JPEG';

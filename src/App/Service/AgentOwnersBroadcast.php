@@ -209,7 +209,7 @@ final class AgentOwnersBroadcast implements
         if ($chatId !== self::AGENT_OWNERS) {
             $sent = $this->inner->sendFile($chatId, $fileName, $content, $caption, $threadId);
             if ($sent->success && $sent->messageId !== null) {
-                $this->feed?->sentFile($chatId, $threadId, $sent->messageId, $fileName, $content, 'document', $caption);
+                $this->feed?->sentFile($chatId, $threadId, $sent->messageId, $fileName, $content, 'document', $caption, $sent->fileId);
             }
             return $sent;
         }
@@ -220,7 +220,7 @@ final class AgentOwnersBroadcast implements
         if ($chatId !== self::AGENT_OWNERS) {
             $sent = $this->inner->sendMedia($chatId, $kind, $fileName, $content, $caption, $threadId);
             if ($sent->success && $sent->messageId !== null) {
-                $this->feed?->sentFile($chatId, $threadId, $sent->messageId, $fileName, $content, $kind->value, $caption);
+                $this->feed?->sentFile($chatId, $threadId, $sent->messageId, $fileName, $content, $kind->value, $caption, $sent->fileId);
             }
             return $sent;
         }
@@ -285,7 +285,7 @@ final class AgentOwnersBroadcast implements
         }
         $sent = $send($chatId, $threadId);
         if ($sent->success && $sent->messageId !== null) {
-            $this->feed?->sentFileAt($chatId, $threadId, $sent->messageId, $fileName, $path, $kind->value, $caption);
+            $this->feed?->sentFileAt($chatId, $threadId, $sent->messageId, $fileName, $path, $kind->value, $caption, $sent->fileId);
         }
         return $sent;
     }

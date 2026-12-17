@@ -50,7 +50,7 @@ final class AppPlaces {
     /** the longest author name in the line before the text */
     public const NAME_MAX = 64;
     /** a file of a person the messenger gives, as PlaceFiles takes it */
-    public const FILE_MAX = A2a::FILE_MAX;
+    public const FILE_MAX = AppFiles::FILE_MAX;
     /** the messenger refused the message (the bot was removed, the chat is gone) */
     public const REFUSED = -32010;
     /** messages from the app a place takes a minute, from all members together: the bot's own limits are per chat */
@@ -93,6 +93,7 @@ final class AppPlaces {
         /** the name the bot's messages carry */
         private readonly string $agentName = 'Mercurius',
         ?Closure $clock = null,
+        private readonly ?FileShelf $shelf = null,
     ) {
         $this->clock = $clock ?? static fn(): int => time();
     }
@@ -221,6 +222,19 @@ final class AppPlaces {
         } catch (\Throwable $e) {
             $this->logger->warning('The state of a run in a place was not told to the client app', ['error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * Whether a file of the place is on the shelf of big files.
+     *
+     * spec: brief/client-app.md#большие-файлы-чатов
+     */
+    public function shelved(Place $place, string $fileId): bool {
+        if ($this->shelf === null || preg_match('/^([1-9][0-9]{0,17}):([0-9])$/D', $fileId, $m) !== 1 || !$this->shelf->has(FileShelf::FEED, $fileId)) {
+            return false;
+        }
+        $entry = $this->feed->find((int) $m[1]);
+        return $entry !== null && self::placeOf($entry)->equals($place);
     }
 
     /**
@@ -381,7 +395,8 @@ final class AppPlaces {
         }
         $files = [];
         foreach ($entry->files as $no => $file) {
-            $files[] = ['name' => $file['name'], 'mime' => $file['mime'], 'size' => max(0, $file['size'] ?? 0), 'file' => $entry->id . ':' . $no];
+            // spec: brief/client-app.md#видео-в-чате — a file nobody can give any more is named without an id
+            $files[] = ['name' => $file['name'], 'mime' => $file['mime'], 'size' => max(0, $file['size'] ?? 0), 'file' => $file['kept'] || $file['fileId'] !== '' || $this->shelf?->has(FileShelf::FEED, $entry->id . ':' . $no) === true ? $entry->id . ':' . $no : null];
         }
         return [
             'id' => $entry->messageId,

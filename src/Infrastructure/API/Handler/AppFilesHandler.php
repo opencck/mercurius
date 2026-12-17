@@ -6,6 +6,7 @@ namespace OpenCCK\Infrastructure\API\Handler;
 
 use Amp\ByteStream\StreamException;
 use Amp\CancelledException;
+use Amp\File\FilesystemException;
 use Amp\Http\Server\Request;
 use Amp\Http\Server\RequestHandler;
 use Amp\Http\Server\Response;
@@ -19,6 +20,8 @@ use OpenCCK\App\Api\AppFileTickets;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\MemberRepository;
 use Psr\Log\LoggerInterface;
+
+use function Amp\File\openFile;
 
 /**
  * PUT /api/app/files/<ticket> — the bytes of a file the member announced with `files.upload`; GET
@@ -170,19 +173,47 @@ final class AppFilesHandler implements RequestHandler {
     private function get(string $ticket): Response {
         $entry = $this->tickets->take($ticket, AppFileTickets::DOWNLOAD);
         $member = $entry === null ? null : $this->members->find($entry['member']);
-        $file = $entry === null || !$member instanceof Member || !$this->chats->canRead($member, $entry['chat'])
-            ? null : $this->files->get($entry['chat'], $entry['file']);
-        if ($file === null) {
+        if ($entry === null || !$member instanceof Member || !$this->chats->canRead($member, $entry['chat'])) {
             return self::status(404);
         }
-        $type = self::type($file['bytes']);
-        return new Response(200, [
+        $file = $this->files->get($entry['chat'], $entry['file']);
+        if ($file !== null) {
+            return new Response(200, self::headers(self::type($file['bytes']), $file['name']), $file['bytes']);
+        }
+        $big = $this->files->shelved($entry['chat'], $entry['file']);
+        return $big === null ? self::status(404) : $this->stream($big);
+    }
+
+    /**
+     * A big file goes from the disk as a stream, never whole in the memory.
+     *
+     * spec: brief/client-app.md#большие-файлы-чатов
+     *
+     * @param array{path: string, name: string, size: int} $big
+     */
+    private function stream(array $big): Response {
+        try {
+            $file = openFile($big['path'], 'r');
+            $head = $file->read(length: self::SNIFF) ?? '';
+            $file->seek(0);
+        } catch (FilesystemException | StreamException $e) {
+            $this->logger->warning('A big file of a chat was not read', ['error' => $e->getMessage()]);
+            return self::status(404);
+        }
+        $response = new Response(200, self::headers(self::type($head), $big['name']) + ['content-length' => (string) $big['size']], $file);
+        $response->onDispose($file->close(...));
+        return $response;
+    }
+
+    /** @return array<non-empty-string, string> */
+    private static function headers(string $type, string $name): array {
+        return [
             'content-type' => $type === 'text/plain' ? 'text/plain; charset=utf-8' : $type,
-            'content-disposition' => "attachment; filename*=UTF-8''" . rawurlencode($file['name']),
+            'content-disposition' => "attachment; filename*=UTF-8''" . rawurlencode($name),
             'content-security-policy' => 'sandbox',
             'x-content-type-options' => 'nosniff',
             'cache-control' => 'no-store',
-        ], $file['bytes']);
+        ];
     }
 
     /** The type the bytes show, if it is one a client may get; else bytes and nothing more. */

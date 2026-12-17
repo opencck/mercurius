@@ -123,10 +123,12 @@ final class AppHistory {
             case 'file':
                 if ($id !== null) {
                     $kind = self::str($frame, 'kind');
+                    /** @var mixed $size */
+                    $size = $frame['size'] ?? null;
                     $this->bot($chatId, $id, self::str($frame, 'caption') ?? '', null, [], [[
                         'name' => self::name(self::str($frame, 'name') ?? 'file'),
                         'mime' => null,
-                        'size' => self::decodedSize(self::str($frame, 'content_base64') ?? ''),
+                        'size' => is_int($size) ? max(0, $size) : self::decodedSize(self::str($frame, 'content_base64') ?? ''),
                         // the client asks files.get by it
                         'file' => $id,
                         // spec: brief/client-app.md#голос-в-клиентском-приложении — a voice of the agent shows as a voice

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Api;
 
 use Closure;
+use Mercurius\Messenger\Websocket\WebsocketMessenger;
 
 /**
  * The files of the chats of the messenger ws for the client app, in memory. Downloads: the bytes of every file a chat
@@ -48,8 +49,31 @@ final class AppFiles {
         private readonly int $totalBytes = self::TOTAL_BYTES,
         private readonly int $fileMax = self::FILE_MAX,
         ?Closure $clock = null,
+        private readonly ?FileShelf $shelf = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
+    }
+
+    /**
+     * A big file of a chat on the disk; a file of a place lies there under the feed, whatever place reads it — whether
+     * the file is of that place is the caller's check, made before the ticket.
+     *
+     * spec: brief/client-app.md#большие-файлы-чатов
+     *
+     * @return array{path: string, name: string, size: int}|null
+     */
+    public function shelved(string $chat, string $id): ?array {
+        return $this->shelf?->find(str_starts_with($chat, WebsocketMessenger::PREFIX) ? $chat : FileShelf::FEED, $id);
+    }
+
+    /** The chat is deleted: the files kept of it go. */
+    public function forgetChat(string $chat): void {
+        $this->shelf?->forgetChat($chat);
+        foreach (array_keys($this->kept) as $key) {
+            if (str_starts_with($key, $chat . "\0")) {
+                $this->forget($key);
+            }
+        }
     }
 
     /** Keeps the bytes of a file of a chat for download. */
@@ -98,6 +122,10 @@ final class AppFiles {
     public function recorded(string $chat, array $frame): void {
         $id = $frame['id'] ?? null;
         $content = $frame['content_base64'] ?? null;
+        if (($frame['type'] ?? null) === 'delete' && is_string($id)) {
+            $this->shelf?->forget($chat, $id);
+            return;
+        }
         if (($frame['type'] ?? null) !== 'file' || !is_string($id) || !is_string($content) || intdiv(strlen($content), 4) * 3 > $this->fileMax) {
             return;
         }

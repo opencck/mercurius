@@ -780,6 +780,7 @@ final class AppProtocol {
         $result = $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->delete($m, $id));
         $this->history->forget(self::string($p, 'chat', 80));
         $this->marks?->deleted(self::string($p, 'chat', 80));
+        $this->files?->forgetChat(self::string($p, 'chat', 80));
         return $result;
     }
 
@@ -823,6 +824,7 @@ final class AppProtocol {
             $audience = [...$audience, ...$before];
             $this->history->forget($chat);
             $this->marks?->deleted($chat);
+            $this->files?->forgetChat($chat);
             $deleted[] = $chat;
         }
         $this->changed($audience);
@@ -1206,13 +1208,15 @@ final class AppProtocol {
         // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a file of a place: the copy of the feed or the
         //       messenger's, kept for the ticket like a file of an app chat
         $place = $this->place($chat);
-        if ($place !== null && $this->places !== null && !$files->has($chat, $file)) {
+        // spec: brief/client-app.md#большие-файлы-чатов — a big file is on the disk, whole
+        $shelved = $place === null ? $files->shelved($chat, $file) !== null : $this->places?->shelved($place, $file) === true;
+        if ($place !== null && $this->places !== null && !$shelved && !$files->has($chat, $file)) {
             $found = $this->places->file($place, $file);
             if ($found !== null) {
                 $files->keep($chat, $file, $found['name'], $found['mime'], $found['bytes']);
             }
         }
-        if (!$files->has($chat, $file)) {
+        if (!$shelved && !$files->has($chat, $file)) {
             throw new RpcError('gone', self::NOT_FOUND);
         }
         return ['url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $chat, AppFileTickets::DOWNLOAD, $file)];

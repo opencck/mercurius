@@ -82,6 +82,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Peer\PlaceFiles|null $placeFiles
  * @var OpenCCK\App\Peer\PlaceFeed $placeFeed
  * @var OpenCCK\Infrastructure\Repository\PostgresPlaceFeedRepository $placeFeedRepository
+ * @var OpenCCK\App\Api\FileShelf $fileShelf
  * @var OpenCCK\App\Service\AgentOwnersBroadcast $messenger
  * @var OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler|null $deviceHandler
  * @var OpenCCK\App\Machine\DeviceChat $deviceChat
@@ -495,7 +496,10 @@ $pruneSteps = static function () use ($runSteps, $logger): void {
 $wsMessenger->useAudience($appChats->audience(...));
 $wsMessenger->useKinds($appChats->kind(...));
 // spec: brief/client-app.md#файлы-клиентского-приложения — the files of the chats, for download with a one-time ticket
-$appFiles = new \OpenCCK\App\Api\AppFiles();
+$appFiles = new \OpenCCK\App\Api\AppFiles(shelf: $fileShelf);
+if ($fileShelf->max() > 0) {
+    $wsMessenger->useShelf($fileShelf->keep(...), $fileShelf->max());
+}
 $appFileTickets = new \OpenCCK\App\Api\AppFileTickets(null, static fn(int $device): bool => $machineRepository->byId($device)?->status === \OpenCCK\Domain\Machine\Machine::ACTIVE);
 $wsMessenger->useRecorder(static function (string $chat, array $frame) use ($appHistory, $appFiles): void {
     // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the history of a place of another messenger is its feed
@@ -520,6 +524,7 @@ $appPlaces = new \OpenCCK\App\Api\AppPlaces(
     static fn(string $fileId, int $max): ?string => $messenger->download($fileId, $max),
     $logger,
     \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'A2A_NAME') ?? 'Mercurius',
+    shelf: $fileShelf,
 );
 $placeFeed->useListener($appPlaces->fed(...));
 $placeFeed->useRelay($appPlaces->relayed(...));

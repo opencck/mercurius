@@ -32,11 +32,11 @@ USER="$(grep -E '^POSTGRES_USER=' .env | cut -d= -f2-)"
 
 docker compose exec -T postgres pg_dump -U "$USER" -d "$DB" -Fc > "$DIR/db.dump"
 # Данные приложения пишет пользователь контейнера (часть файлов — 600): читаются из образа приложения от root.
-# Архивы агента (exports/, import/) в копию не входят — они сами копии.
+# Архивы агента (exports/, import/) в копию не входят — они сами копии; большие файлы чатов (files/) — тоже: это гигабайты.
 # Данные и рабочие каталоги живые: приложение и песочница пишут в них во время копии. Код 1 у GNU tar — «файл менялся
 # при чтении»: архив цел, такой файл взят как был; ошибка — только код 2 и выше.
 docker compose run --rm --no-deps -T --user 0 --entrypoint tar -v "$PWD/storage/app:/a:ro" app \
-    -czf - --warning=no-file-changed --exclude=./exports --exclude=./import --transform 's,^\.,app,' -C /a . \
+    -czf - --warning=no-file-changed --exclude=./exports --exclude=./import --exclude=./files --transform 's,^\.,app,' -C /a . \
     > "$DIR/app.tar.gz" || [ $? -eq 1 ]
 # Рабочие каталоги участников принадлежат пользователям песочницы: читаются из образа приложения от root, только на чтение.
 # Зависимости и кеши (и библиотеки установленных MCP) не копируются: после восстановления они собираются заново —
