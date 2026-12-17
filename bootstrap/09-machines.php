@@ -158,6 +158,17 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineScreenTool(
     },
     $logger,
 ));
+// spec: brief/connections.md#звук-с-машины — the microphone of a machine shared with --audio, a card for each recording
+$tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineAudioTool(
+    new \OpenCCK\App\Machine\MachineAudio($machineHub),
+    new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
+    $machineRepository,
+    $machineHub,
+    $members,
+    $commandAudit,
+    $sandbox,
+    $logger,
+));
 if ($machineDoor !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineNetTool(
         $machineNet,
