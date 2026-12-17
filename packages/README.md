@@ -54,8 +54,8 @@ compose, по умолчанию выключен ([Модули: сервисы
 | [mercurius-antigravity](https://github.com/opencck/mercurius-antigravity) | [../services/antigravity/](../services/antigravity/) | `74b3289` | 2026-12-16 | `antigravity` | Модели плана Google Antigravity владельца агента: официальный `agy` как клиент одного вызова модели за Chat Completions. Условия Google такое использование запрещают — выключен по умолчанию; проверен на подставном `agy` |
 | [mercurius-whisper](https://github.com/opencck/mercurius-whisper) | [../services/whisper/](../services/whisper/) | `b5cb750` | 2026-12-09 | `whisper` | Распознавание речи faster-whisper с API, совместимым с OpenAI (Python, стандартная библиотека HTTP) |
 | [mercurius-nemotron](https://github.com/opencck/mercurius-nemotron) | [../services/nemotron/](../services/nemotron/) | `51d1fd4` | 2026-12-15 | `nemotron` | Распознавание речи по ходу речи: NVIDIA Nemotron 3.5 ASR Streaming на sherpa-onnx, поток по WebSocket и файл по API, совместимому с OpenAI (Python, стандартная библиотека HTTP) |
-| [mercurius-parakeet](https://github.com/opencck/mercurius-parakeet) | [../services/parakeet/](../services/parakeet/) | `5c9e55c` | 2026-12-17 | `parakeet` | Распознавание речи на процессоре моделями NVIDIA Parakeet и Nemotron (Rust, parakeet-rs): запись и поток — модель речи `parakeet:<модель>` |
-| [mercurius-voiceprint](https://github.com/opencck/mercurius-voiceprint) | [../services/voiceprint/](../services/voiceprint/) | `4926f6d` | 2026-12-17 | `voiceprint` | Голоса при любой модели речи на процессоре (Rust, parakeet-rs): кто говорит когда — Nemotron-3 Diarization, чей голос — отпечатки CAM++; запись, поток, образец |
+| [mercurius-parakeet](https://github.com/opencck/mercurius-parakeet) | [../services/parakeet/](../services/parakeet/) | `9d7cfa4` | 2026-12-17 | `parakeet` | Распознавание речи на процессоре моделями NVIDIA Parakeet и Nemotron (Rust, parakeet-rs): запись и поток — модель речи `parakeet:<модель>` |
+| [mercurius-voiceprint](https://github.com/opencck/mercurius-voiceprint) | [../services/voiceprint/](../services/voiceprint/) | `2c54c53` | 2026-12-17 | `voiceprint` | Голоса при любой модели речи на процессоре (Rust, parakeet-rs): кто говорит когда — Nemotron-3 Diarization, чей голос — отпечатки CAM++; запись, поток, образец |
 | [mercurius-llama](https://github.com/opencck/mercurius-llama) | [../services/llama/](../services/llama/) | `3548d93` | 2026-12-09 | `llama` | Локальные модели: `llama-server` из llama.cpp за API OpenAI, модель GGUF в `storage/llama`; провайдер `llamacpp:` |
 | [mercurius-mail-mcp](https://github.com/opencck/mercurius-mail-mcp) | [../mcp/mail/](../mcp/mail/) | `d7826b3` | 2026-11-26 | — | MCP-сервер почты по stdio, один ящик на процесс: свой асинхронный IMAP и SMTP, проверка подлинности отправителя; ставится в песочницу, обёртка — в ядре |
 | [mercurius-mcp-ssh](https://github.com/opencck/mercurius-mcp-ssh) | [../mcp/ssh/](../mcp/ssh/) | `8ee4a78` | 2026-12-09 | — | MCP-сервер SSH: команда, файл, проба порта, закреплённый ключ хоста, маршруты, sudo через stdin; ставится в песочницу, обёртка — в ядре |
@@ -73,6 +73,10 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+- 2026-12-17 — ревью сервисов речи и голосов: `mercurius-parakeet` `9d7cfa4`, `mercurius-voiceprint` `2c54c53` —
+  пределы потока по времени, декодирование в 16 кГц по пакетам, очередь до чтения формы, проверка моделей при старте;
+  в `voiceprint` срок файла проверяется между минутными кусками разметки.
 
 - 2026-12-17 — голоса: `mercurius-voiceprint` `4926f6d` (сервис на Rust: Nemotron-3 Diarization и отпечатки CAM++,
   запись, поток, образец); `mercurius-i18n` `78f7ce3` (тексты `tool.media.speakers`, `self.modules.voiceprint`).
