@@ -265,7 +265,8 @@ $speechStreamModel = static function () use ($settingsService, $openAiKey, $medi
         if ($openAiKey !== null && preg_match('~^openai:[A-Za-z0-9._-]{1,80}$~', $ref) === 1) {
             return $ref;
         }
-        if ($ref === $mediaSettings->localStream()) {
+        // spec: brief/client-app.md#живой-разговор — the named module of this host, not only the first that answers
+        if ($mediaSettings->localStreamUp($ref)) {
             return $ref;
         }
     }

@@ -96,6 +96,17 @@ final class SpeechModulesTest extends TestCase {
         self::assertSame('parakeet:big', self::media(['PARAKEET_TOKEN' => self::TOKEN, 'PARAKEET_MODEL' => 'big'], ['parakeet'])->localStream());
     }
 
+    /** spec: brief/client-app.md#живой-разговор — the owner may name either module of this host that answers for the stream */
+    public function testAnyModuleThatAnswersMayBeNamedForTheStream(): void {
+        $env = ['PARAKEET_TOKEN' => self::TOKEN, 'NEMOTRON_TOKEN' => self::TOKEN, 'WHISPER_TOKEN' => self::TOKEN];
+        $all = self::media($env, ['parakeet', 'nemotron', 'whisper']);
+        self::assertTrue($all->localStreamUp('nemotron:asr-streaming-0.6b'), 'the second module answers too');
+        self::assertTrue($all->localStreamUp('parakeet:unified-asr-0.6b'));
+        self::assertFalse($all->localStreamUp('nemotron:other'), 'not the model it serves');
+        self::assertFalse($all->localStreamUp('whisper:small'), 'whisper takes no stream');
+        self::assertFalse(self::media($env, ['parakeet'])->localStreamUp('nemotron:asr-streaming-0.6b'), 'a module that fell');
+    }
+
     /** A module is a provider of the registry under its own name: a word a provider of models already has would be refused. */
     public function testTheNamesOfTheModulesAreFreeInTheRegistryOfProviders(): void {
         $taken = [...\Mercurius\Llm\Provider\Providers::takenWords(), ...\OpenCCK\App\Agent\Model\ModelCatalogView::known()];

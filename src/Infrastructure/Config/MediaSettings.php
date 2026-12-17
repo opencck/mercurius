@@ -177,6 +177,16 @@ final class MediaSettings {
      * spec: brief/internet.md#сервис-nemotron-без-настройки
      * spec: brief/internet.md#сервис-parakeet-без-настройки
      */
+    /** Whether a reference is the model of a speech module of this host that takes a stream and answers now. */
+    public function localStreamUp(string $ref): bool {
+        foreach (self::STREAM_MODULES as $module) {
+            if (isset($this->localModels[$module]) && $ref === $module . ':' . $this->localModels[$module]) {
+                return $this->localUp($module);
+            }
+        }
+        return false;
+    }
+
     public function localStream(): ?string {
         foreach (self::STREAM_MODULES as $module) {
             if ($this->localUp($module)) {
