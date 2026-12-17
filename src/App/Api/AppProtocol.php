@@ -51,6 +51,10 @@ final class AppProtocol {
     public const READS_PER_MINUTE = 120;
     /** messages and stops a device sends a minute */
     public const WRITES_PER_MINUTE = 60;
+    /** the longest text of an answer said aloud in a conversation */
+    public const SPEAK_MAX = 1500;
+    /** answers said aloud a minute */
+    public const SPEAKS_PER_MINUTE = 20;
     /** files a device asks to upload or download a minute */
     public const FILES_PER_MINUTE = 60;
     /** where a ticket of a file goes: PUT to upload, GET to download */
@@ -163,6 +167,25 @@ final class AppProtocol {
     }
 
     private ?AppSpeechModels $speechModels = null;
+
+    private ?AppConversations $conversations = null;
+    /** @var ?Closure(Member, string): ?array{bytes: string, type: string} the speech of a text, for the voice of a conversation */
+    private ?Closure $speak = null;
+    /** @var ?Closure(): bool whether a model of speech synthesis is set now */
+    private ?Closure $speaks = null;
+
+    /**
+     * spec: brief/client-app.md#живой-разговор — a conversation with the agent by voice in a chat, while a model takes a
+     * stream; `$speak` — the answers said aloud, while a model of speech synthesis is set
+     *
+     * @param ?Closure(Member, string): ?array{bytes: string, type: string} $speak
+     * @param ?Closure(): bool $speaks whether a model of speech synthesis is set now
+     */
+    public function useConversations(AppConversations $conversations, ?Closure $speak = null, ?Closure $speaks = null): void {
+        $this->conversations = $conversations;
+        $this->speak = $speak;
+        $this->speaks = $speaks;
+    }
 
     /** spec: brief/client-app.md#выбор-модели-диктовки — the models a member may dictate with */
     public function useSpeechModels(AppSpeechModels $models): void {
@@ -389,6 +412,10 @@ final class AppProtocol {
                 'speech.stream.audio' => $this->streamAudio($m, $deviceId, $p),
                 'speech.stream.close' => $this->streamClose($m, $deviceId, $p),
                 'speech.stream.cancel' => $this->streamCancel($m, $deviceId, $p),
+                'conversation.open' => $this->conversationOpen($m, $deviceId, $p),
+                'conversation.audio' => $this->conversationAudio($m, $deviceId, $p),
+                'conversation.close' => $this->conversationClose($m, $deviceId, $p),
+                'conversation.speak' => $this->conversationSpeak($m, $deviceId, $p),
                 'files.get' => $this->download($m, $deviceId, $p),
                 default => throw new MethodNotFound(),
             };
@@ -479,6 +506,10 @@ final class AppProtocol {
                 $this->dictation !== null && $this->speech !== null && ($this->speech)() && ($this->speechStreams?->available() ?? false) ? 'dictation.stream' : null,
                 // spec: brief/client-app.md#выбор-модели-диктовки — the member picks the model of their dictation
                 $this->dictation !== null && $this->speech !== null && ($this->speech)() && $this->speechModels !== null ? 'dictation.models' : null,
+                // spec: brief/client-app.md#живой-разговор — while a model takes a stream; voices and the voice of the answers beside it
+                $this->talking() ? 'conversation' : null,
+                $this->talking() && ($this->conversations?->speakers() ?? false) ? 'conversation.speakers' : null,
+                $this->talking() && $this->speak !== null && ($this->speaks === null || ($this->speaks)()) ? 'conversation.voice' : null,
                 // spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — «Connect this computer» for who may
                 $this->appDevices !== null && $m->role->may(Permission::Machines) ? 'machines' : null,
             ])),
@@ -1227,6 +1258,84 @@ final class AppProtocol {
         $streams = $this->speechStreams ?? throw new MethodNotFound();
         $streams->cancel($m, $deviceId, self::string($p, 'stream', 64));
         return [];
+    }
+
+    private function talking(): bool {
+        $talks = $this->conversations;
+        return $talks !== null && $this->speech !== null && ($this->speech)() && $talks->available();
+    }
+
+    /**
+     * Starts a live conversation of the device in a chat the member may write to: each utterance becomes their message
+     * of that chat.
+     *
+     * spec: brief/client-app.md#живой-разговор
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{conversation: string}
+     */
+    private function conversationOpen(Member $m, int $deviceId, array $p): array {
+        $talks = $this->conversations ?? throw new MethodNotFound();
+        if (!$this->talking()) {
+            throw new MethodNotFound();
+        }
+        $chat = self::string($p, 'chat', 80);
+        $this->writable($m, $chat, 'submit');
+        $this->bound($deviceId, 'dictation', AppDictation::PER_MINUTE);
+        $id = $talks->open($m, $deviceId, $chat, function (string $text) use ($m, $deviceId, $chat): void {
+            // the same way as a typed message: the rights of the chat are checked again, its queue and limits apply
+            $this->submit($m, $deviceId, ['chat' => $chat, 'clientId' => 'talk-' . bin2hex(random_bytes(8)), 'text' => $text]);
+        });
+        return ['conversation' => $id];
+    }
+
+    /**
+     * A piece of the sound of the conversation: the utterance heard so far; `open` false — the conversation ended.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{text: string, open: bool}
+     */
+    private function conversationAudio(Member $m, int $deviceId, array $p): array {
+        $talks = $this->conversations ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'conversation', AppConversations::PIECES_PER_MINUTE);
+        $pcm = base64_decode(self::string($p, 'pcm', intdiv(AppConversations::PIECE_MAX * 4, 3) + 4, true), true);
+        if ($pcm === false) {
+            throw new RpcError('pcm: base64 of 16 kHz mono PCM', self::INVALID_PARAMS);
+        }
+        return $talks->audio($m, $deviceId, self::string($p, 'conversation', 64), $pcm);
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array{}
+     */
+    private function conversationClose(Member $m, int $deviceId, array $p): array {
+        $talks = $this->conversations ?? throw new MethodNotFound();
+        $talks->close($m, $deviceId, self::string($p, 'conversation', 64));
+        return [];
+    }
+
+    /**
+     * An answer of the agent said aloud in an open conversation of the device, while a model of speech synthesis is
+     * set: the sound in base64. The text is the device's (the answer it shows), bounded; the speech is counted as the
+     * member's.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{audio: string, type: string}
+     */
+    private function conversationSpeak(Member $m, int $deviceId, array $p): array {
+        $talks = $this->conversations ?? throw new MethodNotFound();
+        $speak = $this->speak ?? throw new MethodNotFound();
+        if (!$talks->has($m, $deviceId, self::string($p, 'conversation', 64))) {
+            throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+        }
+        $text = trim(self::string($p, 'text', self::SPEAK_MAX * 4));
+        if ($text === '' || mb_strlen($text) > self::SPEAK_MAX) {
+            throw new RpcError(sprintf('text: 1 to %d characters', self::SPEAK_MAX), self::INVALID_PARAMS);
+        }
+        $this->bound($deviceId, 'speak', self::SPEAKS_PER_MINUTE);
+        $sound = $speak($m, $text) ?? throw new RpcError('speech: not made', RpcError::SERVER);
+        return ['audio' => base64_encode($sound['bytes']), 'type' => $sound['type']];
     }
 
     /**

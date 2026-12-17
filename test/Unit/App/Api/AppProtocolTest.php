@@ -529,6 +529,71 @@ final class AppProtocolTest extends TestCase {
         self::assertSame(-32004, $this->refusal($this->vera, 'speech.stream.close', ['stream' => $id])[0]);
     }
 
+    /**
+     * spec: brief/client-app.md#живой-разговор — a conversation in a chat: each utterance is the member's message of that
+     * chat, heard by the agent as typed; an answer is said aloud while a model of speech synthesis is set
+     */
+    public function testALiveConversationPutsWhatIsSaidIntoTheChat(): void {
+        $this->protocol->useSpeech(static fn(): bool => true);
+        $talks = new \OpenCCK\App\Api\AppConversations(
+            static fn(): string => 'parakeet:unified-asr-0.6b',
+            static fn(Member $m, string $ref): \OpenCCK\Infrastructure\Media\SpeechStream => new class implements \OpenCCK\Infrastructure\Media\SpeechStream {
+                public function push(string $pcm): void {}
+                public function partial(): string {
+                    return 'какая';
+                }
+                public function finish(\Amp\Cancellation $cancellation): string {
+                    return 'Какая завтра погода?';
+                }
+                public function cancel(): void {}
+            },
+            static fn(Member $m, string $chat): ?array => null,
+            static fn(): bool => false,
+            static fn(Member $m): bool => true,
+            static function (string $ref, int $ms, ?string $error): void {},
+            new NullLogger(),
+        );
+        $spoken = [];
+        $this->protocol->useConversations($talks, static function (Member $m, string $text) use (&$spoken): array {
+            $spoken[] = $text;
+            return ['bytes' => 'OGG', 'type' => 'audio/ogg'];
+        }, static fn(): bool => true);
+        $features = $this->features();
+        self::assertContains('conversation', $features);
+        self::assertContains('conversation.voice', $features);
+        self::assertNotContains('conversation.speakers', $features);
+
+        $own = 'ws:p' . $this->vera->id;
+        $id = $this->result($this->vera, 'conversation.open', ['chat' => $own])['conversation'] ?? null;
+        self::assertIsString($id);
+        $loud = '';
+        for ($i = 0; $i < 4000; $i++) {
+            $loud .= pack('v', ((int) (8000.0 * sin((float) $i / 3.0))) & 0xFFFF);
+        }
+        $quiet = str_repeat("\x00", 8000);
+        $heard = $this->result($this->vera, 'conversation.audio', ['conversation' => $id, 'pcm' => base64_encode($loud)]);
+        self::assertSame(['text' => 'какая', 'open' => true], $heard);
+        for ($i = 0; $i < 3; $i++) {
+            $this->result($this->vera, 'conversation.audio', ['conversation' => $id, 'pcm' => base64_encode($loud)]);
+        }
+        for ($i = 0; $i < 7; $i++) {
+            $this->result($this->vera, 'conversation.audio', ['conversation' => $id, 'pcm' => base64_encode($quiet)]);
+        }
+        \Amp\delay(0.01);
+        self::assertSame(['Какая завтра погода?'], array_map(static fn(IncomingMessage $m): string => $m->text, $this->heard));
+        self::assertSame([$own, 'p' . $this->vera->id], [$this->heard[0]->chatId, $this->heard[0]->userId]);
+
+        $said = $this->result($this->vera, 'conversation.speak', ['conversation' => $id, 'text' => 'Завтра солнечно.']);
+        self::assertSame(['audio' => base64_encode('OGG'), 'type' => 'audio/ogg'], $said);
+        self::assertSame(['Завтра солнечно.'], $spoken);
+        // another member cannot feed or speak in it; a closed conversation takes nothing
+        self::assertSame(-32004, $this->refusal($this->oleg, 'conversation.audio', ['conversation' => $id, 'pcm' => base64_encode($quiet)])[0]);
+        $this->result($this->vera, 'conversation.close', ['conversation' => $id]);
+        self::assertSame(-32004, $this->refusal($this->vera, 'conversation.speak', ['conversation' => $id, 'text' => 'ещё'])[0]);
+        // a chat the member may not write to has no conversation
+        self::assertSame(-32004, $this->refusal($this->vera, 'conversation.open', ['chat' => 'ws:p' . $this->oleg->id])[0]);
+    }
+
     /** spec: brief/client-app.md#выбор-модели-диктовки */
     public function testTheMemberDictatesWithAModelOfTheirList(): void {
         $heard = [];

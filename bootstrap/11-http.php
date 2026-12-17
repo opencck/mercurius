@@ -52,6 +52,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Config\MediaSettings $mediaSettings
  * @var OpenCCK\Infrastructure\Media\MediaModels $mediaModels
  * @var OpenCCK\App\Agent\Media\MediaPrefs $mediaPrefs
+ * @var OpenCCK\Infrastructure\Media\VoiceprintService $voiceprintService
+ * @var ?OpenCCK\App\Voice\KnownVoices $knownVoices
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\App\Mcp\McpManager $mcpManager
@@ -642,6 +644,74 @@ $appProtocol->useSpeechModels(new \OpenCCK\App\Api\AppSpeechModels(
     },
     $speechStreamModel,
 ));
+// spec: brief/client-app.md#живой-разговор — a live conversation: the stream of speech of the dictation, a stream of its
+//      own for each utterance; beside it the voiceprint module, while it answers, with the member's known voices only in
+//      their personal chat (a group sees no names of theirs); the answers aloud by the first model of speech synthesis
+$conversationVoices = $knownVoices ?? null;
+$appProtocol->useConversations(
+    new \OpenCCK\App\Api\AppConversations(
+        $speechStreamModel,
+        static function (\OpenCCK\Domain\Entity\Member $m, string $ref) use ($speechStreamHttp, $speechStreamLocalHttp, $openAiKey): \OpenCCK\Infrastructure\Media\SpeechStream {
+            foreach (\OpenCCK\Infrastructure\Config\MediaSettings::STREAM_MODULES as $module) {
+                if (str_starts_with($ref, $module . ':')) {
+                    return new \OpenCCK\Infrastructure\Media\NemotronSpeechStream(\OpenCCK\Infrastructure\Media\AmpSpeechSocket::open(
+                        $speechStreamLocalHttp,
+                        \OpenCCK\Infrastructure\Media\NemotronSpeechStream::url(\OpenCCK\Infrastructure\Config\MediaSettings::moduleUrl($_ENV, $module)),
+                        ['Authorization' => 'Bearer ' . (string) \OpenCCK\Infrastructure\Config\Env::raw($_ENV, strtoupper($module) . '_TOKEN')],
+                        new \Amp\TimeoutCancellation(10),
+                    ));
+                }
+            }
+            return new \OpenCCK\Infrastructure\Media\OpenAiSpeechStream(\OpenCCK\Infrastructure\Media\AmpSpeechSocket::open(
+                $speechStreamHttp,
+                \OpenCCK\Infrastructure\Media\OpenAiSpeechStream::url(\OpenCCK\Infrastructure\Media\MediaModels::OPENAI),
+                ['Authorization' => 'Bearer ' . (string) $openAiKey],
+                new \Amp\TimeoutCancellation(10),
+            ), substr($ref, strlen('openai:')));
+        },
+        static function (\OpenCCK\Domain\Entity\Member $m, string $chat) use ($voiceprintService, $serviceModules, $speechStreamLocalHttp, $conversationVoices): ?array {
+            $url = $serviceModules->url(\OpenCCK\Infrastructure\Media\VoiceprintService::MODULE);
+            if (!$voiceprintService->up() || $url === null) {
+                return null;
+            }
+            [$known, $names] = $conversationVoices !== null && $chat === \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX . 'p' . $m->id ? $conversationVoices->forMatching($m->id) : [[], []];
+            $own = null;
+            foreach ($names as $id => $name) {
+                if (mb_strtolower(trim($name)) === mb_strtolower(trim($m->displayName ?? ''))) {
+                    $own = $id;
+                }
+            }
+            $socket = \OpenCCK\Infrastructure\Media\AmpSpeechSocket::open(
+                $speechStreamLocalHttp,
+                \OpenCCK\Infrastructure\Media\VoiceprintStream::url($url),
+                ['Authorization' => 'Bearer ' . (string) $serviceModules->token(\OpenCCK\Infrastructure\Media\VoiceprintService::MODULE)],
+                new \Amp\TimeoutCancellation(10),
+            );
+            return ['stream' => new \OpenCCK\Infrastructure\Media\VoiceprintStream($socket, $known), 'names' => $names, 'own' => $own];
+        },
+        static fn(): bool => $voiceprintService->up(),
+        static fn(\OpenCCK\Domain\Entity\Member $m): bool => $mediaPrefs->of($m->id, 'voice')->mode !== 'off',
+        static function (string $ref, int $ms, ?string $error) use ($llmCalls, $logger): void {
+            try {
+                $llmCalls->record(new \OpenCCK\Domain\Entity\LlmCall(null, 'media-speech', $ref, $error === null ? 'stop' : null, $error === null ? null : 'media', 0, 0, 0, 0, 0, null, max(0, $ms), null, null));
+            } catch (\Throwable $e) {
+                $logger->warning('Conversation speech was not recorded', ['error' => $e::class]);
+            }
+        },
+        $logger,
+    ),
+    static function (\OpenCCK\Domain\Entity\Member $m, string $text) use ($mediaModels, $mediaSettings): ?array {
+        $call = new \OpenCCK\Infrastructure\Media\MediaCall(null, null, new \Amp\TimeoutCancellation(60));
+        foreach ($mediaSettings->models('voice') as $ref) {
+            [$file] = $mediaModels->voice($ref, $text, $call);
+            if ($file !== null) {
+                return ['bytes' => $file['bytes'], 'type' => $file['type']];
+            }
+        }
+        return null;
+    },
+    static fn(): bool => $mediaSettings->models('voice') !== [],
+);
 // what the member's own voice in a chat of the messenger ws said comes to the chat as its event and into the history
 $chat->useTranscripts(static function (\Mercurius\Messenger\IncomingMessage $m, array $said) use ($wsMessenger): void {
     if ($m->messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME) {
