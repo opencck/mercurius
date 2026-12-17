@@ -313,7 +313,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
         }
         return \Mercurius\I18n\t('self.tools') . "\n" . implode("\n", $lines);
     },
-    'modules' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($serviceModules, $sleepModels, $settingsService, $sleepAuto, $mediaSettings, $speechStreamModel): string {
+    'modules' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($serviceModules, $sleepModels, $settingsService, $sleepAuto, $mediaSettings, $speechStreamModel, $voiceprintService): string {
         $states = $serviceModules->states();
         $speech = $mediaSettings->localUp(\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER) ? $mediaSettings->localModels()[\OpenCCK\Infrastructure\Config\MediaSettings::WHISPER] : null;
         $spoken = $mediaSettings->localStream();
@@ -324,7 +324,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
             // spec: brief/internet.md#сервис-parakeet-без-настройки — its own text: parakeet or nemotron
             . ($spoken === null ? '' : "\n" . sprintf(\Mercurius\I18n\t('self.modules.' . explode(':', $spoken, 2)[0]), $spoken, implode(', ', $mediaSettings->models('speech')), $speechStreamModel() ?? '—'))
             // spec: brief/internet.md#сервис-voiceprint-без-настройки — voices, while the module answers
-            . ($serviceModules->up(\OpenCCK\Infrastructure\Media\VoiceprintService::MODULE) ? "\n" . \Mercurius\I18n\t('self.modules.voiceprint') : '')
+            . ($voiceprintService->up() ? "\n" . \Mercurius\I18n\t('self.modules.voiceprint') : '')
             // spec: brief/memory.md#страж-потерь — sleep runs while a model is listed for it; the guard always
             . "\n" . ($sleepModels() === [] ? \Mercurius\I18n\t('self.modules.sleep_off') : sprintf(\Mercurius\I18n\t('self.modules.sleep_on'), implode(', ', $sleepModels()))
                 . ' ' . \Mercurius\I18n\t($settingsService->current('MEMORY_SLEEP_TRANSLATE') === '1' ? 'self.modules.sleep_translate_on' : 'self.modules.sleep_translate_off')

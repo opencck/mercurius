@@ -29,13 +29,21 @@ final class VoiceprintService {
     /** The size of a print of the service's model. */
     public const DIMENSION = 192;
 
+    /** @param ?\Closure(): bool $enabled whether the owner keeps the voices on (MEDIA_SPEAKERS); null — always */
     public function __construct(
         private readonly HttpClient $http,
         private readonly ServiceModules $modules,
+        private readonly ?\Closure $enabled = null,
     ) {}
 
+    /** Whether voices are told apart now: the owner keeps them on and the module answers. */
     public function up(): bool {
-        return $this->modules->up(self::MODULE);
+        return ($this->enabled === null || ($this->enabled)()) && $this->modules->up(self::MODULE);
+    }
+
+    /** The word of the setting MEDIA_SPEAKERS: only off turns the voices off; empty and anything else keep them. */
+    public static function enabledBy(?string $value): bool {
+        return strtolower(trim((string) $value)) !== 'off';
     }
 
     /**

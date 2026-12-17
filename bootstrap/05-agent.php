@@ -147,7 +147,12 @@ $serviceModules->add(\OpenCCK\Infrastructure\Llm\Antigravity\AntigravitySubscrip
 $docsService = new \OpenCCK\Infrastructure\Media\DocsService(HttpClients::create(), $serviceModules);
 // spec: brief/internet.md#сервис-voiceprint-без-настройки — who speaks and whose voice: used while it answers
 $serviceModules->add(\OpenCCK\Infrastructure\Media\VoiceprintService::MODULE, \OpenCCK\Infrastructure\Config\MediaSettings::moduleUrl($_ENV, \OpenCCK\Infrastructure\Media\VoiceprintService::MODULE), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'VOICEPRINT_TOKEN'));
-$voiceprintService = new \OpenCCK\Infrastructure\Media\VoiceprintService(HttpClients::create(), $serviceModules);
+$voiceprintService = new \OpenCCK\Infrastructure\Media\VoiceprintService(
+    HttpClients::create(),
+    $serviceModules,
+    // the owner turns the voices off by /set MEDIA_SPEAKERS off, without stopping the module
+    static fn(): bool => \OpenCCK\Infrastructure\Media\VoiceprintService::enabledBy($settingsService->current('MEDIA_SPEAKERS')),
+);
 $tools->withServices($serviceModules->up(...));
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::defer(static function () use ($serviceModules): void {
     $serviceModules->check();
