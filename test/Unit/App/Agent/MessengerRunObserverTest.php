@@ -232,8 +232,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         $observer->waiting(self::finishedRun(), 'Жду решения');
         $observer->settled('Решение получено');
 
-        self::assertSame(['stop', null, null], $messenger->stream[count($messenger->stream) - 2] ?? null, 'the stream of the pause ends');
-        self::assertSame(['status', 'idle'], end($messenger->stream));
+        self::assertSame([['stop', null, null], ['status', 'idle']], array_slice($messenger->stream, -2), 'the stream of the pause ends');
     }
 
     public function testAnAnswerTheStreamCannotTakeGoesAsMessages(): void {

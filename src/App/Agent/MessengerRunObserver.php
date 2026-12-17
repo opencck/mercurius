@@ -324,11 +324,12 @@ final class MessengerRunObserver implements RunObserver {
      */
     public function settled(string $text): void {
         try {
-            if ($this->stream !== null) {
+            $stream = $this->stream;
+            if ($stream !== null) {
                 $this->closeStep();
                 // the run goes on in a stream of its own: this one ends, or the chat shows work that never stops
                 if ($this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
-                    $this->messenger->stopStream($this->chatId, $this->stream);
+                    $this->messenger->stopStream($this->chatId, $stream);
                 }
                 $this->stream = null;
             } elseif ($this->messageId !== null) {
