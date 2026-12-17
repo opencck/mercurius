@@ -60,6 +60,8 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
             'properties' => [
                 'os' => ['type' => 'string', 'enum' => ['windows', 'linux', 'macos']],
                 'arch' => ['type' => 'string', 'enum' => ['amd64', 'arm64'], 'description' => t('tool.machine_connect.arch')],
+                'screen' => ['type' => 'boolean', 'description' => t('tool.machine_connect.screen')],
+                'audio' => ['type' => 'boolean', 'description' => t('tool.machine_connect.audio')],
             ],
             'required' => ['os'],
             'additionalProperties' => false,
@@ -87,7 +89,9 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
     }
 
     public function describe(array $args): string {
-        return sprintf(t('tool.machine_connect.describe'), Args::string($args, 'os') ?? '', Args::string($args, 'arch') ?? 'amd64');
+        $flags = trim((($args['screen'] ?? false) === true ? '--screen ' : '') . (($args['audio'] ?? false) === true ? '--audio' : ''));
+        return sprintf(t('tool.machine_connect.describe'), Args::string($args, 'os') ?? '', Args::string($args, 'arch') ?? 'amd64')
+            . ($flags === '' ? '' : ' ' . sprintf(t('tool.machine_connect.describe_flags'), $flags));
     }
 
     public function untrusted(): bool {
@@ -119,7 +123,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         $os = Args::string($args, 'os') ?? 'linux';
         try {
             $code = $this->codes->issue($sender->id, $projectId, $meta->chatId, $meta->threadId === '' ? null : $meta->threadId);
-            $command = ConnectCommand::for($os, Args::string($args, 'arch') ?? 'amd64', $this->server, $this->instanceKey, $code, $this->release);
+            $command = ConnectCommand::for($os, Args::string($args, 'arch') ?? 'amd64', $this->server, $this->instanceKey, $code, $this->release, ($args['screen'] ?? false) === true, ($args['audio'] ?? false) === true);
         } catch (\OverflowException) {
             return ToolResult::error(sprintf(t('tool.machine_connect.too_many'), EnrollCode::MAX_LIVE));
         } catch (\InvalidArgumentException) {

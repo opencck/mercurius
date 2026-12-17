@@ -15,15 +15,20 @@ namespace OpenCCK\App\Machine;
 final class ConnectCommand {
     private const REPO = 'github.com/opencck/mercurius-connect';
 
-    /** @throws \InvalidArgumentException a value that is not what it should be: nothing unexpected reaches a shell */
-    public static function for(string $os, string $arch, string $server, string $instanceKey, string $code, ConnectRelease $release): string {
+    /**
+     * `$screen`, `$audio` — the flags --screen and --audio: the person sees them in the command and runs it or not
+     * (spec: brief/connections.md#экран-и-ввод, brief/connections.md#звук-с-машины).
+     *
+     * @throws \InvalidArgumentException a value that is not what it should be: nothing unexpected reaches a shell
+     */
+    public static function for(string $os, string $arch, string $server, string $instanceKey, string $code, ConnectRelease $release, bool $screen = false, bool $audio = false): string {
         if (!in_array($os, ['linux', 'macos', 'windows'], true) || !in_array($arch, ['amd64', 'arm64'], true)
             || preg_match('#^https?://[A-Za-z0-9.\-:\[\]]+(/[A-Za-z0-9._~/\-]*)?$#', $server) !== 1
             || preg_match('/^SHA256:[0-9a-f]{64}$/', $instanceKey) !== 1
             || preg_match('/^[A-Z2-7]{32}$/', $code) !== 1) {
             throw new \InvalidArgumentException('connect command: unexpected value');
         }
-        $join = sprintf("join --server '%s' --server-key '%s' --code '%s'", $server, $instanceKey, $code);
+        $join = sprintf("join --server '%s' --server-key '%s' --code '%s'", $server, $instanceKey, $code) . ($screen ? ' --screen' : '') . ($audio ? ' --audio' : '');
         $target = ($os === 'macos' ? 'darwin' : $os) . '-' . $arch;
         $sum = $release->sha256[$target] ?? null;
         if ($release->version === null || $sum === null) {
