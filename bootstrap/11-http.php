@@ -573,8 +573,9 @@ $appProtocol->useSpeech(static fn(): bool => $mediaSettings->models('speech') !=
 $appProtocol->useDictation(new \OpenCCK\App\Api\AppDictation(
     $appFiles,
     $wsMessenger,
-    static function (\OpenCCK\Domain\Entity\Member $m, string $bytes, string $name) use ($mediaModels, $mediaSettings, $mediaPrefs): ?string {
-        $refs = \OpenCCK\App\Agent\Media\MediaPrefs::candidates($mediaSettings, 'speech', $mediaPrefs->of($m->id, 'voice')->model);
+    static function (\OpenCCK\Domain\Entity\Member $m, string $bytes, string $name, ?string $model) use ($mediaModels, $mediaSettings, $mediaPrefs): ?string {
+        // spec: brief/client-app.md#выбор-модели-диктовки — the model the device chose, checked against the member's list
+        $refs = $model !== null ? [$model] : \OpenCCK\App\Agent\Media\MediaPrefs::candidates($mediaSettings, 'speech', $mediaPrefs->of($m->id, 'voice')->model);
         $call = new \OpenCCK\Infrastructure\Media\MediaCall(null, null, new \Amp\TimeoutCancellation(120));
         return $mediaModels->first($refs, static fn(string $ref): \OpenCCK\Infrastructure\Media\MediaAnswer => $mediaModels->transcribe($ref, $bytes, $name, $call))->text;
     },
@@ -618,6 +619,28 @@ $appProtocol->useSpeechStreams(new \OpenCCK\App\Api\AppSpeechStreams(
         }
     },
     $logger,
+));
+// spec: brief/client-app.md#выбор-модели-диктовки — the models a member may dictate with: the list of speech and the
+//      speech services of this host that answer; a stream only of what can be opened here
+$appProtocol->useSpeechModels(new \OpenCCK\App\Api\AppSpeechModels(
+    static function (\OpenCCK\Domain\Entity\Member $m) use ($mediaSettings, $mediaPrefs): array {
+        $refs = \OpenCCK\App\Agent\Media\MediaPrefs::candidates($mediaSettings, 'speech', $mediaPrefs->of($m->id, 'voice')->model);
+        foreach ($mediaSettings->localModels() as $module => $model) {
+            if ($mediaSettings->localUp($module) && !in_array($module . ':' . $model, $refs, true)) {
+                $refs[] = $module . ':' . $model;
+            }
+        }
+        return $refs;
+    },
+    static function (string $ref) use ($mediaSettings, $openAiKey): bool {
+        foreach (\OpenCCK\Infrastructure\Config\MediaSettings::STREAM_MODULES as $module) {
+            if (str_starts_with($ref, $module . ':')) {
+                return $mediaSettings->localUp($module);
+            }
+        }
+        return $openAiKey !== null && preg_match('~^openai:[A-Za-z0-9._-]{1,80}$~', $ref) === 1;
+    },
+    $speechStreamModel,
 ));
 // what the member's own voice in a chat of the messenger ws said comes to the chat as its event and into the history
 $chat->useTranscripts(static function (\Mercurius\Messenger\IncomingMessage $m, array $said) use ($wsMessenger): void {

@@ -162,6 +162,13 @@ final class AppProtocol {
         $this->speechStreams = $streams;
     }
 
+    private ?AppSpeechModels $speechModels = null;
+
+    /** spec: brief/client-app.md#выбор-модели-диктовки — the models a member may dictate with */
+    public function useSpeechModels(AppSpeechModels $models): void {
+        $this->speechModels = $models;
+    }
+
     /** spec: brief/client-app.md#вид-чат — without the store there are no open nodes and no `sidebar` feature */
     public function useSidebarNodes(AppSidebarNodes $nodes): void {
         $this->sidebarNodes = $nodes;
@@ -376,8 +383,9 @@ final class AppProtocol {
                 'manage.mcp' => $this->manageReads($deviceId)->mcp($m, self::projectOrNull($p)),
                 'manage.agent' => $this->manageAgent($m, $deviceId, $p),
                 'files.upload' => $this->upload($m, $deviceId, $p),
+                'speech.models' => $this->dictationModels($m),
                 'speech.text' => $this->dictate($m, $deviceId, $p),
-                'speech.stream.open' => $this->streamOpen($m, $deviceId),
+                'speech.stream.open' => $this->streamOpen($m, $deviceId, $p),
                 'speech.stream.audio' => $this->streamAudio($m, $deviceId, $p),
                 'speech.stream.close' => $this->streamClose($m, $deviceId, $p),
                 'speech.stream.cancel' => $this->streamCancel($m, $deviceId, $p),
@@ -469,6 +477,8 @@ final class AppProtocol {
                 $this->dictation !== null && $this->speech !== null && ($this->speech)() ? 'dictation' : null,
                 // spec: brief/client-app.md#потоковая-диктовка — the stream only beside the dictation by file, its fallback
                 $this->dictation !== null && $this->speech !== null && ($this->speech)() && ($this->speechStreams?->available() ?? false) ? 'dictation.stream' : null,
+                // spec: brief/client-app.md#выбор-модели-диктовки — the member picks the model of their dictation
+                $this->dictation !== null && $this->speech !== null && ($this->speech)() && $this->speechModels !== null ? 'dictation.models' : null,
                 // spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — «Connect this computer» for who may
                 $this->appDevices !== null && $m->role->may(Permission::Machines) ? 'machines' : null,
             ])),
@@ -1117,9 +1127,10 @@ final class AppProtocol {
         if ($this->speech === null || !($this->speech)()) {
             throw new MethodNotFound();
         }
+        $model = $this->dictationModel($m, $p, \OpenCCK\Infrastructure\Config\SpeechTraits::FILE);
         // the bound first: each call spends the models of speech of the owner of the agent
         $this->bound($deviceId, 'dictation', AppDictation::PER_MINUTE);
-        $text = $dictation->text($m, self::string($p, 'file', 64));
+        $text = $dictation->text($m, self::string($p, 'file', 64), $model);
         if ($text === null) {
             throw new RpcError('speech: not recognised', RpcError::SERVER);
         }
@@ -1131,15 +1142,49 @@ final class AppProtocol {
      *
      * spec: brief/client-app.md#потоковая-диктовка
      *
+     * @param array<array-key, mixed> $p `model` — the model the device chose (speech.models), else the server's
      * @return array{stream: string}
      */
-    private function streamOpen(Member $m, int $deviceId): array {
+    private function streamOpen(Member $m, int $deviceId, array $p): array {
         $streams = $this->speechStreams ?? throw new MethodNotFound();
-        if ($this->speech === null || !($this->speech)() || !$streams->available()) {
+        $model = $this->dictationModel($m, $p, \OpenCCK\Infrastructure\Config\SpeechTraits::STREAM);
+        if ($this->speech === null || !($this->speech)() || ($model === null && !$streams->available())) {
             throw new MethodNotFound();
         }
         $this->bound($deviceId, 'dictation', AppDictation::PER_MINUTE);
-        return ['stream' => $streams->open($m, $deviceId)];
+        return ['stream' => $streams->open($m, $deviceId, $model)];
+    }
+
+    /**
+     * The models the member may dictate with and the one the server would take.
+     *
+     * spec: brief/client-app.md#выбор-модели-диктовки
+     *
+     * @return array{models: list<array{id: string, title: string, traits: list<string>}>, default: ?string}
+     */
+    private function dictationModels(Member $m): array {
+        $models = $this->speechModels ?? throw new MethodNotFound();
+        if ($this->dictation === null || $this->speech === null || !($this->speech)()) {
+            throw new MethodNotFound();
+        }
+        return $models->of($m);
+    }
+
+    /**
+     * The model asked for (`model`), checked against the member's list and the trait it needs; null — none asked.
+     *
+     * @param array<array-key, mixed> $p
+     */
+    private function dictationModel(Member $m, array $p, string $trait): ?string {
+        if (!isset($p['model'])) {
+            return null;
+        }
+        $ref = self::string($p, 'model', 200);
+        $traits = $this->speechModels?->traitsOf($m, $ref);
+        if ($traits === null || !in_array($trait, $traits, true)) {
+            throw new RpcError('model: not one of speech.models for this', self::INVALID_PARAMS);
+        }
+        return $ref;
     }
 
     /**

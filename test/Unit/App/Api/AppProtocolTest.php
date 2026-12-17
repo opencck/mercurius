@@ -413,8 +413,8 @@ final class AppProtocolTest extends TestCase {
         $this->protocol->useDictation(new \OpenCCK\App\Api\AppDictation(
             $this->files,
             $this->messenger,
-            static function (Member $m, string $bytes, string $name) use (&$heard, $answer): ?string {
-                $heard[] = $bytes;
+            static function (Member $m, string $bytes, string $name, ?string $model) use (&$heard, $answer): ?string {
+                $heard[] = $model === null ? $bytes : $model . ':' . $bytes;
                 return $answer;
             },
             static fn(Member $m): bool => $allowed,
@@ -527,6 +527,54 @@ final class AppProtocolTest extends TestCase {
         self::assertSame(-32004, $this->refusal($this->oleg, 'speech.stream.audio', ['stream' => $id, 'pcm' => 'AAA='])[0], 'a stream of another member');
         self::assertSame(['text' => 'раз два три'], $this->result($this->vera, 'speech.stream.close', ['stream' => $id]));
         self::assertSame(-32004, $this->refusal($this->vera, 'speech.stream.close', ['stream' => $id])[0]);
+    }
+
+    /** spec: brief/client-app.md#выбор-модели-диктовки */
+    public function testTheMemberDictatesWithAModelOfTheirList(): void {
+        $heard = [];
+        $this->dictation($heard);
+        $opened = [];
+        $this->protocol->useSpeechStreams(new \OpenCCK\App\Api\AppSpeechStreams(
+            static fn(): string => 'parakeet:unified-asr-0.6b',
+            static function (Member $m, string $ref) use (&$opened): \OpenCCK\Infrastructure\Media\SpeechStream {
+                $opened[] = $ref;
+                return new class implements \OpenCCK\Infrastructure\Media\SpeechStream {
+                    public function push(string $pcm): void {}
+                    public function partial(): string {
+                        return '';
+                    }
+                    public function finish(\Amp\Cancellation $cancellation): string {
+                        return 'готово';
+                    }
+                    public function cancel(): void {}
+                };
+            },
+            static fn(Member $m): bool => true,
+            static function (string $ref, int $ms, ?string $error): void {},
+            new NullLogger(),
+        ));
+        $this->protocol->useSpeechModels(new \OpenCCK\App\Api\AppSpeechModels(
+            static fn(Member $m): array => ['openrouter:openai/whisper-1', 'nemotron:asr-streaming-0.6b'],
+            static fn(string $ref): bool => str_starts_with($ref, 'nemotron:') || str_starts_with($ref, 'parakeet:'),
+            static fn(): string => 'parakeet:unified-asr-0.6b',
+        ));
+        self::assertContains('dictation.models', $this->features());
+        $list = $this->result($this->vera, 'speech.models', []);
+        self::assertSame('parakeet:unified-asr-0.6b', $list['default'] ?? null);
+        $byId = array_column((array) ($list['models'] ?? []), 'traits', 'id');
+        self::assertSame(['file'], $byId['openrouter:openai/whisper-1'] ?? null);
+        self::assertSame(['file', 'stream'], $byId['nemotron:asr-streaming-0.6b'] ?? null);
+
+        self::assertSame(-32602, $this->refusal($this->vera, 'speech.stream.open', ['model' => 'openrouter:openai/whisper-1'])[0], 'a model without a stream');
+        self::assertSame(-32602, $this->refusal($this->vera, 'speech.stream.open', ['model' => 'openai:not-on-the-list'])[0]);
+        $this->result($this->vera, 'speech.stream.open', ['model' => 'nemotron:asr-streaming-0.6b']);
+        $this->result($this->vera, 'speech.stream.open', []);
+        self::assertSame(['nemotron:asr-streaming-0.6b', 'parakeet:unified-asr-0.6b'], $opened, 'the chosen model, then the server\'s');
+
+        $own = 'ws:p' . $this->vera->id;
+        $id = $this->uploaded($this->vera, ['chat' => $own, 'name' => 'd.webm', 'size' => 5, 'mime' => 'audio/webm', 'dictation' => true], 'sound');
+        $this->result($this->vera, 'speech.text', ['file' => $id, 'model' => 'openrouter:openai/whisper-1']);
+        self::assertSame(['openrouter:openai/whisper-1:sound'], $heard);
     }
 
     public function testADictationFollowsTheWayOfTheMemberAndTheModels(): void {

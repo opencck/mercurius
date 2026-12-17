@@ -32,8 +32,8 @@ final class AppDictation {
     public const PER_MINUTE = 20;
 
     /**
-     * @param Closure(Member, string, string): ?string $recognize the text of a sound (its bytes and name); null — no model
-     *     of speech answered
+     * @param Closure(Member, string, string, ?string): ?string $recognize the text of a sound (its bytes, name and the
+     *     model the device chose, null — the server's order); null — no model of speech answered
      * @param Closure(Member): bool $allowed whether the member's way for voice lets speech be recognised
      */
     public function __construct(
@@ -50,7 +50,7 @@ final class AppDictation {
      * @return string|null the text (masked, bounded); null — no model of speech answered
      * @throws AppChatError not_found (no such dictation of the member), forbidden (the member turned speech off)
      */
-    public function text(Member $m, string $upload): ?string {
+    public function text(Member $m, string $upload, ?string $model = null): ?string {
         $file = $this->files->dictation($upload, $m->id) ?? throw new AppChatError(AppChatError::NOT_FOUND);
         if (!($this->allowed)($m)) {
             $this->files->dropped($upload);
@@ -63,7 +63,7 @@ final class AppDictation {
         if ($taken === null || strlen($taken['bytes']) > self::BYTES_MAX) {
             throw new AppChatError(AppChatError::NOT_FOUND);
         }
-        $text = ($this->recognize)($m, $taken['bytes'], $taken['name']);
+        $text = ($this->recognize)($m, $taken['bytes'], $taken['name'], $model);
         // the length only: what the member said stays out of the journal
         $this->logger->info('App dictation', ['member' => $m->id, 'bytes' => strlen($taken['bytes']), 'chars' => $text === null ? null : mb_strlen($text)]);
         return $text === null ? null : SecretMasker::mask(mb_substr(trim($text), 0, self::TEXT_MAX));

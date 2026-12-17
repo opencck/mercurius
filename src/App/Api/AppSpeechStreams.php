@@ -65,11 +65,12 @@ final class AppSpeechStreams {
      *
      * @throws AppChatError forbidden (the member turned speech off), not_found (no model takes a stream or it did not open)
      */
-    public function open(Member $m, int $device): string {
+    public function open(Member $m, int $device, ?string $model = null): string {
         if (!($this->allowed)($m)) {
             throw new AppChatError(AppChatError::FORBIDDEN);
         }
-        $ref = ($this->model)() ?? throw new AppChatError(AppChatError::NOT_FOUND);
+        // spec: brief/client-app.md#выбор-модели-диктовки — the model the device chose, checked by the caller
+        $ref = $model ?? ($this->model)() ?? throw new AppChatError(AppChatError::NOT_FOUND);
         foreach ($this->streams as $id => $s) {
             if ($s['device'] === $device) {
                 $this->drop($id, 'replaced');
