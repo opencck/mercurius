@@ -30,6 +30,8 @@ final class ServiceReport {
         'nemotron' => 'NEMOTRON_TOKEN',
         // spec: brief/internet.md#сервис-parakeet-без-настройки — Parakeet and Nemotron models on this host
         'parakeet' => 'PARAKEET_TOKEN',
+        // spec: brief/internet.md#сервис-voiceprint-без-настройки — who speaks and whose voice, on this host
+        'voiceprint' => 'VOICEPRINT_TOKEN',
         // spec: brief/models.md#локальные-модели — local models of the owner, the provider llamacpp
         'llama' => 'LLAMA_TOKEN',
         // spec: brief/channels.md#здоровье-локального-сервера-bot-api — up while the bot answers through it

@@ -19,6 +19,7 @@ use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Infrastructure\Config\MediaSettings;
 use OpenCCK\Infrastructure\Media\DocsService;
+use OpenCCK\Infrastructure\Media\VoiceprintService;
 use OpenCCK\Infrastructure\Media\MediaModels;
 use OpenCCK\Infrastructure\Media\VideoService;
 use OpenCCK\Infrastructure\Services\ServiceModules;
@@ -40,7 +41,7 @@ final class MediaToolTest extends AsyncTestCase {
      * @param array<string, string> $env
      * @param array<string, array{int, array<non-empty-string, string>, string}> $responses
      */
-    private function tool(array $env, array $responses = [], bool $video = false, bool $docs = false): MediaTool {
+    private function tool(array $env, array $responses = [], bool $video = false, bool $docs = false, bool $voices = false): MediaTool {
         $this->sandbox = new FakeSandbox();
         $this->http = new FakeHttpClient($responses);
         $settings = MediaSettings::fromEnv($env);
@@ -53,8 +54,12 @@ final class MediaToolTest extends AsyncTestCase {
         if ($docs) {
             $modules->add(DocsService::MODULE, 'http://media-docs:8092', 'token-0123456789abcdef');
         }
+        if ($voices) {
+            $modules->add(VoiceprintService::MODULE, 'http://voiceprint:8000', 'token-0123456789abcdef');
+        }
         $modules->check();
-        return new MediaTool($this->sandbox, $models, new MediaPrefs(new InMemoryMediaPrefRepository(), $settings), new VideoService($client, $modules), new DocsService($client, $modules));
+        $known = static fn(int $member): array => [[['id' => 'voice:5', 'vector' => array_fill(0, 192, 0.1)]], ['voice:5' => 'Анна']];
+        return new MediaTool($this->sandbox, $models, new MediaPrefs(new InMemoryMediaPrefRepository(), $settings), new VideoService($client, $modules), new DocsService($client, $modules), new VoiceprintService($client, $modules), $known);
     }
 
     private static function context(): ToolContext {
@@ -93,6 +98,46 @@ final class MediaToolTest extends AsyncTestCase {
         $this->sandbox->files[1]['inbox/lecture.mp3'] = 'MP3';
 
         self::assertStringContainsString('Длинная лекция о котах.', $tool->execute(['action' => 'transcribe', 'path' => 'inbox/lecture.mp3'], self::context())->content);
+    }
+
+    public function testSpeechBySpeakersWithAKnownVoiceNamed(): void {
+        $heard = ['text' => 'Привет всем. Здравствуй.', 'words' => [
+            ['word' => 'Привет', 'start' => 0.1, 'end' => 0.5], ['word' => 'всем.', 'start' => 0.6, 'end' => 0.9],
+            ['word' => 'Здравствуй.', 'start' => 1.3, 'end' => 1.9],
+        ]];
+        $voices = ['duration' => 2.0, 'speakers' => 2, 'segments' => [
+            ['start' => 0.0, 'end' => 1.0, 'speaker' => 0, 'id' => 'voice:5', 'score' => 0.8],
+            ['start' => 1.2, 'end' => 2.0, 'speaker' => 1],
+        ]];
+        $tool = $this->tool(['PARAKEET_TOKEN' => 'token-0123456789abcdef', 'MEDIA_SPEECH_MODELS' => 'parakeet:unified-asr-0.6b'], [
+            'http://parakeet:8000/v1/audio/transcriptions' => [200, [], json_encode($heard, JSON_THROW_ON_ERROR)],
+            'http://voiceprint:8000/health' => [200, [], '{"status":"ok"}'],
+            'http://voiceprint:8000/v1/diarize' => [200, [], json_encode($voices, JSON_THROW_ON_ERROR)],
+        ], voices: true);
+        $this->sandbox->files[1]['inbox/talk.ogg'] = 'OGG';
+
+        $result = $tool->execute(['action' => 'transcribe', 'path' => 'inbox/talk.ogg', 'speakers' => true], self::context());
+
+        self::assertFalse($result->isError, $result->content);
+        self::assertStringContainsString("[00:00] Анна: Привет всем.\n[00:01] ", $result->content);
+        self::assertStringContainsString(': Здравствуй.', $result->content);
+        $toSpeech = array_search('POST http://parakeet:8000/v1/audio/transcriptions', $this->http->requested, true);
+        self::assertIsInt($toSpeech);
+        self::assertStringContainsString('verbose_json', $this->http->bodies[$toSpeech]);
+        $toVoices = array_search('POST http://voiceprint:8000/v1/diarize', $this->http->requested, true);
+        self::assertIsInt($toVoices);
+        self::assertStringContainsString('"id":"voice:5"', $this->http->bodies[$toVoices], 'the known voices go with the request');
+    }
+
+    public function testSpeechBySpeakersWithoutTheVoiceprintModuleSaysWhy(): void {
+        $tool = $this->tool(['MEDIA_SPEECH_MODELS' => 'openrouter:openai/whisper-1'], ['https://openrouter.ai/api/v1/audio/transcriptions' => [200, [], '{"text":"Апорт!"}']]);
+        $this->sandbox->files[1]['a.mp3'] = 'MP3';
+
+        $result = $tool->execute(['action' => 'transcribe', 'path' => 'a.mp3', 'speakers' => true], self::context());
+
+        self::assertFalse($result->isError);
+        self::assertStringContainsString('Апорт!', $result->content);
+        self::assertStringContainsString('voiceprint', $result->content);
     }
 
     public function testAVideoWithoutAVideoModelGoesByFramesAndSpeechOfTheVideoModule(): void {

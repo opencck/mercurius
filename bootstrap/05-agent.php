@@ -144,6 +144,9 @@ $serviceModules->add(\OpenCCK\Infrastructure\Llm\Claude\ClaudeSubscription::MODU
 // spec: brief/models.md#google-по-подписке — the module of the Google Antigravity plan: its health is the health of the CLI
 $serviceModules->add(\OpenCCK\Infrastructure\Llm\Antigravity\AntigravitySubscription::MODULE, $antigravityUrl, $antigravityToken);
 $docsService = new \OpenCCK\Infrastructure\Media\DocsService(HttpClients::create(), $serviceModules);
+// spec: brief/internet.md#сервис-voiceprint-без-настройки — who speaks and whose voice: used while it answers
+$serviceModules->add(\OpenCCK\Infrastructure\Media\VoiceprintService::MODULE, \OpenCCK\Infrastructure\Config\MediaSettings::moduleUrl($_ENV, \OpenCCK\Infrastructure\Media\VoiceprintService::MODULE), \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'VOICEPRINT_TOKEN'));
+$voiceprintService = new \OpenCCK\Infrastructure\Media\VoiceprintService(HttpClients::create(), $serviceModules);
 $tools->withServices($serviceModules->up(...));
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::defer(static function () use ($serviceModules): void {
     $serviceModules->check();
@@ -409,7 +412,7 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
 if ($sandbox !== null) {
     $videoTimeout = max(10, min(1800, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_TIMEOUT') ?? 120)));
     $videoService = new \OpenCCK\Infrastructure\Media\VideoService(HttpClients::create(), $serviceModules, $videoTimeout);
-    $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaTool($sandbox, $mediaModels, $mediaPrefs, $videoService, $docsService));
+    $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaTool($sandbox, $mediaModels, $mediaPrefs, $videoService, $docsService, $voiceprintService));
     // spec: brief/models.md#генерация-речи — a speech in WAV becomes a voice message (Ogg/Opus) while media-video works
     $mediaModels->useOpus(static fn(string $wav, \Amp\Cancellation $c): ?string => $videoService->up() ? $videoService->audio($wav, 'ogg', $c) : null);
     // spec: brief/models.md#генерация-картинок — the image category: offered only while it has a model (asked at each request)

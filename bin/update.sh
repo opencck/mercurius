@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 # Сабмодули, нужные для работы; референсы (references/) на сервере не нужны.
 MODULES="packages/llm packages/connectors packages/messenger packages/messenger-slack packages/messenger-telegram packages/search packages/i18n packages/mcp-client packages/memory packages/peer packages/device packages/todo mcp/mail mcp/ssh mcp/gemini-api services/browser \
-services/telegram-bot-api services/web services/media-video services/media-docs services/claude-code services/antigravity services/whisper services/nemotron services/parakeet services/llama skills/skill-creator skills/memory-file skills/context-compact"
+services/telegram-bot-api services/web services/media-video services/media-docs services/claude-code services/antigravity services/whisper services/nemotron services/parakeet services/voiceprint services/llama skills/skill-creator skills/memory-file skills/context-compact"
 PROJECT="$(grep -E '^COMPOSE_PROJECT_NAME=' .env | cut -d= -f2-)"
 PROJECT="${PROJECT:-mercurius}"
 
@@ -30,9 +30,9 @@ git submodule update --init --depth 1 $MODULES
 after="$(git rev-parse --short HEAD)"
 echo "update: $before → $after"
 
-# Модели модулей whisper, nemotron, parakeet и llama пишут пользователи их контейнеров, как профили браузера — каталоги
+# Модели модулей whisper, nemotron, parakeet, voiceprint и llama пишут пользователи их контейнеров, как профили браузера — каталоги
 # с правами 1777
-chmod 1777 storage/whisper storage/nemotron storage/parakeet storage/llama 2>/dev/null || true
+chmod 1777 storage/whisper storage/nemotron storage/parakeet storage/voiceprint storage/llama 2>/dev/null || true
 # --wait: до здоровья сервисов с проверкой здоровья; ошибка запуска — ненулевой выход
 # the commit goes into the image: the archive of the agent names it (spec: brief/operations.md#экспорт-и-импорт-агента)
 APP_COMMIT="$(git rev-parse --short HEAD)" docker compose up -d --build --remove-orphans --wait

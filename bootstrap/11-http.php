@@ -320,6 +320,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
             // spec: brief/internet.md#сервис-nemotron-без-настройки — the same of the module that hears while one speaks
             // spec: brief/internet.md#сервис-parakeet-без-настройки — its own text: parakeet or nemotron
             . ($spoken === null ? '' : "\n" . sprintf(\Mercurius\I18n\t('self.modules.' . explode(':', $spoken, 2)[0]), $spoken, implode(', ', $mediaSettings->models('speech')), $speechStreamModel() ?? '—'))
+            // spec: brief/internet.md#сервис-voiceprint-без-настройки — voices, while the module answers
+            . ($serviceModules->up(\OpenCCK\Infrastructure\Media\VoiceprintService::MODULE) ? "\n" . \Mercurius\I18n\t('self.modules.voiceprint') : '')
             // spec: brief/memory.md#страж-потерь — sleep runs while a model is listed for it; the guard always
             . "\n" . ($sleepModels() === [] ? \Mercurius\I18n\t('self.modules.sleep_off') : sprintf(\Mercurius\I18n\t('self.modules.sleep_on'), implode(', ', $sleepModels()))
                 . ' ' . \Mercurius\I18n\t($settingsService->current('MEMORY_SLEEP_TRANSLATE') === '1' ? 'self.modules.sleep_translate_on' : 'self.modules.sleep_translate_off')

@@ -461,6 +461,53 @@ final class MediaModels {
     }
 
     /**
+     * Speech with the time of each word, where the model's API gives it (`verbose_json` of the OpenAI form at the
+     * model's own address — the speech modules of this host, the owner's endpoints, OpenAI); elsewhere the text alone.
+     *
+     * spec: brief/internet.md#сервис-voiceprint-без-настройки — words with their time are glued with the voices
+     */
+    public function transcribeWords(string $ref, string $bytes, string $fileName, MediaCall $call): MediaAnswer {
+        $prefix = strstr($ref, ':', true);
+        if (!in_array($prefix, ['custom', ModelRef::OPENAI, ...array_keys(MediaSettings::MODULES)], true)) {
+            return $this->transcribe($ref, $bytes, $fileName, $call);
+        }
+        $target = $this->target($ref);
+        if (is_string($target)) {
+            return new MediaAnswer(null, $target, $ref);
+        }
+        [$base, $model, $key] = $target;
+        $form = new Form();
+        $form->addField('model', $model);
+        $form->addField('response_format', 'verbose_json');
+        $form->addField('timestamp_granularities[]', 'word');
+        $form->addStream('file', BufferedContent::fromString($bytes, 'application/octet-stream'), $fileName);
+        $request = new Request($base . '/audio/transcriptions', 'POST');
+        $request->setBody($form);
+        $words = [];
+        $answer = $this->send($request, $key, $ref, 'media-speech', $call, static function (array $data) use (&$words): ?string {
+            $words = self::words($data['words'] ?? null);
+            return isset($data['text']) && is_string($data['text']) ? $data['text'] : null;
+        });
+        return new MediaAnswer($answer->text, $answer->error, $answer->model, $answer->text === null ? [] : $words);
+    }
+
+    /**
+     * Words with their time from an answer of the OpenAI form; what does not fit is left out.
+     *
+     * @return list<array{word: string, start: float, end: float}>
+     */
+    public static function words(mixed $raw): array {
+        $words = [];
+        /** @var mixed $w */
+        foreach (is_array($raw) ? $raw : [] as $w) {
+            if (is_array($w) && isset($w['word']) && is_string($w['word']) && is_numeric($w['start'] ?? null) && is_numeric($w['end'] ?? null) && trim($w['word']) !== '') {
+                $words[] = ['word' => trim($w['word']), 'start' => (float) $w['start'], 'end' => (float) $w['end']];
+            }
+        }
+        return $words;
+    }
+
+    /**
      * Speech heard by a speech-to-text model of OpenRouter: its endpoint takes the audio as base64 in JSON, not as the
      * form of OpenAI, and reports the cost.
      *

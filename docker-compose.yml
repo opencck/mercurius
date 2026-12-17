@@ -283,8 +283,45 @@ services:
     mem_limit: ${PARAKEET_MEMORY:-6g}
     pids_limit: 256
     read_only: true
+    cap_drop: [ALL]
     tmpfs:
       - /tmp:size=256m
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - internal
+
+  # Optional module voiceprint (module mercurius-voiceprint in services/voiceprint, COMPOSE_PROFILES=voiceprint,
+  # VOICEPRINT_TOKEN): who speaks when and whose voice it is, on this host on the CPU (Rust, parakeet-rs: Nemotron-3
+  # Diarization and CAM++ voiceprints). Next to any speech model; the app glues the text with the voices. Stateless:
+  # known voices go with each request. The models (about 430 MB) are downloaded once to storage/voiceprint.
+  # spec: brief/internet.md#сервис-voiceprint-без-настройки
+  voiceprint:
+    profiles: ["voiceprint"]
+    build:
+      context: services/voiceprint
+    image: mercurius-voiceprint:${APP_VERSION:-dev}
+    restart: unless-stopped
+    environment:
+      VOICEPRINT_TOKEN: ${VOICEPRINT_TOKEN:-}
+      VOICEPRINT_THREADS: ${VOICEPRINT_THREADS:-4}
+      VOICEPRINT_INSTANCES: ${VOICEPRINT_INSTANCES:-2}
+      VOICEPRINT_THRESHOLD: ${VOICEPRINT_THRESHOLD:-50}
+      VOICEPRINT_LATENCY: ${VOICEPRINT_LATENCY:-low}
+    volumes:
+      - ./storage/voiceprint:/models
+    # two diarization models and the voiceprint model take about 1 GB
+    mem_limit: ${VOICEPRINT_MEMORY:-3g}
+    pids_limit: 256
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:size=64m
     security_opt:
       - no-new-privileges:true
     logging:

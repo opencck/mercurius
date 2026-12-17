@@ -21,6 +21,7 @@ use OpenCCK\Infrastructure\Media\MediaAnswer;
 use OpenCCK\Infrastructure\Media\MediaCall;
 use OpenCCK\Infrastructure\Media\MediaModels;
 use OpenCCK\Infrastructure\Media\VideoService;
+use OpenCCK\Infrastructure\Media\VoiceprintService;
 
 use function Mercurius\I18n\t;
 
@@ -33,6 +34,8 @@ use function Mercurius\I18n\t;
  * spec: brief/internet.md#инструмент-media — the media tool
  * ref: references/hermes-agent/tools/vision_tools.py@e96221fa:L1-L7 — hermes has vision_analyze and video_analyze; here
  *      one tool for every kind, over the owner's list of models
+ * spec: brief/internet.md#сервис-voiceprint-без-настройки — speech with its speakers: on request, while the voiceprint
+ *      service answers
  */
 final class MediaTool extends SandboxTool implements ReadsOutside {
     public const NAME = 'media';
@@ -43,6 +46,9 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
         private readonly MediaPrefs $prefs,
         private readonly ?VideoService $video = null,
         private readonly ?DocsService $docs = null,
+        private readonly ?VoiceprintService $voices = null,
+        /** @var ?\Closure(int): array{list<array{id: string, vector: list<float>}>, array<string, string>} the known voices a member may hear named: their prints and id => name */
+        private readonly ?\Closure $known = null,
     ) {
         parent::__construct($sandbox);
     }
@@ -56,6 +62,7 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
                 'question' => ['type' => 'string', 'maxLength' => 2000, 'description' => t('tool.media.question')],
                 'model' => ['type' => 'string', 'maxLength' => 200, 'description' => t('tool.media.model')],
                 'offset' => ['type' => 'integer', 'minimum' => 0, 'description' => t('tool.media.offset')],
+                'speakers' => ['type' => 'boolean', 'description' => t('tool.media.speakers')],
             ],
             'required' => ['action'],
             'additionalProperties' => false,
@@ -108,11 +115,47 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
         $models = $this->models;
         return match ($model) {
             'vision' => $refs === [] ? self::notSet('vision') : self::answer($models->first($refs, static fn(string $ref): MediaAnswer => $models->look($ref, [['bytes' => $bytes, 'mime' => self::mime($name)]], $question, $call))),
-            'speech' => $refs === [] ? self::notSet('speech') : self::answer($models->first($refs, static fn(string $ref): MediaAnswer => $models->transcribe($ref, $bytes, $name, $call))),
+            'speech' => $refs === [] ? self::notSet('speech') : (($args['speakers'] ?? null) === true
+                ? $this->withSpeakers($context, $refs, $bytes, $name, $call)
+                : self::answer($models->first($refs, static fn(string $ref): MediaAnswer => $models->transcribe($ref, $bytes, $name, $call)))),
             default => $refs !== []
                 ? self::answer($models->first($refs, static fn(string $ref): MediaAnswer => $models->video($ref, $bytes, self::mime($name), $question, $call)))
                 : $this->byFrames($context, $bytes, $question, $asked, $call),
         };
+    }
+
+    /**
+     * Speech with its speakers: the words with their time from the speech model, the voices from the voiceprint
+     * service, glued into turns; known voices the member may hear are named. Without the service or the time of words
+     * — the text alone, with the reason.
+     *
+     * @param non-empty-list<string> $refs
+     */
+    private function withSpeakers(ToolContext $context, array $refs, string $bytes, string $name, MediaCall $call): ToolResult {
+        $models = $this->models;
+        if ($this->voices === null || !$this->voices->up()) {
+            $plain = self::answer($models->first($refs, static fn(string $ref): MediaAnswer => $models->transcribe($ref, $bytes, $name, $call)));
+            return $plain->isError ? $plain : ToolResult::ok($plain->content . "\n\n" . t('tool.media.no_voiceprint'));
+        }
+        $heard = $models->first($refs, static fn(string $ref): MediaAnswer => $models->transcribeWords($ref, $bytes, $name, $call));
+        if ($heard->text === null) {
+            return self::answer($heard);
+        }
+        [$known, $names] = $this->known === null ? [[], []] : ($this->known)($context->member->id);
+        try {
+            $segments = $this->voices->diarize($bytes, $name, $known, $context->cancellation);
+        } catch (\RuntimeException $e) {
+            return ToolResult::ok(sprintf(t('media.intake.by_model'), $heard->model) . "\n" . SecretMasker::mask($heard->text) . "\n\n" . sprintf(t('tool.media.voices_failed'), $e->getMessage()));
+        }
+        $count = count(array_unique(array_column($segments, 'speaker')));
+        if ($heard->words === []) {
+            return ToolResult::ok(sprintf(t('media.intake.by_model'), $heard->model) . "\n" . SecretMasker::mask($heard->text) . "\n\n" . sprintf(t('tool.media.no_word_times'), $count));
+        }
+        $label = static fn(?int $voice, ?string $id): string => $id !== null && isset($names[$id])
+            ? $names[$id]
+            : ($voice === null ? t('tool.media.voice_unknown') : sprintf(t('tool.media.voice'), $voice + 1));
+        $turns = \OpenCCK\App\Agent\Media\SpeakerTurns::turns($heard->words, $segments);
+        return ToolResult::ok(sprintf(t('tool.media.by_voices'), $heard->model, $count) . "\n" . SecretMasker::mask(\OpenCCK\App\Agent\Media\SpeakerTurns::render($turns, $label)));
     }
 
     /** No video model: its frames go to a vision model, its sound to a speech model, both answers together. */
