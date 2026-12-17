@@ -1,16 +1,16 @@
 {
-    "commit": "3e14b04da4cd3d5396768233aaca2f1b7a635d98",
-    "version": "v0.9.3",
+    "commit": "3c138fa2285316d647a130f8390d9385dc24c80e",
+    "version": "v0.10.0",
     "connect": "v0.3.0",
     "sha256": {
-        "mercurius-desktop-0.9.3-linux-amd64.deb": "d285b846726dedbdfa3f7d99f8de4788b28a6b2b477c2570aee29f00d37d593b",
-        "mercurius-desktop-0.9.3-linux-arm64.AppImage": "eb8bf0ba78059e5e3e7429ba2947137ac2d440b2c7da22c849d792c872643ad0",
-        "mercurius-desktop-0.9.3-linux-arm64.deb": "40adf421ad3496320f5994cc2c8c5e17ce7d90b57774ad4547617eef878bb983",
-        "mercurius-desktop-0.9.3-linux-x86_64.AppImage": "5c3414de1803caf29493472c9fd1ddb6306d39d91991959e0d85b231dac4a49d",
-        "mercurius-desktop-0.9.3-mac-arm64.dmg": "6fd4193309b66f318deb7ea38d3764e665fa3399c8f5a15d6431f8d6785934ee",
-        "mercurius-desktop-0.9.3-mac-x64.dmg": "3be97d8195c809bc3ff408e7c3fb18e74c7338bca612a0d9edf5105b41cc2dfc",
-        "mercurius-desktop-0.9.3-win-arm64.exe": "dce24000b2e79d6dfebac32fed8f74b7618137c239d8f2755f7569afcac5f94f",
-        "mercurius-desktop-0.9.3-win-x64.exe": "e2e7f8b0620d4a17f6c53b6af0faa6cd71601540aa20d650d5a5f1fbcab62e44",
-        "mercurius-desktop-0.9.3-win.exe": "e79fb2347f97dd51c63ab28eac8dc42de650a5eca9b223d1e832673ef23d3e30"
+        "mercurius-desktop-0.10.0-linux-amd64.deb": "b125572a14fee896bf3e95a329e915e4cccdfedd7028b1f5ea605f7485023bff",
+        "mercurius-desktop-0.10.0-linux-arm64.AppImage": "ac6cf43b7e74b8b50fd3aacc30aebc39011e34674e3470a14cccc5ff7c1caa4c",
+        "mercurius-desktop-0.10.0-linux-arm64.deb": "24e424d2f83929aa757d1755c2c460b71877db3bf0652d4a9fe7c729c8a187f7",
+        "mercurius-desktop-0.10.0-linux-x86_64.AppImage": "a7affefc52a42cf08179426248b63b52a4734f975cc93166e9a8d1645ed5d832",
+        "mercurius-desktop-0.10.0-mac-arm64.dmg": "99f4270e4ca54ecae9918ea09ee8bb796e81e635e189adcdf5f9b3b07d2e7469",
+        "mercurius-desktop-0.10.0-mac-x64.dmg": "dac32d856665c10d0183aa668c2ce456157828f5da1388c780240ebfdef28853",
+        "mercurius-desktop-0.10.0-win-arm64.exe": "713b4565c76f2f4057f1596e52c6c9ffe7997bfa07b62433a819290c16ff4a95",
+        "mercurius-desktop-0.10.0-win-x64.exe": "8f0da884c044dd1e357952d2e252f1ddc9bb902b42373afc1e6b8f321e0bb56f",
+        "mercurius-desktop-0.10.0-win.exe": "aede028d53b947cbe9c6db709ccadbacfad3baecb17c55afbd01ac889ba86139"
     }
 }
