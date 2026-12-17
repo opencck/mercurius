@@ -126,6 +126,10 @@ final class ConnectCommandTest extends TestCase {
         $pin = json_decode((string) file_get_contents($root . '/clients/tinyasr.json'), true);
         self::assertSame($pin, json_decode((string) file_get_contents($copy), true), 'clients/desktop/tinyasr.json differs from clients/tinyasr.json');
         self::assertIsArray($pin);
-        self::assertMatchesRegularExpression('/^[0-9a-f]{40}$/', (string) ($pin['model']['commit'] ?? ''));
+        $model = $pin['model'] ?? null;
+        self::assertIsArray($model);
+        $commit = $model['commit'] ?? null;
+        self::assertIsString($commit);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{40}$/', $commit, 'the model of a pinned commit of tinyasr');
     }
 }
