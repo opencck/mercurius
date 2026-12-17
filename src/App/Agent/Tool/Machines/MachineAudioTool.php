@@ -79,7 +79,9 @@ final class MachineAudioTool implements Tool, GrantKeyed, PreparesCall, DecidedB
         if (trim(Args::string($args, 'reason') ?? '') === '') {
             return t('tool.machine_audio.need_reason');
         }
-        if (!str_starts_with($policy->mcpContext ?? '', 'member:')) {
+        // a private chat: the member's own context, or the shared context of the agent owners an owner's chat may run in
+        $context = $policy->mcpContext ?? '';
+        if (!str_starts_with($context, 'member:') && $context !== \OpenCCK\Domain\Agent\WorkContext::GLOBAL) {
             return t('tool.machine_audio.private_only');
         }
         $fixed = $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
@@ -153,7 +155,8 @@ final class MachineAudioTool implements Tool, GrantKeyed, PreparesCall, DecidedB
         $this->journal(['event' => 'done', 'exit' => 0, 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)] + $record);
         $path = 'machines/audio-' . date('Ymd-His') . '.wav';
         try {
-            $this->sandbox->put($context->member->id, $limits, $path, $wav, $context->cancellation);
+            // spec: brief/agent-loop.md#папка-контекста — the folder of the run, where send_file reads it
+            $this->sandbox->put(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, $wav, $context->cancellation);
         } catch (Throwable $e) {
             if ($e instanceof CancelledException) {
                 throw $e;

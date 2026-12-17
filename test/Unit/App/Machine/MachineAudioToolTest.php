@@ -104,9 +104,20 @@ final class MachineAudioToolTest extends AsyncTestCase {
     }
 
     /** @param array<string, mixed> $args */
-    private function call(array $args, ?Member $sender = null): ToolResult {
+    private function call(array $args, ?Member $sender = null, string $context = ''): ToolResult {
         $sender ??= $this->agentOwner;
-        return $this->tool->execute($args, new ToolContext(1, 1, $sender, new NullCancellation(), $this->policy($sender), approved: true));
+        return $this->tool->execute($args, new ToolContext(1, 1, $sender, new NullCancellation(), $this->policy($sender, $context), approved: true));
+    }
+
+    /** the private chat of an agent owner may run in the shared context of the owners: the file goes to its folder */
+    public function testThePrivateChatInTheContextOfTheOwnersRecordsIntoItsFolder(): void {
+        $m = $this->machine($this->agentOwner);
+        $args = $this->prepare(['machine' => (string) $m->id, 'seconds' => 1, 'reason' => 'r'], context: 'global');
+        self::assertIsArray($args, is_string($args) ? $args : '');
+        $result = $this->call($args, context: 'global');
+        self::assertFalse($result->isError, $result->content);
+        self::assertCount(1, $this->sandbox->files[0] ?? [], 'the folder of the context, where send_file reads');
+        self::assertSame([], $this->sandbox->files[$this->agentOwner->id] ?? []);
     }
 
     public function testARecordingIsACardAndComesIntoTheOwnFolder(): void {
