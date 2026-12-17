@@ -11,10 +11,12 @@ use Throwable;
 use function Amp\async;
 
 /**
- * Speech recognised while it is spoken by the nemotron module of this host: the sound goes as it is, 16 kHz PCM in
- * binary frames, each event of the module carries the whole text heard so far, and the end gives the whole text.
+ * Speech recognised while it is spoken by a speech module of this host — nemotron or parakeet, which speak one
+ * protocol: the sound goes as it is, 16 kHz PCM in binary frames, each event of the module carries the whole text heard
+ * so far, and the end gives the whole text.
  *
  * spec: brief/internet.md#сервис-nemotron-без-настройки
+ * spec: brief/internet.md#сервис-parakeet-без-настройки
  * ref: references/hermes-agent/tools/transcription_streaming.py@e96221fa:L87-L174 (StreamingSession) — push the sound,
  *      read the partial text, finalize, cancel; hermes has cloud models only, the protocol here is the module's own
  */

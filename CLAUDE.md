@@ -259,7 +259,7 @@
 | `graphify-out/` | нет | Граф знаний, пересобирается командой `/graphify` |
 | `storage/claude-code` | только каталог с `.keep` | Вход владельца агента в подписку Claude: его хранит сам Claude Code сервиса `claude-code` (права 700, хозяин — пользователь из `CLAUDE_CODE_UID`). Не читать, не копировать, не печатать |
 | `storage/antigravity` | только каталог с `.keep` | Вход владельца агента в план Google Antigravity: его хранит сам `agy` сервиса `antigravity` (права 700, хозяин — пользователь из `ANTIGRAVITY_UID`). Не читать, не копировать, не печатать |
-| `storage/app`, `storage/postgres`, `storage/workspace`, `storage/browser`, `storage/whisper`, `storage/nemotron` | только каталоги с `.keep` | Данные контейнеров (решение владельца 2026-11-16 — каталоги проекта, не тома Docker): приложение, база PostgreSQL (`pgdata/`), папки участников на томе песочницы, профили браузера со входами, модели распознавания речи сервисов whisper и nemotron (права 1777: пишет пользователь контейнера) |
+| `storage/app`, `storage/postgres`, `storage/workspace`, `storage/browser`, `storage/whisper`, `storage/nemotron`, `storage/parakeet` | только каталоги с `.keep` | Данные контейнеров (решение владельца 2026-11-16 — каталоги проекта, не тома Docker): приложение, база PostgreSQL (`pgdata/`), папки участников на томе песочницы, профили браузера со входами, модели распознавания речи сервисов whisper, nemotron и parakeet (права 1777: пишет пользователь контейнера) |
 | `.claude/skills/skill-opencck/`, `.claude/skills/graphify/` | нет | Локальные скиллы без своего репозитория |
 
 Значения секретов не выводи в ответах, журнале приложения, коммитах и сообщениях коммитов.

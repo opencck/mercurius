@@ -257,6 +257,44 @@ services:
     networks:
       - internal
 
+  # Optional module parakeet (module mercurius-parakeet in services/parakeet, COMPOSE_PROFILES=parakeet, PARAKEET_TOKEN):
+  # speech to text on this host with NVIDIA Parakeet and Nemotron models on the CPU (Rust, parakeet-rs) — a whole file
+  # by an OpenAI-compatible /v1/audio/transcriptions and a stream of one speech by the same WebSocket as nemotron. The
+  # model (nemotron-labs-unified-asr-0.6b, 25 languages, about 2.5 GB) is downloaded once to storage/parakeet. The
+  # profile and the token are all it takes: while it answers, the agent takes it by itself, before nemotron and whisper.
+  # spec: brief/internet.md#сервис-parakeet-без-настройки
+  parakeet:
+    profiles: ["parakeet"]
+    build:
+      context: services/parakeet
+    image: mercurius-parakeet:${APP_VERSION:-dev}
+    restart: unless-stopped
+    environment:
+      PARAKEET_TOKEN: ${PARAKEET_TOKEN:-}
+      PARAKEET_MODEL: ${PARAKEET_MODEL:-unified-asr-0.6b}
+      PARAKEET_LANGUAGE: ${PARAKEET_LANGUAGE:-auto}
+      PARAKEET_THREADS: ${PARAKEET_THREADS:-4}
+      PARAKEET_STREAMS: ${PARAKEET_STREAMS:-2}
+      PARAKEET_MAX_MB: ${PARAKEET_MAX_MB:-25}
+      PARAKEET_TIMEOUT: ${PARAKEET_TIMEOUT:-300}
+    volumes:
+      - ./storage/parakeet:/models
+    # the model takes about 3 GB in memory
+    mem_limit: ${PARAKEET_MEMORY:-6g}
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - internal
+
   # Optional module llama (COMPOSE_PROFILES=llama, LLAMA_TOKEN): local models of the owner, llama.cpp behind the OpenAI
   # API; the model is downloaded once into storage/llama. Its own repository, a submodule. The provider is llamacpp:.
   # spec: brief/models.md#локальные-модели

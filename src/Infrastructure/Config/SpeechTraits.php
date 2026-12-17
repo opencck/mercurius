@@ -27,6 +27,8 @@ final class SpeechTraits {
     private const KNOWN = [
         // the module of this host: a stream and a whole file
         '~^(?:custom:)?nemotron[:/]~' => [self::FILE, self::STREAM],
+        // spec: brief/internet.md#сервис-parakeet-без-настройки — the Unified model: a whole file and a stream
+        '~^(?:custom:)?parakeet[:/]~' => [self::FILE, self::STREAM],
         // the Realtime API of OpenAI: a stream only
         '~^openai:gpt-live-transcribe~' => [self::STREAM],
         '~^openai:.*realtime~' => [self::STREAM],

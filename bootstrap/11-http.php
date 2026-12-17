@@ -318,7 +318,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
             // spec: brief/internet.md#сервис-whisper-без-настройки — what the running module gives, said at the call
             . ($speech === null ? '' : "\n" . sprintf(\Mercurius\I18n\t('self.modules.whisper'), $speech, implode(', ', $mediaSettings->models('speech'))))
             // spec: brief/internet.md#сервис-nemotron-без-настройки — the same of the module that hears while one speaks
-            . ($spoken === null ? '' : "\n" . sprintf(\Mercurius\I18n\t('self.modules.nemotron'), $spoken, implode(', ', $mediaSettings->models('speech')), $speechStreamModel() ?? '—'))
+            // spec: brief/internet.md#сервис-parakeet-без-настройки — its own text: parakeet or nemotron
+            . ($spoken === null ? '' : "\n" . sprintf(\Mercurius\I18n\t('self.modules.' . explode(':', $spoken, 2)[0]), $spoken, implode(', ', $mediaSettings->models('speech')), $speechStreamModel() ?? '—'))
             // spec: brief/memory.md#страж-потерь — sleep runs while a model is listed for it; the guard always
             . "\n" . ($sleepModels() === [] ? \Mercurius\I18n\t('self.modules.sleep_off') : sprintf(\Mercurius\I18n\t('self.modules.sleep_on'), implode(', ', $sleepModels()))
                 . ' ' . \Mercurius\I18n\t($settingsService->current('MEMORY_SLEEP_TRANSLATE') === '1' ? 'self.modules.sleep_translate_on' : 'self.modules.sleep_translate_off')
@@ -583,18 +584,20 @@ $appProtocol->useDictation(new \OpenCCK\App\Api\AppDictation(
 //      as a socket that became a websocket leaves the pool
 $speechStreamHttp = \OpenCCK\Infrastructure\Http\HttpClients::create($llmSettings->routeUri(), $logger);
 // spec: brief/internet.md#сервис-nemotron-без-настройки — the module of this host is reached directly, not by the models' route
+// spec: brief/internet.md#сервис-parakeet-без-настройки — parakeet speaks the same stream as nemotron
 $speechStreamLocalHttp = \OpenCCK\Infrastructure\Http\HttpClients::create(null, $logger);
-$nemotronToken = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'NEMOTRON_TOKEN');
 $appProtocol->useSpeechStreams(new \OpenCCK\App\Api\AppSpeechStreams(
     $speechStreamModel,
-    static function (\OpenCCK\Domain\Entity\Member $m, string $ref) use ($speechStreamHttp, $speechStreamLocalHttp, $openAiKey, $nemotronToken): \OpenCCK\Infrastructure\Media\SpeechStream {
-        if (str_starts_with($ref, \OpenCCK\Infrastructure\Config\MediaSettings::NEMOTRON . ':')) {
-            return new \OpenCCK\Infrastructure\Media\NemotronSpeechStream(\OpenCCK\Infrastructure\Media\AmpSpeechSocket::open(
-                $speechStreamLocalHttp,
-                \OpenCCK\Infrastructure\Media\NemotronSpeechStream::url(\OpenCCK\Infrastructure\Config\MediaSettings::moduleUrl($_ENV, \OpenCCK\Infrastructure\Config\MediaSettings::NEMOTRON)),
-                ['Authorization' => 'Bearer ' . (string) $nemotronToken],
-                new \Amp\TimeoutCancellation(10),
-            ));
+    static function (\OpenCCK\Domain\Entity\Member $m, string $ref) use ($speechStreamHttp, $speechStreamLocalHttp, $openAiKey): \OpenCCK\Infrastructure\Media\SpeechStream {
+        foreach (\OpenCCK\Infrastructure\Config\MediaSettings::STREAM_MODULES as $module) {
+            if (str_starts_with($ref, $module . ':')) {
+                return new \OpenCCK\Infrastructure\Media\NemotronSpeechStream(\OpenCCK\Infrastructure\Media\AmpSpeechSocket::open(
+                    $speechStreamLocalHttp,
+                    \OpenCCK\Infrastructure\Media\NemotronSpeechStream::url(\OpenCCK\Infrastructure\Config\MediaSettings::moduleUrl($_ENV, $module)),
+                    ['Authorization' => 'Bearer ' . (string) \OpenCCK\Infrastructure\Config\Env::raw($_ENV, strtoupper($module) . '_TOKEN')],
+                    new \Amp\TimeoutCancellation(10),
+                ));
+            }
         }
         $socket = \OpenCCK\Infrastructure\Media\AmpSpeechSocket::open(
             $speechStreamHttp,

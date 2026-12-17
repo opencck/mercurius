@@ -111,13 +111,18 @@ final class MediaSettings {
     public const WHISPER = 'whisper';
     /** The endpoint and module name of speech recognition on this host while it is spoken (Nemotron) */
     public const NEMOTRON = 'nemotron';
+    /** The endpoint and module name of speech recognition on this host by Parakeet and Nemotron models (Rust) */
+    public const PARAKEET = 'parakeet';
     /**
      * The speech modules of this host and their default models, in the order they are taken by themselves: the one
      * that takes a stream first.
      *
      * spec: brief/internet.md#модели-речи-и-их-признаки
+     * spec: brief/internet.md#сервис-parakeet-без-настройки — parakeet first, then nemotron, then whisper
      */
-    public const MODULES = [self::NEMOTRON => 'asr-streaming-0.6b', self::WHISPER => 'small'];
+    public const MODULES = [self::PARAKEET => 'unified-asr-0.6b', self::NEMOTRON => 'asr-streaming-0.6b', self::WHISPER => 'small'];
+    /** The speech modules that take a stream, in the order they are taken by themselves */
+    public const STREAM_MODULES = [self::PARAKEET, self::NEMOTRON];
 
     /** @var array<string, string> module => its model, for the modules of this installation that are set up */
     private array $localModels = [];
@@ -170,9 +175,15 @@ final class MediaSettings {
      * The model of this host that recognises speech while it is spoken, while its module answers; null — none now.
      *
      * spec: brief/internet.md#сервис-nemotron-без-настройки
+     * spec: brief/internet.md#сервис-parakeet-без-настройки
      */
     public function localStream(): ?string {
-        return $this->localUp(self::NEMOTRON) ? self::NEMOTRON . ':' . $this->localModels[self::NEMOTRON] : null;
+        foreach (self::STREAM_MODULES as $module) {
+            if ($this->localUp($module)) {
+                return $module . ':' . $this->localModels[$module];
+            }
+        }
+        return null;
     }
 
     /**

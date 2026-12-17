@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * spec: brief/internet.md#модели-речи-и-их-признаки
  * spec: brief/internet.md#сервис-nemotron-без-настройки
+ * spec: brief/internet.md#сервис-parakeet-без-настройки
  */
 final class SpeechModulesTest extends TestCase {
     private const TOKEN = 'nnnnnnnnnnnnnnnnnnnnnnnn';
@@ -77,6 +78,22 @@ final class SpeechModulesTest extends TestCase {
         $named = self::media($env, ['nemotron'], ['nemotron:asr-streaming-0.6b']);
         self::assertSame(['nemotron:asr-streaming-0.6b'], $named->models('speech'));
         self::assertSame(['nemotron:asr-streaming-0.6b'], $named->speechStreams());
+    }
+
+    public function testParakeetTakesTheStreamAndTheFilesBeforeTheOthers(): void {
+        self::assertSame(['file', 'stream'], SpeechTraits::of('parakeet:unified-asr-0.6b'));
+        $env = ['PARAKEET_TOKEN' => self::TOKEN, 'NEMOTRON_TOKEN' => self::TOKEN, 'WHISPER_TOKEN' => self::TOKEN];
+        $all = self::media($env, ['parakeet', 'nemotron', 'whisper']);
+        self::assertSame(['parakeet' => 'unified-asr-0.6b', 'nemotron' => 'asr-streaming-0.6b', 'whisper' => 'small'], $all->localModels());
+        self::assertSame(['parakeet:unified-asr-0.6b'], $all->models('speech'));
+        self::assertSame('parakeet:unified-asr-0.6b', $all->localStream());
+        self::assertSame('http://parakeet:8000/v1', $all->endpoints['parakeet']);
+
+        // parakeet fell: nemotron takes the stream and the files
+        $nemotron = self::media($env, ['nemotron', 'whisper']);
+        self::assertSame('nemotron:asr-streaming-0.6b', $nemotron->localStream());
+        self::assertSame(['nemotron:asr-streaming-0.6b'], $nemotron->models('speech'));
+        self::assertSame('parakeet:big', self::media(['PARAKEET_TOKEN' => self::TOKEN, 'PARAKEET_MODEL' => 'big'], ['parakeet'])->localStream());
     }
 
     /** A module is a provider of the registry under its own name: a word a provider of models already has would be refused. */
