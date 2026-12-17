@@ -22,8 +22,12 @@ use Closure;
 final class AppFileTickets {
     public const UPLOAD = 'upload';
     public const DOWNLOAD = 'download';
+    /** a player asks for parts of one file again and again: the ticket serves many times, until STREAM_TTL */
+    public const STREAM = 'stream';
     /** seconds a ticket lives */
     public const TTL = 300;
+    /** seconds a ticket of a player lives: a long film with pauses */
+    public const STREAM_TTL = 21_600;
     /** live tickets of one device, and of one member on all devices; the oldest of them is dropped past it */
     public const PER_DEVICE = 100;
     public const PER_MEMBER = 100;
@@ -45,8 +49,11 @@ final class AppFileTickets {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
 
-    /** A new ticket: the text that goes into the address. */
-    public function issue(int $deviceId, int $memberId, string $chat, string $direction, string $file): string {
+    /**
+     * A new ticket: the text that goes into the address. A big upload gives its own life: a proxy before the agent may
+     * take the whole file before it passes the first byte.
+     */
+    public function issue(int $deviceId, int $memberId, string $chat, string $direction, string $file, ?int $ttl = null): string {
         $now = ($this->clock)();
         foreach ($this->tickets as $hash => $entry) {
             if ($entry['expires'] <= $now) {
@@ -70,9 +77,23 @@ final class AppFileTickets {
             'chat' => $chat,
             'direction' => $direction,
             'file' => $file,
-            'expires' => $now + (float) self::TTL,
+            'expires' => $now + (float) ($ttl ?? ($direction === self::STREAM ? self::STREAM_TTL : self::TTL)),
         ];
         return $ticket;
+    }
+
+    /**
+     * What a ticket of a player was given for, as often as it asks while the ticket lives; null — any other ticket, which
+     * stays as it is.
+     *
+     * spec: brief/client-app.md#видео-в-чате
+     *
+     * @return array{device: int, member: int, chat: string, direction: string, file: string, expires: float}|null
+     */
+    public function watched(string $ticket): ?array {
+        $entry = preg_match(self::PATTERN, $ticket) === 1 ? $this->tickets[hash('sha256', $ticket)] ?? null : null;
+        return $entry === null || $entry['direction'] !== self::STREAM || $entry['expires'] <= ($this->clock)()
+            || ($this->deviceAlive !== null && !($this->deviceAlive)($entry['device'])) ? null : $entry;
     }
 
     /**

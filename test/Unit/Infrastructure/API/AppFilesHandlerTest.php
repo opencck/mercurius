@@ -111,6 +111,70 @@ final class AppFilesHandlerTest extends AsyncTestCase {
         })());
     }
 
+    /** spec: brief/client-app.md#видео-в-чате */
+    public function testAPlayerReadsAFileByPartsWithOneTicket(): void {
+        $this->files->keep($this->chat, 'm1', 'a.mp4', null, '0123456789');
+        $ticket = $this->tickets->issue(1, $this->vera->id, $this->chat, AppFileTickets::STREAM, 'm1');
+        $ask = function (?string $range) use ($ticket): array {
+            $answer = $this->request('GET', $ticket, headers: $range === null ? [] : ['range' => $range]);
+            return [$answer->getStatus(), $answer->getHeader('content-range'), $answer->getHeader('content-length'), \Amp\ByteStream\buffer($answer->getBody())];
+        };
+        self::assertSame([200, null, '10', '0123456789'], $ask(null));
+        self::assertSame([206, 'bytes 0-9/10', '10', '0123456789'], $ask('bytes=0-'));
+        self::assertSame([206, 'bytes 2-4/10', '3', '234'], $ask('bytes=2-4'));
+        self::assertSame([206, 'bytes 7-9/10', '3', '789'], $ask('bytes=-3'));
+        self::assertSame([206, 'bytes 8-9/10', '2', '89'], $ask('bytes=8-99999'));
+        self::assertSame([200, null, '10', '0123456789'], $ask('bytes=0-1,4-5'), 'several ranges: the whole file');
+        self::assertSame([416, 'bytes */10', null, ''], $ask('bytes=10-'));
+        self::assertSame('bytes', $this->request('GET', $ticket)->getHeader('accept-ranges'));
+
+        $this->now += (float) AppFileTickets::STREAM_TTL + 1.0;
+        self::assertSame(404, $ask('bytes=0-')[0]);
+        $once = $this->downloadTicket('m1');
+        self::assertSame([200, 404], [$this->request('GET', $once)->getStatus(), $this->request('GET', $once)->getStatus()], 'a ticket to save serves once');
+    }
+
+    /** spec: brief/client-app.md#большие-файлы-чатов */
+    public function testABigUploadGoesToTheDiskAndBecomesAFileOfTheChat(): void {
+        $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shelf-' . bin2hex(random_bytes(6));
+        $shelf = new \OpenCCK\App\Api\FileShelf($root, 100_000_000, new NullLogger(), static fn(): ?float => null);
+        $this->files = new AppFiles(shelf: $shelf);
+        $handler = $this->handler();
+        $size = WebsocketMessenger::UPLOAD_MAX + 3;
+        $body = static fn(int $bytes): ReadableIterableStream => new ReadableIterableStream((static function () use ($bytes): \Generator {
+            for ($left = $bytes; $left > 0; $left -= 1_000_000) {
+                yield str_repeat('v', min($left, 1_000_000));
+            }
+        })());
+        try {
+            [, $short] = $this->uploadTicket($size);
+            self::assertSame(400, $this->request('PUT', $short, $body($size - 5), handler: $handler)->getStatus());
+            [, $long] = $this->uploadTicket($size);
+            self::assertSame(413, $this->request('PUT', $long, $body($size + 5), handler: $handler)->getStatus());
+            self::assertSame([], glob($root . '/parts/*'), 'nothing is left of what did not come whole');
+
+            [$id, $ticket] = $this->uploadTicket($size);
+            self::assertSame(204, $this->request('PUT', $ticket, $body($size), handler: $handler)->getStatus());
+            $file = $this->files->claim($id, $this->vera->id, $this->chat);
+            self::assertNotNull($file);
+            self::assertNull($this->files->claim($id, $this->roman->id, $this->chat));
+            $message = $this->messenger->receive($this->chat, 'p' . $this->vera->id, null, (string) json_encode(['type' => 'message', 'files' => [['file_id' => $file]]]));
+            self::assertInstanceOf(\Mercurius\Messenger\IncomingMessage::class, $message);
+            self::assertSame($size, $message->attachments[0]->size ?? null);
+            $this->files->settle($file, $this->chat);
+
+            $stream = $this->tickets->issue(1, $this->vera->id, $this->chat, AppFileTickets::STREAM, $file);
+            $part = $this->request('GET', $stream, headers: ['range' => 'bytes=' . ($size - 2) . '-'], handler: $handler);
+            self::assertSame([206, 'vv'], [$part->getStatus(), \Amp\ByteStream\buffer($part->getBody())]);
+        } finally {
+            $shelf->forgetChat($this->chat);
+            foreach (['parts', sha1(\OpenCCK\App\Api\FileShelf::UPLOAD)] as $dir) {
+                @rmdir($root . '/' . $dir);
+            }
+            @rmdir($root);
+        }
+    }
+
     /** spec: brief/client-app.md#большие-файлы-чатов */
     public function testABigFileGoesFromTheDiskAsAStreamWithItsTypeNameAndSize(): void {
         $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shelf-' . bin2hex(random_bytes(6));

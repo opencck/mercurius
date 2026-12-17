@@ -91,6 +91,40 @@ final class FileShelfTest extends TestCase {
         self::assertSame([false, true], [$shelf->has(FileShelf::FEED, '7:0'), $shelf->has('ws:c2', '1')], 'the age is of the feed only');
     }
 
+    public function testRoomForAComingFileIsTakenAtOnceAndGivenBack(): void {
+        $shelf = $this->shelf(10);
+        $first = $shelf->begin(6);
+        self::assertNotNull($first);
+        self::assertNull($shelf->begin(6), 'two coming files do not both count on the same room');
+        file_put_contents($first, '123456');
+        $shelf->abandon($first);
+        self::assertFileDoesNotExist($first);
+        $second = $shelf->begin(6);
+        self::assertNotNull($second);
+        file_put_contents($second, '123456');
+        self::assertTrue($shelf->adopt($second, FileShelf::UPLOAD, 'u1', 'film.mp4'));
+
+        self::assertTrue($shelf->settle('u1', 'ws:c1'));
+        self::assertFalse($shelf->settle('u1', 'ws:c2'), 'once');
+        self::assertSame(['film.mp4', 6], [$shelf->find('ws:c1', 'u1')['name'] ?? null, $shelf->find('ws:c1', 'u1')['size'] ?? null]);
+        self::assertFalse($shelf->has(FileShelf::UPLOAD, 'u1'));
+    }
+
+    public function testAnUploadNoMessageNamedLeaves(): void {
+        $shelf = $this->shelf();
+        $shelf->put(FileShelf::UPLOAD, 'u1', 'x', 'x');
+        foreach (self::paths($this->root . '/' . sha1(FileShelf::UPLOAD) . '/*') as $file) {
+            touch($file, time() - 13 * 3600);
+        }
+        $dead = $this->root . '/parts/dead';
+        file_put_contents($dead, 'x');
+        $part = $shelf->begin(1);
+        self::assertNotNull($part);
+        $shelf->abandon($part);
+        self::assertFalse($shelf->has(FileShelf::UPLOAD, 'u1'));
+        self::assertFileDoesNotExist($dead, 'what a process that died was writing');
+    }
+
     public function testTheBoundComesFromTheEnvironment(): void {
         self::assertSame([4096 * 1_048_576, 4096 * 1_048_576, 10 * 1_048_576, 0],
             array_map(FileShelf::totalOf(...), [null, 'много', '10', '0']));

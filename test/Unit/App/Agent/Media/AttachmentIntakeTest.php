@@ -224,14 +224,41 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         self::assertSame(1, substr_count($twice->text, '📎'), 'the same file once');
     }
 
-    public function testALocalServerStillGivesTheAgentFilesUpTo25Mb(): void {
+    /** spec: brief/client-app.md#большие-файлы-чатов */
+    public function testABigFileOfALocalServerGoesIntoTheFolderAsAStream(): void {
         // a local Bot API server gives files up to 2000 MB
         $this->messenger->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 2_000_000_000);
         $intake = new AttachmentIntake($this->messenger, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'), maxFile: 200_000_000);
 
-        $result = $intake->intake($this->agentOwner, self::policy(), self::message([self::document('film.mp4', 'big', 30_000_000)]), new NullCancellation());
+        $this->messenger->downloads['big'] = 'FILM';
 
-        self::assertStringContainsString('25 МБ', $result->text, 'the application holds a file in memory: larger ones need streaming');
+        $result = $intake->intake($this->agentOwner, self::policy(), self::message([self::document('film.mp4', 'big', 30_000_000), self::document('gone.mp4', 'gone', 30_000_000)]), new NullCancellation());
+
+        $paths = array_keys($this->sandbox->files[1] ?? []);
+        self::assertCount(1, $paths);
+        self::assertStringEndsWith('/film.mp4', $paths[0]);
+        self::assertStringContainsString('→ ' . $paths[0], $result->text);
+        self::assertStringContainsString('не скачался', $result->text);
+        self::assertSame([], glob(sys_get_temp_dir() . '/intake-*'));
+    }
+
+    /** spec: brief/client-app.md#большие-файлы-чатов */
+    public function testABigUploadOfTheClientAppGoesFromTheDiskOrSaysWhyNot(): void {
+        $file = tempnam(sys_get_temp_dir(), 'big');
+        self::assertIsString($file);
+        file_put_contents($file, 'ARCHIVE');
+        $shelved = static fn(string $chat, string $id): ?string => $chat === '42' && $id === 'up' ? $file : null;
+        $intake = new AttachmentIntake($this->messenger, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'), shelved: $shelved);
+        try {
+            $result = $intake->intake($this->agentOwner, self::policy(), self::message([self::document('a.zip', 'up', 1_500_000_000)]), new NullCancellation());
+            self::assertSame(['ARCHIVE'], array_values($this->sandbox->files[1] ?? []));
+            self::assertStringContainsString('1500', $result->text);
+            $none = $intake->intake($this->agentOwner, self::policy(false), self::message([self::document('a.zip', 'up', 1_500_000_000)]), new NullCancellation());
+            self::assertStringContainsString('нет песочницы', $none->text);
+            self::assertFileExists($file, 'the file of the chat stays');
+        } finally {
+            unlink($file);
+        }
     }
 
     /** spec: brief/channels.md#возможности-мессенджера — a file is not asked of a channel that does not give one so big */

@@ -436,7 +436,7 @@ final class AppProtocol {
             'epoch' => $this->messenger->epoch(),
             'member' => ['id' => $m->id, 'name' => $m->displayName],
             'messengers' => $this->messengers,
-            'limits' => ['text' => AppMessage::TEXT_MAX, 'files' => AppMessage::FILES_MAX, 'page' => AppHistory::PAGE_MAX, 'chats' => AppChat::MAX_OF_MEMBER],
+            'limits' => ($this->files === null ? [] : ['upload' => $this->files->uploadMax()]) + ['text' => AppMessage::TEXT_MAX, 'files' => AppMessage::FILES_MAX, 'page' => AppHistory::PAGE_MAX, 'chats' => AppChat::MAX_OF_MEMBER],
             'rights' => ['agentOwner' => $m->isAgentOwner()],
             // spec: brief/client-app.md#чтения-разделов-управления — the sections of the agent this member opens
             'manage' => $this->manageReads?->sections($m, $this->settingsList !== null) ?? [],
@@ -455,6 +455,8 @@ final class AppProtocol {
                 $this->steps !== null ? 'steps' : null,
                 // a run read by its number, wherever it went: a link of another messenger leads to it
                 $this->steps?->readsRuns() === true ? 'runs' : null,
+                // spec: brief/client-app.md#видео-в-чате — `files.get {stream}`: an address a player reads by parts
+                $this->files !== null ? 'stream' : null,
                 // spec: brief/models.md#команды-model-и-effort — the model and the effort of a chat, for who has the permission
                 $this->chatModel !== null && \OpenCCK\App\Service\ChatChoices::may($m) ? 'model' : null,
                 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — the context of a private chat
@@ -932,6 +934,8 @@ final class AppProtocol {
             $bytes = $this->messenger->download($attachment->fileId, AppFiles::FILE_MAX);
             if ($bytes !== null && $files !== null) {
                 $files->keep($chat, $attachment->fileId, $attachment->fileName, $attachment->mimeType, $bytes);
+            } elseif ($files !== null && ($attachment->size ?? 0) > WebsocketMessenger::UPLOAD_MAX) {
+                $files->settle($attachment->fileId, $chat);
             }
         }
         // spec: brief/client-app.md#секрет-набранный-в-приложении — the value a command carries (/secret, /set of
@@ -1009,7 +1013,7 @@ final class AppProtocol {
                 $file = $this->messenger->takeUpload('p' . $m->id, $id);
                 if ($file !== null) {
                     $this->spent($upload);
-                    $taken[] = $file;
+                    $taken[] = $file + ['id' => $id];
                 }
             }
             return $taken;
@@ -1073,8 +1077,11 @@ final class AppProtocol {
         $this->writable($m, $chat, 'upload');
         $name = AppFiles::cleanName(self::string($p, 'name', 4096)) ?? throw new RpcError('name: a file name', self::INVALID_PARAMS);
         $size = self::int($p, 'size', 1);
-        if ($size > WebsocketMessenger::UPLOAD_MAX) {
-            throw new RpcError(sprintf('size: 1 to %d', WebsocketMessenger::UPLOAD_MAX), self::INVALID_PARAMS);
+        // spec: brief/client-app.md#большие-файлы-чатов — up to what the disk of the agent and the messenger of a place take
+        $place = $this->place($chat);
+        $max = min($files->uploadMax(), $place === null ? PHP_INT_MAX : $this->places?->uploadLimit($place) ?? PHP_INT_MAX);
+        if ($size > $max) {
+            throw new RpcError(sprintf('size: 1 to %d', $max), self::INVALID_PARAMS);
         }
         $mime = null;
         if (array_key_exists('mime', $p) && $p['mime'] !== null) {
@@ -1084,6 +1091,9 @@ final class AppProtocol {
             }
         }
         [$voice, $duration] = self::sound($p, $mime);
+        if (($voice || $duration !== null) && $size > WebsocketMessenger::UPLOAD_MAX) {
+            throw new RpcError(sprintf('voice: at most %d bytes', WebsocketMessenger::UPLOAD_MAX), self::INVALID_PARAMS);
+        }
         // spec: brief/client-app.md#диктовка-удержанием-пробела — a dictation: a sound for the input, small, never a file of a message
         $dictation = self::bool($p, 'dictation', false);
         if ($dictation && ($mime === null || !str_starts_with($mime, 'audio/') || $size > AppDictation::BYTES_MAX || $voice)) {
@@ -1091,7 +1101,7 @@ final class AppProtocol {
         }
         // one member cannot spend the memory of all: past their budget of uploads it is a bound, like too many calls
         $id = $files->expect($m->id, $chat, $name, $mime, $size, $voice, $duration, $dictation) ?? throw new RpcError('too many uploads', self::LIMIT);
-        return ['file' => $id, 'url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $chat, AppFileTickets::UPLOAD, $id)];
+        return ['file' => $id, 'url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $chat, AppFileTickets::UPLOAD, $id, $size > WebsocketMessenger::UPLOAD_MAX ? WebsocketMessenger::BIG_TTL : null)];
     }
 
     /**
@@ -1211,7 +1221,9 @@ final class AppProtocol {
         // spec: brief/client-app.md#большие-файлы-чатов — a big file is on the disk, whole
         $shelved = $place === null ? $files->shelved($chat, $file) !== null : $this->places?->shelved($place, $file) === true;
         if ($place !== null && $this->places !== null && !$shelved && !$files->has($chat, $file)) {
-            $found = $this->places->file($place, $file);
+            // a file too big for the memory is brought from its messenger onto the disk
+            $shelved = $this->places->bring($place, $file);
+            $found = $shelved ? null : $this->places->file($place, $file);
             if ($found !== null) {
                 $files->keep($chat, $file, $found['name'], $found['mime'], $found['bytes']);
             }
@@ -1219,7 +1231,12 @@ final class AppProtocol {
         if (!$shelved && !$files->has($chat, $file)) {
             throw new RpcError('gone', self::NOT_FOUND);
         }
-        return ['url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $chat, AppFileTickets::DOWNLOAD, $file)];
+        // spec: brief/client-app.md#видео-в-чате — a player reads one address many times, by parts
+        $stream = self::bool($p, 'stream', false);
+        if ($stream) {
+            $files->shelve($chat, $file);
+        }
+        return ['url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $chat, $stream ? AppFileTickets::STREAM : AppFileTickets::DOWNLOAD, $file)];
     }
 
     /** @return array{AppFiles, AppFileTickets} */

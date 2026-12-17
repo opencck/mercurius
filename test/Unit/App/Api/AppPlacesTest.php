@@ -507,6 +507,29 @@ final class AppPlacesTest extends TestCase {
         }
     }
 
+    /** spec: brief/client-app.md#большие-файлы-чатов */
+    public function testABigFileOfAPersonIsBroughtFromItsMessengerOntoTheDisk(): void {
+        $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shelf-' . bin2hex(random_bytes(6));
+        $shelf = new \OpenCCK\App\Api\FileShelf($root, 1_000_000_000, new NullLogger(), static fn(): ?float => null);
+        $this->bot->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 2_000_000_000);
+        $this->bot->downloads['BIG'] = 'FILM';
+        $video = static fn(string $id, int $size): \Mercurius\Messenger\Attachment => new \Mercurius\Messenger\Attachment(\Mercurius\Messenger\AttachmentKind::Video, $id, 'film.mp4', 'video/mp4', $size);
+        $this->feed->heard(new IncomingMessage('telegram', self::GROUP, '555', null, 'Гость', '', '5', null, false, new DateTimeImmutable(), 'u5', '7',
+            attachments: [$video('BIG', 500_000_000), $video('GONE', 500_000_000), $video('SMALL', 1000)], isForum: true, threadIsConversation: true));
+        $entry = $this->feedRows->page('telegram', self::GROUP, '7', null, null, null, 10)[0];
+        $places = new AppPlaces($this->feedRows, $this->bot, $this->ws, $this->members, $this->groups, $this->bot->download(...), new NullLogger(), shelf: $shelf);
+        $place = AppPlaces::parse(self::PLACE);
+        self::assertNotNull($place);
+        try {
+            self::assertSame([true, false, false], array_map(fn(int $no): bool => $places->bring($place, $entry->id . ':' . $no), [0, 1, 2]));
+            self::assertSame(4, $shelf->find(\OpenCCK\App\Api\FileShelf::FEED, $entry->id . ':0')['size'] ?? null);
+        } finally {
+            $shelf->forgetChat(\OpenCCK\App\Api\FileShelf::FEED);
+            @rmdir($root . '/parts');
+            @rmdir($root);
+        }
+    }
+
     /** spec: brief/client-app.md#видео-в-чате */
     public function testABigVideoOfTheBotIsTakenFromTheMessengerAndOneNobodyHasIsOnlyNamed(): void {
         $big = str_repeat('x', \OpenCCK\App\Peer\PlaceFeed::FILE_MAX + 1);

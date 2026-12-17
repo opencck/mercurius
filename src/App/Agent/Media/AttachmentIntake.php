@@ -10,10 +10,12 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Mercurius\Messenger\Attachment;
 use Mercurius\Messenger\AttachmentKind;
+use Mercurius\Messenger\FileDownloads;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingMessage;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
+use OpenCCK\App\Agent\Sandbox\StreamsFiles;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use OpenCCK\Domain\Agent\MemberPolicy;
@@ -74,6 +76,8 @@ final class AttachmentIntake {
         private readonly ?MediaPrefs $prefs = null,
         /** the media-docs module: the text of office documents and PDF; null or down — the file is only kept */
         private readonly ?\OpenCCK\Infrastructure\Media\DocsService $docs = null,
+        /** @var (Closure(string, string): ?string)|null where a big file of a chat lies on the disk, by the chat and its id */
+        private readonly ?Closure $shelved = null,
     ) {
         $this->now = $now ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
         $this->maxFile = min($maxFile, self::SANDBOX_MAX);
@@ -114,6 +118,11 @@ final class AttachmentIntake {
                 $blocks[] = $this->line($attachment, $name, null, null) . "\n" . sprintf(t('media.intake.not_downloaded'), sprintf(t('media.intake.too_many'), self::MAX_FILES));
                 continue;
             }
+            $big = $this->big($member, $policy, $limits, $message->chatId, $folder, $attachment, $name, $maxFile, $cancellation);
+            if ($big !== null) {
+                $blocks[] = $big;
+                continue;
+            }
             if ($attachment->size !== null && $attachment->size > $maxFile) {
                 $blocks[] = $this->line($attachment, $name, null, null) . "\n" . sprintf(t('media.intake.not_downloaded'), sprintf(t('media.intake.too_big'), intdiv($maxFile, 1_000_000)));
                 continue;
@@ -146,6 +155,50 @@ final class AttachmentIntake {
                 . "\n" . $this->content($member, $limits, $attachment, $name, $bytes, $path, $cancellation, $call, said: $said);
         }
         return new IntakeResult(implode("\n\n", $blocks), $outside, $said);
+    }
+
+    /**
+     * A file too big for the memory goes from the disk into the folder as a stream, and the agent gets its path: models
+     * read it by the tool `media`, on request. Null — the file is small, or nobody gives it whole.
+     *
+     * spec: brief/client-app.md#большие-файлы-чатов
+     */
+    private function big(Member $member, MemberPolicy $policy, ?SandboxLimits $limits, string $chatId, string $folder, Attachment $attachment, string $name, int $maxFile, Cancellation $cancellation): ?string {
+        if ($attachment->size === null || $attachment->size <= $maxFile) {
+            return null;
+        }
+        $local = $this->shelved === null ? null : ($this->shelved)($chatId, $attachment->fileId);
+        $temporary = null;
+        try {
+            if ($local === null) {
+                if (!$this->messenger instanceof FileDownloads || $limits === null || $attachment->size > \OpenCCK\App\Service\MessengerLimits::of($this->messenger, $chatId)->downloadLimitBytes) {
+                    return null;
+                }
+                $temporary = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'intake-' . bin2hex(random_bytes(8));
+                if (!$this->messenger->downloadTo($attachment->fileId, $temporary, $attachment->size)) {
+                    return $this->line($attachment, $name, null, null) . "\n" . sprintf(t('media.intake.not_downloaded'), t('media.intake.failed'));
+                }
+                $local = $temporary;
+            }
+            if ($limits === null || !$this->sandbox instanceof StreamsFiles) {
+                return $this->line($attachment, $name, null, null) . "\n" . t('media.intake.no_sandbox');
+            }
+            $holder = $policy->holder ?? $member->id;
+            try {
+                $path = $this->free($holder, $limits, $folder, $name, $cancellation);
+                $this->sandbox->putFrom($holder, $limits, $path, $local, $cancellation);
+            } catch (SandboxFailure $e) {
+                $this->logger->notice('Attachment was not kept', ['holder' => $holder, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+                return $this->line($attachment, $name, null, null) . "\n" . sprintf(t('media.intake.not_downloaded'), mb_substr($e->getMessage(), 0, 200));
+            }
+        } finally {
+            if ($temporary !== null) {
+                @unlink($temporary);
+            }
+        }
+        $model = self::MODEL[self::category($attachment)] ?? null;
+        return $this->line($attachment, $name, null, $path)
+            . ($model === null ? '' : "\n" . sprintf(t('media.intake.on_request'), t('media.action.' . $model)));
     }
 
     /** 50 MB of files a message, or one largest file when the channel gives more. */
@@ -291,25 +344,30 @@ final class AttachmentIntake {
             return null;
         }
         try {
-            $taken = [];
-            try {
-                foreach ($this->sandbox->list($holder, $limits, $folder, 1, $cancellation) as $entry) {
-                    $taken[basename($entry['path'])] = true;
-                }
-            } catch (SandboxFailure) {
-                // the folder of the day is not there yet
-            }
-            $number = 1;
-            while (isset($taken[MediaNames::numbered($name, $number)])) {
-                $number++;
-            }
-            $path = $folder . '/' . MediaNames::numbered($name, $number);
+            $path = $this->free($holder, $limits, $folder, $name, $cancellation);
             $this->sandbox->put($holder, $limits, $path, $bytes, $cancellation);
             return $path;
         } catch (SandboxFailure $e) {
             $this->logger->notice('Attachment was not kept', ['holder' => $holder, 'error' => mb_substr($e->getMessage(), 0, 200)]);
             return null;
         }
+    }
+
+    /** A path in the folder nothing lies at yet. */
+    private function free(int $holder, SandboxLimits $limits, string $folder, string $name, Cancellation $cancellation): string {
+        $taken = [];
+        try {
+            foreach ($this->sandbox?->list($holder, $limits, $folder, 1, $cancellation) ?? [] as $entry) {
+                $taken[basename($entry['path'])] = true;
+            }
+        } catch (SandboxFailure) {
+            // the folder of the day is not there yet
+        }
+        $number = 1;
+        while (isset($taken[MediaNames::numbered($name, $number)])) {
+            $number++;
+        }
+        return $folder . '/' . MediaNames::numbered($name, $number);
     }
 
     /** "📎 photo photo-7.jpg, 120 KB, 1280×853 → inbox/2026-11-17/photo-7.jpg" */

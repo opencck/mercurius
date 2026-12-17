@@ -52,6 +52,7 @@ final class AgentOwnersBroadcast implements
     LocationMessenger,
     \Mercurius\Messenger\RightsMessenger,
     FileUploads,
+    \Mercurius\Messenger\FileDownloads,
     ChatCapabilities,
     ChatTypes,
     AnswerStreamMessenger,
@@ -239,6 +240,10 @@ final class AgentOwnersBroadcast implements
 
     public function download(string $fileId, int $maxBytes): ?string {
         return $this->inner->download($fileId, $maxBytes);
+    }
+
+    public function downloadTo(string $fileId, string $path, int $maxBytes): bool {
+        return $this->inner instanceof \Mercurius\Messenger\FileDownloads && $this->inner->downloadTo($fileId, $path, $maxBytes);
     }
 
     public function typing(string $chatId): void {

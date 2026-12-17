@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace OpenCCK\Infrastructure\API\Handler;
 
+use Amp\ByteStream\ReadableIterableStream;
 use Amp\ByteStream\StreamException;
 use Amp\CancelledException;
+use Amp\File\File;
 use Amp\File\FilesystemException;
 use Amp\Http\Server\Request;
 use Amp\Http\Server\RequestHandler;
@@ -17,6 +19,7 @@ use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\App\Api\AppChats;
 use OpenCCK\App\Api\AppFiles;
 use OpenCCK\App\Api\AppFileTickets;
+use OpenCCK\App\Api\FileShelf;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\MemberRepository;
 use Psr\Log\LoggerInterface;
@@ -29,6 +32,7 @@ use function Amp\File\openFile;
  * expired, spent or of the other direction, or its member no longer writing (reading) in the chat, it is 404 with no
  * detail. An upload is read as a stream and cut off past the size it announced or past READ_TIMEOUT; the announced
  * sizes of the uploads read at once are reserved against IN_FLIGHT_MAX, and a member reads at most PER_MEMBER at once.
+ * A big upload goes to the disk instead, and a player reads a file by parts with a ticket that serves many times.
  * A download is a sandboxed attachment of a type the server found by the bytes, never a page.
  *
  * spec: brief/client-app.md#файлы-клиентского-приложения
@@ -52,8 +56,14 @@ final class AppFilesHandler implements RequestHandler {
     ];
     /** bytes of the head of a file the type is found by */
     private const SNIFF = 65_536;
+    /** bytes of a file read from the disk at once */
+    private const CHUNK = 262_144;
+    /** seconds the body of a big upload may be silent */
+    public const BIG_IDLE = 120.0;
 
     private int $inFlight = 0;
+    /** @var array<int, true> members whose big upload is coming now */
+    private array $big = [];
     /** @var array<int, int> uploads being read, by member */
     private array $reading = [];
     /** @var Closure(): float */
@@ -70,6 +80,7 @@ final class AppFilesHandler implements RequestHandler {
         private readonly int $inFlightMax = self::IN_FLIGHT_MAX,
         private readonly float $readTimeout = self::READ_TIMEOUT,
         ?Closure $clock = null,
+        private readonly float $bigIdle = self::BIG_IDLE,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
@@ -80,7 +91,7 @@ final class AppFilesHandler implements RequestHandler {
         /** @var mixed $given */
         $given = is_array($args) ? ($args['ticket'] ?? null) : null;
         $ticket = is_string($given) ? $given : '';
-        return $request->getMethod() === 'PUT' ? $this->put($request, $ticket) : $this->get($ticket);
+        return $request->getMethod() === 'PUT' ? $this->put($request, $ticket) : $this->get($request, $ticket);
     }
 
     private function put(Request $request, string $ticket): Response {
@@ -102,6 +113,9 @@ final class AppFilesHandler implements RequestHandler {
             return self::status(413);
         }
         $memberId = $entry['member'];
+        if ($size > WebsocketMessenger::UPLOAD_MAX) {
+            return $this->putBig($request, $entry, $upload);
+        }
         if (($this->reading[$memberId] ?? 0) >= self::PER_MEMBER) {
             $this->refused($memberId, 'busy');
             return self::status(429);
@@ -140,6 +154,87 @@ final class AppFilesHandler implements RequestHandler {
         return new Response(204, ['cache-control' => 'no-store']);
     }
 
+    /**
+     * A big upload goes to the disk as it comes, by one at a time of a member; it may take hours, but not be silent longer
+     * than BIG_IDLE. The rights are checked again when it is whole.
+     *
+     * spec: brief/client-app.md#большие-файлы-чатов
+     *
+     * @param array{device: int, member: int, chat: string, direction: string, file: string, expires: float} $entry
+     * @param array{member: int, chat: string, name: string, mime: ?string, size: int} $upload
+     */
+    private function putBig(Request $request, array $entry, array $upload): Response {
+        $memberId = $entry['member'];
+        $shelf = $this->files->shelf();
+        if ($shelf === null || isset($this->big[$memberId])) {
+            $this->refused($memberId, 'busy');
+            return self::status(429);
+        }
+        $part = $shelf->begin($upload['size']);
+        if ($part === null) {
+            $this->refused($memberId, 'disk');
+            return self::status(507);
+        }
+        $this->big[$memberId] = true;
+        $whole = false;
+        try {
+            $refused = $this->write($request, $part, $upload['size']);
+            if ($refused !== null) {
+                $this->refused($memberId, $refused[1]);
+                return self::status($refused[0]);
+            }
+            $member = $this->members->find($memberId);
+            if ($member === null || !$this->chats->canWrite($member, $entry['chat']) || $this->files->expected($entry['file']) === null) {
+                $this->refused($memberId, 'rights');
+                return self::status(404);
+            }
+            $id = $this->messenger->nameUpload('p' . $memberId, $upload['name'], $upload['mime'], $upload['size']);
+            $whole = true;
+            if (!$shelf->adopt($part, FileShelf::UPLOAD, $id, $upload['name'])) {
+                return self::status(503);
+            }
+            $this->files->arrived($entry['file'], $id);
+            return new Response(204, ['cache-control' => 'no-store']);
+        } catch (\OverflowException) {
+            $this->refused($memberId, 'budget');
+            return self::status(503);
+        } finally {
+            unset($this->big[$memberId]);
+            if (!$whole) {
+                $shelf->abandon($part);
+            }
+        }
+    }
+
+    /** @return array{int, string}|null the status and the reason when the body did not come whole */
+    private function write(Request $request, string $path, int $size): ?array {
+        $body = $request->getBody();
+        $body->increaseSizeLimit($size + 1);
+        $got = 0;
+        try {
+            $file = openFile($path, 'w');
+            try {
+                while (($chunk = $body->read(new TimeoutCancellation($this->bigIdle, 'the body of an upload is silent'))) !== null) {
+                    $got += strlen($chunk);
+                    if ($got > $size) {
+                        $body->close();
+                        return [413, 'too_large'];
+                    }
+                    $file->write($chunk);
+                }
+            } finally {
+                $file->close();
+            }
+        } catch (CancelledException) {
+            $body->close();
+            return [408, 'timeout'];
+        } catch (StreamException | FilesystemException $e) {
+            $this->logger->warning('A big upload was not written', ['error' => $e->getMessage()]);
+            return [503, 'body'];
+        }
+        return $got === $size ? null : [400, 'short'];
+    }
+
     /** The body, each part through the loop: no more than the announced size, no longer than the deadline. */
     private function read(Request $request, int $size, int $memberId): string|Response {
         $body = $request->getBody();
@@ -170,39 +265,86 @@ final class AppFilesHandler implements RequestHandler {
         return $bytes;
     }
 
-    private function get(string $ticket): Response {
-        $entry = $this->tickets->take($ticket, AppFileTickets::DOWNLOAD);
+    private function get(Request $request, string $ticket): Response {
+        $player = $this->tickets->watched($ticket);
+        $entry = $player ?? $this->tickets->take($ticket, AppFileTickets::DOWNLOAD);
         $member = $entry === null ? null : $this->members->find($entry['member']);
         if ($entry === null || !$member instanceof Member || !$this->chats->canRead($member, $entry['chat'])) {
             return self::status(404);
         }
-        $file = $this->files->get($entry['chat'], $entry['file']);
-        if ($file !== null) {
-            return new Response(200, self::headers(self::type($file['bytes']), $file['name']), $file['bytes']);
-        }
+        $range = $player === null ? null : $request->getHeader('range');
         $big = $this->files->shelved($entry['chat'], $entry['file']);
-        return $big === null ? self::status(404) : $this->stream($big);
+        if ($big !== null) {
+            return $this->stream($big, $player !== null, $range);
+        }
+        $file = $this->files->get($entry['chat'], $entry['file']);
+        if ($file === null) {
+            return self::status(404);
+        }
+        $size = strlen($file['bytes']);
+        [$status, $start, $length, $more] = self::part($range, $size, $player !== null);
+        return $length === 0 && $status === 416 ? new Response(416, $more) : new Response(
+            $status,
+            $more + self::headers(self::type($file['bytes']), $file['name']),
+            $length === $size ? $file['bytes'] : substr($file['bytes'], $start, $length),
+        );
     }
 
     /**
-     * A big file goes from the disk as a stream, never whole in the memory.
+     * What part of a file is asked for, as one range of bytes (RFC 9110, 14); several ranges and a malformed one are
+     * answered with the whole file.
+     *
+     * @return array{int, int, int, array<non-empty-string, string>} the status, the first byte, how many and the headers
+     */
+    private static function part(?string $range, int $size, bool $player): array {
+        $headers = ['content-length' => (string) $size] + ($player ? ['accept-ranges' => 'bytes', 'x-accel-buffering' => 'no'] : []);
+        if ($range === null || $size === 0 || preg_match('/^bytes=(\d{0,15})-(\d{0,15})$/D', trim($range)) !== 1 || trim($range) === 'bytes=-') {
+            return [200, 0, $size, $headers];
+        }
+        [$from, $to] = array_pad(explode('-', substr(trim($range), strlen('bytes=')), 2), 2, '');
+        $start = $from === '' ? max(0, $size - (int) $to) : (int) $from;
+        $end = $from === '' || $to === '' ? $size - 1 : min($size - 1, (int) $to);
+        if ($start >= $size || $start > $end) {
+            return [416, 0, 0, ['content-range' => 'bytes */' . $size, 'cache-control' => 'no-store']];
+        }
+        return [206, $start, $end - $start + 1, ['content-length' => (string) ($end - $start + 1), 'content-range' => sprintf('bytes %d-%d/%d', $start, $end, $size)] + $headers];
+    }
+
+    /**
+     * A big file goes from the disk as a stream, never whole in the memory; a player takes the part it plays.
      *
      * spec: brief/client-app.md#большие-файлы-чатов
      *
      * @param array{path: string, name: string, size: int} $big
      */
-    private function stream(array $big): Response {
+    private function stream(array $big, bool $player, ?string $range): Response {
+        [$status, $start, $length, $more] = self::part($range, $big['size'], $player);
+        if ($status === 416) {
+            return new Response(416, $more);
+        }
         try {
             $file = openFile($big['path'], 'r');
             $head = $file->read(length: self::SNIFF) ?? '';
-            $file->seek(0);
+            $file->seek($start);
         } catch (FilesystemException | StreamException $e) {
             $this->logger->warning('A big file of a chat was not read', ['error' => $e->getMessage()]);
             return self::status(404);
         }
-        $response = new Response(200, self::headers(self::type($head), $big['name']) + ['content-length' => (string) $big['size']], $file);
+        $response = new Response($status, $more + self::headers(self::type($head), $big['name']), new ReadableIterableStream(self::chunks($file, $length)));
         $response->onDispose($file->close(...));
         return $response;
+    }
+
+    /** @return \Generator<int, string> the next `$length` bytes of the file, as they are asked for */
+    private static function chunks(File $file, int $length): \Generator {
+        while ($length > 0) {
+            $chunk = $file->read(length: min($length, self::CHUNK));
+            if ($chunk === null) {
+                return;
+            }
+            $length -= strlen($chunk);
+            yield $chunk;
+        }
     }
 
     /** @return array<non-empty-string, string> */

@@ -202,10 +202,10 @@ final class AppProtocolTest extends TestCase {
             'epoch' => $this->messenger->epoch(),
             'member' => ['id' => $this->vera->id, 'name' => 'Vera'],
             'messengers' => ['ws', 'telegram'],
-            'limits' => ['text' => 65536, 'files' => 10, 'page' => 100, 'chats' => 500],
+            'limits' => ['upload' => 20_000_000, 'text' => 65536, 'files' => 10, 'page' => 100, 'chats' => 500],
             'rights' => ['agentOwner' => false],
             'manage' => [],
-            'features' => ['members', 'bulk', 'share'],
+            'features' => ['members', 'bulk', 'share', 'stream'],
         ], $hello);
         self::assertSame(['agentOwner' => true], $this->result($this->agentOwner, 'app.hello')['rights'] ?? null);
     }

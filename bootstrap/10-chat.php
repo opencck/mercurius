@@ -40,6 +40,7 @@ use Mercurius\Memory\App\MemoryProposals;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\App\Api\FileShelf $fileShelf
  * @var OpenCCK\App\Machine\MachineCards $machineCards
  * @var OpenCCK\App\Machine\MachineCommands $machineCommands
  * @var OpenCCK\App\Machine\MachineHub $machineHub
@@ -299,7 +300,7 @@ $chat = new ChatService(
     $runMessages,
     // spec: brief/internet.md#приём — files of messages go into the sandbox and are described to the agent; the files of
     // an answer to the agent's question go to the one who asked
-    new \OpenCCK\App\Service\RelayService($messageRelays, $members, $conversations, $runQueue, $messenger, $logger, $attachmentIntake = new \OpenCCK\App\Agent\Media\AttachmentIntake($messenger, $sandbox, $mediaSettings, $agentOwnerZone, logger: $logger, maxFile: $telegram->fileLimit, models: $mediaModels, prefs: $mediaPrefs, docs: $docsService), $policies),
+    new \OpenCCK\App\Service\RelayService($messageRelays, $members, $conversations, $runQueue, $messenger, $logger, $attachmentIntake = new \OpenCCK\App\Agent\Media\AttachmentIntake($messenger, $sandbox, $mediaSettings, $agentOwnerZone, logger: $logger, maxFile: $telegram->fileLimit, models: $mediaModels, prefs: $mediaPrefs, docs: $docsService, shelved: static fn(string $chat, string $file): ?string => $fileShelf->find($chat, $file)['path'] ?? null), $policies),
     $attachmentIntake,
     $policies,
     new \OpenCCK\App\Service\ApiKeyCommands($wsApiKeys, $members),

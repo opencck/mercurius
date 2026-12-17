@@ -63,7 +63,34 @@ final class AppFiles {
      * @return array{path: string, name: string, size: int}|null
      */
     public function shelved(string $chat, string $id): ?array {
-        return $this->shelf?->find(str_starts_with($chat, WebsocketMessenger::PREFIX) ? $chat : FileShelf::FEED, $id);
+        return $this->shelf?->find(self::shelfChat($chat), $id);
+    }
+
+    private static function shelfChat(string $chat): string {
+        return str_starts_with($chat, WebsocketMessenger::PREFIX) ? $chat : FileShelf::FEED;
+    }
+
+    /** A file held in the memory goes to the disk, so a player may read it by parts for as long as it plays. */
+    public function shelve(string $chat, string $id): void {
+        $file = $this->shelved($chat, $id) === null ? $this->get($chat, $id) : null;
+        if ($file !== null) {
+            $this->shelf?->put(self::shelfChat($chat), $id, $file['name'], $file['bytes']);
+        }
+    }
+
+    /** The largest file a member may upload: of any size the disk takes, else one the memory holds. */
+    public function uploadMax(): int {
+        return max(WebsocketMessenger::UPLOAD_MAX, $this->shelf?->max() ?? 0);
+    }
+
+    /** Where the bytes of a big upload are written; the shelf itself — its room is taken before the first byte. */
+    public function shelf(): ?FileShelf {
+        return $this->shelf;
+    }
+
+    /** A message of the chat named the upload: a big one becomes a file of that chat. */
+    public function settle(string $fileId, string $chat): void {
+        $this->shelf?->settle($fileId, $chat);
     }
 
     /** The chat is deleted: the files kept of it go. */
@@ -146,16 +173,18 @@ final class AppFiles {
     public function expect(int $memberId, string $chat, string $name, ?string $mime, int $size, bool $voice = false, ?int $duration = null, bool $dictation = false): ?string {
         $now = ($this->clock)();
         $count = 0;
+        // a big upload lies on the disk: it does not spend the budget of the memory, the big ones share the disk
+        $big = $size > WebsocketMessenger::UPLOAD_MAX;
         $bytes = $size;
         foreach ($this->uploads as $id => $upload) {
-            if ($now - $upload['at'] > ($upload['used'] ? self::UPLOAD_KEPT : self::UPLOAD_TTL)) {
+            if ($now - $upload['at'] > ($upload['used'] ? self::UPLOAD_KEPT : self::ttl($upload['size']))) {
                 unset($this->uploads[$id]);
             } elseif ($upload['member'] === $memberId) {
                 $count++;
-                $bytes += $upload['size'];
+                $bytes += $big === ($upload['size'] > WebsocketMessenger::UPLOAD_MAX) && !($big && $upload['used']) ? $upload['size'] : 0;
             }
         }
-        if ($count >= self::MEMBER_UPLOADS || $bytes > self::MEMBER_BYTES || count($this->uploads) >= self::UPLOADS_MAX) {
+        if ($count >= self::MEMBER_UPLOADS || $bytes > ($big ? $this->uploadMax() : self::MEMBER_BYTES) || count($this->uploads) >= self::UPLOADS_MAX) {
             return null;
         }
         $id = 'u' . bin2hex(random_bytes(12));
@@ -238,11 +267,16 @@ final class AppFiles {
         if ($upload === null || $upload['used']) {
             return null;
         }
-        if (($this->clock)() - $upload['at'] > self::UPLOAD_TTL) {
+        if (($this->clock)() - $upload['at'] > self::ttl($upload['size'])) {
             unset($this->uploads[$id]);
             return null;
         }
         return $upload;
+    }
+
+    /** seconds an upload waits: a big one, and the other files of its message, may come for hours */
+    private static function ttl(int $size): int {
+        return $size > WebsocketMessenger::UPLOAD_MAX ? WebsocketMessenger::BIG_TTL : self::UPLOAD_TTL;
     }
 
     private function forget(string $key): void {

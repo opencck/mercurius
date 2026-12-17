@@ -10,7 +10,7 @@ use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\ParseMode;
 use Mercurius\Messenger\SendResult;
 
-final class FakeMessenger implements Messenger, \Mercurius\Messenger\ForumMessenger, \Mercurius\Messenger\PollMessenger, \Mercurius\Messenger\ContactMessenger, \Mercurius\Messenger\LocationMessenger, \Mercurius\Messenger\RightsMessenger, \Mercurius\Messenger\FileUploads, \Mercurius\Messenger\AnswerStreamMessenger, \Mercurius\Messenger\SessionStatusMessenger {
+final class FakeMessenger implements Messenger, \Mercurius\Messenger\ForumMessenger, \Mercurius\Messenger\PollMessenger, \Mercurius\Messenger\ContactMessenger, \Mercurius\Messenger\LocationMessenger, \Mercurius\Messenger\RightsMessenger, \Mercurius\Messenger\FileUploads, \Mercurius\Messenger\FileDownloads, \Mercurius\Messenger\AnswerStreamMessenger, \Mercurius\Messenger\SessionStatusMessenger {
     /** @var list<array{string, string, string}> [action, chatId or messageId, text] */
     public array $log = [];
     /** @var list<array{string, string, ParseMode}> [action, text, parse mode] */
@@ -233,6 +233,11 @@ final class FakeMessenger implements Messenger, \Mercurius\Messenger\ForumMessen
     public function sendMediaFrom(string $chatId, \Mercurius\Messenger\MediaKind $kind, string $fileName, string $path, ?string $caption = null, ?string $threadId = null): SendResult {
         $this->streamed[] = $fileName;
         return $this->sendMedia($chatId, $kind, $fileName, (string) file_get_contents($path), $caption, $threadId);
+    }
+
+    public function downloadTo(string $fileId, string $path, int $maxBytes): bool {
+        $bytes = $this->downloads[$fileId] ?? null;
+        return $bytes !== null && file_put_contents($path, $bytes) !== false;
     }
 
     public function uploadLimit(): int {

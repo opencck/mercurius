@@ -9,12 +9,16 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Mercurius\Device\RpcError;
 use Mercurius\Messenger\ChatType;
+use Mercurius\Messenger\FileDownloads;
+use Mercurius\Messenger\FileUploads;
 use Mercurius\Messenger\IncomingMessage;
+use Mercurius\Messenger\MediaKind;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\SessionStatus;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
-use Mercurius\Peer\A2a;
+use OpenCCK\App\Peer\PlaceFeed;
+use OpenCCK\App\Service\MessengerLimits;
 use OpenCCK\App\Service\PlaceKind;
 use OpenCCK\App\Service\RunLinks;
 use OpenCCK\Domain\Entity\Member;
@@ -28,6 +32,7 @@ use OpenCCK\Domain\Repository\MemberRepository;
 use OpenCCK\Domain\Repository\PlaceFeedRepository;
 use Psr\Log\LoggerInterface;
 
+use function Amp\async;
 use function Mercurius\I18n\t;
 
 /**
@@ -278,7 +283,8 @@ final class AppPlaces {
      * text went, so a refused message leaves them usable; the message the agent gets as the member's message of that
      * place. Whether the member may write there is the caller's check; the place takes PER_MINUTE messages a minute.
      *
-     * @param Closure(): list<array{name: string, mime: ?string, bytes: string}> $files
+     * @param Closure(): list<array{name: string, mime: ?string, bytes: string, big?: bool, id?: string}> $files `big` — on the
+     *        shelf under `id`: it goes after the receipt, it may take minutes
      * @throws RpcError the messenger refused the message, or the place took enough this minute
      */
     public function submit(Member $m, Place $place, string $clientId, string $text, Closure $files): IncomingMessage {
@@ -302,6 +308,10 @@ final class AppPlaces {
             throw new RpcError(mb_substr($sent->error ?? 'the messenger refused it', 0, 500), self::REFUSED);
         }
         foreach ($files() as $file) {
+            if (($file['big'] ?? false) && isset($file['id'])) {
+                $this->sendBig($m, $place, $file['id'], $file['name'], $name);
+                continue;
+            }
             $this->relaying[$place->chatId . "\0" . $file['name']] = ['userId' => RelayedSender::of($m->id), 'name' => $name];
             try {
                 $attached = $this->messenger->sendFile($place->chatId, $file['name'], $file['bytes'], null, $thread);
@@ -334,6 +344,68 @@ final class AppPlaces {
             isForum: $group !== null && $group->forum,
             threadIsConversation: $thread !== null || $slackRoot,
         );
+    }
+
+    /**
+     * A big upload goes from the disk into the place while the member works on: its receipt is the message's.
+     *
+     * spec: brief/client-app.md#большие-файлы-чатов
+     */
+    private function sendBig(Member $m, Place $place, string $id, string $fileName, string $name): void {
+        async(function () use ($m, $place, $id, $fileName, $name): void {
+            $shelf = $this->shelf;
+            $file = $shelf?->find(FileShelf::UPLOAD, $id);
+            if ($shelf === null || $file === null || !$this->messenger instanceof FileUploads) {
+                return;
+            }
+            $key = $place->chatId . "\0" . $fileName;
+            $this->relaying[$key] = ['userId' => RelayedSender::of($m->id), 'name' => $name];
+            try {
+                $sent = $this->messenger->sendMediaFrom($place->chatId, MediaKind::Document, $fileName, $file['path'], null, $place->threadId === '' ? null : $place->threadId);
+                if (!$sent->success) {
+                    $this->logger->notice('A file of the client app was not delivered to a place', ['member' => $m->id, 'messenger' => $place->messenger, 'error' => $sent->error]);
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('A file of the client app was not delivered to a place', ['member' => $m->id, 'messenger' => $place->messenger, 'error' => $e->getMessage()]);
+            } finally {
+                unset($this->relaying[$key]);
+                $shelf->forget(FileShelf::UPLOAD, $id);
+            }
+        })->ignore();
+    }
+
+    /** The largest file the messenger of the place takes from the bot. */
+    public function uploadLimit(Place $place): int {
+        return MessengerLimits::of($this->messenger, $place->chatId)->uploadLimitBytes;
+    }
+
+    /**
+     * Brings a file of the place too big for the memory from its messenger onto the shelf; false — it is small, gone, or
+     * the messenger does not give it.
+     *
+     * spec: brief/client-app.md#большие-файлы-чатов
+     */
+    public function bring(Place $place, string $fileId): bool {
+        $shelf = $this->shelf;
+        if ($shelf === null || !$this->messenger instanceof FileDownloads || preg_match('/^([1-9][0-9]{0,17}):([0-9])$/D', $fileId, $m) !== 1) {
+            return false;
+        }
+        $entry = $this->feed->find((int) $m[1]);
+        $file = $entry !== null && self::placeOf($entry)->equals($place) ? $entry->files[(int) $m[2]] ?? null : null;
+        $size = $file['size'] ?? 0;
+        if ($file === null || $file['kept'] || $file['fileId'] === '' || $size <= PlaceFeed::FILE_MAX
+            || $size > MessengerLimits::of($this->messenger, $place->chatId)->downloadLimitBytes) {
+            return false;
+        }
+        $part = $shelf->begin($size);
+        if ($part === null) {
+            return false;
+        }
+        if (!$this->messenger->downloadTo($file['fileId'], $part, $size)) {
+            $shelf->abandon($part);
+            return false;
+        }
+        return $shelf->adopt($part, FileShelf::FEED, $fileId, $file['name']);
     }
 
     /**

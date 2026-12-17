@@ -31,8 +31,13 @@ final class FileShelf {
     public const SPARE = 1_000_000_000;
     /** the chat of a file of a place: the id is then `<entry>:<no>` of the feed */
     public const FEED = 'feed';
+    /** the chat of an upload no message names yet, and the seconds it waits for one */
+    public const UPLOAD = 'upload';
+    private const UPLOAD_KEPT = 2 * \Mercurius\Messenger\Websocket\WebsocketMessenger::BIG_TTL;
     private const CHUNK = 1_048_576;
 
+    /** @var array<string, int> bytes of the files coming now, by the path they are written to */
+    private array $coming = [];
     /** @var Closure(): ?float */
     private readonly Closure $free;
 
@@ -64,19 +69,17 @@ final class FileShelf {
     public function keep(string $chat, string $id, string $name, string $path): bool {
         clearstatcache(true, $path);
         $size = @filesize($path);
-        $free = ($this->free)();
-        if ($size === false || $size > $this->max() || ($free !== null && $free < $size + self::SPARE)) {
-            $this->logger->warning('A big file of a chat was not kept', ['size' => $size, 'max' => $this->max(), 'free' => $free]);
+        if ($size === false) {
             return false;
         }
-        $target = $this->at($chat, $id);
-        $part = $target . '.' . bin2hex(random_bytes(6)) . '.part';
+        $part = $this->begin($size);
+        if ($part === null) {
+            return false;
+        }
         try {
-            createDirectoryRecursively(dirname($target), 0700);
-            $this->makeRoom($size);
             $in = openFile($path, 'r');
             try {
-                $out = openFile($part, 'x');
+                $out = openFile($part, 'w');
                 try {
                     while (($chunk = $in->read(length: self::CHUNK)) !== null) {
                         $out->write($chunk);
@@ -87,14 +90,94 @@ final class FileShelf {
             } finally {
                 $in->close();
             }
+        } catch (Throwable $e) {
+            $this->logger->warning('A big file of a chat was not kept', ['size' => $size, 'error' => $e->getMessage()]);
+            $this->abandon($part);
+            return false;
+        }
+        return $this->adopt($part, $chat, $id, $name);
+    }
+
+    /** Keeps a file held in the memory: a player reads it by parts while the memory may let it go. */
+    public function put(string $chat, string $id, string $name, string $bytes): bool {
+        $part = $this->begin(strlen($bytes));
+        if ($part === null) {
+            return false;
+        }
+        try {
+            write($part, $bytes);
+        } catch (Throwable $e) {
+            $this->logger->warning('A file of a chat was not kept', ['error' => $e->getMessage()]);
+            $this->abandon($part);
+            return false;
+        }
+        return $this->adopt($part, $chat, $id, $name);
+    }
+
+    /**
+     * Room for a file of `$size` bytes that comes by parts: the path to write it to, then `adopt()` or `abandon()` it;
+     * null — it does not fit. The room is taken at once, so two files coming together do not both count on it.
+     */
+    public function begin(int $size): ?string {
+        $free = ($this->free)();
+        $coming = array_sum($this->coming);
+        if ($size > $this->max() || $size + $coming > $this->total || ($free !== null && $free < $size + $coming + self::SPARE)) {
+            $this->logger->warning('A big file of a chat was not taken', ['size' => $size, 'max' => $this->max(), 'coming' => $coming, 'free' => $free]);
+            return null;
+        }
+        $part = $this->root . '/parts/' . bin2hex(random_bytes(12));
+        $this->coming[$part] = $size;
+        try {
+            createDirectoryRecursively(dirname($part), 0700);
+            // what a process that died was writing, and what was uploaded and never sent
+            foreach (self::paths($this->root . '/parts/*') as $old) {
+                if (!isset($this->coming[$old])) {
+                    deleteFile($old);
+                }
+            }
+            $this->older(self::UPLOAD, self::UPLOAD_KEPT);
+            $this->makeRoom($size + $coming);
+        } catch (Throwable $e) {
+            unset($this->coming[$part]);
+            $this->logger->warning('A big file of a chat was not taken', ['size' => $size, 'error' => $e->getMessage()]);
+            return null;
+        }
+        return $part;
+    }
+
+    /** The file written at `$part` is whole: it becomes the file `$id` of the chat. */
+    public function adopt(string $part, string $chat, string $id, string $name): bool {
+        $target = $this->at($chat, $id);
+        try {
+            createDirectoryRecursively(dirname($target), 0700);
             write($target . '.name', $name);
             move($part, $target);
             return true;
         } catch (Throwable $e) {
-            @unlink($part);
-            $this->logger->warning('A big file of a chat was not kept', ['size' => $size, 'error' => $e->getMessage()]);
+            $this->logger->warning('A big file of a chat was not kept', ['error' => $e->getMessage()]);
+            $this->abandon($part);
+            return false;
+        } finally {
+            unset($this->coming[$part]);
+        }
+    }
+
+    /** The file that was coming did not come whole. */
+    public function abandon(string $part): void {
+        unset($this->coming[$part]);
+        $this->remove($part);
+    }
+
+    /** An upload was named in a message: it becomes a file of that chat. */
+    public function settle(string $id, string $chat): bool {
+        $file = $this->find(self::UPLOAD, $id);
+        if ($file === null) {
             return false;
         }
+        $this->coming[$file['path']] = 0;
+        $done = $this->adopt($file['path'], $chat, $id, $file['name']);
+        $this->forget(self::UPLOAD, $id);
+        return $done;
     }
 
     public function has(string $chat, string $id): bool {
@@ -128,10 +211,15 @@ final class FileShelf {
 
     /** Files of places older than `$days` days go with their entries; 0 keeps all. */
     public function prune(int $days): void {
-        $before = time() - $days * 86_400;
+        if ($days > 0) {
+            $this->older(self::FEED, $days * 86_400);
+        }
+    }
+
+    private function older(string $chat, int $seconds): void {
         clearstatcache();
-        foreach ($days > 0 ? self::files($this->root . '/' . sha1(self::FEED)) : [] as $path) {
-            if ((int) @filemtime($path) < $before) {
+        foreach (self::files($this->root . '/' . sha1($chat)) as $path) {
+            if ((int) @filemtime($path) < time() - $seconds) {
                 $this->remove($path);
             }
         }

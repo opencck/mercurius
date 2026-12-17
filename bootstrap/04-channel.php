@@ -41,8 +41,30 @@ $telegramLocalFile = static function (string $path, int $maxBytes) use ($telegra
         return null;
     }
 };
+// the same file copied by parts: gigabytes are never held whole
+$telegramLocalCopy = static function (string $path, string $to, int $maxBytes) use ($telegramFiles): bool {
+    if (!str_starts_with($path, $telegramFiles) || str_contains($path, '..')) {
+        return false;
+    }
+    try {
+        if (\Amp\File\getSize($path) > $maxBytes) {
+            return false;
+        }
+        $in = \Amp\File\openFile($path, 'r');
+        $out = \Amp\File\openFile($to, 'w');
+        try {
+            \Amp\ByteStream\pipe($in, $out);
+        } finally {
+            $in->close();
+            $out->close();
+        }
+        return true;
+    } catch (\Amp\File\FilesystemException | \Amp\ByteStream\StreamException) {
+        return false;
+    }
+};
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — no bot token, no Bot API client: nothing calls Telegram
-$telegramApi = $telegram->enabled ? new TelegramApi($telegram->token(), $telegramHttp, $telegram->apiUrl ?? TelegramApi::DEFAULT_BASE_URL, localFile: $telegramLocalFile) : null;
+$telegramApi = $telegram->enabled ? new TelegramApi($telegram->token(), $telegramHttp, $telegram->apiUrl ?? TelegramApi::DEFAULT_BASE_URL, localFile: $telegramLocalFile, localCopy: $telegramLocalCopy) : null;
 if ($telegramApi === null) {
     $logger->notice('Telegram is off: no TELEGRAM_BOT_TOKEN; people reach the agent in the desktop client');
 }
