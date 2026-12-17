@@ -1101,7 +1101,8 @@ final class AppProtocol {
             }
         }
         [$voice, $duration] = self::sound($p, $mime);
-        if (($voice || $duration !== null) && $size > WebsocketMessenger::UPLOAD_MAX) {
+        // a sound is kept whole to be heard; a video of the camera goes the way of any big file
+        if (($voice || ($duration !== null && $mime !== null && str_starts_with($mime, 'audio/'))) && $size > WebsocketMessenger::UPLOAD_MAX) {
             throw new RpcError(sprintf('voice: at most %d bytes', WebsocketMessenger::UPLOAD_MAX), self::INVALID_PARAMS);
         }
         // spec: brief/client-app.md#диктовка-удержанием-пробела — a dictation: a sound for the input, small, never a file of a message
