@@ -32,9 +32,11 @@ final class MachineTarget {
         $place = $policy->mcpContext ?? '';
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
         $asked = trim($asked);
+        // the lists and the answers of the tools write a machine as "#28", and the model hands it back so
+        $number = ltrim($asked, '#');
         $found = array_values(array_filter(
             $this->machines->inContext($member->id, $projectId),
-            static fn(Machine $m): bool => (string) $m->id === $asked || strcasecmp($m->name, $asked) === 0,
+            static fn(Machine $m): bool => (string) $m->id === $number || strcasecmp($m->name, $asked) === 0,
         ));
         if ($found === []) {
             return sprintf(t('tool.machine_run.not_found'), $asked);

@@ -58,4 +58,19 @@ final class MachineTargetTest extends TestCase {
         self::assertSame('C:\\Users\\u', $own['machine_folder']);
         self::assertIsString($target->fix([], 'desk', $owner, $policy('project:6')), 'no folder for that project — not there');
     }
+
+    /** the lists and the answers of the tools write a machine as "#28": the model hands the number back in that form */
+    public function testANumberIsTakenWithItsSign(): void {
+        $repo = new InMemoryMachineRepository();
+        $owner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
+        $m = $repo->add($owner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $hub = new MachineHub();
+        [$server] = MemoryDeviceTransport::pair();
+        $hub->attach($m->id, new \Mercurius\Device\Session($server, new \Mercurius\Device\LinkParams(), static fn() => null));
+        $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $owner->id);
+
+        $fixed = (new MachineTarget($repo, $hub))->fix([], ' #' . $m->id, $owner, $policy);
+        self::assertIsArray($fixed);
+        self::assertSame($m->id, $fixed['machine_id']);
+    }
 }
