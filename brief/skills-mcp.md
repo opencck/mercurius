@@ -954,6 +954,8 @@ hermes; `authorized_keys` — отдельное правило уровня hig
 | `mercurius-mcp-a2a` | `mcp/a2a` | — | [MCP для сети агентов](network.md#mcp-для-сети-агентов) |
 | `mercurius-whisper` | `services/whisper` | `whisper` | распознавание речи на своей машине (faster-whisper) с API, совместимым с OpenAI — своя модель речи `custom:whisper/<модель>` |
 | `mercurius-nemotron` | `services/nemotron` | `nemotron` | распознавание речи на своей машине по ходу речи (NVIDIA Nemotron 3.5 ASR Streaming, sherpa-onnx): поток диктовки и запись целиком — модель речи `nemotron:<модель>` |
+| `mercurius-parakeet` | `services/parakeet` | `parakeet` | распознавание речи на своей машине моделями NVIDIA Parakeet и Nemotron (`parakeet-rs`, Rust): запись и поток диктовки — модель речи `parakeet:<модель>` |
+| `mercurius-voiceprint` | `services/voiceprint` | `voiceprint` | голоса на своей машине при любой модели речи: разметка голосов (Nemotron-3 Diarization, до 8) и голосовые отпечатки известных голосов |
 
 - **Песочница становится лёгкой:** PHP, Python, Node, Go без библиотек документов и ffmpeg (решение владельца: всё про
   документы — в `media-docs`); нужное агент ставит в песочницу сам.
@@ -968,6 +970,11 @@ hermes; `authorized_keys` — отдельное правило уровня hig
   поток диктовки клиентского приложения и запись целиком. Хватает профиля и `NEMOTRON_TOKEN`
   ([сервис nemotron без настройки](internet.md#сервис-nemotron-без-настройки)); модель скачивается при первом запуске
   в `storage/nemotron`. Устройство — в [`BRIEF.md` сервиса](../services/nemotron/BRIEF.md).
+- Распознавание моделями Parakeet и Nemotron на Rust — сервис `mercurius-parakeet`, голоса — сервис
+  `mercurius-voiceprint` (решения владельца агента 2026-12-17, профили `parakeet` и `voiceprint`): хватает профиля и
+  токена ([сервис parakeet](internet.md#сервис-parakeet-без-настройки),
+  [сервис voiceprint](internet.md#сервис-voiceprint-без-настройки)); модели скачиваются при первом запуске в
+  `storage/parakeet` и `storage/voiceprint`.
 
 ### Как приложение видит сервисы
 
