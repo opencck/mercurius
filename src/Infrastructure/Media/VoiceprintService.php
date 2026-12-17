@@ -41,6 +41,11 @@ final class VoiceprintService {
         return ($this->enabled === null || ($this->enabled)()) && $this->modules->up(self::MODULE);
     }
 
+    /** Whether the owner turned the voices off (MEDIA_SPEAKERS off): the reason to name instead of a module that is down. */
+    public function off(): bool {
+        return $this->enabled !== null && !($this->enabled)();
+    }
+
     /** The word of the setting MEDIA_SPEAKERS: only off turns the voices off; empty and anything else keep them. */
     public static function enabledBy(?string $value): bool {
         return strtolower(trim((string) $value)) !== 'off';

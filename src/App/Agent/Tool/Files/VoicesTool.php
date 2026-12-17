@@ -82,7 +82,7 @@ final class VoicesTool extends SandboxTool implements GrantKeyed, DecidedByMembe
                 return t('tool.voices.need_path');
             }
             if (!$this->service->up()) {
-                return t('tool.voices.no_service');
+                return t($this->service->off() ? 'tool.voices.off' : 'tool.voices.no_service');
             }
         }
         $args['holder'] = $member->id;

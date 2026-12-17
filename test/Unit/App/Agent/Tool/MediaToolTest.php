@@ -41,7 +41,7 @@ final class MediaToolTest extends AsyncTestCase {
      * @param array<string, string> $env
      * @param array<string, array{int, array<non-empty-string, string>, string}> $responses
      */
-    private function tool(array $env, array $responses = [], bool $video = false, bool $docs = false, bool $voices = false): MediaTool {
+    private function tool(array $env, array $responses = [], bool $video = false, bool $docs = false, bool $voices = false, bool $voicesOn = true): MediaTool {
         $this->sandbox = new FakeSandbox();
         $this->http = new FakeHttpClient($responses);
         $settings = MediaSettings::fromEnv($env);
@@ -59,7 +59,7 @@ final class MediaToolTest extends AsyncTestCase {
         }
         $modules->check();
         $known = static fn(int $member): array => [[['id' => 'voice:5', 'vector' => array_fill(0, 192, 0.1)]], ['voice:5' => 'Анна']];
-        return new MediaTool($this->sandbox, $models, new MediaPrefs(new InMemoryMediaPrefRepository(), $settings), new VideoService($client, $modules), new DocsService($client, $modules), new VoiceprintService($client, $modules), $known);
+        return new MediaTool($this->sandbox, $models, new MediaPrefs(new InMemoryMediaPrefRepository(), $settings), new VideoService($client, $modules), new DocsService($client, $modules), new VoiceprintService($client, $modules, static fn(): bool => $voicesOn), $known);
     }
 
     private static function context(string $chat = 'member:1'): ToolContext {
@@ -142,6 +142,18 @@ final class MediaToolTest extends AsyncTestCase {
         self::assertFalse($result->isError);
         self::assertStringContainsString('Апорт!', $result->content);
         self::assertStringContainsString('voiceprint', $result->content);
+    }
+
+    /** spec: brief/internet.md#сервис-voiceprint-без-настройки — turned off by the owner: the answer says so, not that it is down */
+    public function testSpeechBySpeakersWithTheVoicesTurnedOffSaysSo(): void {
+        $tool = $this->tool(['MEDIA_SPEECH_MODELS' => 'openrouter:openai/whisper-1'], ['https://openrouter.ai/api/v1/audio/transcriptions' => [200, [], '{"text":"Апорт!"}'], 'http://voiceprint:8000/health' => [200, [], '{"status":"ok"}']], voices: true, voicesOn: false);
+        $this->sandbox->files[1]['a.mp3'] = 'MP3';
+
+        $result = $tool->execute(['action' => 'transcribe', 'path' => 'a.mp3', 'speakers' => true], self::context());
+
+        self::assertFalse($result->isError);
+        self::assertStringContainsString('Апорт!', $result->content);
+        self::assertStringContainsString('MEDIA_SPEAKERS', $result->content);
     }
 
     public function testAVideoWithoutAVideoModelGoesByFramesAndSpeechOfTheVideoModule(): void {

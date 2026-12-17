@@ -135,7 +135,8 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
         $models = $this->models;
         if ($this->voices === null || !$this->voices->up()) {
             $plain = self::answer($models->first($refs, static fn(string $ref): MediaAnswer => $models->transcribe($ref, $bytes, $name, $call)));
-            return $plain->isError ? $plain : ToolResult::ok($plain->content . "\n\n" . t('tool.media.no_voiceprint'));
+            $why = $this->voices !== null && $this->voices->off() ? 'tool.media.voices_off' : 'tool.media.no_voiceprint';
+            return $plain->isError ? $plain : ToolResult::ok($plain->content . "\n\n" . t($why));
         }
         $heard = $models->first($refs, static fn(string $ref): MediaAnswer => $models->transcribeWords($ref, $bytes, $name, $call));
         if ($heard->text === null) {
