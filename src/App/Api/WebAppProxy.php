@@ -94,9 +94,10 @@ final class WebAppProxy {
             'content-security-policy' => $this->policy,
             'x-content-type-options' => 'nosniff',
             'referrer-policy' => 'no-referrer',
-            // spec: brief/client-app.md#голос-в-клиентском-приложении — the page records a voice; the camera and the place
-            //       of the device stay closed, and no frame gets the microphone
-            'permissions-policy' => 'microphone=(self), camera=(), geolocation=()',
+            // spec: brief/client-app.md#голос-в-клиентском-приложении — the page records a voice; no frame gets the microphone
+            // spec: brief/client-app.md#фото-и-видео-с-камеры — the page takes a photo or a video, no frame gets the camera;
+            //       the place of the device stays closed
+            'permissions-policy' => 'microphone=(self), camera=(self), geolocation=()',
         ];
     }
 }

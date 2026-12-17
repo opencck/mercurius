@@ -1229,10 +1229,11 @@ final class AppProtocol {
     }
 
     /**
-     * Whether an upload is the member's recorded voice and how long a sound plays: only a sound (`audio/*`) is either,
-     * a voice for at most ten minutes.
+     * Whether an upload is the member's recorded voice and how long a sound or a video plays: only a sound (`audio/*`)
+     * is a voice, a sound or a video (`video/*`, taken by the camera of the input) has a length, at most ten minutes.
      *
      * spec: brief/client-app.md#голос-в-клиентском-приложении
+     * spec: brief/client-app.md#фото-и-видео-с-камеры
      *
      * @param array<array-key, mixed> $p
      * @return array{bool, ?int}
@@ -1243,8 +1244,12 @@ final class AppProtocol {
         if ($duration !== null && $duration > WebsocketMessenger::VOICE_SECONDS_MAX) {
             throw new RpcError(sprintf('duration: 1 to %d seconds', WebsocketMessenger::VOICE_SECONDS_MAX), self::INVALID_PARAMS);
         }
-        if (($voice || $duration !== null) && ($mime === null || !str_starts_with($mime, 'audio/'))) {
-            throw new RpcError('voice and duration: only with a mime audio/*', self::INVALID_PARAMS);
+        $sound = $mime !== null && str_starts_with($mime, 'audio/');
+        if ($voice && !$sound) {
+            throw new RpcError('voice: only with a mime audio/*', self::INVALID_PARAMS);
+        }
+        if ($duration !== null && !$sound && ($mime === null || !str_starts_with($mime, 'video/'))) {
+            throw new RpcError('duration: only with a mime audio/* or video/*', self::INVALID_PARAMS);
         }
         return [$voice, $duration];
     }

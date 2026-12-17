@@ -1113,7 +1113,8 @@ BotFather и https). Вход ключом `mk_` из клиентов убра�
   `chat.history` его отдаёт. В Telegram и Slack ничего не меняется.
 - Событие `file` агента несёт `kind`: `voice` — голос, отправленный как голосовое сообщение (`send_file` с `as=voice`,
   как `sendVoice` в Telegram), `audio` — звуковой файл (и документ, который по имени звук), иначе — как раньше.
-- Файлы веб-приложения отдаются с `Permissions-Policy: microphone=(self), camera=(), geolocation=()`; `media-src 'self'
+- Файлы веб-приложения отдаются с `Permissions-Policy: microphone=(self), camera=(self), geolocation=()` (камера — с
+  2026-12-17, для [фото и видео с камеры](#фото-и-видео-с-камеры)); `media-src 'self'
   blob:` в CSP остаётся.
 
 **Сделано 2026-12-11 (клиент):** кнопка микрофона в поле ввода — только при `voice` в `app.hello`, когда носитель умеет

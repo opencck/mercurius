@@ -911,11 +911,23 @@ final class AppProtocolTest extends TestCase {
             ['voice' => true, 'mime' => 'audio/ogg', 'duration' => 601],
             ['voice' => true, 'mime' => 'audio/ogg', 'duration' => '7'],
             ['mime' => 'application/pdf', 'duration' => 7],
+            ['voice' => true, 'mime' => 'video/webm', 'duration' => 7],
+            ['mime' => 'video/webm', 'duration' => 601],
         ] as $params) {
             self::assertSame(-32602, $this->refusal($this->vera, 'files.upload', ['chat' => $own, 'name' => 'a', 'size' => 1] + $params)[0], (string) json_encode($params));
         }
         self::assertIsArray($this->call($this->vera, 'files.upload', ['chat' => $own, 'name' => 'a.ogg', 'size' => 1, 'mime' => 'audio/ogg', 'voice' => true, 'duration' => 600]));
         self::assertIsArray($this->call($this->vera, 'files.upload', ['chat' => $own, 'name' => 'a.ogg', 'size' => 1, 'mime' => 'audio/ogg', 'voice' => false]));
+    }
+
+    /** spec: brief/client-app.md#фото-и-видео-с-камеры — a video taken in the input carries its length to the agent */
+    public function testAVideoFromTheCameraCarriesItsLength(): void {
+        $own = 'ws:p' . $this->vera->id;
+        $upload = $this->result($this->vera, 'files.upload', ['chat' => $own, 'name' => 'video.webm', 'size' => 4, 'mime' => 'video/webm', 'duration' => 12]);
+        $this->put($upload['url'] ?? null, 'VP8!');
+        $this->call($this->vera, 'chat.submit', ['chat' => $own, 'text' => 'смотри', 'clientId' => 'c1', 'files' => [['file' => $upload['file']]]]);
+        $video = $this->heard[0]->attachments[0];
+        self::assertSame([\Mercurius\Messenger\AttachmentKind::Video, 12], [$video->kind, $video->duration]);
     }
 
     /** spec: brief/client-app.md#голос-в-клиентском-приложении — the record button shows only while speech can be recognised */
