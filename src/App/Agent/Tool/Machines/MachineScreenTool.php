@@ -215,13 +215,16 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
         }
         $shot = $this->screen->shot($machine, MachineScreen::SIDE_DEFAULT, $zoom, $context->cancellation);
         $space = json_encode($shot['space'], JSON_THROW_ON_ERROR);
-        // a copy only in the holder's own folder, asked by the holder: a screen is not put where others see it (Б39)
+        // a copy only in a private chat of the holder, asked by the holder: a screen is not put where others see it (Б39);
+        // the private chat of an agent owner may run in the shared context of the owners — the copy goes to the folder
+        // of the run, where send_file reads it (spec: brief/agent-loop.md#папка-контекста)
         $copy = '';
         $limits = $context->policy?->sandbox;
-        if ($this->sandbox !== null && $limits !== null && !$this->held($args) && str_starts_with($context->policy->mcpContext ?? '', 'member:')) {
+        $place = $context->policy->mcpContext ?? '';
+        if ($this->sandbox !== null && $limits !== null && !$this->held($args) && (str_starts_with($place, 'member:') || $place === \OpenCCK\Domain\Agent\WorkContext::GLOBAL)) {
             $path = 'machines/screen-' . date('Ymd-His') . '.png';
             try {
-                $this->sandbox->put($context->member->id, $limits, $path, $shot['png'], $context->cancellation);
+                $this->sandbox->put(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, $shot['png'], $context->cancellation);
                 $copy = "\n" . sprintf(t('tool.machine_screen.copy'), $path);
             } catch (Throwable) {
                 // the description is what matters; a copy that did not fit is no failure

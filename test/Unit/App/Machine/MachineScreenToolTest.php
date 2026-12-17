@@ -103,8 +103,8 @@ final class MachineScreenToolTest extends AsyncTestCase {
         return "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', $w, $h) . "\x08\x06\x00\x00\x00" . str_repeat("\0", 100);
     }
 
-    private function policy(Member $sender): MemberPolicy {
-        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext('member:' . $sender->id);
+    private function policy(Member $sender, string $context = ''): MemberPolicy {
+        return (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), new SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), true))->withMcpContext($context === '' ? 'member:' . $sender->id : $context);
     }
 
     /**
@@ -119,9 +119,19 @@ final class MachineScreenToolTest extends AsyncTestCase {
     }
 
     /** @param array<string, mixed> $args */
-    private function call(array $args, ?Member $sender = null): ToolResult {
+    private function call(array $args, ?Member $sender = null, string $context = ''): ToolResult {
         $sender ??= $this->agentOwner;
-        return $this->tool->execute($args, new ToolContext(1, 1, $sender, new NullCancellation(), $this->policy($sender), approved: true));
+        return $this->tool->execute($args, new ToolContext(1, 1, $sender, new NullCancellation(), $this->policy($sender, $context), approved: true));
+    }
+
+    /** the private chat of an agent owner may run in the shared context of the owners: the copy goes to its folder */
+    public function testTheCopyOfAShotInThePrivateChatOfAnOwnerIsInTheFolderOfTheContext(): void {
+        $this->machine($this->agentOwner);
+        $args = $this->prepare(['action' => 'screenshot', 'machine' => 'desk']);
+        $result = $this->call($args, context: 'global');
+        self::assertFalse($result->isError, $result->content);
+        self::assertCount(1, $this->sandbox->files[0] ?? [], 'where send_file reads in that context');
+        self::assertStringContainsString('machines/screen-', $result->content);
     }
 
     public function testAShotIsDescribedAndMarksTheRun(): void {
