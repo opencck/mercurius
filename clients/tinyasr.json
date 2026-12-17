@@ -1,7 +1,14 @@
 {
     "commit": "c226552734154f5e76f6949c7c8cfca2e5de3843",
-    "version": null,
-    "sha256": {},
+    "version": "v0.1.0",
+    "sha256": {
+        "darwin-amd64": "b2e5902117944f3a230526bc223412ef75ca4e0d9c28ed12686de95af0d059c3",
+        "darwin-arm64": "602df62c9a01e17cd45c4552862c945c4da99ea0568de0326a4a1f581272f0cf",
+        "linux-amd64": "d70ccea214072f59c7e147c5172be9784ef6d68a0f079ad0617e383091e8ec40",
+        "linux-arm64": "a1533c2884d1316422f98e1ee0522d919544db8a25978a5ee5830076cee95d9b",
+        "windows-amd64": "293eafec0f78f3ba1f211f21416d73efb9f8fed5fdd80cfde5412e59e61f8400",
+        "windows-arm64": "01e4b361a2a5b92fd2ebdf8a96c496c2f7e9387cbcf8d731d705fa9db0dee0b2"
+    },
     "model": {
         "repository": "dkaraush/tinyasr",
         "commit": "fcb04d3b46fde69a6f73461a75567f94d613f0f9",
