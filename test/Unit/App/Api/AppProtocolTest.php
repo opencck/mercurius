@@ -571,9 +571,10 @@ final class AppProtocolTest extends TestCase {
             $loud .= pack('v', ((int) (8000.0 * sin((float) $i / 3.0))) & 0xFFFF);
         }
         $quiet = str_repeat("\x00", 8000);
+        $this->result($this->vera, 'conversation.audio', ['conversation' => $id, 'pcm' => base64_encode($loud)]);
         $heard = $this->result($this->vera, 'conversation.audio', ['conversation' => $id, 'pcm' => base64_encode($loud)]);
         self::assertSame(['text' => 'какая', 'open' => true], $heard);
-        for ($i = 0; $i < 3; $i++) {
+        for ($i = 0; $i < 2; $i++) {
             $this->result($this->vera, 'conversation.audio', ['conversation' => $id, 'pcm' => base64_encode($loud)]);
         }
         for ($i = 0; $i < 7; $i++) {

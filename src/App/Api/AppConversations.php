@@ -17,6 +17,7 @@ use Revolt\EventLoop;
 use Throwable;
 
 use function Amp\async;
+use function Amp\delay;
 use function Mercurius\I18n\t;
 
 /**
@@ -60,12 +61,10 @@ final class AppConversations {
     /** phrases that end the conversation, said as a whole utterance */
     private const STOP = ['стоп разговор', 'конец разговора', 'отбой', 'stop conversation', 'end conversation', 'over and out', '结束对话'];
 
-    /**
-     * @var array<string, array{member: Member, device: int, chat: string, ref: string, say: Closure(string): void,
-     *   speech: ?SpeechStream, voices: ?VoiceprintStream, names: array<string, string>, own: ?string, first: ?int,
-     *   samples: int, from: int, speaking: int, silence: int, quiet: int, before: string, at: float, idle: string, end: ?Closure(string): void}>
-     */
+    /** @var array<string, AppConversationState> */
     private array $talks = [];
+    /** @var array<string, int> the voice taken as the member's, while their own is not known */
+    private array $firsts = [];
 
     /**
      * @param Closure(): ?string $model the model of speech that takes a stream now; null — none
@@ -108,7 +107,7 @@ final class AppConversations {
         }
         $ref = ($this->model)() ?? throw new AppChatError(AppChatError::NOT_FOUND);
         foreach ($this->talks as $id => $c) {
-            if ($c['device'] === $device) {
+            if ($c->device === $device) {
                 $this->stop($id, 'replaced');
             }
         }
@@ -119,11 +118,7 @@ final class AppConversations {
             $this->logger->warning('Conversation voices did not open', ['member' => $m->id, 'error' => $e::class]);
         }
         $id = 'c' . bin2hex(random_bytes(12));
-        $this->talks[$id] = [
-            'member' => $m, 'device' => $device, 'chat' => $chat, 'ref' => $ref, 'say' => $say,
-            'speech' => null, 'voices' => $voices['stream'] ?? null, 'names' => $voices['names'] ?? [], 'own' => $voices['own'] ?? null, 'first' => null,
-            'samples' => 0, 'from' => 0, 'speaking' => 0, 'silence' => 0, 'quiet' => 0, 'before' => '', 'at' => microtime(true), 'idle' => '', 'end' => $end,
-        ];
+        $this->talks[$id] = new AppConversationState($m, $device, $chat, $ref, $say, $voices['stream'] ?? null, $voices['names'] ?? [], $voices['own'] ?? null, $end);
         $this->watch($id);
         $this->logger->info('Conversation opened', ['member' => $m->id, 'chat' => $chat, 'voices' => $voices !== null]);
         return $id;
@@ -144,54 +139,85 @@ final class AppConversations {
         $n = intdiv(strlen($pcm), 2);
         $ms = intdiv($n * 1000, self::RATE);
         $loud = self::loud($pcm);
-        $c['voices']?->push($pcm);
-        if ($c['speech'] === null && $loud) {
-            try {
-                $c['speech'] = ($this->open)($m, $c['ref']);
-            } catch (Throwable $e) {
-                $this->logger->warning('Conversation speech did not open', ['member' => $m->id, 'model' => $c['ref'], 'error' => $e::class]);
-                $this->stop($id, 'broken');
-                return ['text' => '', 'open' => false];
-            }
-            // the piece before the first loud one carries the start of the word
-            $c['speech']->push($c['before']);
-            $c['from'] = $c['samples'] - intdiv(strlen($c['before']), 2);
-            $c['speaking'] = 0;
-            $c['silence'] = 0;
+        $c->voices?->push($pcm);
+        // speech opens a stream on the second loud piece in a row: a click or a knock opens none
+        $c->loud = $loud ? $c->loud + 1 : 0;
+        if ($c->speech === null && $c->loud >= 2 && !$this->begin($id, $c)) {
+            return ['text' => '', 'open' => false];
         }
-        if ($c['speech'] !== null) {
-            $c['speech']->push($pcm);
-            if ($loud) {
-                $c['speaking'] += $ms;
-                $c['silence'] = 0;
-            } else {
-                $c['silence'] += $ms;
+        $speech = $c->speech;
+        if ($speech !== null) {
+            if (!$this->feed($c, $speech, $pcm)) {
+                return ['text' => '', 'open' => $this->alive($id, $c)];
             }
+            $c->speaking += $loud ? $ms : 0;
+            $c->silence = $loud ? 0 : $c->silence + $ms;
         }
-        $c['quiet'] = $loud ? 0 : $c['quiet'] + $ms;
-        $c['samples'] += $n;
-        $c['before'] = $pcm;
-        $text = $c['speech'] === null ? '' : self::shown($c['speech']->partial());
-        $this->talks[$id] = $c;
-        $long = ($c['samples'] - $c['from']) * 1000 / self::RATE >= self::UTTERANCE_MAX_MS;
-        if ($c['speech'] !== null && (($c['silence'] >= self::PAUSE_MS && $c['speaking'] >= self::SPEECH_MIN_MS) || $long)) {
-            $this->utterance($id);
+        $c->quiet = $loud ? 0 : $c->quiet + $ms;
+        $c->samples += $n;
+        $c->before = $c->last . $pcm;
+        $c->last = $pcm;
+        $text = $speech === null ? '' : self::shown($speech->partial());
+        $long = (float) ($c->samples - $c->from) * 1000.0 / (float) self::RATE >= (float) self::UTTERANCE_MAX_MS;
+        if ($speech !== null && (($c->silence >= self::PAUSE_MS && $c->speaking >= self::SPEECH_MIN_MS) || $long)) {
+            $this->utterance($id, $c);
             $text = '';
-        } elseif ($c['speech'] !== null && $c['silence'] >= self::PAUSE_MS) {
-            // a short noise: no utterance
-            $c['speech']->cancel();
-            $this->talks[$id]['speech'] = null;
+        } elseif ($speech !== null && $c->silence >= self::PAUSE_MS) {
+            // a short noise: no utterance, but the stream it opened is counted
+            $c->speech = null;
+            $speech->cancel();
+            ($this->spent)($c->ref, (int) ((float) ($c->samples - $c->from) * 1000.0 / (float) self::RATE), 'noise');
             $text = '';
         }
-        if ($c['quiet'] >= self::QUIET_SECONDS * 1000 && $c['speech'] === null) {
+        if ($c->quiet >= self::QUIET_SECONDS * 1000 && $c->speech === null) {
             $this->stop($id, 'quiet');
             return ['text' => '', 'open' => false];
         }
-        if ($c['samples'] >= self::SECONDS_MAX * self::RATE) {
+        if ($c->samples >= self::SECONDS_MAX * self::RATE) {
             $this->stop($id, 'long');
             return ['text' => '', 'open' => false];
         }
-        return ['text' => $text, 'open' => isset($this->talks[$id])];
+        return ['text' => $text, 'open' => $this->alive($id, $c)];
+    }
+
+    private function alive(string $id, AppConversationState $c): bool {
+        return ($this->talks[$id] ?? null) === $c;
+    }
+
+    /** Opens the stream of an utterance with the pieces before it; false — the conversation ended. */
+    private function begin(string $id, AppConversationState $c): bool {
+        try {
+            $speech = ($this->open)($c->member, $c->ref);
+        } catch (Throwable $e) {
+            $this->logger->warning('Conversation speech did not open', ['member' => $c->member->id, 'model' => $c->ref, 'error' => $e::class]);
+            $this->stop($id, 'broken');
+            return false;
+        }
+        if (!$this->alive($id, $c)) {
+            // ended while the stream opened
+            $speech->cancel();
+            return false;
+        }
+        $c->speech = $speech;
+        $c->from = $c->samples - intdiv(strlen($c->before), 2);
+        $c->speaking = 0;
+        $c->silence = 0;
+        $this->feed($c, $speech, $c->before);
+        return true;
+    }
+
+    /** Gives sound to the stream of the utterance; a stream that breaks is dropped, the conversation goes on. */
+    private function feed(AppConversationState $c, SpeechStream $speech, string $pcm): bool {
+        try {
+            $speech->push($pcm);
+            return true;
+        } catch (Throwable) {
+            $speech->cancel();
+            if ($c->speech === $speech) {
+                $c->speech = null;
+            }
+            return false;
+        }
     }
 
     /**
@@ -200,9 +226,9 @@ final class AppConversations {
      * @throws AppChatError not_found
      */
     public function close(Member $m, int $device, string $id): void {
-        $this->own($m, $device, $id);
-        if ($this->talks[$id]['speech'] !== null && $this->talks[$id]['speaking'] >= self::SPEECH_MIN_MS) {
-            $this->utterance($id);
+        $c = $this->own($m, $device, $id);
+        if ($c->speech !== null && $c->speaking >= self::SPEECH_MIN_MS) {
+            $this->utterance($id, $c);
         }
         $this->stop($id, 'closed', false);
     }
@@ -210,19 +236,21 @@ final class AppConversations {
     /** Whether the device has this conversation open now. */
     public function has(Member $m, int $device, string $id): bool {
         $c = $this->talks[$id] ?? null;
-        return $c !== null && $c['member']->id === $m->id && $c['device'] === $device;
+        return $c !== null && $c->member->id === $m->id && $c->device === $device;
     }
 
     /** The utterance under way ends: its text goes to the chat when the model gives it. */
-    private function utterance(string $id): void {
-        $c = $this->talks[$id];
-        $speech = $c['speech'];
+    private function utterance(string $id, AppConversationState $c): void {
+        $speech = $c->speech;
         if ($speech === null) {
             return;
         }
-        $this->talks[$id]['speech'] = null;
-        $from = (float) $c['from'] / (float) self::RATE;
-        $to = (float) $c['samples'] / (float) self::RATE;
+        $c->speech = null;
+        // the next utterance starts after this one: its sound is not given again
+        $c->before = '';
+        $c->last = '';
+        $from = (float) $c->from / (float) self::RATE;
+        $to = (float) $c->samples / (float) self::RATE;
         $ms = (int) (($to - $from) * 1000.0);
         async(function () use ($id, $c, $speech, $from, $to, $ms): void {
             try {
@@ -232,53 +260,71 @@ final class AppConversations {
                 $text = '';
                 $error = $e->getMessage();
             }
-            ($this->spent)($c['ref'], $ms, $error);
+            ($this->spent)($c->ref, $ms, $error);
             $text = trim(SecretMasker::mask(mb_substr(trim($text), 0, self::TEXT_MAX)));
             if ($text === '') {
                 return;
             }
-            if (self::stopping($text)) {
+            // the voices of the module come a little after the sound: the end of the utterance is waited for
+            $voices = $c->voices;
+            for ($i = 0; $voices !== null && !$voices->broken() && $voices->heardUntil() < $to - 0.3 && $i < 20; $i++) {
+                delay(0.1);
+            }
+            $own = $this->owns($id, $c, $from, $to);
+            if ($own && self::stopping($text)) {
+                // only the member ends the conversation by a phrase
                 $this->stop($id, 'said');
                 return;
             }
-            $said = $this->signed($id, $c, $text, $from, $to);
+            $said = $own ? $text : $this->framed($c, $text, $from, $to);
             try {
-                ($c['say'])($said);
+                ($c->say)($said);
+            } catch (AppChatError $e) {
+                // the member may no longer write to the chat: the conversation ends, nothing more is heard
+                $this->logger->notice('Conversation utterance refused by the chat', ['member' => $c->member->id, 'error' => $e->getMessage()]);
+                $this->stop($id, 'forbidden');
             } catch (Throwable $e) {
-                $this->logger->warning('Conversation utterance was not put into the chat', ['member' => $c['member']->id, 'error' => $e::class]);
+                $this->logger->warning('Conversation utterance was not put into the chat', ['member' => $c->member->id, 'error' => $e::class]);
             }
             // the lengths only: what was said stays out of the journal
-            $this->logger->info('Conversation utterance', ['member' => $c['member']->id, 'ms' => $ms, 'chars' => mb_strlen($text), 'own' => $said === $text]);
+            $this->logger->info('Conversation utterance', ['member' => $c->member->id, 'ms' => $ms, 'chars' => mb_strlen($text), 'own' => $own]);
         })->ignore();
     }
 
     /**
-     * The text of an utterance as it goes into the chat: the member's words as they are; another voice — framed as
-     * data from outside and signed with its name.
+     * Whether the member said the utterance: no voices at all — yes; voices are told apart — only the member's known
+     * voice, or, while it is not known, the voice that first spoke at their microphone. A voice that cannot be told
+     * (the module fell, no stretch of a voice) is not the member's.
      *
-     * @param array{voices: ?VoiceprintStream, names: array<string, string>, own: ?string, first: ?int, ...} $c
      */
-    private function signed(string $id, array $c, string $text, float $from, float $to): string {
-        $voices = $c['voices'];
-        $who = $voices?->who($from, $to);
+    private function owns(string $id, AppConversationState $c, float $from, float $to): bool {
+        $voices = $c->voices;
+        if ($voices === null) {
+            return true;
+        }
+        $who = $voices->who($from, $to);
         if ($who === null) {
-            return $text;
+            return false;
         }
-        if ($who['id'] !== null && $who['id'] === $c['own']) {
-            return $text;
+        if ($c->own !== null) {
+            return $who['id'] === $c->own;
         }
-        if ($c['own'] === null) {
-            // the member's own voice is not known: the voice that spoke first at their microphone is theirs
-            $first = $this->talks[$id]['first'] ?? null;
-            if ($first === null && isset($this->talks[$id])) {
-                $this->talks[$id]['first'] = $who['voice'];
-                $first = $who['voice'];
-            }
-            if ($first === $who['voice'] && $who['id'] === null) {
-                return $text;
-            }
+        if ($who['id'] !== null) {
+            return false;
         }
-        $name = $who['id'] !== null && isset($c['names'][$who['id']]) ? $c['names'][$who['id']] : sprintf(t('conversation.voice_n'), $who['voice'] + 1);
+        $this->firsts[$id] ??= $who['voice'];
+        return $this->firsts[$id] === $who['voice'];
+    }
+
+    /**
+     * Another voice: signed with its name and framed as data from outside.
+     *
+     */
+    private function framed(AppConversationState $c, string $text, float $from, float $to): string {
+        $who = $c->voices?->who($from, $to);
+        $name = $who === null
+            ? t('conversation.voice_unknown')
+            : ($who['id'] !== null && isset($c->names[$who['id']]) ? $c->names[$who['id']] : sprintf(t('conversation.voice_n'), $who['voice'] + 1));
         return sprintf(t('conversation.other_voice'), $name) . "\n" . UntrustedWrapper::wrap('voice:' . $name, $text);
     }
 
@@ -304,10 +350,9 @@ final class AppConversations {
         return sqrt($sum / (float) $n) >= self::LOUD;
     }
 
-    /** @return array{member: Member, device: int, chat: string, ref: string, say: Closure(string): void, speech: ?SpeechStream, voices: ?VoiceprintStream, names: array<string, string>, own: ?string, first: ?int, samples: int, from: int, speaking: int, silence: int, quiet: int, before: string, at: float, idle: string, end: ?Closure(string): void} */
-    private function own(Member $m, int $device, string $id): array {
+    private function own(Member $m, int $device, string $id): AppConversationState {
         $c = $this->talks[$id] ?? null;
-        if ($c === null || $c['member']->id !== $m->id || $c['device'] !== $device) {
+        if ($c === null || $c->member->id !== $m->id || $c->device !== $device) {
             throw new AppChatError(AppChatError::NOT_FOUND);
         }
         return $c;
@@ -315,12 +360,13 @@ final class AppConversations {
 
     /** The conversation ends by itself when the device stops sending. */
     private function watch(string $id): void {
-        if ($this->talks[$id]['idle'] !== '') {
-            EventLoop::cancel($this->talks[$id]['idle']);
+        $c = $this->talks[$id];
+        if ($c->idle !== '') {
+            EventLoop::cancel($c->idle);
         }
         $idle = EventLoop::delay(self::IDLE_SECONDS, fn() => $this->stop($id, 'idle'));
         EventLoop::unreference($idle);
-        $this->talks[$id]['idle'] = $idle;
+        $c->idle = $idle;
     }
 
     private function stop(string $id, string $why, bool $tell = true): void {
@@ -329,15 +375,20 @@ final class AppConversations {
             return;
         }
         unset($this->talks[$id]);
-        if ($c['idle'] !== '') {
-            EventLoop::cancel($c['idle']);
+        if ($c->idle !== '') {
+            EventLoop::cancel($c->idle);
         }
-        $c['speech']?->cancel();
-        $c['voices']?->close();
-        $this->logger->info('Conversation ended', ['member' => $c['member']->id, 'reason' => $why, 'seconds' => intdiv($c['samples'], self::RATE)]);
-        if ($tell && $c['end'] !== null) {
+        $c->speech?->cancel();
+        // the voices of the utterances still being recognised are waited for, then the stream ends
+        $voices = $c->voices;
+        EventLoop::unreference(EventLoop::delay((float) self::FINISH_SECONDS + 3.0, function () use ($voices, $id): void {
+            $voices?->close();
+            unset($this->firsts[$id]);
+        }));
+        $this->logger->info('Conversation ended', ['member' => $c->member->id, 'reason' => $why, 'seconds' => intdiv($c->samples, self::RATE)]);
+        if ($tell && $c->end !== null) {
             try {
-                ($c['end'])($why);
+                ($c->end)($why);
             } catch (Throwable) {
                 // the device is gone: it learns on its next call
             }

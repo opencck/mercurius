@@ -27,6 +27,7 @@ final class VoiceprintStream {
     /** @var array<int, string> the id of a known voice by the number of a voice of this stream */
     private array $known = [];
     private bool $broken = false;
+    private float $until = 0.0;
 
     /** @param list<array{id: string, vector: list<float>}> $known the known voices to name */
     public function __construct(private readonly SpeechSocket $socket, #[SensitiveParameter] array $known = []) {
@@ -81,6 +82,11 @@ final class VoiceprintStream {
         return ['voice' => $voice, 'id' => $this->known[$voice] ?? null];
     }
 
+    /** How far into the stream the module has told the voices (seconds). */
+    public function heardUntil(): float {
+        return $this->until;
+    }
+
     /** The end of the stream; what the module still says is not waited for. */
     public function close(): void {
         if (!$this->broken) {
@@ -125,6 +131,7 @@ final class VoiceprintStream {
             $end = (float) $e['end'];
             if (is_finite($start) && is_finite($end) && $end > $start && $start >= 0) {
                 $this->segments[] = ['start' => $start, 'end' => $end, 'voice' => $voice];
+                $this->until = max($this->until, $end);
             }
         }
     }

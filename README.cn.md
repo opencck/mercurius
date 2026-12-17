@@ -25,7 +25,7 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 - **智能体网络：** Mercurius 实例之间通过 A2A 互相分配任务，以密钥相互识别：等待回答的调用、分给多个对等方再合并的部分、取消、截止时间、沿链路传递的支出。
 - **共享模型：** 智能体所有者把某个提供方的模型提供给一个对等方或角色（`/peer share`，或由智能体在智能体所有者确认后操作）；接收方把它们视为提供方 `peer-<对等方>`，无需付费，由共享方付费，并用按天、周或月的上限加以约束。别名隐藏真实名称；图片、语音和视频同样可用；对等方处的支出显示在 `/usage` 和轨迹中。
 - **WebSocket API：** 又一个消息平台：带 `Authorization: Bearer <key>` 的 `GET /api/ws`；智能体所有者用 `/apikey new <member>` 向成员签发密钥；消息、按钮和文件的 JSON 帧。
-- **客户端应用：** 智能体地址上的网页应用（浏览器、可离线使用的 PWA、Telegram Mini App）以及适用于 Windows、Linux 和 macOS 的桌面客户端（[发布页面](https://github.com/opencck/mercurius-desktop/releases)）：通过 Telegram 登录、项目的私人和共享聊天、由面板组成的控制台、管理智能体、语音消息；桌面客户端可通过内置的机器客户端让智能体访问这台电脑，允许什么由用户决定。
+- **客户端应用：** 智能体地址上的网页应用（浏览器、可离线使用的 PWA、Telegram Mini App）以及适用于 Windows、Linux 和 macOS 的桌面客户端（[发布页面](https://github.com/opencck/mercurius-desktop/releases)）：通过 Telegram 登录、项目的私人和共享聊天、由面板组成的控制台、管理智能体、语音消息、选择听写模型（桌面客户端还可在本机听写）、用相机拍照或录像、与智能体进行语音实时对话；桌面客户端可通过内置的机器客户端让智能体访问这台电脑，允许什么由用户决定。
 - **自我改进：** 智能体回顾自己的轨迹，提出对其提示词的补充和模型角色的变更；变更需通过评估集和智能体所有者的批准卡片，并且可以回滚（`/prompt`、`/models`、`/proposals`）。
 - **导出和导入：** `/export <password>` 把整个智能体（数据库、数据、成员文件夹、设置）打包成由密码加密的归档；`/import` 用归档替换一个智能体，或只取其记忆或技能。
 - **运维：** 在对话中修改设置（`/settings`、`/set`、`/restart`）、智能体的语言（`AGENT_LANGUAGE`，默认为俄语）、轨迹和支出、Prometheus 指标、备份和恢复（`bin/backup.sh`、`bin/restore.sh`）、一条命令完成更新（`bin/update.sh`）、实例检查（`/doctor`）、评估集。
@@ -61,6 +61,8 @@ Mercurius 是一个自主的个人智能体。你用 Docker Compose 把它运行
 | [`mercurius-media-docs`](https://github.com/opencck/mercurius-media-docs) | `services/media-docs` | `media-docs` | `MEDIA_DOCS_TOKEN` | 办公文档和 PDF 的文本；新建 docx、xlsx、pptx |
 | [`mercurius-claude-code`](https://github.com/opencck/mercurius-claude-code) | `services/claude-code` | `claude-code` | `CLAUDE_CODE_TOKEN`、`CLAUDE_CODE_UID`、`CLAUDE_CODE_GID` | 通过官方 Claude Code 使用智能体所有者订阅的 Claude：模型 `claude:<模型>`。在智能体所有者私聊中用 `/claude login` 登录（或把 `claude setup-token` 的令牌设为 `CLAUDE_CODE_OAUTH_TOKEN`），然后把模型加入类别列表。除非 `CLAUDE_CODE_EXTRA_USAGE` 允许，否则拒绝套餐外付费 |
 | [`mercurius-whisper`](https://github.com/opencck/mercurius-whisper) | `services/whisper` | `whisper` | `WHISPER_TOKEN` | 在本机把语音转成文字（faster-whisper）；只需 profile 和令牌：服务可用且未指定语音模型时，由它识别语音 |
+| [`mercurius-parakeet`](https://github.com/opencck/mercurius-parakeet) | `services/parakeet` | `parakeet` | `PARAKEET_TOKEN` | 在本机进行语音识别，支持整段录音和流式（CPU 上运行 NVIDIA Parakeet Unified 0.6B，俄语和英语）；未指定其他语音模型时作为首选：语音消息、听写、实时对话 |
+| [`mercurius-voiceprint`](https://github.com/opencck/mercurius-voiceprint) | `services/voiceprint` | `voiceprint` | `VOICEPRINT_TOKEN` | 识别录音和实时对话中谁在何时说话（CPU 上运行 Sortformer 说话人分离和 CAM++ 声纹）；智能体为说话人署名，并说出成员要求记住的声音的名字 |
 | [`mercurius-nemotron`](https://github.com/opencck/mercurius-nemotron) | `services/nemotron` | `nemotron` | `NEMOTRON_TOKEN` | 在本机边说边把语音转成文字（CPU 上的 NVIDIA Nemotron 3.5 ASR Streaming）；只需 profile 和令牌：应用中的听写随说话出现，未指定语音模型时语音消息也由它识别 |
 | [`mercurius-skill-memory-file`](https://github.com/opencck/mercurius-skill-memory-file) | `skills/memory-file` | — | — | 内置技能：智能体如何把成员的 `MEMORY.md` 保持在限额之内 |
 | [`mercurius-skill-context-compact`](https://github.com/opencck/mercurius-skill-context-compact) | `skills/context-compact` | — | — | 内置技能：压缩对话时所写摘要的模板 |
