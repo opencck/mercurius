@@ -326,6 +326,11 @@ final class MessengerRunObserver implements RunObserver {
         try {
             if ($this->stream !== null) {
                 $this->closeStep();
+                // the run goes on in a stream of its own: this one ends, or the chat shows work that never stops
+                if ($this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
+                    $this->messenger->stopStream($this->chatId, $this->stream);
+                }
+                $this->stream = null;
             } elseif ($this->messageId !== null) {
                 $this->messenger->edit($this->chatId, $this->messageId, $text);
             }

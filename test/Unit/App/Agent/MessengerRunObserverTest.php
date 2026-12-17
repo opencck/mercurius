@@ -219,6 +219,23 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame([], $deliveries->undelivered(), 'the answer in the stream is delivered');
     }
 
+    /**
+     * spec: brief/agent-loop.md#приостановленный-вызов-и-исход — a run paused on a card goes on with another observer
+     * and its own stream: the stream of the pause ends when the decision comes, else the chat shows work forever
+     */
+    public function testTheStreamOfAPausedRunEndsWhenTheDecisionComes(): void {
+        $messenger = new FakeMessenger();
+        $messenger->streaming = true;
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, threadId: '4.0', feedback: 'fb');
+
+        $observer->start();
+        $observer->waiting(self::finishedRun(), 'Жду решения');
+        $observer->settled('Решение получено');
+
+        self::assertSame(['stop', null, null], $messenger->stream[count($messenger->stream) - 2] ?? null, 'the stream of the pause ends');
+        self::assertSame(['status', 'idle'], end($messenger->stream));
+    }
+
     public function testAnAnswerTheStreamCannotTakeGoesAsMessages(): void {
         $messenger = new FakeMessenger();
         $messenger->streaming = true;
