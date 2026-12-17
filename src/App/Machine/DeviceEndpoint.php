@@ -155,6 +155,10 @@ final class DeviceEndpoint {
     /** Gives the device its one place; false — a connection that is alive holds it. */
     private function seat(Machine $machine, Session $session): bool {
         $held = $this->hub->session($machine->id);
+        // another tab of a chat client comes in next to the live one (spec: brief/connections.md#связь-и-разрывы)
+        if ($held !== null && $machine->type === Machine::TYPE_CHAT) {
+            return $this->hub->attach($machine->id, $session, true);
+        }
         if ($held !== null && $this->answers($held)) {
             return false;
         }

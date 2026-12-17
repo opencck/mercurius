@@ -279,6 +279,33 @@ final class DeviceEntranceTest extends AsyncTestCase {
         self::assertTrue($this->hub->online($id));
     }
 
+    /**
+     * spec: brief/connections.md#связь-и-разрывы — two tabs of the web app share one key: the second one comes in next to
+     * the first instead of the two pushing each other out; a revoke closes both
+     */
+    public function testSecondTabOfAChatClientComesInNextToTheFirst(): void {
+        $key = DeviceKey::generate();
+        [, $admitted, $device] = $this->connect($key, ['role' => 'chat', 'enroll' => $this->codes->issue(self::AGENT_OWNER, null, 'ws:p1', null, Machine::TYPE_CHAT), 'client' => 'mercurius-web/0.2.0']);
+        $id = self::machine($admitted)->id;
+        $first = $this->hub->session($id);
+        self::assertNotNull($first);
+        async(static fn() => $first->run())->ignore();
+        $alive = new Session($device, new LinkParams(), static function (): never {
+            throw new \Mercurius\Device\MethodNotFound();
+        });
+        async(static fn() => $alive->run())->ignore();
+
+        [$out, $second] = $this->connect($key, ['role' => 'chat', 'client' => 'mercurius-web/0.2.0']);
+
+        self::assertSame('ready', $out['type'], 'a second tab is let in');
+        self::assertSame($id, self::machine($second)->id);
+        self::assertFalse($first->isClosed(), 'and the first one stays');
+        self::assertTrue($this->hub->online($id));
+        $this->hub->close($id);
+        self::assertTrue($first->isClosed());
+        self::assertFalse($this->hub->online($id), 'a revoke closes every tab');
+    }
+
     public function testRefusals(): void {
         [$out] = $this->connect(DeviceKey::generate());
         self::assertSame('enroll', $out['code'], 'an unknown key without a code');
