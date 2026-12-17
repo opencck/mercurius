@@ -3,7 +3,8 @@
     python refs.py usage <корень проекта> <репозиторий>
     python refs.py remap <корень проекта> <репозиторий> <старый коммит> <новый коммит> [--notes docs/notes/<файл>.md] [--apply]
 
-<репозиторий> — имя каталога в references/ (например hermes-dreaming).
+<репозиторий> — имя каталога в references/ (например hermes-dreaming) или в references/ модуля
+(services/parakeet/references/parakeet-rs — тогда достаточно имени parakeet-rs, если оно не повторяется).
 
 usage  — сколько ссылок `ref: references/<репозиторий>/…` на какой файл референса и из каких файлов проекта:
          это карта того, что проект взял из референса.
@@ -22,8 +23,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-SCAN = ['src', 'test', 'bootstrap', 'bin', 'brief', 'docs/notes', 'packages', 'services', 'mcp', 'skills']
-SKIP = {'vendor', 'node_modules', 'var', 'storage', '.git', 'graphify-out'}
+SCAN = ['src', 'test', 'bootstrap', 'bin', 'brief', 'docs/notes', 'packages', 'services', 'mcp', 'skills', 'clients']
+SKIP = {'vendor', 'node_modules', 'var', 'storage', '.git', 'graphify-out', 'references', 'target', 'dist', 'dist-electron', 'release'}
 SUFFIXES = {'.php', '.md', '.sh', '.yml', '.yaml', '.json', '.js', '.ts', '.py'}
 
 
@@ -67,8 +68,17 @@ def usage(root, repo):
         print(f'  {source}: {", ".join(sorted(targets))}')
 
 
+def refdir(root, repo):
+    """The checkout of the reference: references/<repo> of the project or of one module (<kind>/<module>/references/<repo>)."""
+    own = root / 'references' / repo
+    if own.exists():
+        return own
+    found = [p for p in root.glob(f'*/*/references/{repo}') if p.is_dir()]
+    return found[0] if len(found) == 1 else None
+
+
 def remap(root, repo, old, new, notes, apply):
-    sub = root / 'references' / repo
+    sub = refdir(root, repo)
     maps, problems = {}, []
 
     def show(commit, name):
@@ -161,8 +171,8 @@ def main():
         print(__doc__)
         sys.exit(2)
     root, repo = Path(sys.argv[2]).resolve(), sys.argv[3]
-    if not (root / 'references' / repo).exists():
-        sys.exit(f'нет каталога references/{repo}')
+    if refdir(root, repo) is None:
+        sys.exit(f'нет каталога references/{repo} ни у проекта, ни у одного модуля')
     if sys.argv[1] == 'usage':
         usage(root, repo)
         return

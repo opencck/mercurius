@@ -186,3 +186,15 @@
 [submodule "services/nemotron"]
 	path = services/nemotron
 	url = https://github.com/opencck/mercurius-nemotron.git
+[submodule "services/parakeet"]
+	path = services/parakeet
+	url = https://github.com/opencck/mercurius-parakeet.git
+	branch = master
+[submodule "clients/tinyasr"]
+	path = clients/tinyasr
+	url = https://github.com/opencck/mercurius-tinyasr.git
+	branch = master
+[submodule "services/voiceprint"]
+	path = services/voiceprint
+	url = https://github.com/opencck/mercurius-voiceprint.git
+	branch = master

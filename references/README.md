@@ -38,6 +38,16 @@
 | [opencck/skill-amphp](https://github.com/opencck/skill-amphp) | [.claude/skills/skill-amphp/](../.claude/skills/skill-amphp/) | `master` | `6172ef9` | 2026-12-01 | 2026-12-01 | Проектный скилл Claude Code `amphp`: правила и шаблоны асинхронного PHP на AMPHP v3 / Revolt |
 | [rekryt/skill-compliance](https://github.com/rekryt/skill-compliance) | [.claude/skills/skill-compliance/](../.claude/skills/skill-compliance/) | `master` | `b5570c2` | 2026-07-22 | 2026-11-16 | Скилл `legal-compliance-engine`: документы о персональных данных и оферты |
 
+## Референсы модулей
+
+Референс, нужный одному модулю, лежит в `references/` репозитория этого модуля со своим индексом по тем же правилам:
+
+| Модуль | Индекс | Референсы |
+|---|---|---|
+| сервис `parakeet` | [services/parakeet/references/README.md](../services/parakeet/references/README.md) | `altunenes/parakeet-rs` |
+| сервис `voiceprint` | [services/voiceprint/references/README.md](../services/voiceprint/references/README.md) | `collectiveai-team/coro` (диаризацию берёт из `parakeet-rs` сервиса `parakeet`) |
+| спутник `tinyasr` | [clients/tinyasr/references/README.md](../clients/tinyasr/references/README.md) | `dkaraush/tinyasr`, `Rebel028/tinyasr-server` |
+
 Пакеты Меркуриуса — тоже сабмодули, но это наш код, а не референсы: их версии и журнал ведутся в
 [packages/README.md](../packages/README.md).
 
