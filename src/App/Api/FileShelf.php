@@ -253,6 +253,8 @@ final class FileShelf {
 
     private function remove(string $path): void {
         foreach ([$path, $path . '.name'] as $file) {
+            // a file just moved away is still a file to the cache of stat
+            clearstatcache(true, $file);
             if (is_file($file)) {
                 try {
                     deleteFile($file);

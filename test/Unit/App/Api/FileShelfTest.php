@@ -108,6 +108,7 @@ final class FileShelfTest extends TestCase {
         self::assertFalse($shelf->settle('u1', 'ws:c2'), 'once');
         self::assertSame(['film.mp4', 6], [$shelf->find('ws:c1', 'u1')['name'] ?? null, $shelf->find('ws:c1', 'u1')['size'] ?? null]);
         self::assertFalse($shelf->has(FileShelf::UPLOAD, 'u1'));
+        self::assertSame([], self::paths($this->root . '/' . sha1(FileShelf::UPLOAD) . '/*'), 'its name goes too');
     }
 
     public function testAnUploadNoMessageNamedLeaves(): void {
