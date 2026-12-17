@@ -59,6 +59,28 @@ final class MachineTargetTest extends TestCase {
         self::assertIsString($target->fix([], 'desk', $owner, $policy('project:6')), 'no folder for that project — not there');
     }
 
+    /** a computer joined again keeps its name: of the machines of one name, the only one on the line is meant */
+    public function testOfMachinesOfOneNameTheOneOnTheLineIsTaken(): void {
+        $repo = new InMemoryMachineRepository();
+        $owner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
+        $add = static fn(): Machine => $repo->add($owner->id, null, 'DESK', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'DESK', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $old = $add();
+        $now = $add();
+        $hub = new MachineHub();
+        [$server] = MemoryDeviceTransport::pair();
+        $hub->attach($now->id, new \Mercurius\Device\Session($server, new \Mercurius\Device\LinkParams(), static fn() => null));
+        $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $owner->id);
+        $target = new MachineTarget($repo, $hub);
+
+        $fixed = $target->fix([], 'desk', $owner, $policy);
+        self::assertIsArray($fixed);
+        self::assertSame($now->id, $fixed['machine_id']);
+
+        [$second] = MemoryDeviceTransport::pair();
+        $hub->attach($old->id, new \Mercurius\Device\Session($second, new \Mercurius\Device\LinkParams(), static fn() => null));
+        self::assertIsString($target->fix([], 'desk', $owner, $policy), 'two on the line: the number is asked');
+    }
+
     /** the lists and the answers of the tools write a machine as "#28": the model hands the number back in that form */
     public function testANumberIsTakenWithItsSign(): void {
         $repo = new InMemoryMachineRepository();

@@ -41,6 +41,11 @@ final class MachineTarget {
         if ($found === []) {
             return sprintf(t('tool.machine_run.not_found'), $asked);
         }
+        // a computer joined again keeps its name: of several machines of one name, the only one on the line is meant
+        if (count($found) > 1) {
+            $online = array_values(array_filter($found, fn(Machine $m): bool => $m->status === Machine::ACTIVE && $this->hub->online($m->id)));
+            $found = count($online) === 1 ? $online : $found;
+        }
         if (count($found) > 1) {
             return sprintf(t('tool.machine_run.ambiguous'), $asked, implode(', ', array_map(static fn(Machine $m): string => '#' . $m->id, $found)));
         }
