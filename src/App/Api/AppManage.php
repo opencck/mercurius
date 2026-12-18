@@ -46,7 +46,7 @@ use function Mercurius\I18n\t;
  */
 final class AppManage {
     /** the sections of the agent, in the order of the client */
-    public const AGENT = ['members', 'machines', 'jobs', 'models', 'modules', 'keys', 'version'];
+    public const AGENT = ['members', 'machines', 'jobs', 'models', 'spend', 'modules', 'keys', 'version'];
     /** rows of one block, items of one list */
     public const ROWS_MAX = 200;
     public const VALUE = '{value}';
@@ -147,6 +147,66 @@ final class AppManage {
     /** @var (Closure(): list<array{category: string, setting: string, models: list<string>}>)|null every category and its models */
     private ?Closure $categories = null;
 
+    /** @var (Closure(): array{choice: ?string, now: ?string, options: list<string>, speakers: bool})|null the model of a live conversation */
+    private ?Closure $talk = null;
+    /** @var (Closure(string): ?string)|null a model of the catalog in a few words: its window and its price */
+    private ?Closure $detail = null;
+    /** @var (Closure(int): array{models: list<array{model: string, calls: int, cost: float}>, days: list<array{day: string, calls: int, cost: float}>})|null */
+    private ?Closure $spend = null;
+
+    /**
+     * The section «Модели» of the client: the model of a live conversation and the words of a model of the catalog.
+     *
+     * @param Closure(): array{choice: ?string, now: ?string, options: list<string>, speakers: bool} $talk
+     * @param Closure(string): ?string $detail
+     */
+    public function useModelBoard(Closure $talk, Closure $detail): void {
+        $this->talk = $talk;
+        $this->detail = $detail;
+    }
+
+    /**
+     * The section «Расход»: the spend on models over the days asked.
+     *
+     * @param Closure(int): array{models: list<array{model: string, calls: int, cost: float}>, days: list<array{day: string, calls: int, cost: float}>} $spend
+     */
+    public function useSpend(Closure $spend): void {
+        $this->spend = $spend;
+    }
+
+    /**
+     * The models of the agent as the section «Модели» of the client shows them: each category with its models in
+     * order and the words of each, the models of the roles, the model of a live conversation and the history. The
+     * changes are the commands /models and /set of the owner of the agent, with their checks.
+     *
+     * spec: brief/client-app.md#раздел-модели
+     *
+     * @return array{categories: list<array{category: string, setting: string, models: list<array{id: string, detail: string}>}>, roles: list<array{role: string, model: string, by: string}>, history: list<array{id: int, role: string, model: string, at: int}>, talk: ?array{choice: ?string, now: ?string, options: list<string>, speakers: bool}}
+     * @throws RpcError
+     */
+    public function board(Member $m): array {
+        if (!in_array('models', $this->sections($m, false), true)) {
+            throw $this->forbidden($m, 'models');
+        }
+        $categories = [];
+        foreach ($this->categories === null ? [] : ($this->categories)() as $list) {
+            if (preg_match('/^[a-z]{1,20}$/', $list['category']) !== 1) {
+                continue;
+            }
+            $models = [];
+            foreach (array_slice($list['models'], 0, self::ROWS_MAX) as $model) {
+                $models[] = ['id' => $model, 'detail' => $this->detail === null ? '' : (($this->detail)($model) ?? '')];
+            }
+            $categories[] = ['category' => $list['category'], 'setting' => $list['setting'], 'models' => $models];
+        }
+        $roles = [];
+        foreach ($this->models === null ? [] : ($this->models)() as $role) {
+            $roles[] = ['role' => $role['role'], 'model' => $role['model'], 'by' => $role['by']];
+        }
+        $history = array_slice($this->modelHistory === null ? [] : ($this->modelHistory)(), 0, self::ROWS_MAX);
+        return ['categories' => $categories, 'roles' => $roles, 'history' => $history, 'talk' => $this->talk === null ? null : ($this->talk)()];
+    }
+
     /** @param Closure(): array<string, bool> $modules every module of delivery set up and whether it is up */
     public function useModules(Closure $modules): void {
         $this->modules = $modules;
@@ -183,6 +243,7 @@ final class AppManage {
             'machines' => $m->role->may(Permission::Machines) && $this->machines !== null,
             'jobs' => $owner && $this->jobs !== null,
             'models' => $owner && $this->models !== null,
+            'spend' => $owner && $this->spend !== null,
             'modules' => $owner && $this->modules !== null,
             'keys' => ($owner && $this->apiKeys !== null) || ($m->role->may(Permission::Secrets) && $this->secrets !== null),
             'version' => $owner && $this->version !== null,
@@ -363,6 +424,7 @@ final class AppManage {
             'machines' => $this->machineBlocks($m),
             'jobs' => $this->jobBlocks(),
             'models' => $this->modelBlocks(),
+            'spend' => $this->spendBlocks(),
             'modules' => $this->moduleBlocks(),
             'keys' => $this->keyBlocks($m),
             default => $this->versionBlocks(),
@@ -478,6 +540,45 @@ final class AppManage {
             ];
         }
         return $blocks;
+    }
+
+    /** the days the section «Расход» shows: today, a week, a month */
+    private const SPEND_DAYS = [1, 7, 30];
+
+    /**
+     * The spend on models: the sums of today, a week and a month, a week by models and by days. The same figures as
+     * /usage, which tells the rest (the tools, the costliest runs).
+     *
+     * spec: brief/client-app.md#раздел-расход
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function spendBlocks(): array {
+        $spend = $this->spend;
+        if ($spend === null) {
+            return [];
+        }
+        $totals = [];
+        $week = $spend(7);
+        foreach (self::SPEND_DAYS as $days) {
+            $got = $days === 7 ? $week : $spend($days);
+            $cost = array_sum(array_map(static fn(array $r): float => $r['cost'], $got['models']));
+            $calls = array_sum(array_map(static fn(array $r): int => $r['calls'], $got['models']));
+            $totals[] = self::row(t('manage.spend.days_' . $days), sprintf(t('manage.spend.calls'), $calls), self::usd($cost));
+        }
+        $models = [];
+        foreach (array_slice($week['models'], 0, self::ROWS_MAX) as $r) {
+            $models[] = self::row($r['model'], sprintf(t('manage.spend.calls'), $r['calls']), self::usd($r['cost']));
+        }
+        $byDay = [];
+        foreach (array_slice($week['days'], 0, self::ROWS_MAX) as $r) {
+            $byDay[] = self::row($r['day'], sprintf(t('manage.spend.calls'), $r['calls']), self::usd($r['cost']));
+        }
+        return [self::block('spend_total', $totals), self::block('spend_models', $models), self::block('spend_days', $byDay)];
+    }
+
+    private static function usd(float $cost): string {
+        return '$' . number_format($cost, $cost >= 1.0 ? 2 : 4, '.', '');
     }
 
     /** @return list<array<string, mixed>> */

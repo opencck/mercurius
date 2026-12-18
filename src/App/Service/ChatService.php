@@ -212,7 +212,7 @@ final class ChatService implements MessageHandler {
 
     /**
      * /models — the roles and their latest changes; /models rollback <number> — a role back to that record;
-     * /models lists — every category; /models add|remove|set|up <category> <models> — a list changed, the same way
+     * /models lists — every category; /models add|remove|set|up|down <category> <models> — a list changed, the same way
      * the tool model_list changes it.
      */
     private function modelsCommand(\OpenCCK\App\Agent\Model\ModelRoles $roles, Member $sender, string $argument): string {

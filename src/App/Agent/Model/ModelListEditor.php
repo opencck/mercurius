@@ -22,7 +22,7 @@ use function Mercurius\I18n\t;
  */
 final class ModelListEditor {
     /** `up` — each named model one place nearer the start (spec: brief/models.md#списки-категорий-в-клиентском-приложении) */
-    public const ACTIONS = ['add', 'remove', 'set', 'up'];
+    public const ACTIONS = ['add', 'remove', 'set', 'up', 'down'];
     /** models in one list at most: the agent chooses among them, a long list is a list nobody reads */
     public const MAX = 20;
     /** what a model of a provider of an MCP must do to stand in a category */
@@ -196,6 +196,7 @@ final class ModelListEditor {
             'add' => array_values(array_unique([...$now, ...$asked])),
             'remove' => array_values(array_diff($now, $asked)),
             'up' => self::raised($now, $asked),
+            'down' => array_reverse(self::raised(array_reverse($now), $asked)),
             default => $asked,
         };
         if ($text && $next === []) {

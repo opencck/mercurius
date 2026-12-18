@@ -270,6 +270,11 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame(['openrouter:author/a', 'openrouter:author/c', 'openrouter:author/b'], array_map('strval', $this->lists->of('main')));
         $this->editor->change($this->agentOwner, 'main', 'up', ['author/a']);
         self::assertSame(['openrouter:author/a', 'openrouter:author/c', 'openrouter:author/b'], array_map('strval', $this->lists->of('main')), 'the first stays first');
+        $this->editor->change($this->agentOwner, 'main', 'down', ['author/a']);
+        self::assertSame(['openrouter:author/c', 'openrouter:author/a', 'openrouter:author/b'], array_map('strval', $this->lists->of('main')), 'a model moves one place down');
+        $this->editor->change($this->agentOwner, 'main', 'down', ['author/b']);
+        self::assertSame(['openrouter:author/c', 'openrouter:author/a', 'openrouter:author/b'], array_map('strval', $this->lists->of('main')), 'the last stays last');
+        $this->editor->change($this->agentOwner, 'main', 'up', ['author/a']);
         try {
             $this->editor->change($this->agentOwner, 'main', 'up', ['author/notools']);
             self::fail('a model not on the list does not move');

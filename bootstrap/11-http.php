@@ -822,7 +822,28 @@ $appManage->useModels(
     $modelListEditor->lists(...),
 );
 // spec: brief/models.md#списки-категорий-в-клиентском-приложении — the models of the catalog for «add»
-$appProtocol->useModelCatalog(new \OpenCCK\App\Agent\Model\ModelCatalogView($modelCatalog, $modelRoles->builtin(...), $providerPauses, $providerRegistry));
+$modelCatalogView = new \OpenCCK\App\Agent\Model\ModelCatalogView($modelCatalog, $modelRoles->builtin(...), $providerPauses, $providerRegistry);
+$appProtocol->useModelCatalog($modelCatalogView);
+// spec: brief/client-app.md#раздел-модели — the model of a live conversation: the one named, the one taken now, the
+// models of speech that stream; whether the voices are told apart
+$appManage->useModelBoard(
+    static fn(): array => [
+        'choice' => ($named = trim((string) $settingsService->current('MEDIA_SPEECH_STREAM_MODEL'))) === '' ? null : $named,
+        'now' => $speechStreamModel(),
+        'options' => $mediaSettings->speechStreams(),
+        'speakers' => \OpenCCK\Infrastructure\Media\VoiceprintService::enabledBy($settingsService->current('MEDIA_SPEAKERS')),
+    ],
+    $modelCatalogView->detail(...),
+);
+// spec: brief/client-app.md#раздел-расход — the figures of /usage
+$appManage->useSpend(static function (int $days) use ($db): array {
+    $since = new \DateTimeImmutable(sprintf('-%d days', $days));
+    $figures = new \OpenCCK\Infrastructure\Repository\PostgresTraceReportRepository($db);
+    return [
+        'models' => array_map(static fn(array $r): array => ['model' => $r['model'], 'calls' => $r['calls'], 'cost' => $r['cost']], $figures->usageByModel($since)),
+        'days' => $figures->usageByDay($since),
+    ];
+});
 $appManage->useModules($serviceModules->states(...));
 $appManage->useKeys($wsApiKeys->active(...), $vault->names(...));
 $appManage->useVersion($version, (string) \OpenCCK\App\Service\CorePrompt::VERSION);

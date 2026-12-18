@@ -461,6 +461,7 @@ final class AppProtocol {
                 'manage.mcp' => $this->manageReads($deviceId)->mcp($m, self::projectOrNull($p)),
                 'manage.agent' => $this->manageAgent($m, $deviceId, $p),
                 'manage.catalog' => $this->manageCatalog($m, $deviceId, $p),
+                'manage.models' => $this->manageReads($deviceId)->board($m),
                 'files.upload' => $this->upload($m, $deviceId, $p),
                 'speech.models' => $this->dictationModels($m),
                 'speech.text' => $this->dictate($m, $deviceId, $p),
@@ -555,6 +556,8 @@ final class AppProtocol {
                 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — the context of a private chat
                 $this->chatContext !== null ? 'context' : null,
                 $this->manageReads !== null ? 'manage' : null,
+                // spec: brief/client-app.md#раздел-модели — the models of the agent for its owner, in tabs
+                $this->manageReads !== null && $m->isAgentOwner() ? 'manage.models' : null,
                 // spec: brief/client-app.md#вид-чат — the open projects of the list kept on the server
                 $this->sidebarNodes !== null ? 'sidebar' : null,
                 // spec: brief/client-app.md#голос-в-клиентском-приложении — without recognition there is no record button

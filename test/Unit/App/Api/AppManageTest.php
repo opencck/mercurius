@@ -100,6 +100,14 @@ final class AppManageTest extends TestCase {
                 ['category' => 'image', 'setting' => 'MEDIA_IMAGE_MODELS', 'models' => []],
             ],
         );
+        $manage->useModelBoard(
+            static fn(): array => ['choice' => null, 'now' => 'parakeet:unified-asr-0.6b', 'options' => ['parakeet:unified-asr-0.6b', 'nemotron:streaming'], 'speakers' => true],
+            static fn(string $model): ?string => $model === 'gemini:flash' ? '1000K · $0.1/$0.4' : null,
+        );
+        $manage->useSpend(static fn(int $days): array => [
+            'models' => [['model' => 'gemini:flash', 'calls' => 3 * $days, 'cost' => 0.01 * (float) $days]],
+            'days' => [['day' => '2026-12-18', 'calls' => 3, 'cost' => 0.01]],
+        ]);
         $manage->useModules(static fn(): array => ['browser' => true, 'whisper' => false]);
         $manage->useKeys(
             static fn(): array => [['id' => 3, 'member' => 1, 'name' => 'laptop', 'created' => 1, 'used' => null]],
@@ -154,8 +162,10 @@ final class AppManageTest extends TestCase {
 
     public function testHelloNamesTheSectionsByTheRightsOfTheCommands(): void {
         $owner = $this->result($this->agentOwner, 'app.hello');
-        self::assertSame(['skills', 'mcp', 'settings', 'members', 'machines', 'jobs', 'models', 'modules', 'keys', 'version'], $owner['manage'] ?? null);
+        self::assertSame(['skills', 'mcp', 'settings', 'members', 'machines', 'jobs', 'models', 'spend', 'modules', 'keys', 'version'], $owner['manage'] ?? null);
         self::assertContains('manage', (array) ($owner['features'] ?? []));
+        self::assertContains('manage.models', (array) ($owner['features'] ?? []));
+        self::assertNotContains('manage.models', (array) ($this->result($this->vera, 'app.hello')['features'] ?? []));
         self::assertSame(['keys'], $this->result($this->vera, 'app.hello')['manage'] ?? null, 'a user keeps secrets, nothing else');
         self::assertSame([], $this->result($this->stranger, 'app.hello')['manage'] ?? null);
         self::assertSame(['mcp', 'machines'], $this->result($this->operator, 'app.hello')['manage'] ?? null);
@@ -253,6 +263,29 @@ final class AppManageTest extends TestCase {
         self::assertSame(['label' => t('manage.input.models_add'), 'kind' => 'model', 'placeholder' => t('manage.placeholder.models_add'), 'category' => 'main'], $actions[0]['input'] ?? null);
         $speech = self::rows(self::rows($blocks)[2]['rows'] ?? null);
         self::assertSame([], $speech[0]['actions'] ?? null, 'a name that could change the command gets no action');
+    }
+
+    /** spec: brief/client-app.md#раздел-модели — the models in tabs: each category with the words of its models, the roles, a live conversation */
+    public function testTheBoardOfModelsIsTheAgentOwners(): void {
+        $board = $this->result($this->agentOwner, 'manage.models');
+        self::assertSame(['categories', 'roles', 'history', 'talk'], array_keys($board));
+        $categories = self::rows($board['categories']);
+        self::assertSame(['main', 'speech', 'image'], array_column($categories, 'category'));
+        self::assertSame([['id' => 'openrouter:a/b', 'detail' => ''], ['id' => 'gemini:flash', 'detail' => '1000K · $0.1/$0.4']], $categories[0]['models'] ?? null);
+        self::assertSame([['role' => 'main', 'model' => 'openrouter:a/b', 'by' => 'owner']], $board['roles']);
+        self::assertSame(['choice' => null, 'now' => 'parakeet:unified-asr-0.6b', 'options' => ['parakeet:unified-asr-0.6b', 'nemotron:streaming'], 'speakers' => true], $board['talk']);
+        self::assertSame(-32003, $this->refusal($this->vera, 'manage.models')[0]);
+    }
+
+    /** spec: brief/client-app.md#раздел-расход — today, a week and a month, a week by models and by days */
+    public function testTheSpendIsASectionOfItsOwn(): void {
+        $blocks = self::rows($this->result($this->agentOwner, 'manage.agent', ['section' => 'spend'])['blocks']);
+        self::assertSame([t('manage.block.spend_total'), t('manage.block.spend_models'), t('manage.block.spend_days')], array_column($blocks, 'title'));
+        $totals = self::rows($blocks[0]['rows'] ?? null);
+        self::assertSame([t('manage.spend.days_1'), t('manage.spend.days_7'), t('manage.spend.days_30')], array_column($totals, 'title'));
+        self::assertSame('$0.0700', $totals[1]['state'] ?? null);
+        self::assertSame(sprintf(t('manage.spend.calls'), 21), $totals[1]['detail'] ?? null);
+        self::assertSame(-32003, $this->refusal($this->vera, 'manage.agent', ['section' => 'spend'])[0]);
     }
 
     /** spec: brief/models.md#списки-категорий-в-клиентском-приложении — the models of the catalog for «add», only to the agent owner */

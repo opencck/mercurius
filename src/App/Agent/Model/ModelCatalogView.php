@@ -231,6 +231,16 @@ final class ModelCatalogView {
         return $out;
     }
 
+    /** A model of the catalog in a few words, as the section «Модели» of the client shows it; null — not in the catalog. */
+    public function detail(string $ref): ?string {
+        try {
+            $model = $this->catalog->find(ModelRef::parse($ref));
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
+        return $model === null ? null : self::short($model);
+    }
+
     /** What a model is in a few words: its window and its price per million tokens. */
     private static function short(ModelInfo $model): string {
         $parts = [];
