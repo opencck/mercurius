@@ -35,6 +35,14 @@ final class MessageCopyTest extends TestCase {
         self::assertEquals($expected, $actual);
     }
 
+    /** spec: brief/client-app.md#живой-разговор — another voice reaches the agent as someone else's text */
+    public function testCopyMayBeMarkedAsSomeoneElsesText(): void {
+        $message = new IncomingMessage('ws', 'ws:p1', 'p1', null, 'User', 'было', '55', null, true, new DateTimeImmutable(), '1');
+
+        self::assertTrue(MessageCopy::withText($message, 'в рамке', forwarded: true)->forwarded);
+        self::assertFalse(MessageCopy::withText($message, 'стало')->forwarded, 'the same as the message by default');
+    }
+
     public function testCopyMayBeMadeShared(): void {
         $message = new IncomingMessage('telegram', '7', '7', null, 'User', 'было', '55', null, true, new DateTimeImmutable(), '1');
 

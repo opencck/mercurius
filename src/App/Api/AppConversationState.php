@@ -32,7 +32,7 @@ final class AppConversationState {
     public string $idle = '';
 
     /**
-     * @param Closure(string): void $say
+     * @param Closure(string, ?string): void $say what the chat shows, and what the agent gets when it differs
      * @param array<string, string> $names
      * @param ?Closure(string): void $end
      */

@@ -13,8 +13,11 @@ use Mercurius\Messenger\IncomingMessage;
  * spec: brief/channels.md#входящее-сообщение-без-сырых-полей
  */
 final class MessageCopy {
-    /** @param bool|null $isPrivate another privacy of the copy (a group message handed on as shared); null — the same */
-    public static function withText(IncomingMessage $message, string $text, ?bool $isPrivate = null): IncomingMessage {
+    /**
+     * @param bool|null $isPrivate another privacy of the copy (a group message handed on as shared); null — the same
+     * @param bool|null $forwarded the text is someone else's (another voice of a live conversation); null — the same
+     */
+    public static function withText(IncomingMessage $message, string $text, ?bool $isPrivate = null, ?bool $forwarded = null): IncomingMessage {
         return new IncomingMessage(
             messenger: $message->messenger,
             chatId: $message->chatId,
@@ -39,7 +42,7 @@ final class MessageCopy {
             threadIsConversation: $message->threadIsConversation,
             topicName: $message->topicName,
             topicOpened: $message->topicOpened,
-            forwarded: $message->forwarded,
+            forwarded: $forwarded ?? $message->forwarded,
             quote: $message->quote,
             replied: $message->replied,
             moved: $message->moved,

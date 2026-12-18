@@ -97,7 +97,8 @@ final class AppConversations {
     /**
      * Starts a conversation of a device in a chat the caller checked; an earlier one of the device ends.
      *
-     * @param Closure(string): void $say puts the text of an utterance into the chat as the member's message
+     * @param Closure(string, ?string): void $say puts an utterance into the chat as the member's message: the text the
+     *        chat shows and, for another voice, the text the agent gets (signed and framed as data); null — the same
      * @param ?Closure(string): void $end the conversation ended by itself: why (quiet, said, idle, broken, long)
      * @param bool $speakers false — the device asked for no voices: everything heard is the member's words
      *        (spec: brief/client-app.md#голос-в-настройках-клиента)
@@ -278,9 +279,9 @@ final class AppConversations {
                 $this->stop($id, 'said');
                 return;
             }
-            $said = $own ? $text : $this->framed($c, $text, $from, $to);
+            [$shown, $forAgent] = $own ? [$text, null] : $this->framed($c, $text, $from, $to);
             try {
-                ($c->say)($said);
+                ($c->say)($shown, $forAgent);
             } catch (AppChatError $e) {
                 // the member may no longer write to the chat: the conversation ends, nothing more is heard
                 $this->logger->notice('Conversation utterance refused by the chat', ['member' => $c->member->id, 'error' => $e->getMessage()]);
@@ -319,15 +320,19 @@ final class AppConversations {
     }
 
     /**
-     * Another voice: signed with its name and framed as data from outside.
+     * Another voice: the chat shows the words signed with its name; the agent gets them framed as data from outside.
+     * The frame is for the agent only — in the chat it would be noise the person reads.
      *
+     * spec: brief/client-app.md#живой-разговор
+     *
+     * @return array{string, string} what the chat shows, what the agent gets
      */
-    private function framed(AppConversationState $c, string $text, float $from, float $to): string {
+    private function framed(AppConversationState $c, string $text, float $from, float $to): array {
         $who = $c->voices?->who($from, $to);
         $name = $who === null
             ? t('conversation.voice_unknown')
             : ($who['id'] !== null && isset($c->names[$who['id']]) ? $c->names[$who['id']] : sprintf(t('conversation.voice_n'), $who['voice'] + 1));
-        return sprintf(t('conversation.other_voice'), $name) . "\n" . UntrustedWrapper::wrap('voice:' . $name, $text);
+        return [sprintf(t('conversation.voice_shown'), $name, $text), sprintf(t('conversation.other_voice'), $name) . "\n" . UntrustedWrapper::wrap('voice:' . $name, $text)];
     }
 
     private static function stopping(string $text): bool {

@@ -991,7 +991,7 @@ final class AppProtocol {
      * @param array<array-key, mixed> $p
      * @return array{ack: string, duplicate: bool}
      */
-    private function submit(Member $m, int $deviceId, array $p): array {
+    private function submit(Member $m, int $deviceId, array $p, ?string $forAgent = null): array {
         $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
         $chat = self::string($p, 'chat', 80);
         $clientId = self::string($p, 'clientId', 64);
@@ -999,7 +999,7 @@ final class AppProtocol {
         $this->writable($m, $chat, 'submit');
         $place = $this->place($chat);
         if ($place !== null && $this->places !== null) {
-            return $this->submitToPlace($m, $place, $clientId, $text, $p);
+            return $this->submitToPlace($m, $place, $clientId, $text, $p, $forAgent);
         }
         $frame = ['type' => 'message', 'chat' => $chat, 'client_id' => $clientId, 'text' => $text];
         $uploads = [];
@@ -1064,7 +1064,7 @@ final class AppProtocol {
         } catch (\Throwable $e) {
             $this->logger->error('App chat message not published', ['member' => $m->id, 'chat' => $chat, 'error' => $e->getMessage()]);
         }
-        ($this->messages)($incoming);
+        ($this->messages)(self::forAgent($incoming, $forAgent));
         $this->history->heard($shown);
         $this->readByWriting($m, $chat);
         return ['ack' => $incoming->messageId, 'duplicate' => false];
@@ -1079,7 +1079,7 @@ final class AppProtocol {
      * @param array<array-key, mixed> $p
      * @return array{ack: string, duplicate: bool}
      */
-    private function submitToPlace(Member $m, \OpenCCK\Domain\Messenger\Place $place, string $clientId, string $text, array $p): array {
+    private function submitToPlace(Member $m, \OpenCCK\Domain\Messenger\Place $place, string $clientId, string $text, array $p, ?string $forAgent = null): array {
         $places = $this->places ?? throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
         if (preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $clientId) !== 1) {
             throw new RpcError('clientId: up to 64 of A-Z a-z 0-9 _ -', self::INVALID_PARAMS);
@@ -1132,10 +1132,23 @@ final class AppProtocol {
             return $taken;
         };
         $incoming = $places->submit($m, $place, $clientId, $text, $files);
-        ($this->messages)($incoming);
+        ($this->messages)(self::forAgent($incoming, $forAgent));
         // the feed keeps the member's message as one of the bot: it would count as unread to its own author
         $this->readByWriting($m, (string) $place);
         return ['ack' => $incoming->messageId, 'duplicate' => false];
+    }
+
+    /**
+     * The message as the agent gets it: words another voice said in a live conversation come framed as data and
+     * are not the member's own (as a forwarded text), while the chat, the devices and the history keep them plain.
+     *
+     * spec: brief/client-app.md#живой-разговор
+     */
+    private static function forAgent(IncomingMessage $incoming, ?string $text): IncomingMessage {
+        if ($text === null) {
+            return $incoming;
+        }
+        return \OpenCCK\App\Service\MessageCopy::withText($incoming, $text, forwarded: true);
     }
 
     /**
@@ -1356,9 +1369,10 @@ final class AppProtocol {
         $this->bound($deviceId, 'dictation', AppDictation::PER_MINUTE);
         // spec: brief/client-app.md#голос-в-настройках-клиента — the device may ask for no voices
         $speakers = !array_key_exists('speakers', $p) || $p['speakers'] === null || self::bool($p, 'speakers', true);
-        $id = $talks->open($m, $deviceId, $chat, function (string $text) use ($m, $deviceId, $chat): void {
-            // the same way as a typed message: the rights of the chat are checked again, its queue and limits apply
-            $this->submit($m, $deviceId, ['chat' => $chat, 'clientId' => 'talk-' . bin2hex(random_bytes(8)), 'text' => $text]);
+        $id = $talks->open($m, $deviceId, $chat, function (string $text, ?string $forAgent) use ($m, $deviceId, $chat): void {
+            // the same way as a typed message: the rights of the chat are checked again, its queue and limits apply;
+            // another voice reaches the agent framed as data, the chat shows its words signed
+            $this->submit($m, $deviceId, ['chat' => $chat, 'clientId' => 'talk-' . bin2hex(random_bytes(8)), 'text' => $text], $forAgent);
         }, null, $speakers);
         return ['conversation' => $id];
     }
