@@ -557,9 +557,9 @@ final class AppProtocolTest extends TestCase {
         $this->protocol->useConversations($talks, static function (Member $m, string $text, ?string $model) use (&$spoken): array {
             $spoken[] = $text . ($model === null ? '' : ' @' . $model);
             return ['bytes' => 'OGG', 'type' => 'audio/ogg'];
-        }, static fn(): bool => true, static fn(): array => ['openrouter:acme/voice', 'openai:tts']);
+        }, static fn(): bool => true, static fn(): array => ['openrouter:acme/voice', 'openai:tts', 'heygen/voice-1:free']);
         // spec: brief/client-app.md#голос-в-настройках-клиента — the voices the device may choose among
-        self::assertSame(['models' => [['id' => 'openrouter:acme/voice', 'title' => 'acme/voice (openrouter)'], ['id' => 'openai:tts', 'title' => 'tts (openai)']]], $this->result($this->vera, 'speech.voices'));
+        self::assertSame(['models' => [['id' => 'openrouter:acme/voice', 'title' => 'acme/voice (openrouter)'], ['id' => 'openai:tts', 'title' => 'tts (openai)'], ['id' => 'heygen/voice-1:free', 'title' => 'heygen/voice-1:free']]], $this->result($this->vera, 'speech.voices'));
         $features = $this->features();
         self::assertContains('conversation', $features);
         self::assertContains('conversation.voice', $features);

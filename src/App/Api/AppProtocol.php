@@ -1432,8 +1432,7 @@ final class AppProtocol {
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $models = [];
         foreach (array_slice($voices(), 0, 40) as $ref) {
-            $parts = explode(':', $ref, 2);
-            $models[] = ['id' => $ref, 'title' => count($parts) === 2 ? $parts[1] . ' (' . $parts[0] . ')' : $ref];
+            $models[] = ['id' => $ref, 'title' => AppSpeechModels::title($ref)];
         }
         return ['models' => $models];
     }

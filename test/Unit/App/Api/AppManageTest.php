@@ -261,12 +261,12 @@ final class AppManageTest extends TestCase {
         $stores->replace('openrouter', [
             new \Mercurius\Llm\ModelCatalog\ModelInfo('acme/chat', 'Acme Chat', 128000, 0.000001, 0.000002, ['text'], ['text'], ['tools'], 4096),
             new \Mercurius\Llm\ModelCatalog\ModelInfo('acme/eye', 'Acme Eye', 32000, 0.000001, 0.000002, ['text', 'image'], ['text'], ['tools'], 4096),
-            new \Mercurius\Llm\ModelCatalog\ModelInfo('acme/paint', 'Acme Paint', null, null, null, ['text'], ['image'], [], 4096),
+            new \Mercurius\Llm\ModelCatalog\ModelInfo('acme/paint', 'Acme Paint', null, 0.0, 0.0, ['text'], ['image'], [], 4096),
         ]);
         $this->protocol->useModelCatalog(new \OpenCCK\App\Agent\Model\ModelCatalogView($stores, ['openrouter']));
 
         self::assertSame([['id' => 'openrouter:acme/eye', 'detail' => '32K · $1/$2']], $this->result($this->agentOwner, 'manage.catalog', ['category' => 'vision'])['items']);
-        self::assertSame(['openrouter:acme/paint'], array_column(self::rows($this->result($this->agentOwner, 'manage.catalog', ['category' => 'image'])['items'] ?? null), 'id'));
+        self::assertSame([['id' => 'openrouter:acme/paint', 'detail' => '']], $this->result($this->agentOwner, 'manage.catalog', ['category' => 'image'])['items'], 'no price per token is no price');
         self::assertSame(['openrouter:acme/chat'], array_column(self::rows($this->result($this->agentOwner, 'manage.catalog', ['category' => 'main', 'query' => 'chat'])['items'] ?? null), 'id'));
         self::assertSame(-32602, $this->refusal($this->agentOwner, 'manage.catalog', ['category' => 'nope'])[0]);
         self::assertSame(-32003, $this->refusal($this->vera, 'manage.catalog', ['category' => 'vision'])[0]);

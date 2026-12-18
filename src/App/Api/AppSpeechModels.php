@@ -64,8 +64,11 @@ final class AppSpeechModels {
         return null;
     }
 
-    private static function title(string $ref): string {
-        $parts = explode(':', $ref, 2);
-        return count($parts) === 2 ? $parts[1] . ' (' . $parts[0] . ')' : $ref;
+    /**
+     * A model as a person reads it: `model (provider)`; a name of OpenRouter without its provider
+     * (`author/model:free`) stays as it is.
+     */
+    public static function title(string $ref): string {
+        return preg_match('~^([a-z][a-z0-9_-]*):(.+)$~', $ref, $parts) === 1 ? $parts[2] . ' (' . $parts[1] . ')' : $ref;
     }
 }

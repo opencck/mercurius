@@ -237,7 +237,8 @@ final class ModelCatalogView {
         if ($model->contextLength !== null) {
             $parts[] = intdiv($model->contextLength, 1000) . 'K';
         }
-        if ($model->inputPricePerToken !== null && $model->outputPricePerToken !== null) {
+        // a model priced otherwise (by the second of video, by the picture) has no price per token
+        if ($model->inputPricePerToken !== null && $model->outputPricePerToken !== null && $model->inputPricePerToken + $model->outputPricePerToken > 0.0) {
             $parts[] = '$' . self::perMillion($model->inputPricePerToken) . '/$' . self::perMillion($model->outputPricePerToken);
         }
         return implode(' · ', $parts);
