@@ -46,6 +46,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Settings\SettingsService $settingsService
+ * @var OpenCCK\App\Agent\Model\ChatModels $chatModels
  * @var OpenCCK\App\Agent\Model\ProviderPauses $providerPauses
  * @var string $claudeUrl
  * @var string|null $claudeToken
@@ -254,6 +255,9 @@ $syncModuleProviders = static function () use ($providerRegistry, $mediaSettings
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(15, $syncModuleProviders));
 // spec: brief/models.md#когда-список-начинает-действовать — the lists of media work at once
 $mediaSettings->follow(static fn(string $kind): array => $modelLists->other($kind));
+// spec: brief/models.md#модель-чата-по-категориям — a chat may be given a model of each category; its calls try it first
+$chatModels->useCategories($mediaSettings->models(...));
+$mediaSettings->useChatChoice($chatModels->chosenFor(...));
 $mediaPrefs = new \OpenCCK\App\Agent\Media\MediaPrefs(new \OpenCCK\Infrastructure\Repository\PostgresMediaPrefRepository($db), $mediaSettings);
 $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaPrefsTool($mediaPrefs));
 /** @var \OpenCCK\Infrastructure\Repository\PostgresPeerRepository|null $peerRepository set below */

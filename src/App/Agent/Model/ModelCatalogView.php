@@ -10,6 +10,7 @@ use Mercurius\Llm\Provider\Providers;
 use OpenCCK\Domain\Agent\ProviderProfile;
 use Mercurius\Llm\ModelCatalog\ModelInfo;
 use OpenCCK\Domain\Agent\ModelRef;
+use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Domain\Repository\ModelCatalogRepository;
 
 use function Mercurius\I18n\t;
@@ -193,6 +194,53 @@ final class ModelCatalogView {
             $lines[] = sprintf(t('model.catalog.more'), self::MAX);
         }
         return implode("\n", $lines);
+    }
+
+    /**
+     * The models of the connected providers that fit a category, for a choice in the client app: full names, what each
+     * is in a few words; a query narrows them (every word in the name). Not more than `$limit`.
+     *
+     * spec: brief/models.md#списки-категорий-в-клиентском-приложении
+     *
+     * @return list<array{id: string, detail: string}>
+     */
+    public function fitting(string $category, string $query, int $limit = self::MAX): array {
+        $split = preg_split('~[\s,]+~u', mb_strtolower(trim($query)), -1, PREG_SPLIT_NO_EMPTY);
+        $words = $split === false ? [] : $split;
+        $text = in_array($category, [ModelRole::CHEAP, ModelRole::MAIN, ModelRole::STRONG, ModelLists::FALLBACK_CATEGORY, 'sleep'], true);
+        $out = [];
+        foreach ([...$this->builtin(), ...($this->registry?->available() ?? [])] as $provider) {
+            foreach ($this->catalog->models($provider) as $model) {
+                $fits = $text ? $model->writesText() && ($category === ModelRole::CHEAP || in_array('tools', $model->supportedParameters, true) || $model->supportedParameters === [])
+                    : ($category === 'search' ? $model->writesText() : OutputCategory::fits($category, $model) && (isset(OutputCategory::OUTPUT[$category]) || $model->writesText()));
+                if (!$fits) {
+                    continue;
+                }
+                $name = mb_strtolower($provider . ':' . $model->id . ' ' . $model->name);
+                foreach ($words as $word) {
+                    if (!str_contains($name, $word)) {
+                        continue 2;
+                    }
+                }
+                $out[] = ['id' => $provider . ':' . $model->id, 'detail' => self::short($model)];
+                if (count($out) >= max(1, min(self::MAX, $limit))) {
+                    return $out;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** What a model is in a few words: its window and its price per million tokens. */
+    private static function short(ModelInfo $model): string {
+        $parts = [];
+        if ($model->contextLength !== null) {
+            $parts[] = intdiv($model->contextLength, 1000) . 'K';
+        }
+        if ($model->inputPricePerToken !== null && $model->outputPricePerToken !== null) {
+            $parts[] = '$' . self::perMillion($model->inputPricePerToken) . '/$' . self::perMillion($model->outputPricePerToken);
+        }
+        return implode(' · ', $parts);
     }
 
     private static function line(string $provider, ModelInfo $model): string {

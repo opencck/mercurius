@@ -263,6 +263,24 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame([], $this->lists->fallback(), 'the fallback category may be emptied');
     }
 
+    /** spec: brief/models.md#списки-категорий-в-клиентском-приложении — a model moves one place up; the lists as data */
+    public function testAModelMovesUpAndTheListsAreGivenAsData(): void {
+        $this->editor->change($this->agentOwner, 'main', 'set', ['author/a', 'author/b', 'author/c']);
+        $this->editor->change($this->agentOwner, 'main', 'up', ['author/c']);
+        self::assertSame(['openrouter:author/a', 'openrouter:author/c', 'openrouter:author/b'], array_map('strval', $this->lists->of('main')));
+        $this->editor->change($this->agentOwner, 'main', 'up', ['author/a']);
+        self::assertSame(['openrouter:author/a', 'openrouter:author/c', 'openrouter:author/b'], array_map('strval', $this->lists->of('main')), 'the first stays first');
+        try {
+            $this->editor->change($this->agentOwner, 'main', 'up', ['author/notools']);
+            self::fail('a model not on the list does not move');
+        } catch (DomainException $e) {
+            self::assertStringContainsString('openrouter:author/notools', $e->getMessage());
+        }
+        $lists = $this->editor->lists();
+        self::assertSame(ModelListEditor::categories(), array_column($lists, 'category'));
+        self::assertSame(['category' => 'main', 'setting' => 'LLM_MAIN_MODELS', 'models' => ['openrouter:author/a', 'openrouter:author/c', 'openrouter:author/b']], $lists[1]);
+    }
+
     public function testAChangeOfATextListSaysWhichModelTheRoleTakesNow(): void {
         // spec: brief/models.md#модель-роли-внутри-списка — seen live: the agent put a model first in the list and told
         //       the owner it is now the main one, while the role kept the model it had

@@ -32,6 +32,8 @@ use OpenCCK\Test\Support\InMemoryRoleRepository;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
+use function Mercurius\I18n\t;
+
 /**
  * spec: brief/client-app.md#чтения-разделов-управления — the sections of management: reads by the rights of
  *      the commands, every action a command of the catalog
@@ -92,6 +94,11 @@ final class AppManageTest extends TestCase {
             static fn(): array => [['role' => 'main', 'model' => 'openrouter:a/b', 'by' => 'owner']],
             static fn(): array => [['id' => 7, 'role' => 'main', 'model' => 'openrouter:a/c', 'at' => 1_700_000_000]],
             \OpenCCK\App\Agent\Model\ModelLists::TEXT,
+            static fn(): array => [
+                ['category' => 'main', 'setting' => 'LLM_MAIN_MODELS', 'models' => ['openrouter:a/b', 'gemini:flash']],
+                ['category' => 'speech', 'setting' => 'MEDIA_SPEECH_MODELS', 'models' => ["bad\n/set X 1", 'parakeet:unified-asr-0.6b']],
+                ['category' => 'image', 'setting' => 'MEDIA_IMAGE_MODELS', 'models' => []],
+            ],
         );
         $manage->useModules(static fn(): array => ['browser' => true, 'whisper' => false]);
         $manage->useKeys(
@@ -228,6 +235,41 @@ final class AppManageTest extends TestCase {
             self::assertSame(['section', 'title', 'blocks'], array_keys($page));
             self::assertNotSame([], $page['blocks'], $section);
         }
+    }
+
+    /** spec: brief/models.md#списки-категорий-в-клиентском-приложении — a block for every category, its changes are /models */
+    public function testEveryCategoryOfModelsIsABlockWithItsCommands(): void {
+        $blocks = $this->result($this->agentOwner, 'manage.agent', ['section' => 'models'])['blocks'];
+        self::assertIsArray($blocks);
+        $titles = array_column($blocks, 'title');
+        self::assertContains(sprintf(t('manage.block.model_list'), t('manage.category.main'), 'LLM_MAIN_MODELS'), $titles);
+        self::assertContains(sprintf(t('manage.block.model_list'), t('manage.category.image'), 'MEDIA_IMAGE_MODELS'), $titles, 'an empty category is shown to be filled');
+        $main = self::rows($blocks)[1];
+        $rows = self::rows($main['rows'] ?? null);
+        self::assertSame(['/models remove main openrouter:a/b'], self::commands($rows[0]['actions'] ?? null), 'the first has no «up»');
+        self::assertSame(['/models up main gemini:flash', '/models remove main gemini:flash'], self::commands($rows[1]['actions'] ?? null));
+        $actions = self::rows($main['actions'] ?? null);
+        self::assertSame(['/models add main {value}', '/models set main {value}'], self::commands($actions));
+        self::assertSame(['label' => t('manage.input.models_add'), 'kind' => 'model', 'placeholder' => t('manage.placeholder.models_add'), 'category' => 'main'], $actions[0]['input'] ?? null);
+        $speech = self::rows(self::rows($blocks)[2]['rows'] ?? null);
+        self::assertSame([], $speech[0]['actions'] ?? null, 'a name that could change the command gets no action');
+    }
+
+    /** spec: brief/models.md#списки-категорий-в-клиентском-приложении — the models of the catalog for «add», only to the agent owner */
+    public function testTheCatalogForAddIsTheAgentOwners(): void {
+        $stores = new \OpenCCK\Test\Support\InMemoryModelStores();
+        $stores->replace('openrouter', [
+            new \Mercurius\Llm\ModelCatalog\ModelInfo('acme/chat', 'Acme Chat', 128000, 0.000001, 0.000002, ['text'], ['text'], ['tools'], 4096),
+            new \Mercurius\Llm\ModelCatalog\ModelInfo('acme/eye', 'Acme Eye', 32000, 0.000001, 0.000002, ['text', 'image'], ['text'], ['tools'], 4096),
+            new \Mercurius\Llm\ModelCatalog\ModelInfo('acme/paint', 'Acme Paint', null, null, null, ['text'], ['image'], [], 4096),
+        ]);
+        $this->protocol->useModelCatalog(new \OpenCCK\App\Agent\Model\ModelCatalogView($stores, ['openrouter']));
+
+        self::assertSame([['id' => 'openrouter:acme/eye', 'detail' => '32K · $1/$2']], $this->result($this->agentOwner, 'manage.catalog', ['category' => 'vision'])['items']);
+        self::assertSame(['openrouter:acme/paint'], array_column(self::rows($this->result($this->agentOwner, 'manage.catalog', ['category' => 'image'])['items'] ?? null), 'id'));
+        self::assertSame(['openrouter:acme/chat'], array_column(self::rows($this->result($this->agentOwner, 'manage.catalog', ['category' => 'main', 'query' => 'chat'])['items'] ?? null), 'id'));
+        self::assertSame(-32602, $this->refusal($this->agentOwner, 'manage.catalog', ['category' => 'nope'])[0]);
+        self::assertSame(-32003, $this->refusal($this->vera, 'manage.catalog', ['category' => 'vision'])[0]);
     }
 
     /** a name that could carry a second line, a removal, a mask or a placeholder gets no action that names it */

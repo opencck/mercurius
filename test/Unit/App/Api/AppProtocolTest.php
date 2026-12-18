@@ -554,10 +554,12 @@ final class AppProtocolTest extends TestCase {
             new NullLogger(),
         );
         $spoken = [];
-        $this->protocol->useConversations($talks, static function (Member $m, string $text) use (&$spoken): array {
-            $spoken[] = $text;
+        $this->protocol->useConversations($talks, static function (Member $m, string $text, ?string $model) use (&$spoken): array {
+            $spoken[] = $text . ($model === null ? '' : ' @' . $model);
             return ['bytes' => 'OGG', 'type' => 'audio/ogg'];
-        }, static fn(): bool => true);
+        }, static fn(): bool => true, static fn(): array => ['openrouter:acme/voice', 'openai:tts']);
+        // spec: brief/client-app.md#голос-в-настройках-клиента — the voices the device may choose among
+        self::assertSame(['models' => [['id' => 'openrouter:acme/voice', 'title' => 'acme/voice (openrouter)'], ['id' => 'openai:tts', 'title' => 'tts (openai)']]], $this->result($this->vera, 'speech.voices'));
         $features = $this->features();
         self::assertContains('conversation', $features);
         self::assertContains('conversation.voice', $features);
@@ -587,6 +589,9 @@ final class AppProtocolTest extends TestCase {
         $said = $this->result($this->vera, 'conversation.speak', ['conversation' => $id, 'text' => 'Завтра солнечно.']);
         self::assertSame(['audio' => base64_encode('OGG'), 'type' => 'audio/ogg'], $said);
         self::assertSame(['Завтра солнечно.'], $spoken);
+        $this->result($this->vera, 'conversation.speak', ['conversation' => $id, 'text' => 'Да.', 'model' => 'openai:tts']);
+        self::assertSame('Да. @openai:tts', end($spoken), 'the voice the device chose');
+        self::assertSame(-32602, $this->refusal($this->vera, 'conversation.speak', ['conversation' => $id, 'text' => 'Нет.', 'model' => 'openai:other'])[0], 'only a voice of the list');
         // another member cannot feed or speak in it; a closed conversation takes nothing
         self::assertSame(-32004, $this->refusal($this->oleg, 'conversation.audio', ['conversation' => $id, 'pcm' => base64_encode($quiet)])[0]);
         $this->result($this->vera, 'conversation.close', ['conversation' => $id]);

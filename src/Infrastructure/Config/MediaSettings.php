@@ -130,6 +130,33 @@ final class MediaSettings {
     /** @var (\Closure(string): bool)|null whether a speech module answers now */
     private ?\Closure $localUp = null;
 
+    /** @var (\Closure(?int, string): ?string)|null the model chosen for the chat of a conversation in a kind */
+    private ?\Closure $chatChoice = null;
+
+    /**
+     * The model chosen in a kind for the chat of a conversation goes first in the calls made for it.
+     *
+     * spec: brief/models.md#модель-чата-по-категориям
+     *
+     * @param \Closure(?int, string): ?string $choice the conversation, the kind → the model; null — none
+     */
+    public function useChatChoice(\Closure $choice): void {
+        $this->chatChoice = $choice;
+    }
+
+    /**
+     * The models of a kind in the order a call made for a conversation tries them: the one asked for, the one chosen
+     * for its chat, the member's preferred, then the list — only models of the list, each once.
+     *
+     * @return list<string>
+     */
+    public function ordered(string $kind, ?int $conversationId, ?string $preferred = null, ?string $asked = null): array {
+        $list = $this->models($kind);
+        $chosen = $this->chatChoice === null ? null : ($this->chatChoice)($conversationId, $kind);
+        $first = array_values(array_filter([$asked, $chosen, $preferred], static fn(?string $m): bool => $m !== null && in_array($m, $list, true)));
+        return array_values(array_unique([...$first, ...$list]));
+    }
+
     /**
      * A module that runs is used: while a speech module answers and the owner named no model of speech, speech is
      * recognised by it — on this host, for no tokens. A list the owner fills comes first.

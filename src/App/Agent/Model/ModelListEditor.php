@@ -21,7 +21,8 @@ use function Mercurius\I18n\t;
  * spec: brief/models.md#кто-меняет-списки
  */
 final class ModelListEditor {
-    public const ACTIONS = ['add', 'remove', 'set'];
+    /** `up` — each named model one place nearer the start (spec: brief/models.md#списки-категорий-в-клиентском-приложении) */
+    public const ACTIONS = ['add', 'remove', 'set', 'up'];
     /** models in one list at most: the agent chooses among them, a long list is a list nobody reads */
     public const MAX = 20;
     /** what a model of a provider of an MCP must do to stand in a category */
@@ -194,6 +195,7 @@ final class ModelListEditor {
         $next = match ($action) {
             'add' => array_values(array_unique([...$now, ...$asked])),
             'remove' => array_values(array_diff($now, $asked)),
+            'up' => self::raised($now, $asked),
             default => $asked,
         };
         if ($text && $next === []) {
@@ -229,6 +231,46 @@ final class ModelListEditor {
         // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — a text model of an MCP sees the whole conversation
         return $chat ? $said . "
 " . t('model.catalog.chat_risk') : $said;
+    }
+
+    /**
+     * Each of the named models one place nearer the start; a model not on the list is refused.
+     *
+     * @param list<string> $list
+     * @param list<string> $named
+     * @return list<string>
+     */
+    private static function raised(array $list, array $named): array {
+        foreach ($named as $model) {
+            $at = array_search($model, $list, true);
+            if ($at === false) {
+                throw new DomainException(sprintf(t('model.lists.not_listed'), $model));
+            }
+            if ($at > 0) {
+                [$list[$at - 1], $list[$at]] = [$list[$at], $list[$at - 1]];
+            }
+        }
+        return array_values($list);
+    }
+
+    /**
+     * Every category with its setting and its models in order, as the section of management shows them.
+     *
+     * spec: brief/models.md#списки-категорий-в-клиентском-приложении
+     *
+     * @return list<array{category: string, setting: string, models: list<string>}>
+     */
+    public function lists(): array {
+        $out = [];
+        foreach (self::categories() as $category) {
+            $models = match (true) {
+                isset(ModelLists::TEXT[$category]) => array_map('strval', $this->lists->of($category)),
+                $category === ModelLists::FALLBACK_CATEGORY => array_map('strval', $this->lists->fallback()),
+                default => $this->lists->other($category),
+            };
+            $out[] = ['category' => $category, 'setting' => (string) self::setting($category), 'models' => $models];
+        }
+        return $out;
     }
 
     /** A model of a provider of the registry: of an MCP server or of a peer, by the prefix of its name. */

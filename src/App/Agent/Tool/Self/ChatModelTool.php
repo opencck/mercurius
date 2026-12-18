@@ -39,6 +39,8 @@ final class ChatModelTool implements Tool {
                 'action' => ['type' => 'string', 'enum' => ['show', 'set']],
                 'model' => ['type' => 'string', 'maxLength' => 200, 'description' => t('tool.chat_model.model')],
                 'effort' => ['type' => 'string', 'enum' => [...ReasoningEfforts::LEVELS, ChatChoices::AUTO], 'description' => t('tool.chat_model.effort')],
+                // spec: brief/models.md#модель-чата-по-категориям
+                'category' => ['type' => 'string', 'enum' => [\OpenCCK\App\Agent\Model\ChatModels::TEXT, ...\OpenCCK\App\Agent\Model\ChatModels::OTHER], 'description' => t('tool.chat_model.category')],
             ],
             'required' => ['action'],
             'additionalProperties' => false,
@@ -75,7 +77,10 @@ final class ChatModelTool implements Tool {
             return ToolResult::error(t('tool.chat_model.nothing'));
         }
         try {
-            if ($model !== null) {
+            $category = Args::string($args, 'category') ?? \OpenCCK\App\Agent\Model\ChatModels::TEXT;
+            if ($model !== null && $category !== \OpenCCK\App\Agent\Model\ChatModels::TEXT) {
+                $this->choices->chooseIn($context->member, $category, $place[0], $place[1], $place[2], $model);
+            } elseif ($model !== null) {
                 $this->choices->chooseModel($context->member, $place[0], $place[1], $place[2], $model);
             }
             if ($effort !== null) {

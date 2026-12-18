@@ -107,7 +107,7 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
         if ($asked !== null && $asked !== '' && !in_array($asked, [...$settings->models($model), ...($model === 'video' ? $settings->models('vision') : [])], true)) {
             return ToolResult::error(sprintf(t('media.prefs.bad_model'), implode(', ', $settings->models($model)) ?: t('media.prefs.none')));
         }
-        $refs = MediaPrefs::candidates($settings, $model, $this->prefs->of($context->member->id, $kindOf)->model, $asked);
+        $refs = MediaPrefs::candidates($settings, $model, $this->prefs->of($context->member->id, $kindOf)->model, $asked, $context->conversationId);
         $question = trim(Args::string($args, 'question') ?? '') ?: t($model === 'video' ? 'media.prompt.video' : 'media.prompt.describe');
         $call = new MediaCall($context->conversationId, $context->runId, $context->cancellation);
         $bytes = $this->sandbox->fetch(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, AttachmentIntake::SANDBOX_MAX, $context->cancellation);
@@ -163,8 +163,8 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
     /** No video model: its frames go to a vision model, its sound to a speech model, both answers together. */
     private function byFrames(ToolContext $context, string $bytes, string $question, ?string $asked, MediaCall $call): ToolResult {
         $settings = $this->prefs->settings;
-        $vision = MediaPrefs::candidates($settings, 'vision', $this->prefs->of($context->member->id, 'image')->model, $asked);
-        $speech = MediaPrefs::candidates($settings, 'speech', $this->prefs->of($context->member->id, 'voice')->model);
+        $vision = MediaPrefs::candidates($settings, 'vision', $this->prefs->of($context->member->id, 'image')->model, $asked, $context->conversationId);
+        $speech = MediaPrefs::candidates($settings, 'speech', $this->prefs->of($context->member->id, 'voice')->model, null, $context->conversationId);
         if ($vision === [] && $speech === []) {
             return self::notSet('video');
         }

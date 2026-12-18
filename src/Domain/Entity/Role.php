@@ -19,7 +19,7 @@ final class Role {
     /** the starting set: name => [title ('' — the translated name), position, permissions] */
     public const BUILTIN = [
         'admin' => ['', 10, ['owner']],
-        'user' => ['', 20, ['tools', 'skills', 'projects', 'secrets']],
+        'user' => ['', 20, ['tools', 'skills', 'projects', 'secrets', 'models']],
         'reader' => ['', 30, []],
     ];
 

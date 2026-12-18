@@ -150,6 +150,27 @@ final class AppProtocol {
         $this->chatModel = $chatModel;
     }
 
+    /**
+     * The choice of a chat changed — in the app, by a command in a messenger, by the agent: the devices of who reads
+     * the chat are told `chat.choice {chat}` and read its header again.
+     *
+     * spec: brief/client-app.md#сведения-для-шапки-чата — the model of a chat is shown as it is now
+     */
+    public function choiceChanged(string $messenger, string $chatId, string $threadId): void {
+        $chat = $messenger === WebsocketMessenger::NAME ? $chatId : (string) new \OpenCCK\Domain\Messenger\Place($messenger, $chatId, $threadId);
+        $members = [];
+        foreach ($this->chats->listedTo($chat) as $personal) {
+            if (preg_match('/^ws:p([1-9][0-9]{0,17})$/D', $personal, $match) === 1) {
+                $members[(int) $match[1]] = true;
+            }
+        }
+        foreach ($this->listeners as $key => [$memberId, $notify]) {
+            if (isset($members[$memberId]) && !$notify('chat.choice', ['chat' => $chat])) {
+                unset($this->listeners[$key]);
+            }
+        }
+    }
+
     /** @var (Closure(): bool)|null whether speech of a voice message is recognised now */
     private ?Closure $speech = null;
     private ?AppSidebarNodes $sidebarNodes = null;
@@ -169,19 +190,24 @@ final class AppProtocol {
     private ?AppSpeechModels $speechModels = null;
 
     private ?AppConversations $conversations = null;
-    /** @var ?Closure(Member, string): ?array{bytes: string, type: string} the speech of a text, for the voice of a conversation */
+    /** @var ?Closure(Member, string, ?string): ?array{bytes: string, type: string} the speech of a text, for the voice of a conversation */
     private ?Closure $speak = null;
     /** @var ?Closure(): bool whether a model of speech synthesis is set now */
     private ?Closure $speaks = null;
+    /** @var (Closure(): list<string>)|null the models of speech synthesis */
+    private ?Closure $voices = null;
 
     /**
      * spec: brief/client-app.md#живой-разговор — a conversation with the agent by voice in a chat, while a model takes a
      * stream; `$speak` — the answers said aloud, while a model of speech synthesis is set
      *
-     * @param ?Closure(Member, string): ?array{bytes: string, type: string} $speak
+     * @param ?Closure(Member, string, ?string): ?array{bytes: string, type: string} $speak the member, the text and the
+     *        model the device chose (one of `$voices`; null — the first that speaks)
      * @param ?Closure(): bool $speaks whether a model of speech synthesis is set now
+     * @param ?Closure(): list<string> $voices the models of speech synthesis, for the device to choose among
      */
-    public function useConversations(AppConversations $conversations, ?Closure $speak = null, ?Closure $speaks = null): void {
+    public function useConversations(AppConversations $conversations, ?Closure $speak = null, ?Closure $speaks = null, ?Closure $voices = null): void {
+        $this->voices = $voices;
         $this->conversations = $conversations;
         $this->speak = $speak;
         $this->speaks = $speaks;
@@ -245,6 +271,35 @@ final class AppProtocol {
      */
     private function manageAgent(Member $m, int $deviceId, array $p): array {
         return $this->manageReads($deviceId)->agent($m, self::string($p, 'section', 32));
+    }
+
+    private ?\OpenCCK\App\Agent\Model\ModelCatalogView $modelCatalog = null;
+
+    public function useModelCatalog(\OpenCCK\App\Agent\Model\ModelCatalogView $catalog): void {
+        $this->modelCatalog = $catalog;
+    }
+
+    /**
+     * The models of the catalog that fit a category, for «add» of the section of models: only the owner of the agent,
+     * who changes the lists.
+     *
+     * spec: brief/models.md#списки-категорий-в-клиентском-приложении
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{items: list<array{id: string, detail: string}>}
+     */
+    private function manageCatalog(Member $m, int $deviceId, array $p): array {
+        $catalog = $this->modelCatalog ?? throw new MethodNotFound();
+        if (!$m->isAgentOwner()) {
+            throw new RpcError(\Mercurius\I18n\t('manage.forbidden'), self::FORBIDDEN);
+        }
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $category = self::string($p, 'category', 20);
+        if (\OpenCCK\App\Agent\Model\ModelListEditor::setting($category) === null) {
+            throw new RpcError('category: one of ' . implode(', ', \OpenCCK\App\Agent\Model\ModelListEditor::categories()), self::INVALID_PARAMS);
+        }
+        $query = array_key_exists('query', $p) && $p['query'] !== null ? self::string($p, 'query', 100, true) : '';
+        return ['items' => $catalog->fitting($category, $query)];
     }
 
     /**
@@ -405,6 +460,7 @@ final class AppProtocol {
                 'manage.skills' => $this->manageReads($deviceId)->skills($m, self::projectOrNull($p)),
                 'manage.mcp' => $this->manageReads($deviceId)->mcp($m, self::projectOrNull($p)),
                 'manage.agent' => $this->manageAgent($m, $deviceId, $p),
+                'manage.catalog' => $this->manageCatalog($m, $deviceId, $p),
                 'files.upload' => $this->upload($m, $deviceId, $p),
                 'speech.models' => $this->dictationModels($m),
                 'speech.text' => $this->dictate($m, $deviceId, $p),
@@ -416,6 +472,7 @@ final class AppProtocol {
                 'conversation.audio' => $this->conversationAudio($m, $deviceId, $p),
                 'conversation.close' => $this->conversationClose($m, $deviceId, $p),
                 'conversation.speak' => $this->conversationSpeak($m, $deviceId, $p),
+                'speech.voices' => $this->speechVoices($m, $deviceId),
                 'files.get' => $this->download($m, $deviceId, $p),
                 default => throw new MethodNotFound(),
             };
@@ -639,8 +696,9 @@ final class AppProtocol {
         if (!array_key_exists('model', $p)) {
             throw new RpcError('model: a name or null', self::INVALID_PARAMS);
         }
+        $category = array_key_exists('category', $p) && $p['category'] !== null ? self::string($p, 'category', 20) : AppChatModel::TEXT;
         try {
-            return $models->set($m, $chat, $model);
+            return $models->set($m, $chat, $model, $category);
         } catch (\DomainException $e) {
             throw new RpcError($e->getMessage(), self::INVALID_PARAMS);
         }
@@ -707,13 +765,16 @@ final class AppProtocol {
     }
 
     /**
-     * A chat the member reads, for what only who chooses the model of a chat does there.
+     * A chat the member reads, for what only who chooses the model of a chat does there: the permission models and
+     * writing in the chat.
+     *
+     * spec: brief/models.md#команды-model-и-effort
      *
      * @param array<array-key, mixed> $p
      */
     private function ownersChat(Member $m, array $p, string $action): string {
         $chat = $this->readable($m, $p, $action);
-        if (!\OpenCCK\App\Service\ChatChoices::may($m)) {
+        if (!$this->chooses($m, $chat)) {
             $this->logger->notice('App chat refused', ['member' => $m->id, 'chat' => self::loggable($chat), 'action' => $action, 'reason' => 'forbidden']);
             throw new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN);
         }
@@ -766,7 +827,18 @@ final class AppProtocol {
     private function chatInfo(Member $m, int $deviceId, array $p): array {
         $info = $this->info ?? throw new MethodNotFound();
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
-        return $info->of($m, $this->readable($m, $p, 'info'));
+        $chat = $this->readable($m, $p, 'info');
+        $told = $info->of($m, $chat);
+        // spec: brief/models.md#модель-чата — the choice is shown as a menu only where the member may make it
+        if ($told['choice'] !== null && !$this->chooses($m, $chat)) {
+            $told['choice'] = null;
+        }
+        return $told;
+    }
+
+    /** Whether the member chooses the model of the chat: the permission models and writing in the chat. */
+    private function chooses(Member $m, string $chat): bool {
+        return \OpenCCK\App\Service\ChatChoices::may($m) && $this->chats->canWrite($m, $chat);
     }
 
     /**
@@ -1282,10 +1354,12 @@ final class AppProtocol {
         $chat = self::string($p, 'chat', 80);
         $this->writable($m, $chat, 'submit');
         $this->bound($deviceId, 'dictation', AppDictation::PER_MINUTE);
+        // spec: brief/client-app.md#голос-в-настройках-клиента — the device may ask for no voices
+        $speakers = !array_key_exists('speakers', $p) || $p['speakers'] === null || self::bool($p, 'speakers', true);
         $id = $talks->open($m, $deviceId, $chat, function (string $text) use ($m, $deviceId, $chat): void {
             // the same way as a typed message: the rights of the chat are checked again, its queue and limits apply
             $this->submit($m, $deviceId, ['chat' => $chat, 'clientId' => 'talk-' . bin2hex(random_bytes(8)), 'text' => $text]);
-        });
+        }, null, $speakers);
         return ['conversation' => $id];
     }
 
@@ -1333,9 +1407,35 @@ final class AppProtocol {
         if ($text === '' || mb_strlen($text) > self::SPEAK_MAX) {
             throw new RpcError(sprintf('text: 1 to %d characters', self::SPEAK_MAX), self::INVALID_PARAMS);
         }
+        // spec: brief/client-app.md#голос-в-настройках-клиента — the voice the device chose, only one of the list
+        $model = array_key_exists('model', $p) && $p['model'] !== null ? self::string($p, 'model', 200) : null;
+        if ($model !== null && !in_array($model, $this->voices === null ? [] : ($this->voices)(), true)) {
+            throw new RpcError('model: not one of speech.voices', self::INVALID_PARAMS);
+        }
         $this->bound($deviceId, 'speak', self::SPEAKS_PER_MINUTE);
-        $sound = $speak($m, $text) ?? throw new RpcError('speech: not made', RpcError::SERVER);
+        $sound = $speak($m, $text, $model) ?? throw new RpcError('speech: not made', RpcError::SERVER);
         return ['audio' => base64_encode($sound['bytes']), 'type' => $sound['type']];
+    }
+
+    /**
+     * The models the answers of a live conversation can be said with: the device chooses one.
+     *
+     * spec: brief/client-app.md#голос-в-настройках-клиента
+     *
+     * @return array{models: list<array{id: string, title: string}>}
+     */
+    private function speechVoices(Member $m, int $deviceId): array {
+        $voices = $this->voices;
+        if ($voices === null || !$this->talking() || $this->speak === null) {
+            throw new MethodNotFound();
+        }
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $models = [];
+        foreach (array_slice($voices(), 0, 40) as $ref) {
+            $parts = explode(':', $ref, 2);
+            $models[] = ['id' => $ref, 'title' => count($parts) === 2 ? $parts[1] . ' (' . $parts[0] . ')' : $ref];
+        }
+        return ['models' => $models];
     }
 
     /**

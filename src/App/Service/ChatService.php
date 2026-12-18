@@ -203,11 +203,35 @@ final class ChatService implements MessageHandler {
         $this->kilo = $kilo;
     }
 
-    /** /models — the roles and their latest changes; /models rollback <number> — a role back to that record. */
+    private ?\OpenCCK\App\Agent\Model\ModelListEditor $modelLists = null;
+
+    /** spec: brief/models.md#списки-категорий-в-клиентском-приложении — /models changes the lists of the categories */
+    public function useModelLists(\OpenCCK\App\Agent\Model\ModelListEditor $lists): void {
+        $this->modelLists = $lists;
+    }
+
+    /**
+     * /models — the roles and their latest changes; /models rollback <number> — a role back to that record;
+     * /models lists — every category; /models add|remove|set|up <category> <models> — a list changed, the same way
+     * the tool model_list changes it.
+     */
     private function modelsCommand(\OpenCCK\App\Agent\Model\ModelRoles $roles, Member $sender, string $argument): string {
         $parts = preg_split('/\s+/', trim($argument)) ?: [];
         if (($parts[0] ?? '') === 'rollback') {
             return $roles->rollback((int) ltrim($parts[1] ?? '0', '#'), $sender);
+        }
+        if ($this->modelLists !== null && ($parts[0] ?? '') === 'lists') {
+            return $this->modelLists->show();
+        }
+        $action = $parts[0] ?? '';
+        if ($this->modelLists !== null && in_array($action, \OpenCCK\App\Agent\Model\ModelListEditor::ACTIONS, true)) {
+            $split = preg_split('/[\s,]+/', implode(' ', array_slice($parts, 2)), -1, PREG_SPLIT_NO_EMPTY);
+            $models = $split === false ? [] : $split;
+            try {
+                return $this->modelLists->change($sender, $parts[1] ?? '', $action, $models);
+            } catch (\DomainException $e) {
+                return $e->getMessage();
+            }
         }
         $lines = [];
         foreach ($roles->current() as $role) {

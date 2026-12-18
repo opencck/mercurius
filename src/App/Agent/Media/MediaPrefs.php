@@ -26,15 +26,15 @@ final class MediaPrefs {
     ) {}
 
     /**
-     * The models to try for a model kind, in order: the one asked for, the member's preferred, then the owner's
-     * list; only the owner's models, each once.
+     * The models to try for a model kind, in order: the one asked for, the one chosen for the chat of the
+     * conversation, the member's preferred, then the owner's list; only the owner's models, each once.
+     *
+     * spec: brief/models.md#модель-чата-по-категориям
      *
      * @return list<string>
      */
-    public static function candidates(MediaSettings $settings, string $modelKind, ?string $preferred, ?string $asked = null): array {
-        $list = $settings->models($modelKind);
-        $order = array_values(array_filter([$asked, $preferred], static fn(?string $m): bool => $m !== null && in_array($m, $list, true)));
-        return array_values(array_unique([...$order, ...$list]));
+    public static function candidates(MediaSettings $settings, string $modelKind, ?string $preferred, ?string $asked = null, ?int $conversationId = null): array {
+        return $settings->ordered($modelKind, $conversationId, $preferred, $asked);
     }
 
     /** The member's way for the kind, with the owner's default filled in. */

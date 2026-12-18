@@ -99,9 +99,11 @@ final class AppConversations {
      *
      * @param Closure(string): void $say puts the text of an utterance into the chat as the member's message
      * @param ?Closure(string): void $end the conversation ended by itself: why (quiet, said, idle, broken, long)
+     * @param bool $speakers false — the device asked for no voices: everything heard is the member's words
+     *        (spec: brief/client-app.md#голос-в-настройках-клиента)
      * @throws AppChatError forbidden (the member turned speech off), not_found (no model takes a stream)
      */
-    public function open(Member $m, int $device, string $chat, Closure $say, ?Closure $end = null): string {
+    public function open(Member $m, int $device, string $chat, Closure $say, ?Closure $end = null, bool $speakers = true): string {
         if (!($this->allowed)($m)) {
             throw new AppChatError(AppChatError::FORBIDDEN);
         }
@@ -113,7 +115,7 @@ final class AppConversations {
         }
         $voices = null;
         try {
-            $voices = ($this->voices)($m, $chat);
+            $voices = $speakers ? ($this->voices)($m, $chat) : null;
         } catch (Throwable $e) {
             $this->logger->warning('Conversation voices did not open', ['member' => $m->id, 'error' => $e::class]);
         }

@@ -95,7 +95,8 @@ final class MembersToolTest extends AsyncTestCase {
 
         $found = $tool->execute(['query' => 'петров'], $context)->content;
         self::assertStringStartsWith('#2 Сергей Петров — человек, роль user, active', $found);
-        self::assertStringContainsString('инструменты: нет', $found, 'a new user starts without tools');
+        // spec: brief/models.md#команды-model-и-effort — only the tool of the permission models, which a user has
+        self::assertStringContainsString('инструменты: chat_model;', $found, 'a new user starts without other tools');
         self::assertStringContainsString('#1 Сергей Иванов', $tool->execute([], $context)->content);
         self::assertSame('Участника «сидоров» нет.', $tool->execute(['query' => 'Сидоров'], $context)->content);
 

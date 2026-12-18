@@ -65,6 +65,9 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
  * @var ?string $openAiKey
  * @var OpenCCK\App\Agent\Model\ModelListEditor $modelListEditor
+ * @var OpenCCK\Infrastructure\Repository\PostgresModelCatalogRepository $modelCatalog
+ * @var OpenCCK\App\Agent\Model\ProviderRegistry $providerRegistry
+ * @var OpenCCK\App\Agent\Model\ProviderPauses $providerPauses
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\App\Agent\Model\ModelLists $modelLists
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
@@ -701,9 +704,10 @@ $appProtocol->useConversations(
         },
         $logger,
     ),
-    static function (\OpenCCK\Domain\Entity\Member $m, string $text) use ($mediaModels, $mediaSettings): ?array {
+    static function (\OpenCCK\Domain\Entity\Member $m, string $text, ?string $model) use ($mediaModels, $mediaSettings): ?array {
         $call = new \OpenCCK\Infrastructure\Media\MediaCall(null, null, new \Amp\TimeoutCancellation(60));
-        foreach ($mediaSettings->models('voice') as $ref) {
+        // spec: brief/client-app.md#голос-в-настройках-клиента — the voice the device chose first, then the list
+        foreach ($mediaSettings->ordered('voice', null, null, $model) as $ref) {
             [$file] = $mediaModels->voice($ref, $text, $call);
             if ($file !== null) {
                 return ['bytes' => $file['bytes'], 'type' => $file['type']];
@@ -712,6 +716,7 @@ $appProtocol->useConversations(
         return null;
     },
     static fn(): bool => $mediaSettings->models('voice') !== [],
+    static fn(): array => $mediaSettings->models('voice'),
 );
 // what the member's own voice in a chat of the messenger ws said comes to the chat as its event and into the history
 $chat->useTranscripts(static function (\Mercurius\Messenger\IncomingMessage $m, array $said) use ($wsMessenger): void {
@@ -777,6 +782,8 @@ $appProtocol->useSteps($appSteps);
 $appProtocol->useChatContext($appChatContext);
 // spec: brief/models.md#модель-чата — chat.models and chat.model: an owner of the agent picks the model of a chat
 $appProtocol->useChatModel($appChatModel);
+// spec: brief/client-app.md#сведения-для-шапки-чата — a choice changed anywhere is shown at once on the devices of the chat
+$chatModels->onChange($appProtocol->choiceChanged(...));
 // spec: brief/client-app.md#чтения-разделов-управления — the sections of management: the same stores the
 //      commands read, every action a command into the member's personal chat
 $appManage = new \OpenCCK\App\Api\AppManage($projectRepository, $members, $logger);
@@ -811,7 +818,11 @@ $appManage->useModels(
     },
     static fn(): array => array_map(static fn(array $r): array => ['id' => $r['id'], 'role' => $r['role'], 'model' => (string) $r['model'], 'at' => $r['at']], $modelRoles->history(10)),
     \OpenCCK\App\Agent\Model\ModelLists::TEXT,
+    // spec: brief/models.md#списки-категорий-в-клиентском-приложении — every category, changed by /models
+    $modelListEditor->lists(...),
 );
+// spec: brief/models.md#списки-категорий-в-клиентском-приложении — the models of the catalog for «add»
+$appProtocol->useModelCatalog(new \OpenCCK\App\Agent\Model\ModelCatalogView($modelCatalog, $modelRoles->builtin(...), $providerPauses, $providerRegistry));
 $appManage->useModules($serviceModules->states(...));
 $appManage->useKeys($wsApiKeys->active(...), $vault->names(...));
 $appManage->useVersion($version, (string) \OpenCCK\App\Service\CorePrompt::VERSION);

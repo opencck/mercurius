@@ -22,6 +22,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/models.md#команды-model-и-effort
  * spec: brief/models.md#усилие-чата
+ * spec: brief/models.md#модель-чата-по-категориям
  * ref: references/hermes-agent/hermes_cli/commands.py@e96221fa:L191-L226 (COMMAND_REGISTRY: model, reasoning) — hermes
  *      has /model [model] and /reasoning [level] of a session; here both are of the chat, "auto" gives the choice
  *      back, and the model comes only out of the lists
@@ -67,6 +68,22 @@ final class ChatChoices {
     }
 
     /**
+     * The model of a category other than text for the chat.
+     *
+     * @param ?string $model a model of the category's list, a part of its name that fits one, or null / "auto"
+     * @return ?string the choice now
+     * @throws DomainException no permission, no such category or model, or the name fits several
+     */
+    public function chooseIn(Member $by, string $category, string $messenger, string $chatId, string $threadId, ?string $model): ?string {
+        self::allowed($by);
+        $model = trim((string) $model);
+        if ($model === '' || strtolower($model) === self::AUTO) {
+            return $this->models->chooseIn($by, $category, $messenger, $chatId, $threadId, null);
+        }
+        return $this->models->chooseIn($by, $category, $messenger, $chatId, $threadId, self::fitting($model, $this->models->listOf($category)));
+    }
+
+    /**
      * @param ?string $effort a level, or null / "auto"
      * @return ?string the choice now
      * @throws DomainException no permission, or not a level
@@ -77,12 +94,14 @@ final class ChatChoices {
         if ($effort === '' || $effort === self::AUTO) {
             if ($this->efforts->delete($messenger, $chatId, $threadId)) {
                 $this->logger->notice('The effort of a chat is left to the roles', ['messenger' => $messenger, 'member' => $by->id]);
+                $this->models->told($messenger, $chatId, $threadId);
             }
             return null;
         }
         $level = ReasoningEfforts::level($effort) ?? throw new DomainException(sprintf(t('chat_choice.effort.bad'), implode(', ', ReasoningEfforts::LEVELS)));
         $this->efforts->set($messenger, $chatId, $threadId, $level, $by->id);
         $this->logger->notice('An effort is chosen for a chat', ['messenger' => $messenger, 'member' => $by->id, 'effort' => $level]);
+        $this->models->told($messenger, $chatId, $threadId);
         return $level;
     }
 
@@ -93,10 +112,20 @@ final class ChatChoices {
         }
         $argument = trim($argument);
         if ($argument === '') {
-            return $this->modelNow($messenger, $chatId, $threadId) . "\n\n" . $this->offered() . "\n\n" . t('chat_choice.model.hint');
+            return $this->modelNow($messenger, $chatId, $threadId) . "\n\n" . $this->offered() . $this->categoriesNow($messenger, $chatId, $threadId) . "\n\n" . t('chat_choice.model.hint');
+        }
+        $words = preg_split('/\s+/', $argument, 2) ?: [$argument];
+        $category = strtolower($words[0]);
+        if (in_array($category, ChatModels::OTHER, true)) {
+            try {
+                $chosen = $this->chooseIn($sender, $category, $messenger, $chatId, $threadId, $words[1] ?? '');
+            } catch (DomainException $e) {
+                return $e->getMessage();
+            }
+            return $chosen === null ? sprintf(t('chat_choice.category.auto_saved'), $category) : sprintf(t('chat_choice.category.saved'), $category, $chosen);
         }
         try {
-            $chosen = $this->chooseModel($sender, $messenger, $chatId, $threadId, $argument);
+            $chosen = $this->chooseModel($sender, $messenger, $chatId, $threadId, $category === ChatModels::TEXT ? ($words[1] ?? '') : $argument);
         } catch (DomainException $e) {
             return $e->getMessage();
         }
@@ -129,7 +158,18 @@ final class ChatChoices {
 
     /** The model and the effort of the chat now, and what can be chosen: what the tool and self_info tell. */
     public function show(string $messenger, string $chatId, string $threadId): string {
-        return $this->modelNow($messenger, $chatId, $threadId) . "\n" . $this->effortNow($messenger, $chatId, $threadId) . "\n\n" . $this->offered();
+        return $this->modelNow($messenger, $chatId, $threadId) . "\n" . $this->effortNow($messenger, $chatId, $threadId) . "\n\n" . $this->offered()
+            . $this->categoriesNow($messenger, $chatId, $threadId);
+    }
+
+    /** The other categories that have a model: the choice of the chat in each and what can be chosen; '' — none. */
+    private function categoriesNow(string $messenger, string $chatId, string $threadId): string {
+        $lines = [];
+        foreach ($this->models->categories() as $category) {
+            $chosen = $this->models->choiceIn($category, $messenger, $chatId, $threadId);
+            $lines[] = sprintf(t('chat_choice.category.line'), $category, $chosen ?? self::AUTO, implode(', ', $this->models->listOf($category)));
+        }
+        return $lines === [] ? '' : "\n\n" . sprintf(t('chat_choice.category.list'), implode("\n", $lines));
     }
 
     private function modelNow(string $messenger, string $chatId, string $threadId): string {
@@ -152,7 +192,15 @@ final class ChatChoices {
 
     /** The model of the lists a name means: the name itself, or the only one the text is a part of. */
     private function named(string $name): string {
-        $all = array_column($this->models->available(), 'model');
+        return self::fitting($name, array_column($this->models->available(), 'model'));
+    }
+
+    /**
+     * The model of a list a name means: the name itself, or the only one the text is a part of.
+     *
+     * @param list<string> $all
+     */
+    private static function fitting(string $name, array $all): string {
         if (in_array($name, $all, true)) {
             return $name;
         }

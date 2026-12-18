@@ -31,7 +31,7 @@ final class CommandCatalog {
         'usage' => [false, '[period]'],
         'model' => [false, '[model|auto]'],
         'effort' => [false, '[level|auto]'],
-        'models' => [true, '[command]'],
+        'models' => [true, '[rollback N | lists | add|remove|set|up <category> <models>]'],
         'skills' => [false, '[command]'],
         'skill' => [false, '<name> [command]'],
         'mcp' => [false, '[command]'],

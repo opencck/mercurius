@@ -109,6 +109,26 @@ final class ChatChoicesTest extends TestCase {
         self::assertStringContainsString(t('chat_choice.effort.auto'), (string) $this->choices->effortCommand($this->chooser, 'telegram', '42', '7', ''));
     }
 
+    /** spec: brief/models.md#модель-чата-по-категориям — /model <category> <model|auto> */
+    public function testModelOfAnotherCategoryByTheCommand(): void {
+        $lists = new ModelLists(['main' => [ModelRef::parse(self::MAIN)]]);
+        $main = static fn(): string => self::MAIN;
+        $chatModels = new ChatModels($this->models, $lists, new InMemoryConversationRepository(), $main);
+        $chatModels->useCategories(static fn(string $category): array => $category === 'image' ? ['openrouter:acme/painter', 'openai:gpt-image'] : []);
+        $choices = new ChatChoices($chatModels, $this->efforts, $main);
+
+        self::assertSame(sprintf(t('chat_choice.category.saved'), 'image', 'openai:gpt-image'), $choices->modelCommand($this->chooser, 'telegram', '42', '', 'image gpt-image'));
+        self::assertSame('openai:gpt-image', $this->models->find('telegram', '42', '', 'image'));
+        self::assertNull($this->models->find('telegram', '42'), 'the text model stays as it was');
+        $now = $choices->modelCommand($this->chooser, 'telegram', '42', '', '');
+        self::assertStringContainsString(sprintf(t('chat_choice.category.line'), 'image', 'openai:gpt-image', 'openrouter:acme/painter, openai:gpt-image'), $now);
+        self::assertSame(sprintf(t('chat_choice.category.auto_saved'), 'image'), $choices->modelCommand($this->chooser, 'telegram', '42', '', 'image auto'));
+        self::assertNull($this->models->find('telegram', '42', '', 'image'));
+        self::assertSame(sprintf(t('chat_choice.model.saved'), self::MAIN), $choices->modelCommand($this->chooser, 'telegram', '42', '', 'text main'), 'text names the text model');
+        self::assertSame(t('chat_choice.no_right'), $choices->modelCommand($this->plain, 'telegram', '42', '', 'image painter'));
+        self::assertNull($this->models->find('telegram', '42', '', 'image'));
+    }
+
     public function testTheCommandsAreTypedInAChatOfAMessenger(): void {
         $stack = new \OpenCCK\Test\Support\AgentStack(new \OpenCCK\Test\Support\ScriptedLlm());
         $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();

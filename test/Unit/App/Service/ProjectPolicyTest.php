@@ -71,7 +71,8 @@ final class ProjectPolicyTest extends TestCase {
     public function testANewProjectHasTheRightsOfItsAgentOwner(): void {
         $policy = $this->rights->of($this->project);
 
-        self::assertSame(['read_file', 'web_read', 'ssh_run'], $policy->tools);
+        // the agent owner's tools: chat_model comes with the permission models
+        self::assertSame(['read_file', 'web_read', 'ssh_run', 'chat_model'], $policy->tools);
         self::assertSame(200_000, $policy->run->tokenBudget);
     }
 
@@ -159,7 +160,7 @@ final class ProjectPolicyTest extends TestCase {
         $reader = $this->rights->forRun($this->project, $carol);
 
         self::assertNotNull($bob);
-        self::assertSame(['read_file', 'web_read', 'ssh_run', ...ProjectPolicy::OWN_TOOLS], $bob->tools, 'more than Bob has of his own, and the tools of the project itself');
+        self::assertSame(['read_file', 'web_read', 'ssh_run', 'chat_model', ...ProjectPolicy::OWN_TOOLS], $bob->tools, 'more than Bob has of his own, and the tools of the project itself');
         self::assertFalse($bob->readOnly);
         self::assertNotNull($reader);
         self::assertTrue($reader->readOnly);

@@ -39,7 +39,8 @@ final class PolicyServiceTest extends TestCase {
     public function testUserHasNoToolsByDefault(): void {
         $policy = $this->service->forMember($this->member(Role::user()));
 
-        self::assertSame([], $policy->tools);
+        // spec: brief/models.md#команды-model-и-effort — only the tool of the permission models, which a user has
+        self::assertSame(['chat_model'], $policy->tools);
         self::assertFalse($policy->mayRequestApproval);
         self::assertFalse($policy->allowsTool('http_request'));
     }
@@ -70,7 +71,7 @@ final class PolicyServiceTest extends TestCase {
         // spec: brief/members.md#свои-роли — publishing and managing members are permissions of a role
         $this->repository->save(2, ['tools' => ['public_channel_post', 'members', 'web_search']]);
 
-        self::assertSame(['web_search'], $this->service->forMember($this->member(Role::user()))->tools);
+        self::assertSame(['web_search', 'chat_model'], $this->service->forMember($this->member(Role::user()))->tools);
         $manager = Role::define('manager', '', 15, [Permission::Tools, Permission::Publish, Permission::Members]);
         try {
             self::assertSame(['public_channel_post', 'members', 'web_search'], $this->service->forMember($this->member($manager))->tools);
@@ -91,7 +92,7 @@ final class PolicyServiceTest extends TestCase {
         self::assertSame(Permission::Machines, PolicyService::permissionOf('machine_connect'));
         self::assertSame(Permission::Machines, PolicyService::permissionOf('machines'));
         $this->repository->save(2, ['tools' => ['machine_connect', 'web_search']]);
-        self::assertSame(['web_search'], $this->service->forMember($this->member(Role::user()))->tools, 'not without the permission');
+        self::assertSame(['web_search', 'chat_model'], $this->service->forMember($this->member(Role::user()))->tools, 'not without the permission');
         $maker = Role::define('maker', '', 15, [Permission::Tools, Permission::Machines]);
         try {
             $tools = $this->service->forMember($this->member($maker, 3))->tools ?? [];
@@ -109,7 +110,7 @@ final class PolicyServiceTest extends TestCase {
         self::assertSame(['http_request'], $policy->tools);
         self::assertSame(30, $policy->run->maxTurns);
         self::assertSame(['tools' => ['http_request'], 'max_turns' => 100], $this->repository->find(2));
-        self::assertEquals($policy, $this->service->forMember($user));
+        self::assertSame(['http_request', 'chat_model'], $this->service->forMember($user)->tools, 'the tool of the permission models comes beside');
     }
 
     public function testUpdateMergesWithEarlierOverrides(): void {

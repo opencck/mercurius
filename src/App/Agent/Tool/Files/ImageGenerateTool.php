@@ -98,7 +98,8 @@ final class ImageGenerateTool extends SandboxTool implements \OpenCCK\App\Agent\
 
         $errors = [];
         $drawn = null;
-        foreach (array_values(array_unique(array_filter([$asked, ...$list], static fn(?string $m): bool => $m !== null && $m !== ''))) as $ref) {
+        // spec: brief/models.md#модель-чата-по-категориям — the model asked for, the one chosen for the chat, the list
+        foreach ($this->settings->ordered('image', $context->conversationId, null, $asked) as $ref) {
             $drawing = $this->models->draw($ref, $prompt, $aspect, $call);
             if ($drawing->images !== []) {
                 $drawn = $drawing;

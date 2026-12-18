@@ -44,6 +44,32 @@ final class ModelsCommandTest extends AsyncTestCase {
         self::assertSame($before, $lists(), 'someone else does not get the list');
     }
 
+    /** spec: brief/models.md#списки-категорий-в-клиентском-приложении — /models changes a list as the tool model_list does */
+    public function testTheAgentOwnerChangesTheListOfACategoryByTheCommand(): void {
+        $stack = new AgentStack(new ScriptedLlm([]));
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $stores = new InMemoryModelStores();
+        $stores->replace('openrouter', [new ModelInfo('x/paint', 'paint', null, null, null, ['text'], ['image'], [])]);
+        $settings = new \OpenCCK\App\Settings\SettingsService(
+            new \OpenCCK\Test\Support\InMemorySettingRepository(),
+            new \OpenCCK\App\Vault\Vault(new \OpenCCK\Test\Support\InMemorySecretRepository(), random_bytes(32)),
+            [], static fn(array $env): ?string => null, static fn(): \OpenCCK\Domain\Entity\Member => $agentOwner,
+        );
+        $lists = \OpenCCK\App\Agent\Model\ModelLists::live(static fn(string $setting): ?string => $settings->current($setting), 'openrouter:x/paint');
+        $roles = new ModelRoles($stores, $stores, ['openrouter'], null, $lists);
+        $stack->chat->useModelRoles($roles);
+        $stack->chat->useModelLists(new \OpenCCK\App\Agent\Model\ModelListEditor($settings, $lists, $roles));
+
+        $stack->say('/models add image openrouter:x/paint');
+        self::assertSame('openrouter:x/paint', $settings->current('MEDIA_IMAGE_MODELS'));
+        $stack->say('/models lists');
+        self::assertStringContainsString('image — MEDIA_IMAGE_MODELS: openrouter:x/paint', $stack->messenger->texts('send')[1] ?? '');
+        $stack->say('/models remove image openrouter:x/paint');
+        self::assertSame('', (string) $settings->current('MEDIA_IMAGE_MODELS'));
+        $stack->say('/models add image openrouter:x/paint', '77');
+        self::assertSame('', (string) $settings->current('MEDIA_IMAGE_MODELS'), 'someone else changes nothing');
+    }
+
     public function testARoleWhoseModelThePlanLacksSaysSo(): void {
         // spec: brief/models.md#модель-вне-плана-подписки
         $stack = new AgentStack(new ScriptedLlm([]));

@@ -262,7 +262,7 @@ final class AttachmentIntake {
         if ($pref->mode !== 'auto' || $long || $this->models === null) {
             return sprintf(t('media.intake.on_request'), t('media.action.' . $model)) . $principles;
         }
-        $refs = MediaPrefs::candidates($this->settings, $model, $pref->model);
+        $refs = MediaPrefs::candidates($this->settings, $model, $pref->model, null, $call->conversationId);
         $models = $this->models;
         $answer = match ($model) {
             'vision' => $models->first($refs, static fn(string $ref) => $models->look($ref, [['bytes' => $bytes, 'mime' => $attachment->mimeType ?? self::mime($name, 'image/jpeg')]], t('media.prompt.describe'), $call)),

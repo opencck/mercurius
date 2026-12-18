@@ -134,12 +134,18 @@ final class AppManage {
      * @param Closure(): list<array{role: string, model: string, by: string}> $models
      * @param Closure(): list<array{id: int, role: string, model: string, at: int}> $history
      * @param array<string, string> $lists role => the setting of its list of models
+     * @param (Closure(): list<array{category: string, setting: string, models: list<string>}>)|null $categories every
+     *        category and its models
      */
-    public function useModels(Closure $models, Closure $history, array $lists): void {
+    public function useModels(Closure $models, Closure $history, array $lists, ?Closure $categories = null): void {
         $this->models = $models;
         $this->modelHistory = $history;
         $this->modelLists = $lists;
+        $this->categories = $categories;
     }
+
+    /** @var (Closure(): list<array{category: string, setting: string, models: list<string>}>)|null every category and its models */
+    private ?Closure $categories = null;
 
     /** @param Closure(): array<string, bool> $modules every module of delivery set up and whether it is up */
     public function useModules(Closure $modules): void {
@@ -436,7 +442,42 @@ final class AppManage {
             $history[] = self::row('#' . $record['id'] . ' ' . $record['role'] . ' → ' . $record['model'], gmdate('Y-m-d H:i', $record['at']) . ' UTC', null,
                 [self::action('models_rollback', '/models rollback ' . $record['id'])]);
         }
-        return [self::block('models', $roles), self::block('model_history', $history)];
+        return [self::block('models', $roles), ...$this->categoryBlocks(), self::block('model_history', $history)];
+    }
+
+    /**
+     * A block for each category of models: its models in order, each with «up» and «remove», and «add» — a model of the
+     * catalog chosen in a list with a search, or a name typed — and «set» for the whole list. The changes are commands
+     * /models of the owner of the agent, with the checks of the tool model_list.
+     *
+     * spec: brief/models.md#списки-категорий-в-клиентском-приложении
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function categoryBlocks(): array {
+        $blocks = [];
+        foreach ($this->categories === null ? [] : ($this->categories)() as $list) {
+            $category = $list['category'];
+            if (preg_match('/^[a-z]{1,20}$/', $category) !== 1) {
+                continue;
+            }
+            $rows = [];
+            foreach (array_slice($list['models'], 0, self::ROWS_MAX) as $i => $model) {
+                // a name that could change the meaning of the command gets no actions
+                $safe = preg_match('~^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$~', $model) === 1;
+                $rows[] = self::row($model, $i === 0 ? t('manage.models.first') : '#' . ($i + 1), null, $safe ? [
+                    ...($i === 0 ? [] : [self::action('models_up', '/models up ' . $category . ' ' . $model)]),
+                    self::action('models_remove', '/models remove ' . $category . ' ' . $model),
+                ] : []);
+            }
+            $add = self::action('models_add', '/models add ' . $category . ' ' . self::VALUE, 'model', false, $category);
+            $blocks[] = [
+                'title' => sprintf(t('manage.block.model_list'), t('manage.category.' . $category), $list['setting']),
+                'rows' => $rows,
+                'actions' => [$add, self::action('models_set', '/models set ' . $category . ' ' . self::VALUE, 'text')],
+            ];
+        }
+        return $blocks;
     }
 
     /** @return list<array<string, mixed>> */
@@ -528,13 +569,15 @@ final class AppManage {
      * An action of a section: the command, its label and, for one that needs input, what is asked; a dangerous one asks
      * to confirm first.
      *
-     * @param 'text'|'multiline'|'secret'|null $input
+     * @param 'text'|'multiline'|'secret'|'model'|null $input `model` — a name of a model, chosen from the catalog of
+     *        `manage.catalog` for the category of the action, or typed
      * @return array<string, mixed>
      */
-    private static function action(string $id, string $command, ?string $input = null, bool $danger = false): array {
+    private static function action(string $id, string $command, ?string $input = null, bool $danger = false, ?string $category = null): array {
         $action = ['id' => $id, 'label' => t('manage.action.' . $id), 'command' => $command];
         if ($input !== null) {
-            $action['input'] = ['label' => t('manage.input.' . $id), 'kind' => $input, 'placeholder' => t('manage.placeholder.' . $id)];
+            $action['input'] = ['label' => t('manage.input.' . $id), 'kind' => $input, 'placeholder' => t('manage.placeholder.' . $id)]
+                + ($category === null ? [] : ['category' => $category]);
         }
         if ($danger) {
             $action['danger'] = true;

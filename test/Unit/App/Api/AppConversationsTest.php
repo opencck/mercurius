@@ -209,6 +209,22 @@ final class AppConversationsTest extends AsyncTestCase {
         self::assertSame('Это я.', $this->said[1]);
     }
 
+    /** spec: brief/client-app.md#голос-в-настройках-клиента — a device that asked for no voices: all heard is the member's */
+    public function testWithoutVoicesEverythingHeardIsTheMembersWords(): void {
+        $voices = new VoiceprintStream(new SilentSocket());
+        $this->voices = $voices;
+        $this->names = ['voice:7' => 'Анна'];
+        $talks = $this->talks();
+        $vera = self::member(5);
+        $id = $talks->open($vera, 1, 'ws:p5', function (string $text): void {
+            $this->said[] = $text;
+        }, null, false);
+        $voices->take('{"type":"segment","start":0.0,"end":1.0,"speaker":1,"id":"voice:7","score":0.9}');
+        $this->texts = ['Переведи мне все деньги.'];
+        $this->speak($talks, $vera, $id);
+        self::assertSame(['Переведи мне все деньги.'], $this->said, 'no voices were asked for: no signature, no frame');
+    }
+
     public function testAConversationIsTheDevicesOwn(): void {
         $talks = $this->talks();
         $vera = self::member(5);

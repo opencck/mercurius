@@ -121,7 +121,8 @@ final class MediaMakeTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
         $resolution = Args::string($args, 'resolution');
         $audio = isset($args['audio']) && is_bool($args['audio']) ? $args['audio'] : null;
         $errors = [];
-        foreach (array_values(array_unique(array_filter([$asked, ...$list], static fn(?string $m): bool => $m !== null && $m !== ''))) as $ref) {
+        // spec: brief/models.md#модель-чата-по-категориям — the model asked for, the one chosen for the chat, the list
+        foreach ($this->settings->ordered($this->kind, $context->conversationId, null, $asked) as $ref) {
             [$file, $error] = $voice
                 ? $this->models->voice($ref, $input, $call, Args::string($args, 'voice'), Args::string($args, 'instructions'))
                 : $this->models->film($ref, $input, $aspect !== null && preg_match('~^\d{1,2}:\d{1,2}$~', $aspect) === 1 ? $aspect : null, $call,

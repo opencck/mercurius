@@ -89,6 +89,53 @@ final class ChatModelsTest extends TestCase {
         self::assertNull($models->choice('websocket', 'c1'));
     }
 
+    /** spec: brief/models.md#модель-чата-по-категориям — a model of another category is chosen out of its list */
+    public function testAModelOfAnotherCategoryIsChosenOutOfItsList(): void {
+        $models = $this->models();
+        $told = [];
+        $models->onChange(static function (string $messenger, string $chat, string $thread) use (&$told): void {
+            $told[] = $messenger . ':' . $chat;
+        });
+        $models->useCategories(static fn(string $category): array => ['vision' => ['openrouter:acme/eye', 'gemini:eye'], 'speech' => []][$category] ?? []);
+
+        self::assertSame(['vision'], $models->categories(), 'only a category that has a model');
+        self::assertNull($models->choiceIn('vision', 'websocket', 'c1'));
+        self::assertSame('gemini:eye', $models->chooseIn($this->agentOwner, 'vision', 'websocket', 'c1', '', 'gemini:eye'));
+        self::assertSame('gemini:eye', $models->choiceIn('vision', 'websocket', 'c1'));
+        self::assertNull($models->choice('websocket', 'c1'), 'the text model of the chat is another choice');
+
+        foreach ([['vision', 'openrouter:acme/main'], ['speech', 'gemini:eye'], ['sleep', 'gemini:eye'], ['text', 'gemini:eye']] as [$category, $model]) {
+            try {
+                $models->chooseIn($this->agentOwner, $category, 'websocket', 'c1', '', $model);
+                self::fail('refused: ' . $category . ' ' . $model);
+            } catch (DomainException) {
+            }
+        }
+        self::assertNull($models->chooseIn($this->agentOwner, 'vision', 'websocket', 'c1', '', null));
+        self::assertNull($models->choiceIn('vision', 'websocket', 'c1'));
+        self::assertSame(['websocket:c1', 'websocket:c1'], $told, 'each change is told, a refusal is not');
+    }
+
+    /** spec: brief/models.md#модель-чата-по-категориям — a call made for the chat tries its model first */
+    public function testTheCallsOfAChatTryItsModelFirstAndAModelThatLeftTheListIsDropped(): void {
+        $list = ['openrouter:acme/eye', 'gemini:eye'];
+        $models = $this->models();
+        $models->useCategories(static function (string $category) use (&$list): array {
+            return $category === 'vision' ? $list : [];
+        });
+        $id = $this->conversations->openConversation(1, 'websocket', 'c1');
+        self::assertSame($list, $models->ordered($id, 'vision', $list), 'no choice — the list as it is');
+        $models->chooseIn($this->agentOwner, 'vision', 'websocket', 'c1', '', 'gemini:eye');
+        self::assertSame(['gemini:eye', 'openrouter:acme/eye'], $models->ordered($id, 'vision', $list));
+        self::assertSame($list, $models->ordered(null, 'vision', $list), 'a call without a conversation');
+        $other = $this->conversations->openConversation(1, 'websocket', 'c2');
+        self::assertSame($list, $models->ordered($other, 'vision', $list), 'another chat');
+
+        $list = ['openrouter:acme/eye'];
+        self::assertNull($models->chosenFor($id, 'vision'));
+        self::assertSame([], $this->store->models, 'the choice that left the list is gone');
+    }
+
     public function testAModelOutsideTheListsOrOneThatCannotWorkIsRefused(): void {
         foreach (['openrouter:acme/other', self::MUTE, '', 'nonsense'] as $model) {
             try {
