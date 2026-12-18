@@ -558,6 +558,8 @@ final class AppProtocolTest extends TestCase {
             $spoken[] = $text . ($model === null ? '' : ' @' . $model);
             return ['bytes' => 'OGG', 'type' => 'audio/ogg'];
         }, static fn(): bool => true, static fn(): array => ['openrouter:acme/voice', 'openai:tts', 'heygen/voice-1:free']);
+        // spec: brief/client-app.md#голос-в-настройках-клиента — the model of a conversation is the server's stream
+        self::assertSame(['model' => ['id' => 'parakeet:unified-asr-0.6b', 'title' => 'unified-asr-0.6b (parakeet)']], $this->result($this->vera, 'conversation.model'));
         // spec: brief/client-app.md#голос-в-настройках-клиента — the voices the device may choose among
         self::assertSame(['models' => [['id' => 'openrouter:acme/voice', 'title' => 'acme/voice (openrouter)'], ['id' => 'openai:tts', 'title' => 'tts (openai)'], ['id' => 'heygen/voice-1:free', 'title' => 'heygen/voice-1:free']]], $this->result($this->vera, 'speech.voices'));
         $features = $this->features();

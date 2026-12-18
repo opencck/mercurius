@@ -30,9 +30,15 @@ final class AppConversationState {
     public string $before = '';
     public string $last = '';
     public string $idle = '';
+    /**
+     * @var list<string> what other voices said since the member last spoke: the chat shows it, the agent hears it with
+     *      the member's next words
+     */
+    public array $overheard = [];
 
     /**
-     * @param Closure(string, ?string): void $say what the chat shows, and what the agent gets when it differs
+     * @param Closure(string, ?string, bool): void $say what the chat shows, what the agent gets when it differs, and
+     *        whether the agent answers it (another voice is shown and not answered)
      * @param array<string, string> $names
      * @param ?Closure(string): void $end
      */

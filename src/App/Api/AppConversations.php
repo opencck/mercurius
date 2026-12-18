@@ -45,6 +45,9 @@ final class AppConversations {
     public const IDLE_SECONDS = 30.0;
     /** a conversation where nobody spoke for so long ends by itself */
     public const QUIET_SECONDS = 60;
+    /** lines of other voices kept for the next words of the member, and the characters of each */
+    public const OVERHEARD_MAX = 10;
+    public const OVERHEARD_CHARS = 500;
     /** the pause that ends an utterance */
     private const PAUSE_MS = 1500;
     /** speech shorter than this is a noise, not an utterance */
@@ -89,6 +92,11 @@ final class AppConversations {
         return ($this->model)() !== null;
     }
 
+    /** The model that recognises a conversation now (a stream of the server); null — none. */
+    public function model(): ?string {
+        return ($this->model)();
+    }
+
     /** Whether voices are told apart now (the voiceprint module answers). */
     public function speakers(): bool {
         return ($this->voicesUp)();
@@ -97,8 +105,8 @@ final class AppConversations {
     /**
      * Starts a conversation of a device in a chat the caller checked; an earlier one of the device ends.
      *
-     * @param Closure(string, ?string): void $say puts an utterance into the chat as the member's message: the text the
-     *        chat shows and, for another voice, the text the agent gets (signed and framed as data); null — the same
+     * @param Closure(string, ?string, bool): void $say puts an utterance into the chat as the member's message: the text
+     *        the chat shows, the text the agent gets when it differs (null — the same), and whether the agent answers it
      * @param ?Closure(string): void $end the conversation ended by itself: why (quiet, said, idle, broken, long)
      * @param bool $speakers false — the device asked for no voices: everything heard is the member's words
      *        (spec: brief/client-app.md#голос-в-настройках-клиента)
@@ -279,9 +287,17 @@ final class AppConversations {
                 $this->stop($id, 'said');
                 return;
             }
-            [$shown, $forAgent] = $own ? [$text, null] : $this->framed($c, $text, $from, $to);
+            // spec: brief/client-app.md#живой-разговор — another voice is shown in the chat and starts no turn, as the
+            //      talk of someone who is not a member in a group; the agent hears it, framed, with the member's next words
+            if ($own) {
+                [$shown, $forAgent, $answer] = [$text, $this->withOverheard($c, $text), true];
+            } else {
+                [$shown, $line] = $this->framed($c, $text, $from, $to);
+                $c->overheard = array_slice([...$c->overheard, $line], -self::OVERHEARD_MAX);
+                [$forAgent, $answer] = [null, false];
+            }
             try {
-                ($c->say)($shown, $forAgent);
+                ($c->say)($shown, $forAgent, $answer);
             } catch (AppChatError $e) {
                 // the member may no longer write to the chat: the conversation ends, nothing more is heard
                 $this->logger->notice('Conversation utterance refused by the chat', ['member' => $c->member->id, 'error' => $e->getMessage()]);
@@ -320,19 +336,33 @@ final class AppConversations {
     }
 
     /**
-     * Another voice: the chat shows the words signed with its name; the agent gets them framed as data from outside.
-     * The frame is for the agent only — in the chat it would be noise the person reads.
+     * The member's words with what other voices said since they last spoke, framed as data from outside before them;
+     * null — nobody else spoke, the words go as they are. What was heard is told once.
+     */
+    private function withOverheard(AppConversationState $c, string $text): ?string {
+        if ($c->overheard === []) {
+            return null;
+        }
+        $heard = implode("\n", $c->overheard);
+        $c->overheard = [];
+        return t('conversation.overheard') . "\n" . UntrustedWrapper::wrap('voices', $heard) . "\n\n" . $text;
+    }
+
+    /**
+     * Another voice: the chat shows the words signed with its name; the agent gets the same line later, framed as data
+     * from outside. The frame is for the agent only — in the chat it would be noise the person reads.
      *
      * spec: brief/client-app.md#живой-разговор
      *
-     * @return array{string, string} what the chat shows, what the agent gets
+     * @return array{string, string} what the chat shows, the line the agent gets
      */
     private function framed(AppConversationState $c, string $text, float $from, float $to): array {
         $who = $c->voices?->who($from, $to);
         $name = $who === null
             ? t('conversation.voice_unknown')
             : ($who['id'] !== null && isset($c->names[$who['id']]) ? $c->names[$who['id']] : sprintf(t('conversation.voice_n'), $who['voice'] + 1));
-        return [sprintf(t('conversation.voice_shown'), $name, $text), sprintf(t('conversation.other_voice'), $name) . "\n" . UntrustedWrapper::wrap('voice:' . $name, $text)];
+        $line = sprintf(t('conversation.voice_shown'), $name, mb_substr($text, 0, self::OVERHEARD_CHARS));
+        return [sprintf(t('conversation.voice_shown'), $name, $text), $line];
     }
 
     private static function stopping(string $text): bool {
