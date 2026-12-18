@@ -283,8 +283,7 @@ final class AppManageTest extends TestCase {
         self::assertSame([t('manage.block.spend_total'), t('manage.block.spend_models'), t('manage.block.spend_days')], array_column($blocks, 'title'));
         $totals = self::rows($blocks[0]['rows'] ?? null);
         self::assertSame([t('manage.spend.days_1'), t('manage.spend.days_7'), t('manage.spend.days_30')], array_column($totals, 'title'));
-        self::assertSame('$0.0700', $totals[1]['state'] ?? null);
-        self::assertSame(sprintf(t('manage.spend.calls'), 21), $totals[1]['detail'] ?? null);
+        self::assertSame('$0.0700 · ' . sprintf(t('manage.spend.calls'), 21), $totals[1]['detail'] ?? null, 'the sum before the calls, where the client shows it');
         self::assertSame(-32003, $this->refusal($this->vera, 'manage.agent', ['section' => 'spend'])[0]);
     }
 

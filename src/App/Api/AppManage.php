@@ -564,15 +564,15 @@ final class AppManage {
             $got = $days === 7 ? $week : $spend($days);
             $cost = array_sum(array_map(static fn(array $r): float => $r['cost'], $got['models']));
             $calls = array_sum(array_map(static fn(array $r): int => $r['calls'], $got['models']));
-            $totals[] = self::row(t('manage.spend.days_' . $days), sprintf(t('manage.spend.calls'), $calls), self::usd($cost));
+            $totals[] = self::row(t('manage.spend.days_' . $days), self::usd($cost) . ' · ' . sprintf(t('manage.spend.calls'), $calls));
         }
         $models = [];
         foreach (array_slice($week['models'], 0, self::ROWS_MAX) as $r) {
-            $models[] = self::row($r['model'], sprintf(t('manage.spend.calls'), $r['calls']), self::usd($r['cost']));
+            $models[] = self::row($r['model'], self::usd($r['cost']) . ' · ' . sprintf(t('manage.spend.calls'), $r['calls']));
         }
         $byDay = [];
         foreach (array_slice($week['days'], 0, self::ROWS_MAX) as $r) {
-            $byDay[] = self::row($r['day'], sprintf(t('manage.spend.calls'), $r['calls']), self::usd($r['cost']));
+            $byDay[] = self::row($r['day'], self::usd($r['cost']) . ' · ' . sprintf(t('manage.spend.calls'), $r['calls']));
         }
         return [self::block('spend_total', $totals), self::block('spend_models', $models), self::block('spend_days', $byDay)];
     }
