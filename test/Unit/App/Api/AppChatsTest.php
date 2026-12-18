@@ -183,7 +183,11 @@ final class AppChatsTest extends TestCase {
         self::assertSame(['ws:p' . $this->roman->id], $this->service->audience($chat->place()));
 
         $item = $this->service->visible($this->roman)[0];
-        self::assertSame(['id' => $chat->place(), 'kind' => 'shared', 'project' => $this->project->id, 'title' => 'Team', 'mentionOnly' => false, 'archived' => false, 'lastMessageAt' => null, 'canWrite' => true, 'canManage' => true, 'canShare' => false], $item);
+        self::assertSame(['id' => $chat->place(), 'kind' => 'shared', 'project' => $this->project->id, 'title' => 'Team', 'mentionOnly' => false, 'mirror' => false, 'archived' => false, 'lastMessageAt' => null, 'canWrite' => true, 'canManage' => true, 'canShare' => false], $item);
+        // spec: brief/channels.md#зеркало-места — a shared chat keeps to itself until who manages it says otherwise
+        $this->service->setMirror($this->roman, $chat->id, true);
+        self::assertTrue($this->service->visible($this->roman)[0]['mirror'] ?? null);
+        self::assertTrue($this->projects->mirrorOf('ws', $chat->place()));
     }
 
     public function testProjectWriterJoinsByHimselfReaderCannot(): void {

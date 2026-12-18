@@ -139,4 +139,14 @@ interface ProjectRepository {
      * @return list<array{messenger: string, chatId: string, threadId: string}>
      */
     public function placesOf(int $projectId): array;
+
+    /**
+     * Whether a place of a project was told to take part in its mirror; null — not told (the kind of the place decides).
+     *
+     * spec: brief/channels.md#зеркало-места
+     */
+    public function mirrorOf(string $messenger, string $chatId, string $threadId = ''): ?bool;
+
+    /** Tells a bound place to take part in the mirror of its project or not; null — back to its kind. */
+    public function setMirror(string $messenger, string $chatId, string $threadId, ?bool $on): void;
 }

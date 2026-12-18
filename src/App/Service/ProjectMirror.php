@@ -55,6 +55,21 @@ final class ProjectMirror {
     ) {}
 
     /**
+     * Whether a place takes part in the mirror of its project: as it was told, else by its kind — a shared chat of the
+     * client app is a conversation of the project of its own, a place of a messenger shows the stream of the project.
+     *
+     * spec: brief/channels.md#зеркало-места
+     */
+    public function mirrors(string $messenger, string $chatId, string $threadId = ''): bool {
+        return $this->projects->mirrorOf($messenger, $chatId, $threadId) ?? self::byDefault($messenger);
+    }
+
+    /** The mirror of a place no one told about: off for a chat of the client app, on for a place of a messenger. */
+    public static function byDefault(string $messenger): bool {
+        return $messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME;
+    }
+
+    /**
      * Words of a person in a shared place of a project go to the other places. Commands, edits, the bot's own
      * messages, visitors and guests waiting for a decision, and a text that carries a secret stay where they were.
      *
@@ -178,9 +193,14 @@ final class ProjectMirror {
         }
         // a thread of a channel without topics is that channel: the copy does not go back where it came from
         $here = PlaceKind::placeThread($chatId, $threadId);
+        // spec: brief/channels.md#зеркало-места — a place out of the mirror neither gives nor takes
+        if (!$this->mirrors($messenger, $chatId, $here)) {
+            return [];
+        }
         $others = array_values(array_filter(
             $this->projects->placesOf($project->id),
-            static fn(array $p): bool => ($p['messenger'] !== $messenger || $p['chatId'] !== $chatId || $p['threadId'] !== $here) && PlaceKind::shared($p['chatId'], $p['threadId']),
+            fn(array $p): bool => ($p['messenger'] !== $messenger || $p['chatId'] !== $chatId || $p['threadId'] !== $here) && PlaceKind::shared($p['chatId'], $p['threadId'])
+                && $this->mirrors($p['messenger'], $p['chatId'], $p['threadId']),
         ));
         if ($others === []) {
             return [];

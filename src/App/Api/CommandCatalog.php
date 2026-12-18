@@ -24,6 +24,7 @@ final class CommandCatalog {
         'link' => [false, '[code]'],
         'unlink' => [false, '<messenger>'],
         'project' => [false, '<name|command>'],
+        'mirror' => [false, '[on|off|auto] [place]'],
         'projects' => [false, ''],
         'jobs' => [false, '[command]'],
         'runs' => [false, ''],

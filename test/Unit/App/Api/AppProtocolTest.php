@@ -205,7 +205,7 @@ final class AppProtocolTest extends TestCase {
             'limits' => ['upload' => 20_000_000, 'text' => 65536, 'files' => 10, 'page' => 100, 'chats' => 500],
             'rights' => ['agentOwner' => false],
             'manage' => [],
-            'features' => ['members', 'bulk', 'share', 'stream'],
+            'features' => ['members', 'bulk', 'share', 'stream', 'mirror'],
         ], $hello);
         self::assertSame(['agentOwner' => true], $this->result($this->agentOwner, 'app.hello')['rights'] ?? null);
     }
@@ -388,14 +388,16 @@ final class AppProtocolTest extends TestCase {
         $created = $this->result($this->vera, 'chats.create', ['kind' => 'shared', 'project' => $this->project->id, 'title' => 'Site']);
         $chat = $created['id'] ?? null;
         self::assertIsString($chat);
-        self::assertSame(['id' => $chat, 'kind' => 'shared', 'project' => $this->project->id, 'title' => 'Site', 'mentionOnly' => false, 'archived' => false, 'lastMessageAt' => null, 'canWrite' => true, 'canManage' => true, 'canShare' => false], $created);
+        self::assertSame(['id' => $chat, 'kind' => 'shared', 'project' => $this->project->id, 'title' => 'Site', 'mentionOnly' => false, 'mirror' => false, 'archived' => false, 'lastMessageAt' => null, 'canWrite' => true, 'canManage' => true, 'canShare' => false], $created);
 
+        self::assertSame(['ok' => true], $this->call($this->vera, 'chats.mirror', ['chat' => $chat, 'on' => true]));
+        self::assertSame(['ok' => true], $this->call($this->vera, 'chats.mirror', ['chat' => $chat, 'on' => false]));
         self::assertSame(['ok' => true], $this->call($this->vera, 'chats.rename', ['chat' => $chat, 'title' => 'Shop']));
         self::assertSame(['ok' => true], $this->call($this->vera, 'chats.archive', ['chat' => $chat, 'archived' => true]));
         self::assertSame(['Shop'], array_column(self::items($this->result($this->vera, 'chats.list', ['archived' => true])), 'title'));
         self::assertSame(['items' => []], $this->call($this->vera, 'chats.list', ['archived' => false]));
         self::assertSame(['ok' => true], $this->call($this->vera, 'chats.delete', ['chat' => $chat]));
-        self::assertSame(['chats.changed', 'chats.changed', 'chats.changed', 'chats.changed'], $changed);
+        self::assertSame(array_fill(0, 6, 'chats.changed'), $changed, 'created, the mirror twice, renamed, archived, deleted');
 
         self::assertSame([-32602, 'title'], $this->refusal($this->vera, 'chats.create', ['kind' => 'private', 'title' => '']));
         self::assertSame(-32004, $this->refusal($this->vera, 'chats.rename', ['chat' => $chat, 'title' => 'x'])[0]);

@@ -215,6 +215,23 @@ final class InMemoryProjectRepository implements ProjectRepository {
         return $found;
     }
 
+    /** @var array<string, bool> */
+    private array $mirrors = [];
+
+    public function mirrorOf(string $messenger, string $chatId, string $threadId = ''): ?bool {
+        $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
+        return $this->mirrors[$messenger . ':' . $chatId . ':' . $threadId] ?? null;
+    }
+
+    public function setMirror(string $messenger, string $chatId, string $threadId, ?bool $on): void {
+        $key = $messenger . ':' . $chatId . ':' . \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
+        if ($on === null) {
+            unset($this->mirrors[$key]);
+        } elseif (isset($this->chats[$key])) {
+            $this->mirrors[$key] = $on;
+        }
+    }
+
     public function activate(string $messenger, string $chatId, ?int $projectId, string $threadId = ''): void {
         $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
         if ($projectId === null) {

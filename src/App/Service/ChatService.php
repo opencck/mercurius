@@ -205,6 +205,13 @@ final class ChatService implements MessageHandler {
 
     private ?\OpenCCK\App\Agent\Model\ModelListEditor $modelLists = null;
 
+    private ?MirrorCommand $mirrorCommand = null;
+
+    /** spec: brief/channels.md#зеркало-места — /mirror */
+    public function useMirrorCommand(MirrorCommand $command): void {
+        $this->mirrorCommand = $command;
+    }
+
     /** spec: brief/models.md#списки-категорий-в-клиентском-приложении — /models changes the lists of the categories */
     public function useModelLists(\OpenCCK\App\Agent\Model\ModelListEditor $lists): void {
         $this->modelLists = $lists;
@@ -836,6 +843,10 @@ final class ChatService implements MessageHandler {
             if (!in_array(strtolower($argument), ['', 'yes', 'no', 'memory', 'skills'], true) && !$this->deleteOnce($message)) {
                 $this->reply($message, t('service.chat.ne_udalos_udalit_soobschenie_s'));
             }
+            return;
+        }
+        if ($command === '/mirror' && $this->mirrorCommand !== null) {
+            $this->reply($message, $this->mirrorCommand->run($member, $message, substr($text, strlen($command))));
             return;
         }
         if ($command === '/models' && $this->modelRoles !== null) {

@@ -88,6 +88,39 @@ final class ProjectMirrorTest extends AsyncTestCase {
         self::assertSame(['6', '7'], array_values(array_filter($this->messenger->threads, static fn(?string $t): bool => $t !== null)));
     }
 
+    /** spec: brief/channels.md#зеркало-места — a shared chat of the client app keeps to itself unless told; any place may be taken out */
+    public function testAChatOfTheClientAppIsOutOfTheMirrorUnlessTold(): void {
+        $telegram = \OpenCCK\Test\Support\TelegramIds::kinds();
+        \OpenCCK\App\Service\PlaceKind::use(static fn(string $chatId): \Mercurius\Messenger\ChatType => str_starts_with($chatId, 'ws:c') ? \Mercurius\Messenger\ChatType::Group : $telegram($chatId));
+        try {
+            $this->outOfTheMirror();
+        } finally {
+            \OpenCCK\App\Service\PlaceKind::use($telegram);
+        }
+    }
+
+    private function outOfTheMirror(): void {
+        $this->project('5', '6');
+        $project = $this->projects->active('telegram', '-100', '5');
+        self::assertNotNull($project);
+        $this->projects->activate('ws', 'ws:c53', $project->id);
+        self::assertFalse($this->mirror->mirrors('ws', 'ws:c53'), 'a chat of the client app keeps to itself');
+        self::assertTrue($this->mirror->mirrors('telegram', '-100', '5'), 'a place of a messenger takes part');
+
+        await($this->mirror->heard($this->said('привет')));
+        self::assertSame(['-100'], array_column($this->sent(), 0), 'the chat of the app gets nothing');
+
+        $this->projects->setMirror('ws', 'ws:c53', '', true);
+        $this->messenger->log = [];
+        await($this->mirror->heard($this->said('ещё')));
+        self::assertSame(['-100', 'ws:c53'], array_column($this->sent(), 0), 'told to take part, it gets the copy');
+
+        $this->projects->setMirror('telegram', '-100', '5', false);
+        $this->messenger->log = [];
+        await($this->mirror->heard($this->said('и ещё')));
+        self::assertSame([], $this->sent(), 'a place out of the mirror gives nothing');
+    }
+
     /** spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — a member who wrote from the client app is mirrored as that member */
     public function testWordsOfAMemberFromTheClientAppGoToTheOtherPlaces(): void {
         $this->project('5', '6');

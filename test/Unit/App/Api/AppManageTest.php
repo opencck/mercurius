@@ -277,6 +277,20 @@ final class AppManageTest extends TestCase {
         self::assertSame(-32003, $this->refusal($this->vera, 'manage.models')[0]);
     }
 
+    /** spec: brief/channels.md#зеркало-места — a place of the project names its mirror; its owner turns it on and off */
+    public function testAPlaceOfTheProjectNamesItsMirror(): void {
+        $this->projects->activate('telegram', '-100', $this->project->id, '5');
+        $this->projects->activate('ws', 'ws:c53', $this->project->id);
+        $places = self::rows($this->result($this->roman, 'manage.project', ['project' => $this->project->id])['places'] ?? null);
+        $by = array_column($places, null, 'kind');
+        self::assertTrue($by['telegram']['mirror'] ?? null, 'a place of a messenger takes part');
+        self::assertSame(['/mirror off telegram:-100#5'], self::commands($by['telegram']['actions'] ?? null));
+        self::assertFalse($by['ws']['mirror'] ?? null, 'a chat of the client app keeps to itself');
+        self::assertSame(['/mirror on ws:ws:c53'], self::commands($by['ws']['actions'] ?? null));
+        $read = self::rows($this->result($this->vera, 'manage.project', ['project' => $this->project->id])['places'] ?? null);
+        self::assertSame([[], []], array_column($read, 'actions'), 'who may only write does not change it');
+    }
+
     /** spec: brief/client-app.md#раздел-расход — today, a week and a month, a week by models and by days */
     public function testTheSpendIsASectionOfItsOwn(): void {
         $blocks = self::rows($this->result($this->agentOwner, 'manage.agent', ['section' => 'spend'])['blocks']);

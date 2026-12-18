@@ -426,6 +426,8 @@ final class AppProtocol {
                     $this->marks?->left($m, AppChat::PREFIX . $id);
                 }),
                 'chats.mentionOnly' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->setMentionOnly($m, $id, self::bool($p, 'on', true))),
+                // spec: brief/channels.md#зеркало-места
+                'chats.mirror' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->setMirror($m, $id, self::bool($p, 'on', true))),
                 'chats.read' => $this->markRead($m, $deviceId, $p),
                 'chats.pin' => $this->pin($m, $deviceId, $p),
                 'chats.members' => $this->people($m, $deviceId, $p),
@@ -556,6 +558,8 @@ final class AppProtocol {
                 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — the context of a private chat
                 $this->chatContext !== null ? 'context' : null,
                 $this->manageReads !== null ? 'manage' : null,
+                // spec: brief/channels.md#зеркало-места — a shared chat in the mirror of its project or apart
+                'mirror',
                 // spec: brief/client-app.md#раздел-модели — the models of the agent for its owner, in tabs
                 $this->manageReads !== null && $m->isAgentOwner() ? 'manage.models' : null,
                 // spec: brief/client-app.md#вид-чат — the open projects of the list kept on the server
@@ -881,6 +885,7 @@ final class AppProtocol {
             'project' => $chat->projectId,
             'title' => $chat->title,
             'mentionOnly' => $chat->mentionOnly,
+            'mirror' => $this->chats->mirrors($chat),
             'archived' => $chat->archivedAt !== null,
             'lastMessageAt' => $chat->lastMessageAt?->format(DateTimeInterface::ATOM),
             'canWrite' => $this->chats->canWrite($m, $chat->place()),

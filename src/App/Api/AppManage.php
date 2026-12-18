@@ -278,7 +278,12 @@ final class AppManage {
         $places = [];
         foreach (array_slice($this->projects->placesOf($project->id), 0, self::ROWS_MAX) as $place) {
             $id = $place['messenger'] . ':' . $place['chatId'] . ($place['threadId'] === '' ? '' : ':' . $place['threadId']);
-            $places[] = ['id' => $id, 'kind' => $place['messenger'], 'title' => $place['chatId'] . ($place['threadId'] === '' ? '' : ' / ' . $place['threadId'])];
+            // spec: brief/channels.md#зеркало-места — the owner of the project turns the mirror of a place on and off
+            $mirror = $this->projects->mirrorOf($place['messenger'], $place['chatId'], $place['threadId']) ?? \OpenCCK\App\Service\ProjectMirror::byDefault($place['messenger']);
+            $named = (string) new \OpenCCK\Domain\Messenger\Place($place['messenger'], $place['chatId'], $place['threadId']);
+            $actions = $level === ProjectLevel::Owner && preg_match('~^[A-Za-z0-9_-]{1,20}:[A-Za-z0-9:_@.-]{1,120}(#[A-Za-z0-9._-]{1,64})?$~', $named) === 1
+                ? [self::action($mirror ? 'mirror_off' : 'mirror_on', '/mirror ' . ($mirror ? 'off' : 'on') . ' ' . $named)] : [];
+            $places[] = ['id' => $id, 'kind' => $place['messenger'], 'title' => $place['chatId'] . ($place['threadId'] === '' ? '' : ' / ' . $place['threadId']), 'mirror' => $mirror, 'actions' => $actions];
         }
         $jobs = [];
         foreach (array_slice($this->jobs?->ofProjects([$project->id]) ?? [], 0, self::ROWS_MAX) as $job) {

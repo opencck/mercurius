@@ -415,6 +415,8 @@ $chat->useImprovements($improvements);
 $chat->useModelRoles($modelRoles, $providerPauses);
 // spec: brief/models.md#списки-категорий-в-клиентском-приложении — /models add|remove|set|up <category> <models>
 $chat->useModelLists($modelListEditor);
+// spec: brief/channels.md#зеркало-места — /mirror
+$chat->useMirrorCommand(new \OpenCCK\App\Service\MirrorCommand($projectRepository));
 // spec: brief/operations.md#экспорт-и-импорт-агента — /export: the archive of the agent sealed by the owner's password
 $exportAgent = static function (string $password, \Amp\Cancellation $cancellation) use ($postgresAccess, $sandbox, $version): string {
         $example = @file_get_contents(PATH_ROOT . '/.env.example');

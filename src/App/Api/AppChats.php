@@ -138,6 +138,7 @@ final class AppChats {
                 'project' => $chat->projectId,
                 'title' => $chat->title,
                 'mentionOnly' => $chat->mentionOnly,
+                'mirror' => $this->mirrors($chat),
                 'archived' => $chat->archivedAt !== null,
                 'lastMessageAt' => $chat->lastMessageAt?->format(DateTimeInterface::ATOM),
                 'canWrite' => $this->writes($m, $chat),
@@ -309,6 +310,34 @@ final class AppChats {
      *
      * @throws AppChatError
      */
+    /**
+     * Whether a shared chat takes part in the mirror of its project; a private one never does.
+     *
+     * spec: brief/channels.md#зеркало-места
+     */
+    public function mirrors(AppChat $chat): bool {
+        if ($chat->kind !== AppChat::SHARED || $chat->projectId === null) {
+            return false;
+        }
+        $messenger = \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME;
+        return $this->projects->mirrorOf($messenger, $chat->place()) ?? \OpenCCK\App\Service\ProjectMirror::byDefault($messenger);
+    }
+
+    /**
+     * A shared chat takes part in the mirror of its project or keeps to itself: who manages the chat decides.
+     *
+     * spec: brief/channels.md#зеркало-места
+     *
+     * @throws AppChatError
+     */
+    public function setMirror(Member $m, int $chatId, bool $on): void {
+        $chat = $this->managed($m, $chatId, 'mirror');
+        if ($chat->kind !== AppChat::SHARED || $chat->projectId === null) {
+            $this->refuse(AppChatError::FORBIDDEN, $m, $chat->place(), 'mirror');
+        }
+        $this->projects->setMirror(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat->place(), '', $on);
+    }
+
     public function setMentionOnly(Member $m, int $chatId, bool $on): void {
         $chat = $this->managed($m, $chatId, 'mention');
         if ($chat->kind !== AppChat::SHARED) {

@@ -238,6 +238,18 @@ final class PostgresProjectRepository implements ProjectRepository {
         return $found;
     }
 
+    public function mirrorOf(string $messenger, string $chatId, string $threadId = ''): ?bool {
+        $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
+        $row = $this->db->execute('SELECT mirror FROM project_places WHERE messenger = ? AND chat_id = ? AND thread_id = ?', [$messenger, $chatId, $threadId])->fetchRow();
+        $mirror = $row['mirror'] ?? null;
+        return is_bool($mirror) ? $mirror : null;
+    }
+
+    public function setMirror(string $messenger, string $chatId, string $threadId, ?bool $on): void {
+        $threadId = \OpenCCK\App\Service\PlaceKind::placeThread($chatId, $threadId);
+        $this->db->execute('UPDATE project_places SET mirror = ? WHERE messenger = ? AND chat_id = ? AND thread_id = ?', [$on, $messenger, $chatId, $threadId]);
+    }
+
     public function placesOf(int $projectId): array {
         $found = [];
         foreach ($this->db->execute('SELECT messenger, chat_id, thread_id FROM project_places WHERE project_id = ? AND messenger <> ? ORDER BY updated_at', [$projectId, \OpenCCK\App\Peer\A2aServer::MESSENGER]) as $row) {
