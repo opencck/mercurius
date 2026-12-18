@@ -830,6 +830,29 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertCount(1, $llm->requests, 'not asked again of another model');
     }
 
+    /** spec: brief/models.md#переход-при-сбое-сети — a model chosen for the chat is the only one asked */
+    public function testAModelChosenForTheChatIsNotSwitched(): void {
+        $stores = new \OpenCCK\Test\Support\InMemoryModelStores();
+        $roles = new \OpenCCK\App\Agent\Model\ModelRoles($stores, $stores);
+        $roles->seed();
+        $main = (string) $roles->model(\OpenCCK\Domain\Agent\ModelRole::MAIN);
+        $llm = new ScriptedLlm([new \Mercurius\Llm\LlmException(\Mercurius\Llm\ErrorKind::Network, 'closed')]);
+        $llm->byModel[$main] = [ScriptedLlm::text('ответ другой модели')];
+        $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10,
+            fallback: new \OpenCCK\App\Agent\Model\FallbackModels($roles, $stores, $stores, new \Psr\Log\NullLogger()));
+        $asked = [];
+        $loop->useChosenModel(static function (int $conversation) use (&$asked): bool {
+            $asked[] = $conversation;
+            return true;
+        });
+
+        $run = $loop->run($this->start(), new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->agentOwner, $this->observer, new NullCancellation());
+
+        self::assertSame(StopReason::ModelFailed, $run->stopReason);
+        self::assertCount(1, $llm->requests, 'the chosen model only');
+        self::assertSame([$this->conversationId], $asked);
+    }
+
     public function testTokensReadFromCacheCountAtATenthOfTheBudget(): void {
         // 1000 uncached + 9000 from the cache + 500 written to it + 100 out: 1000 + 900 + 500 + 100.
         $answer = new \Mercurius\Llm\ChatResponse('Готово.', [], \Mercurius\Llm\FinishReason::Stop, new \Mercurius\Llm\Usage(1000, 100, 9000, 500), 'test/model', 'gen');

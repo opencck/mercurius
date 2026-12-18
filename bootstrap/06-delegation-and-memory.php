@@ -116,6 +116,8 @@ $runQueue->useModelLists(static function (string $model) use ($modelRoles): bool
 });
 // spec: brief/models.md#модель-чата — the model chosen for a chat leads its conversations
 $runQueue->useChatModel($chatModels->choice(...));
+// spec: brief/models.md#переход-при-сбое-сети — a chat with a chosen model is answered by it only
+$loop->useChosenModel($chatModels->chosen(...));
 // spec: brief/models.md#усилие-чата — and the effort chosen for it is the effort of their runs
 $runQueue->useChatEffort($chatChoices->effort(...));
 $memoryStore = new PostgresMemoryStore($db);

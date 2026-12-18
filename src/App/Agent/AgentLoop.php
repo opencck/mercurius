@@ -246,6 +246,20 @@ final class AgentLoop {
     private ?\OpenCCK\App\Agent\Model\ReasoningEfforts $efforts = null;
 
     /** spec: brief/models.md#усилие-мышления — the effort of a request by the run, not one for all */
+    /** @var (Closure(int): bool)|null whether the chat of a conversation has a model of its own chosen */
+    private ?Closure $chosenModel = null;
+
+    /**
+     * A chat whose model a member chose is answered by that model only: its failure is not moved to another.
+     *
+     * spec: brief/models.md#переход-при-сбое-сети
+     *
+     * @param Closure(int): bool $chosen the conversation → whether its chat has a chosen model
+     */
+    public function useChosenModel(Closure $chosen): void {
+        $this->chosenModel = $chosen;
+    }
+
     public function useEfforts(\OpenCCK\App\Agent\Model\ReasoningEfforts $efforts): void {
         $this->efforts = $efforts;
     }
@@ -677,7 +691,14 @@ final class AgentLoop {
         if ($this->fallback === null || $state->switched) {
             return false;
         }
-        $next = $this->fallback->next($state->model ?? $state->run->model, $state->run->conversationId, $state->run->id);
+        // spec: brief/models.md#переход-при-сбое-сети — a model chosen for the chat is the only one asked
+        if ($this->chosenModel !== null && ($this->chosenModel)($state->run->conversationId)) {
+            $this->logger->notice('The model chosen for the chat failed; no other is asked', ['run' => $state->run->id, 'model' => $state->model ?? $state->run->model]);
+            return false;
+        }
+        // the same provider behind a broken connection is the same broken road
+        $network = in_array($state->lastError, [ErrorKind::Network, ErrorKind::Timeout], true);
+        $next = $this->fallback->next($state->model ?? $state->run->model, $state->run->conversationId, $state->run->id, $network);
         if ($next === null) {
             return false;
         }

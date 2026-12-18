@@ -60,6 +60,24 @@ final class FallbackModelsTest extends AsyncTestCase {
         self::assertNotSame('openrouter:nvidia/nemo:free', $fallback->next('openrouter:nvidia/nemo:free', 1), 'a fallback model is not its own fallback');
     }
 
+    /** spec: brief/models.md#переход-при-сбое-сети — after the network failed, a model of another provider */
+    public function testAfterTheNetworkFailedTheNextModelIsOfAnotherProvider(): void {
+        $tools = ['text'];
+        $this->stores->replace('nvidia', [
+            new ModelInfo('acme/big', 'b', 100_000, 0.0, 0.0, $tools, ['text'], ['tools']),
+            new ModelInfo('acme/small', 's', 100_000, 0.0, 0.0, $tools, ['text'], ['tools']),
+        ]);
+        $this->stores->replace('openrouter', [new ModelInfo('acme/free:free', 'f', 100_000, 0.0, 0.0, $tools, ['text'], ['tools'])]);
+        $lists = ModelLists::fromEnv(['LLM_MAIN_MODELS' => 'nvidia:acme/big', 'LLM_STRONG_MODELS' => 'nvidia:acme/small', 'LLM_FALLBACK_MODELS' => 'nvidia:acme/small,openrouter:acme/free:free'], 'nvidia:acme/big');
+        $fallback = new FallbackModels(new ModelRoles($this->stores, $this->stores, ['nvidia', 'openrouter'], null, $lists), $this->stores, $this->stores, new NullLogger());
+
+        self::assertSame('nvidia:acme/small', $fallback->next('nvidia:acme/big', 1), 'another failure: the strong role, whatever its provider');
+        self::assertSame('openrouter:acme/free:free', $fallback->next('nvidia:acme/big', 1, null, true), 'the network failed: not the same provider');
+        $alone = ModelLists::fromEnv(['LLM_MAIN_MODELS' => 'nvidia:acme/big', 'LLM_STRONG_MODELS' => 'nvidia:acme/small'], 'nvidia:acme/big');
+        $none = new FallbackModels(new ModelRoles($this->stores, $this->stores, ['nvidia', 'openrouter'], null, $alone), $this->stores, $this->stores, new NullLogger());
+        self::assertNull($none->next('nvidia:acme/big', 1, null, true), 'no model of another provider: no switch');
+    }
+
     public function testWithoutTheOtherKeyTheMainRoleTakesOver(): void {
         $only = $this->fallback(['openrouter']);
         $roles = new ModelRoles($this->stores, $this->stores);

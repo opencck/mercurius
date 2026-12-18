@@ -25,7 +25,11 @@ use function Mercurius\I18n\t;
  * there. A role model at a provider off the choice is skipped too. The fallback category is the owner's word for this
  * case: when nothing else serves, the run moves to the first fallback model that does.
  *
+ * After a failure of the network the next model is of another provider: the same provider at the same address is the
+ * same broken road (a run once waited ten minutes on two models of NVIDIA behind one dropped connection).
+ *
  * spec: brief/models.md#лимиты-подписки-и-переход-на-модель-категории
+ * spec: brief/models.md#переход-при-сбое-сети
  * spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — a failed model is switched once
  * ref: references/hermes-agent/agent/turn_recovery.py@e96221fa:L1922-L1959 — switch models on provider failures
  * ref: references/hermes-agent/agent/chat_completion_helpers.py@e96221fa:L2034-L2090 (try_activate_fallback)
@@ -42,13 +46,18 @@ final class FallbackModels {
         private readonly ?ProviderPauses $pauses = null,
     ) {}
 
-    /** The model to try next, or null when there is nothing else to try. */
-    public function next(string $model, ?int $conversationId, ?int $runId = null): ?string {
+    /**
+     * The model to try next, or null when there is nothing else to try.
+     *
+     * @param bool $otherProvider the model failed on the network: only a model of another provider is tried
+     */
+    public function next(string $model, ?int $conversationId, ?int $runId = null, bool $otherProvider = false): ?string {
         try {
             $ref = ModelRef::parse($model);
         } catch (InvalidArgumentException) {
             return null;
         }
+        $this->away = $otherProvider ? $ref->provider : null;
         $providers = $this->roles->providers();
         $next = null;
         $why = '';
@@ -74,7 +83,7 @@ final class FallbackModels {
         if ($next === null) {
             $main = $this->roles->model(ModelRole::MAIN);
             $strong = $this->roles->model(ModelRole::STRONG);
-            $serves = fn(ModelRef $model): bool => (string) $model !== (string) $ref && $this->pauses?->blocking($model) === null;
+            $serves = fn(ModelRef $model): bool => (string) $model !== (string) $ref && $this->pauses?->blocking($model) === null && $this->elsewhere($model);
             [$next, $why] = $serves($main) ? [$main, t('model.fallback_models.rol_main')] : ($serves($strong) ? [$strong, t('model.fallback_models.rol_strong')] : $this->fallback($ref));
         }
         if ($next === null) {
@@ -90,10 +99,18 @@ final class FallbackModels {
         return (string) $next;
     }
 
+    /** the provider a model failed on the network at: the next one is of another; null — any */
+    private ?string $away = null;
+
+    /** Whether the model may be tried after the failure: of another provider when the network failed. */
+    private function elsewhere(ModelRef $model): bool {
+        return $this->away === null || $model->provider !== $this->away;
+    }
+
     /** @return array{?ModelRef, string} the first fallback model that serves and is not the failed one */
     private function fallback(ModelRef $ref): array {
         foreach ($this->roles->fallback() as $model) {
-            if ((string) $model !== (string) $ref && $this->pauses?->blocking($model) === null && in_array($model->provider, $this->roles->providers(), true)) {
+            if ((string) $model !== (string) $ref && $this->pauses?->blocking($model) === null && in_array($model->provider, $this->roles->providers(), true) && $this->elsewhere($model)) {
                 return [$model, t('model.fallback_models.fallback')];
             }
         }
@@ -109,7 +126,7 @@ final class FallbackModels {
                 continue;
             }
             foreach ($list as $model) {
-                if ((string) $model !== (string) $ref && $this->pauses?->blocking($model) === null && $this->catalog->find($model) !== null) {
+                if ((string) $model !== (string) $ref && $this->pauses?->blocking($model) === null && $this->catalog->find($model) !== null && $this->elsewhere($model)) {
                     return [$model, sprintf(t('model.fallback_models.same_category'), $role)];
                 }
             }
