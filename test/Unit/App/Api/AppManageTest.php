@@ -41,6 +41,8 @@ use function Mercurius\I18n\t;
 final class AppManageTest extends TestCase {
     private InMemoryMemberRepository $members;
     private InMemoryProjectRepository $projects;
+    /** @var \ArrayObject<int, array<string, mixed>> what the settings of a project asked project_edit for */
+    private \ArrayObject $edits;
     private InMemoryMcpServerRepository $mcp;
     private AppProtocol $protocol;
     private Member $agentOwner;
@@ -74,6 +76,15 @@ final class AppManageTest extends TestCase {
         $job = $jobs->create($this->roman->id, 'telegram', '1', 'Daily report', 'p', '0 9 * * *', null);
         $jobs->setProject($job->id, $this->project->id);
         $manage->useProjects($prefs, static fn(Project $p): array => [['key' => 'tools', 'value' => 'shell'], ['key' => 'sandbox.processes', 'value' => '50']], $jobs);
+        $this->edits = new \ArrayObject();
+        $edits = $this->edits;
+        $manage->useProjectEdit(
+            static fn(Project $p): array => ['granted' => ['shell'], 'available' => ['web']],
+            static function (Member $m, array $args) use ($edits): array {
+                $edits->append($args);
+                return ['ok' => true, 'text' => 'done'];
+            },
+        );
         $manage->useSkills(static fn(Member $m, ?Project $p): array => [
             ['name' => 'deploy', 'about' => 'How to deploy', 'source' => $p === null ? 'agent' : 'project', 'enabled' => true],
             ['name' => 'web', 'about' => 'Built in', 'source' => 'builtin', 'enabled' => false],
@@ -174,14 +185,23 @@ final class AppManageTest extends TestCase {
     public function testTheProjectIsReadByItsPeopleAndItsSecretActionIsTheOwners(): void {
         $page = $this->result($this->vera, 'manage.project', ['project' => $this->project->id]);
 
-        self::assertSame(['project', 'name', 'goal', 'about', 'timezone', 'policy', 'members', 'places', 'jobs', 'actions'], array_keys($page));
+        self::assertSame(['project', 'name', 'goal', 'about', 'timezone', 'status', 'quiet', 'level', 'edit', 'tools', 'limits', 'people', 'policy', 'members', 'places', 'jobs', 'actions'], array_keys($page));
+        // spec: brief/client-app.md#параметры-проекта-в-управлении — a writer renames and describes, its owner changes the rest
+        self::assertSame(['rename', 'brief'], $page['edit']);
+        self::assertSame('Write', $page['level']);
+        self::assertSame(['granted' => ['shell'], 'available' => ['web']], $page['tools']);
+        self::assertSame(['key' => 'sandbox.processes', 'value' => '50'], array_intersect_key(self::rows($page['limits'])[6] ?? [], ['key' => 1, 'value' => 1]));
         self::assertSame('Europe/Moscow', $page['timezone']);
         self::assertSame([[$this->roman->id, 'own'], [$this->vera->id, 'write']], array_map(static fn(array $p): array => [$p['id'] ?? null, $p['access'] ?? null], self::rows($page['members'])));
         self::assertSame(['Daily report'], array_column((array) $page['jobs'], 'title'));
         self::assertSame(['tools', 'sandbox.processes'], array_column((array) $page['policy'], 'key'));
         self::assertSame(['context'], array_column((array) $page['actions'], 'id'), 'a writer does not keep the secrets of the project');
 
+        self::assertSame([], $page['people'], 'a writer does not give access');
         $own = $this->result($this->roman, 'manage.project', ['project' => $this->project->id]);
+        $people = array_column(self::rows($own['people'] ?? null), 'id');
+        self::assertContains($this->stranger->id, $people, 'who may be given access');
+        self::assertNotContains($this->vera->id, $people, 'who has it already');
         $secret = array_values(array_filter(self::rows($own['actions']), static fn(array $a): bool => ($a['id'] ?? null) === 'project_secret'))[0] ?? [];
         self::assertSame('/secret Work: {value}', $secret['command'] ?? null);
         self::assertSame(['label' => 'Имя, значение и сайт', 'kind' => 'secret', 'placeholder' => 'db-password s3cr3t example.com'], $secret['input'] ?? null);
@@ -289,6 +309,17 @@ final class AppManageTest extends TestCase {
         self::assertSame(['/mirror on ws:ws:c53'], self::commands($by['ws']['actions'] ?? null));
         $read = self::rows($this->result($this->vera, 'manage.project', ['project' => $this->project->id])['places'] ?? null);
         self::assertSame([[], []], array_column($read, 'actions'), 'who may only write does not change it');
+    }
+
+    /** spec: brief/client-app.md#параметры-проекта-в-управлении — a change of a project goes to project_edit with only its own fields */
+    public function testAProjectIsChangedInPlaceByItsLevel(): void {
+        self::assertSame(['ok' => true, 'text' => 'done'], $this->result($this->vera, 'project.edit', ['project' => $this->project->id, 'action' => 'brief', 'text' => 'Site', 'evil' => 'x']));
+        self::assertSame([['action' => 'brief', 'project' => 'Work', 'text' => 'Site']], $this->edits->getArrayCopy());
+        self::assertSame(-32003, $this->refusal($this->vera, 'project.edit', ['project' => $this->project->id, 'action' => 'goal', 'text' => 'x'])[0], 'the goal is its owner\'s');
+        self::assertSame(-32602, $this->refusal($this->roman, 'project.edit', ['project' => $this->project->id, 'action' => 'delete'])[0], 'no deleting from here');
+        self::assertSame(-32004, $this->refusal($this->stranger, 'project.edit', ['project' => $this->project->id, 'action' => 'brief', 'text' => 'x'])[0]);
+        $this->result($this->roman, 'project.edit', ['project' => $this->project->id, 'action' => 'set_limit', 'limit' => 'max_turns', 'value' => 40]);
+        self::assertSame(['action' => 'set_limit', 'project' => 'Work', 'limit' => 'max_turns', 'value' => 40], $this->edits->getArrayCopy()[1] ?? null);
     }
 
     /** spec: brief/client-app.md#раздел-расход — today, a week and a month, a week by models and by days */

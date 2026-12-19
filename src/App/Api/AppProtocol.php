@@ -48,7 +48,8 @@ final class AppProtocol {
     public const CHATS_PER_MINUTE = 30;
     /** chats in one `chats.delete {chats}` */
     public const DELETE_MAX = 50;
-    public const READS_PER_MINUTE = 120;
+    /** reads of one device a minute: opening chats in two views in a row reads each; the client keeps a fresh read */
+    public const READS_PER_MINUTE = 300;
     /** messages and stops a device sends a minute */
     public const WRITES_PER_MINUTE = 60;
     /** the longest text of an answer said aloud in a conversation */
@@ -267,6 +268,19 @@ final class AppProtocol {
 
     /**
      * @param array<array-key, mixed> $p
+     * @return array{ok: bool, text: string}
+     */
+    private function editProject(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
+        $project = $p['project'] ?? null;
+        if (!is_int($project) || $project < 1) {
+            throw new RpcError('project', self::INVALID_PARAMS);
+        }
+        return $this->manageReads($deviceId)->editProject($m, $project, $p);
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
      * @return array<string, mixed>
      */
     private function manageAgent(Member $m, int $deviceId, array $p): array {
@@ -464,6 +478,8 @@ final class AppProtocol {
                 'manage.agent' => $this->manageAgent($m, $deviceId, $p),
                 'manage.catalog' => $this->manageCatalog($m, $deviceId, $p),
                 'manage.models' => $this->manageReads($deviceId)->board($m),
+                // spec: brief/client-app.md#параметры-проекта-в-управлении
+                'project.edit' => $this->editProject($m, $deviceId, $p),
                 'files.upload' => $this->upload($m, $deviceId, $p),
                 'speech.models' => $this->dictationModels($m),
                 'speech.text' => $this->dictate($m, $deviceId, $p),

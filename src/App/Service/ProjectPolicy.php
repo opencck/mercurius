@@ -51,6 +51,19 @@ final class ProjectPolicy {
         return $projectOwner === null ? $this->policies->agentOwner() : $this->policies->forMember($projectOwner);
     }
 
+    /**
+     * The tools of the project and the tools its owner has that it has not: what the settings of the client offer to
+     * add.
+     *
+     * spec: brief/client-app.md#параметры-проекта-в-управлении
+     *
+     * @return array{granted: list<string>, available: list<string>}
+     */
+    public function tools(Project $project): array {
+        $granted = ($this->names)($this->of($project));
+        return ['granted' => $granted, 'available' => array_values(array_diff(($this->names)($this->ceiling($project)), $granted))];
+    }
+
     /** The project's rights now: its own capped by its owner's, or its owner's when it has none. */
     public function of(Project $project): MemberPolicy {
         $ceiling = $this->ceiling($project);

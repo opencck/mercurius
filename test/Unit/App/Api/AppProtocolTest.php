@@ -370,7 +370,7 @@ final class AppProtocolTest extends TestCase {
         self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'chats.create', ['kind' => 'private', 'title' => 'One more']));
         self::assertIsArray($this->call($this->vera, 'chats.create', ['kind' => 'private', 'title' => 'Another device'], 2), 'the bound is per device');
 
-        for ($i = 0; $i < 120; $i++) {
+        for ($i = 0; $i < AppProtocol::READS_PER_MINUTE; $i++) {
             $this->call($this->vera, 'chat.history', ['chat' => 'ws:p' . $this->vera->id]);
         }
         self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'chat.since', ['chat' => 'ws:p' . $this->vera->id, 'seq' => 0, 'epoch' => 'x']));
@@ -782,7 +782,7 @@ final class AppProtocolTest extends TestCase {
 
     /** probing chats one may not read is bounded like reading them */
     public function testTheBoundComesBeforeTheRights(): void {
-        for ($i = 0; $i < 120; $i++) {
+        for ($i = 0; $i < AppProtocol::READS_PER_MINUTE; $i++) {
             self::assertSame(-32004, $this->refusal($this->vera, 'chat.history', ['chat' => 'ws:p999999'])[0]);
         }
         self::assertSame([-32005, 'too often'], $this->refusal($this->vera, 'chat.since', ['chat' => 'ws:p999999', 'seq' => 0, 'epoch' => 'x']));

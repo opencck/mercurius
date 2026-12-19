@@ -93,6 +93,82 @@ final class AppManage {
         $this->skillMarks = static fn(): bool => false;
     }
 
+    /** what the settings of a project in the client change, by the actions of project_edit */
+    public const PROJECT_EDITS = ['rename', 'goal', 'status', 'brief', 'timezone', 'quiet', 'share', 'unshare', 'grant_tool', 'revoke_tool', 'set_limit'];
+    /** the changes that wait for the owner when the agent makes them: here only the owner of the project makes them */
+    private const OWNERS_EDITS = ['goal', 'status'];
+
+    /** @var (Closure(Project): array{granted: list<string>, available: list<string>})|null */
+    private ?Closure $projectTools = null;
+    /** @var (Closure(\OpenCCK\Domain\Messenger\Place): string)|null a place as people name it */
+    private ?Closure $placeTitle = null;
+
+    /** @param Closure(\OpenCCK\Domain\Messenger\Place): string $title */
+    public function usePlaceTitles(Closure $title): void {
+        $this->placeTitle = $title;
+    }
+
+    /** the messengers whose places people see; the places of jobs and of agents of the network are inner */
+    private const SEEN_PLACES = ['telegram', 'slack', 'discord', 'ws', 'max', 'vk', 'whatsapp', 'email'];
+    /** @var (Closure(Member, array<string, mixed>): array{ok: bool, text: string})|null */
+    private ?Closure $projectEdit = null;
+
+    /**
+     * The settings of a project changed in the client: the tools it has and may get, and a change made by the checks of
+     * project_edit (levels, the ceiling of the owner, no secrets).
+     *
+     * spec: brief/client-app.md#параметры-проекта-в-управлении
+     *
+     * @param Closure(Project): array{granted: list<string>, available: list<string>} $tools
+     * @param Closure(Member, array<string, mixed>): array{ok: bool, text: string} $edit
+     */
+    public function useProjectEdit(Closure $tools, Closure $edit): void {
+        $this->projectTools = $tools;
+        $this->projectEdit = $edit;
+    }
+
+    /**
+     * One change of a project from its settings in the client. Its name, goal, status, description, clock, tools,
+     * limits and people, each by the action of project_edit with its checks; the goal and the status, which wait for
+     * the owner when the agent changes them, are changed here by the owner of the project only.
+     *
+     * spec: brief/client-app.md#параметры-проекта-в-управлении
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{ok: bool, text: string}
+     * @throws AppChatError
+     * @throws RpcError
+     */
+    public function editProject(Member $m, int $projectId, array $p): array {
+        $edit = $this->projectEdit ?? throw new \Mercurius\Device\MethodNotFound();
+        [$project, $level] = $this->readable($m, $projectId, 'project.edit');
+        $action = is_string($p['action'] ?? null) ? $p['action'] : '';
+        if (!in_array($action, self::PROJECT_EDITS, true)) {
+            throw new RpcError('action: one of ' . implode(', ', self::PROJECT_EDITS), AppProtocol::INVALID_PARAMS);
+        }
+        if (in_array($action, self::OWNERS_EDITS, true) && $level !== ProjectLevel::Owner) {
+            throw $this->forbidden($m, 'project.' . $action);
+        }
+        // the tool finds the project by its name: another project of the same name is not changed instead
+        if ($this->projects->byName($project->name, Project::scopeOf($m))?->id !== $project->id) {
+            throw new RpcError(t('manage.project.same_name'), AppProtocol::INVALID_PARAMS);
+        }
+        $args = ['action' => $action, 'project' => $project->name];
+        foreach (['name' => 200, 'text' => Project::BRIEF_MAX, 'status' => 20, 'member' => 100, 'access' => 10, 'tool' => 128, 'limit' => 40] as $key => $max) {
+            if (isset($p[$key]) && is_string($p[$key])) {
+                $args[$key] = mb_substr($p[$key], 0, $max);
+            }
+        }
+        if (isset($p['value']) && is_int($p['value'])) {
+            $args['value'] = $p['value'];
+        } elseif (isset($p['value']) && is_float($p['value'])) {
+            $args['value'] = $p['value'];
+        }
+        $done = $edit($m, $args);
+        $this->logger->info('Project changed from the app', ['member' => $m->id, 'project' => $project->id, 'action' => $action, 'ok' => $done['ok']]);
+        return $done;
+    }
+
     /** @param (Closure(Project): list<array{key: string, value: string}>)|null $policy the rights of a project as rows */
     public function useProjects(?ProjectPrefRepository $prefs, ?Closure $policy, ?JobRepository $jobs): void {
         $this->prefs = $prefs;
@@ -277,13 +353,18 @@ final class AppManage {
         }
         $places = [];
         foreach (array_slice($this->projects->placesOf($project->id), 0, self::ROWS_MAX) as $place) {
+            if (!in_array($place['messenger'], self::SEEN_PLACES, true)) {
+                continue;
+            }
             $id = $place['messenger'] . ':' . $place['chatId'] . ($place['threadId'] === '' ? '' : ':' . $place['threadId']);
             // spec: brief/channels.md#зеркало-места — the owner of the project turns the mirror of a place on and off
             $mirror = $this->projects->mirrorOf($place['messenger'], $place['chatId'], $place['threadId']) ?? \OpenCCK\App\Service\ProjectMirror::byDefault($place['messenger']);
             $named = (string) new \OpenCCK\Domain\Messenger\Place($place['messenger'], $place['chatId'], $place['threadId']);
             $actions = $level === ProjectLevel::Owner && preg_match('~^[A-Za-z0-9_-]{1,20}:[A-Za-z0-9:_@.-]{1,120}(#[A-Za-z0-9._-]{1,64})?$~', $named) === 1
                 ? [self::action($mirror ? 'mirror_off' : 'mirror_on', '/mirror ' . ($mirror ? 'off' : 'on') . ' ' . $named)] : [];
-            $places[] = ['id' => $id, 'kind' => $place['messenger'], 'title' => $place['chatId'] . ($place['threadId'] === '' ? '' : ' / ' . $place['threadId']), 'mirror' => $mirror, 'actions' => $actions];
+            $title = $this->placeTitle === null ? $place['chatId'] . ($place['threadId'] === '' ? '' : ' / ' . $place['threadId'])
+                : ($this->placeTitle)(new \OpenCCK\Domain\Messenger\Place($place['messenger'], $place['chatId'], $place['threadId']));
+            $places[] = ['id' => $id, 'kind' => $place['messenger'], 'title' => $title, 'mirror' => $mirror, 'mirrorCommand' => $named, 'actions' => $actions];
         }
         $jobs = [];
         foreach (array_slice($this->jobs?->ofProjects([$project->id]) ?? [], 0, self::ROWS_MAX) as $job) {
@@ -301,12 +382,60 @@ final class AppManage {
             'goal' => $project->goal,
             'about' => $project->brief,
             'timezone' => $this->prefs?->get($project->id)['timezone'] ?? null,
+            // spec: brief/client-app.md#параметры-проекта-в-управлении — what the settings may change, and with what
+            'status' => $project->status,
+            'quiet' => $this->prefs?->get($project->id)['quiet'] ?? null,
+            'level' => $level->name,
+            'edit' => $this->projectEdit === null ? [] : $this->edits($level),
+            'tools' => $this->projectTools === null ? null : ($this->projectTools)($project),
+            'limits' => $this->limits($project),
+            // who may be given access: active people not in the project, for who may give it
+            'people' => $level->atLeast(ProjectLevel::Full) && $this->projectEdit !== null ? $this->candidates(array_column($people, 'id')) : [],
             'policy' => $policy,
             'members' => $people,
             'places' => $places,
             'jobs' => $jobs,
             'actions' => $actions,
         ];
+    }
+
+    /**
+     * @param list<int> $in the people of the project
+     * @return list<array{id: int, name: string}>
+     */
+    private function candidates(array $in): array {
+        $out = [];
+        foreach ($this->members->all() as $p) {
+            if ($p->status === MemberStatus::Active && $p->type === \OpenCCK\Domain\Entity\MemberType::Human && !in_array($p->id, $in, true)) {
+                $out[] = ['id' => $p->id, 'name' => self::name($p)];
+            }
+        }
+        return array_slice($out, 0, self::ROWS_MAX);
+    }
+
+    /** @return list<string> the changes of project.edit the member's level of the project allows */
+    private function edits(ProjectLevel $level): array {
+        $by = [
+            ProjectLevel::Write->value => ['rename', 'brief'],
+            ProjectLevel::Full->value => ['share', 'unshare'],
+            ProjectLevel::Owner->value => ['goal', 'status', 'timezone', 'quiet', 'grant_tool', 'revoke_tool', 'set_limit'],
+        ];
+        $out = [];
+        foreach ($by as $needs => $actions) {
+            if ($level->value >= $needs) {
+                $out = [...$out, ...$actions];
+            }
+        }
+        return $out;
+    }
+
+    /** @return list<array{key: string, label: string, value: ?string}> every limit of the policy, set or not */
+    private function limits(Project $project): array {
+        $set = [];
+        foreach ($this->policy === null ? [] : ($this->policy)($project) as $row) {
+            $set[$row['key']] = $row['value'];
+        }
+        return array_map(static fn(string $key): array => ['key' => $key, 'label' => self::policyLabel($key), 'value' => $set[$key] ?? null], \OpenCCK\App\Service\ProjectPolicy::LIMITS);
     }
 
     /**

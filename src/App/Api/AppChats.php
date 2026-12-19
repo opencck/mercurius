@@ -573,6 +573,20 @@ final class AppChats {
         return $project === null ? null : $this->level($m, $project);
     }
 
+    /**
+     * A place of a project as people name it: a chat of the client app by its title, a group or a channel by its own,
+     * with its topic.
+     *
+     * spec: brief/client-app.md#параметры-проекта-в-управлении
+     */
+    public function titleOf(Place $place): string {
+        $id = $place->messenger === \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME ? AppChat::idOf($place->chatId) : null;
+        if ($id !== null) {
+            return $this->chats->find($id)->title ?? $place->chatId;
+        }
+        return $this->placeTitle($place);
+    }
+
     private function placeTitle(Place $place): string {
         $group = $this->groups->find($place->messenger, $place->chatId);
         $title = $group === null || $group->title === '' ? $place->chatId : $group->title;

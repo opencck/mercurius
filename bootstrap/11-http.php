@@ -24,6 +24,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * Made by the parts before this one:
  *
  * @var OpenCCK\Infrastructure\Repository\PostgresMcpServerRepository $mcpServers
+ * @var OpenCCK\App\Agent\Tool\Projects\ProjectEditTool $projectEditTool
  * @var 262144|28000000 $a2aFrameMax
  * @var Amp\Websocket\Parser\Rfc6455ParserFactory $a2aParser
  * @var OpenCCK\App\Peer\A2aServer|null $a2aServer
@@ -788,6 +789,15 @@ $chatModels->onChange($appProtocol->choiceChanged(...));
 //      commands read, every action a command into the member's personal chat
 $appManage = new \OpenCCK\App\Api\AppManage($projectRepository, $members, $logger);
 $appManage->useProjects($projectPrefs, $projectPolicy->entries(...), $jobRepository);
+// spec: brief/client-app.md#параметры-проекта-в-управлении — the settings of a project changed in place, by project_edit
+$appManage->useProjectEdit(
+    $projectPolicy->tools(...),
+    static function (\OpenCCK\Domain\Entity\Member $m, array $args) use ($projectEditTool): array {
+        $result = $projectEditTool->execute($args, new \OpenCCK\App\Agent\Tool\ToolContext(0, 0, $m, new \Amp\NullCancellation(), approved: true));
+        return ['ok' => !$result->isError, 'text' => mb_substr($result->content, 0, 2000)];
+    },
+);
+$appManage->usePlaceTitles($appChats->titleOf(...));
 $appManage->useSkills(
     static function (\OpenCCK\Domain\Entity\Member $m, ?\OpenCCK\Domain\Project\Project $project) use ($skillLibrary): array {
         $catalog = $skillLibrary->catalog($m, $project, new \Amp\TimeoutCancellation(30));
