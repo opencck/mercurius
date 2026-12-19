@@ -787,6 +787,8 @@ $appProtocol->useChatContext($appChatContext);
 $appProtocol->useChatModel($appChatModel);
 // spec: brief/client-app.md#сведения-для-шапки-чата — a choice changed anywhere is shown at once on the devices of the chat
 $chatModels->onChange($appProtocol->choiceChanged(...));
+// spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — a context switched is read again everywhere
+$conversationPlaces->onSwitch(static fn(string $messenger, string $chatId) => $appProtocol->choiceChanged($messenger, $chatId, ''));
 // spec: brief/client-app.md#чтения-разделов-управления — the sections of management: the same stores the
 //      commands read, every action a command into the member's personal chat
 $appManage = new \OpenCCK\App\Api\AppManage($projectRepository, $members, $logger);

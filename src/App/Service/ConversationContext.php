@@ -45,8 +45,16 @@ final class ConversationContext {
         };
     }
 
-    /** The first line of each answer outside the member's own context. */
-    public function mark(): string {
+    /**
+     * The first line of each answer outside the member's own context. The client app shows the context of a chat in
+     * its own header and status line: its answers carry no such line (decision of the owner of the agent 2026-12-19).
+     *
+     * spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении
+     */
+    public function mark(string $messenger = ''): string {
+        if ($messenger === \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME) {
+            return '';
+        }
         return match ($this->kind) {
             self::GLOBAL => '🌐 global',
             self::PROJECT => '📁 ' . ($this->project->name ?? ''),

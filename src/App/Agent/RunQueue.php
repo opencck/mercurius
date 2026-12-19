@@ -251,7 +251,7 @@ final class RunQueue {
 
     /** The first lines of an answer: the notice of a lost context, then the mark of the place. */
     private function markOf(ConversationMeta $meta, Member $member): string {
-        $mark = $this->placeOf($this->conversations->meta($meta->id) ?? $meta, $member)->mark();
+        $mark = $this->placeOf($this->conversations->meta($meta->id) ?? $meta, $member)->mark($meta->messenger);
         $notice = $this->placeNotices[$meta->id] ?? '';
         unset($this->placeNotices[$meta->id]);
         return trim($notice . "\n" . $mark);

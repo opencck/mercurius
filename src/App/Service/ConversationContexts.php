@@ -24,10 +24,25 @@ final class ConversationContexts {
     /** how many projects a choice lists */
     private const CHOICES = 50;
 
+    /** @var list<\Closure(string, string): void> who is told a context switched: messenger and chat */
+    private array $switched = [];
+
     public function __construct(
         private readonly ConversationRepository $conversations,
         private readonly ProjectRepository $projects,
     ) {}
+
+    /**
+     * Tells of each switch of a context — by the selector of the app or by /context — so every window and device that
+     * shows the chat reads its header again.
+     *
+     * spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении
+     *
+     * @param \Closure(string, string): void $fn
+     */
+    public function onSwitch(\Closure $fn): void {
+        $this->switched[] = $fn;
+    }
 
     /** Only a private chat has a context of its conversation: a group and a topic take the project of the chat. */
     public static function isPrivate(string $chatId, string $threadId = ''): bool {
@@ -62,6 +77,9 @@ final class ConversationContexts {
         $this->conversations->setContext($id, $place->context());
         // the binding of a private chat by /project would outlive /new: the conversation's context takes its place
         $this->projects->activate($messenger, $chatId, null);
+        foreach ($this->switched as $fn) {
+            $fn($messenger, $chatId);
+        }
         return [true, sprintf(t('place.switched'), $place->title())];
     }
 

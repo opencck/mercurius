@@ -35,6 +35,17 @@ final class ConversationContextsTest extends TestCase {
         return $this->conversations->meta($this->conversations->openConversation($sender->id, 'telegram', $chat))?->context;
     }
 
+    /** spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — a switch is told, a refused one is not */
+    public function testASwitchIsToldToWhoShowsTheChat(): void {
+        $told = [];
+        $this->places->onSwitch(function (string $messenger, string $chat) use (&$told): void {
+            $told[] = [$messenger, $chat];
+        });
+        $this->places->switchTo($this->agentOwner, 'ws', 'ws:p1', 'global');
+        $this->places->switchTo($this->agentOwner, 'ws', 'ws:p1', 'no such project');
+        self::assertSame([['ws', 'ws:p1']], $told);
+    }
+
     public function testAnAgentOwnerGoesToTheSharedContextAndBack(): void {
         [$done, $answer] = $this->places->switchTo($this->agentOwner, 'telegram', '1', 'global');
         self::assertTrue($done, $answer);
