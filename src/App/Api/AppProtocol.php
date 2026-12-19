@@ -463,6 +463,7 @@ final class AppProtocol {
                 'chat.stop' => $this->stopRun($m, $deviceId, $p),
                 'layout.get' => $this->layoutGet($m, $deviceId, $p),
                 'layout.put' => $this->layoutPut($m, $deviceId, $p),
+                'windows.list', 'windows.put', 'windows.remove' => $this->windowsCall($m, $deviceId, $method, $p),
                 'sidebar.get' => $this->sidebarGet($m, $deviceId),
                 'sidebar.put' => $this->sidebarPut($m, $deviceId, $p),
                 'commands.list' => ['items' => CommandCatalog::for($m->isAgentOwner())],
@@ -574,6 +575,8 @@ final class AppProtocol {
                 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — the context of a private chat
                 $this->chatContext !== null ? 'context' : null,
                 $this->manageReads !== null ? 'manage' : null,
+                // spec: brief/client-app.md#окна-приложения — the windows of the app and the layout of each
+                $this->windows !== null ? 'windows' : null,
                 // spec: brief/channels.md#зеркало-места — a shared chat in the mirror of its project or apart
                 'mirror',
                 // spec: brief/client-app.md#раздел-модели — the models of the agent for its owner, in tabs
@@ -1609,7 +1612,7 @@ final class AppProtocol {
     private function layoutGet(Member $m, int $deviceId, array $p): array {
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $layouts = $this->layouts ?? throw new MethodNotFound();
-        $got = $layouts->get($m, self::project($p));
+        $got = $layouts->get($m, self::project($p), self::window($p));
         return ['layout' => $got['layout'] ?? new \stdClass(), 'version' => $got['version'], 'dropped' => $got['dropped']];
     }
 
@@ -1623,13 +1626,66 @@ final class AppProtocol {
         $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
         $layouts = $this->layouts ?? throw new MethodNotFound();
         $project = self::project($p);
-        $version = $layouts->put($m, $project, $p['layout'] ?? null);
+        $window = self::window($p);
+        $version = $layouts->put($m, $project, $p['layout'] ?? null, $window);
         foreach ($this->listeners as $key => [$memberId, $notify]) {
-            if ($memberId === $m->id && !$notify('layout.changed', ['project' => $project, 'version' => $version])) {
+            if ($memberId === $m->id && !$notify('layout.changed', ['project' => $project, 'version' => $version, 'window' => $window])) {
                 unset($this->listeners[$key]);
             }
         }
         return ['version' => $version];
+    }
+
+    /**
+     * The window a call is about: `window` given, else the first one.
+     *
+     * spec: brief/client-app.md#окна-приложения
+     *
+     * @param array<array-key, mixed> $p
+     */
+    private static function window(array $p): string {
+        $window = $p['window'] ?? null;
+        if ($window === null) {
+            return AppWindows::MAIN;
+        }
+        if (!is_string($window) || !AppWindows::valid($window)) {
+            throw new RpcError('window', self::INVALID_PARAMS);
+        }
+        return $window;
+    }
+
+    private ?AppWindows $windows = null;
+
+    /** spec: brief/client-app.md#окна-приложения */
+    public function useWindows(AppWindows $windows): void {
+        $this->windows = $windows;
+    }
+
+    /**
+     * The windows of the client app of the member, kept and forgotten; the other devices of the member are told
+     * `windows.changed {}`.
+     *
+     * spec: brief/client-app.md#окна-приложения
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function windowsCall(Member $m, int $deviceId, string $method, array $p): array {
+        $windows = $this->windows ?? throw new MethodNotFound();
+        if ($method === 'windows.list') {
+            $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+            return ['items' => $windows->list($m)];
+        }
+        $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
+        $result = $method === 'windows.put'
+            ? ['window' => $windows->put($m, isset($p['window']) && is_array($p['window']) ? $p['window'] : [])]
+            : ['ok' => $windows->remove($m, isset($p['id']) && is_string($p['id']) ? $p['id'] : '')];
+        foreach ($this->listeners as $key => [$memberId, $notify]) {
+            if ($memberId === $m->id && !$notify('windows.changed', new \stdClass())) {
+                unset($this->listeners[$key]);
+            }
+        }
+        return $result;
     }
 
     /**

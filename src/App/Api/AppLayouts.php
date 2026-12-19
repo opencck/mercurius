@@ -39,9 +39,10 @@ final class AppLayouts {
      * @return array{layout: array{schema: int, panes: list<array{id: string, chat: string, zoom?: int}>, tree: array<array-key, mixed>}|null, version: int, dropped: list<string>}
      * @throws AppChatError not_found when the member has no access to the project
      */
-    public function get(Member $m, ?int $project): array {
+    public function get(Member $m, ?int $project, string $window = AppWindows::MAIN): array {
         $this->project($m, $project, 'layout.get');
-        $row = $this->layouts->get($m->id, $project ?? 0);
+        // spec: brief/client-app.md#окна-приложения — a layout of each window of the client app
+        $row = $this->layouts->get($m->id, $project ?? 0, $window);
         if ($row === null) {
             return ['layout' => null, 'version' => 0, 'dropped' => []];
         }
@@ -93,7 +94,7 @@ final class AppLayouts {
      * @throws AppChatError not_found (project), forbidden (a pane of a chat the member does not read), title (the layout
      *     itself is wrong — the caller answers it as bad params)
      */
-    public function put(Member $m, ?int $project, mixed $layout): int {
+    public function put(Member $m, ?int $project, mixed $layout, string $window = AppWindows::MAIN): int {
         $this->project($m, $project, 'layout.put');
         if (!is_array($layout)) {
             throw new AppChatError(AppChatError::LAYOUT);
@@ -147,7 +148,7 @@ final class AppLayouts {
         if (strlen($text) > self::MAX_BYTES) {
             throw new AppChatError(AppChatError::LAYOUT);
         }
-        return $this->layouts->put($m->id, $project ?? 0, $text, $schema);
+        return $this->layouts->put($m->id, $project ?? 0, $text, $schema, $window);
     }
 
     /**

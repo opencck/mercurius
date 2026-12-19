@@ -570,6 +570,8 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appPlaces,
 );
 $appProtocol->useSettings($settingsService->list(...));
+// spec: brief/client-app.md#окна-приложения — the windows of the client app of a member, the same on every device
+$appProtocol->useWindows(new \OpenCCK\App\Api\AppWindows(new \OpenCCK\Infrastructure\Repository\PostgresAppWindowRepository($db), $appChats));
 // spec: brief/client-app.md#вид-чат — the open projects of the list of chats, the same on every device of the member
 $appProtocol->useSidebarNodes(new \OpenCCK\App\Api\AppSidebarNodes(new \OpenCCK\Infrastructure\Repository\PostgresAppSidebarNodeRepository($db), $appChats));
 // spec: brief/client-app.md#голос-в-клиентском-приложении — the record button while speech is recognised: the whisper

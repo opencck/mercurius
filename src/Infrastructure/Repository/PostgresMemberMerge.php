@@ -37,7 +37,8 @@ final class PostgresMemberMerge implements MemberMerge {
         'peer_posts' => ['message_id'],
         'a2a_tasks' => ['message_id'],
         'app_chat_members' => ['chat_id'],
-        'app_layouts' => ['project_key'],
+        'app_layouts' => ['project_key', 'window_key'],
+        'app_windows' => ['window_key'],
         'app_chat_marks' => ['chat'],
     ];
 

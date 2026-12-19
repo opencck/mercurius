@@ -813,12 +813,43 @@ final class AppProtocolTest extends TestCase {
         $layout = ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => $chat], ['id' => 'b', 'chat' => 'ws:p' . $this->vera->id]], 'tree' => ['root' => ['size' => 0.5]]];
 
         self::assertSame(['version' => 1], $this->call($this->vera, 'layout.put', ['project' => $this->project->id, 'layout' => $layout]));
-        self::assertContains(['layout.changed', ['project' => $this->project->id, 'version' => 1]], $told);
+        self::assertContains(['layout.changed', ['project' => $this->project->id, 'version' => 1, 'window' => 'main']], $told);
 
         $got = $this->result($this->vera, 'layout.get', ['project' => $this->project->id]);
         self::assertSame($layout, $got['layout'] ?? null);
         self::assertSame(1, $got['version'] ?? null);
         self::assertEquals(new \stdClass(), $this->result($this->vera, 'layout.get', [])['layout'] ?? null, 'chats without a project have none yet');
+    }
+
+    /** spec: brief/client-app.md#окна-приложения — the windows of the member, each with its layout, on every device */
+    public function testTheWindowsOfTheMemberAreKeptWithTheirLayouts(): void {
+        $this->protocol->useWindows(new \OpenCCK\App\Api\AppWindows(new \OpenCCK\Test\Support\InMemoryAppWindowRepository(), $this->chats));
+        $told = [];
+        $this->protocol->attach($this->vera->id, function (string $method, mixed $params) use (&$told): bool {
+            $told[] = $method;
+            return true;
+        });
+        $chat = $this->create($this->vera, 'shared', $this->project->id);
+        $place = ['screen' => ['x' => 1920, 'y' => 0, 'w' => 2560, 'h' => 1400], 'x' => 0.1, 'y' => 0.05, 'w' => 0.5, 'h' => 0.9, 'maximized' => false];
+        $kept = $this->result($this->vera, 'windows.put', ['window' => ['id' => 'w2', 'view' => 'console', 'project' => $this->project->id, 'chats' => [$chat, 'ws:p999999', $chat], 'active' => 'ws:p999999', 'place' => $place]]);
+        self::assertSame(['id' => 'w2', 'view' => 'console', 'project' => $this->project->id, 'chats' => [$chat], 'active' => null, 'place' => $place], $kept['window'] ?? null, 'a chat one does not read is not kept');
+        self::assertContains('windows.changed', $told);
+        $this->call($this->vera, 'windows.put', ['window' => ['id' => 'main', 'view' => 'chat']]);
+        self::assertSame(['main', 'w2'], array_column(self::items($this->result($this->vera, 'windows.list')), 'id'), 'the first window first');
+
+        // each window has its own layout of consoles
+        $layout = ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => $chat]], 'tree' => []];
+        $this->call($this->vera, 'layout.put', ['project' => $this->project->id, 'window' => 'w2', 'layout' => $layout]);
+        self::assertSame($layout, $this->result($this->vera, 'layout.get', ['project' => $this->project->id, 'window' => 'w2'])['layout'] ?? null);
+        self::assertEquals(new \stdClass(), $this->result($this->vera, 'layout.get', ['project' => $this->project->id])['layout'] ?? null, 'the first window has its own');
+        self::assertSame(-32602, $this->refusal($this->vera, 'layout.get', ['project' => $this->project->id, 'window' => 'W 2'])[0]);
+
+        self::assertSame(['ok' => true], $this->call($this->vera, 'windows.remove', ['id' => 'w2']));
+        self::assertSame(['ok' => false], $this->call($this->vera, 'windows.remove', ['id' => 'main']), 'the first window stays');
+        $odd = $this->result($this->vera, 'windows.put', ['window' => ['id' => 'w3', 'view' => 'chat', 'place' => ['screen' => ['x' => 0, 'y' => 0, 'w' => 0, 'h' => 10], 'x' => 0, 'y' => 0, 'w' => 1, 'h' => 1]]]);
+        self::assertIsArray($odd['window'] ?? null);
+        self::assertNull($odd['window']['place'] ?? null, 'a place that is no place is not kept');
+        self::assertSame(-32602, $this->refusal($this->vera, 'windows.put', ['window' => ['id' => 'W 3', 'view' => 'chat']])[0]);
     }
 
     /** spec: brief/client-app.md#вид-чат — the open projects of the list, the same on every device of the member */
