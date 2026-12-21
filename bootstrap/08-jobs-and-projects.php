@@ -60,6 +60,8 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var OpenCCK\Infrastructure\Repository\PostgresApprovalRepository $approvalStore
  * @var OpenCCK\App\Agent\Tool\Web\BrowserTool|null $browserTool
+ * @var OpenCCK\App\Agent\Grants\RepoFolders|null $repoFolders
+ * @var Mercurius\Llm\LlmClient $llm
  * @var OpenCCK\Infrastructure\Browser\BrowserClient|null $browserClient
  * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
@@ -262,6 +264,7 @@ $scheduler->useSandboxHolders($sandboxHolders);
 //       its tick against what the sandbox runs
 $daemonSupervisor = null;
 $daemonRepository = null;
+$daemonEndpoint = null;
 if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
     $daemonRepository = new \OpenCCK\Infrastructure\Repository\PostgresDaemonRepository($db);
     $daemonEnv = static fn(string $key, int $default): int => max(1, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, $key) ?? (string) $default));
@@ -313,6 +316,81 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
         $logger,
     );
     $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\DaemonTool($daemonRepository, $daemonSupervisor, $projectRepository, $runs));
+    if ($repoFolders !== null) {
+        $daemonSupervisor->useFolders($repoFolders);
+    }
+    // spec: brief/agent-loop.md#точка-входа-служб — what a daemon asks the application at its socket of the executor
+    $daemonPlace = static function (string $context) use ($projectRepository, $daemonOwner, $members, $homeMessenger): ?array {
+        if (preg_match('/^project:(\d+)$/D', $context, $m) === 1) {
+            $topic = $projectRepository->topicsOf((int) $m[1])[0] ?? $projectRepository->placesOf((int) $m[1])[0] ?? null;
+            if ($topic !== null) {
+                return ['chatId' => $topic['chatId'], 'threadId' => $topic['threadId'] === '' ? null : $topic['threadId']];
+            }
+        }
+        $owner = $daemonOwner($context);
+        $chat = $owner === null ? null : (\OpenCCK\App\Service\HomeMessenger::personChat($members, $owner->id, $homeMessenger)[1] ?? null);
+        return $chat === null ? null : ['chatId' => $chat, 'threadId' => null];
+    };
+    $daemonEndpoint = new \OpenCCK\App\Daemon\DaemonEndpoint(
+        $sandbox,
+        $daemonRepository,
+        new \OpenCCK\Infrastructure\Repository\PostgresDaemonQuestionRepository($db),
+        $messenger,
+        $approvalStore,
+        static function (int $holder, string $name) use ($daemonRepository, $sandboxHolders, $projectRepository): ?\OpenCCK\Domain\Daemon\Daemon {
+            foreach ($daemonRepository->list(null) as $daemon) {
+                if ($daemon->name !== $name) {
+                    continue;
+                }
+                $at = match (true) {
+                    preg_match('/^member:(\d+)$/D', $daemon->context, $m) === 1 => (int) $m[1],
+                    preg_match('/^project:(\d+)$/D', $daemon->context, $m) === 1 => ($p = $projectRepository->find((int) $m[1])) === null ? null : $sandboxHolders->forProject($p),
+                    default => 0,
+                };
+                if ($at === $holder) {
+                    return $daemon;
+                }
+            }
+            return null;
+        },
+        $daemonOwner,
+        $daemonPlace,
+        static fn(string $context, \OpenCCK\Domain\Entity\Member $owner): \OpenCCK\Domain\Agent\MemberPolicy => $policies->forMember($owner)->withMcpContext($context, true),
+        $daemonSupervisor->checked(...),
+        static function (string $scope, string $title) use ($approvals): void {
+            $approvals->afterRun(false, $scope, $title);
+        },
+        static function (string $prompt, int $maxTokens) use ($llm, $modelRoles): array {
+            $response = $llm->complete(new \Mercurius\Llm\ChatRequest((string) $modelRoles->model(\OpenCCK\Domain\Agent\ModelRole::CHEAP), [\Mercurius\Llm\Message::user($prompt)], [], $maxTokens));
+            return ['text' => $response->text, 'tokens' => $response->usage->inputTokens + $response->usage->outputTokens];
+        },
+        static fn(): array => ['callsPerMinute' => $daemonEnv('DAEMON_CALLS_PER_MINUTE', 60), 'tokensPerDay' => $daemonEnv('DAEMON_MODEL_TOKENS_DAY', 200000)],
+        static function (string $context, \OpenCCK\Domain\Entity\Member $member) use ($projectRepository): bool {
+            if ($member->isAgentOwner() || $context === \OpenCCK\Domain\Agent\WorkContext::member($member->id)) {
+                return true;
+            }
+            if (preg_match('/^project:(\d+)$/D', $context, $m) !== 1) {
+                return false;
+            }
+            $project = $projectRepository->find((int) $m[1]);
+            return $project?->levelOf($member, $projectRepository->memberLevel($project->id, $member->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+        },
+        $logger,
+        $browserTool,
+        static function (\OpenCCK\Domain\Daemon\Daemon $daemon) use ($conversations, $projectRepository, $daemonOwner): int {
+            $owner = $daemonOwner($daemon->context);
+            $conversation = $conversations->openConversation($owner->id ?? 0, 'daemon', 'daemon-' . $daemon->id);
+            if (preg_match('/^project:(\d+)$/D', $daemon->context, $m) === 1) {
+                // the tabs and profile of a daemon of a project are the project's, as in a chat of it
+                $projectRepository->activate('daemon', 'daemon-' . $daemon->id, (int) $m[1]);
+            }
+            return $conversation;
+        },
+    );
+    \Revolt\EventLoop::defer(static function () use ($daemonEndpoint): void {
+        \Amp\async($daemonEndpoint->run(...))->ignore();
+    });
+
     // after a restart of the application or of the sandbox the daemons with autostart come up on the first tick
     \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(20, static function () use ($daemonSupervisor): void {
         \Amp\async($daemonSupervisor->tick(...))->ignore();

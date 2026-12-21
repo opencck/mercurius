@@ -49,6 +49,8 @@ final class SettingsCatalog {
         'DAEMON_MEMORY_MB' => '512',
         'DAEMON_LOG_KB' => '1024',
         'DAEMON_FAILURES' => '3',
+        'DAEMON_CALLS_PER_MINUTE' => '60',
+        'DAEMON_MODEL_TOKENS_DAY' => '200000',
         'IMPROVE_GATE' => '1',
         'SKILL_MAX_FILES' => '0',
         'AGENT_TOOL_USE_GUIDANCE' => 'auto',
@@ -236,6 +238,9 @@ final class SettingsCatalog {
         'DAEMON_MEMORY_MB' => ['agent', self::INT, 'settings.about.daemon_memory_mb'],
         'DAEMON_LOG_KB' => ['agent', self::INT, 'settings.about.daemon_log_kb'],
         'DAEMON_FAILURES' => ['agent', self::INT, 'settings.about.daemon_failures'],
+        // spec: brief/agent-loop.md#точка-входа-служб
+        'DAEMON_CALLS_PER_MINUTE' => ['agent', self::INT, 'settings.about.daemon_calls_per_minute'],
+        'DAEMON_MODEL_TOKENS_DAY' => ['agent', self::INT, 'settings.about.daemon_model_tokens_day'],
         'IMPROVE_GATE' => ['agent', self::INT, 'settings.about.improve_gate'],
         'SKILL_MAX_FILES' => ['agent', self::INT, 'settings.about.skill_max_files'],
         'AGENT_TOOL_USE_GUIDANCE' => ['agent', self::TEXT, 'settings.about.agent_tool_use_guidance'],

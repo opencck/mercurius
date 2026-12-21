@@ -218,6 +218,38 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         return $found;
     }
 
+    public function daemonCalls(int $wait, Cancellation $cancellation): array {
+        $body = $this->call('daemon_calls', 0, new SandboxLimits(1, 1, 1, 0, 1), ['wait' => $wait], $wait + self::EXTRA_SECONDS, $cancellation);
+        /** @var mixed $rows */
+        $rows = $body['calls'] ?? null;
+        $found = [];
+        /** @var mixed $row */
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            /** @var mixed $id */
+            $id = $row['id'] ?? null;
+            /** @var mixed $holder */
+            $holder = $row['holder'] ?? null;
+            /** @var mixed $name */
+            $name = $row['name'] ?? null;
+            /** @var mixed $method */
+            $method = $row['method'] ?? null;
+            /** @var mixed $params */
+            $params = $row['params'] ?? null;
+            if (is_string($id) && is_int($holder) && is_string($name) && is_string($method) && is_array($params)) {
+                /** @var array<string, mixed> $params */
+                $found[] = ['id' => $id, 'holder' => $holder, 'name' => $name, 'method' => $method, 'params' => $params];
+            }
+        }
+        return $found;
+    }
+
+    public function daemonAnswer(string $call, array $answer, Cancellation $cancellation): void {
+        $this->call('daemon_answer', 0, new SandboxLimits(1, 1, 1, 0, 1), ['call' => $call, 'answer' => json_encode($answer, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)], self::FILE_TIMEOUT, $cancellation);
+    }
+
     public function daemonLog(int $holder, SandboxLimits $limits, string $name, int $bytes, Cancellation $cancellation): string {
         /** @var mixed $text */
         $text = $this->call('daemon_log', $holder, $limits, ['name' => $name, 'bytes' => $bytes], self::FILE_TIMEOUT, $cancellation)['text'] ?? '';

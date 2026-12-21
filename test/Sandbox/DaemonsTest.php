@@ -76,6 +76,25 @@ final class DaemonsTest extends SandboxTestCase {
         self::assertStringNotContainsString('mercurius_daemons', $result->stdout);
     }
 
+    /** spec: brief/agent-loop.md#точка-входа-служб — the socket answers the daemon, not another command of its user */
+    public function testTheEntranceAnswersOnlyAProcessOfTheDaemon(): void {
+        $entrance = new \OpenCCK\Sandbox\DaemonEntrance($this->daemons->rootOf(...));
+        $this->daemons->useEntrance($entrance);
+        $ask = 'python3 -c \'import os,socket;s=socket.socket(socket.AF_UNIX);s.connect(os.environ["MERCURIUS_ENTRY"]);s.sendall(b"{\\"method\\":\\"message\\",\\"params\\":{\\"text\\":\\"hi\\"}}\\n");print(s.recv(4096).decode())\'';
+        $this->daemons->start(918, self::limits(), 'asker', $ask . '; sleep 30', $this->workspace->home(918), [], 10_000, 0);
+        $calls = $entrance->take(5.0);
+        $first = $calls[0] ?? null;
+        self::assertNotNull($first);
+        self::assertSame(918, $first['holder']);
+        $entrance->answer($first['id'], ['ok' => true, 'message' => '42']);
+        delay(1.0);
+        self::assertStringContainsString('"message":"42"', $this->daemons->tail(918, self::limits(), 'asker', 2000));
+
+        $path = \OpenCCK\Sandbox\DaemonEntrance::DIR . '/918-asker.sock';
+        $other = $this->sh(918, 'python3 -c \'import socket;s=socket.socket(socket.AF_UNIX);s.connect("' . $path . '");s.sendall(b"{}\\n");print(s.recv(4096).decode())\'');
+        self::assertStringContainsString('not this daemon', $other->stdout, 'a command of the same user is not the daemon');
+    }
+
     /** How many processes a uid has, from /proc as root sees it. */
     private static function processesOf(int $uid): int {
         $count = 0;

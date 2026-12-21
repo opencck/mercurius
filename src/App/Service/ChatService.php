@@ -426,6 +426,12 @@ final class ChatService implements MessageHandler {
 
     /** spec: brief/scheduler.md#задание-по-сообщению — a message in a place starts the jobs set to run on it */
     private ?DaemonCommands $daemonCommands = null;
+    private ?\OpenCCK\App\Daemon\DaemonEndpoint $daemonEndpoint = null;
+
+    /** spec: brief/agent-loop.md#точка-входа-служб */
+    public function useDaemonEndpoint(\OpenCCK\App\Daemon\DaemonEndpoint $endpoint): void {
+        $this->daemonEndpoint = $endpoint;
+    }
 
     /** spec: brief/agent-loop.md#службы-песочницы */
     public function useDaemons(DaemonCommands $daemons): void {
@@ -564,6 +570,10 @@ final class ChatService implements MessageHandler {
         }
         // spec: brief/channels.md#личные-сообщения-участникам — an answer to the agent's question goes to the conversation that asked
         if ($this->relays?->answer($member, $message) === true) {
+            return;
+        }
+        // spec: brief/agent-loop.md#точка-входа-служб — a reply to a question of a daemon is its answer, not a request
+        if ($this->daemonEndpoint?->answered($message, $member) === true) {
             return;
         }
         $this->proceed($member, $message);

@@ -39,6 +39,22 @@ final class DaemonSupervisor {
 
     /** @var array<int, int> when a waiting daemon starts again, by its number */
     private array $retryAt = [];
+    /** @var array<int, bool> whether the files of a daemon matched its repository at its last start */
+    private array $checked = [];
+    private ?\OpenCCK\App\Agent\Grants\RepoFolders $folders = null;
+
+    /** spec: brief/agent-loop.md#точка-входа-служб — the files of a daemon are checked as a grant of a folder is */
+    public function useFolders(\OpenCCK\App\Agent\Grants\RepoFolders $folders): void {
+        $this->folders = $folders;
+    }
+
+    /**
+     * Whether the script a daemon runs was, at its last start, what the branch of its repository holds: only then do
+     * the saved grants of the daemon apply; otherwise it counts as started by outside data.
+     */
+    public function checked(Daemon $daemon): bool {
+        return $this->checked[$daemon->id] ?? false;
+    }
 
     /**
      * @param Closure(string): ?int $holderOf the holder of the folder of a context; null — no folder (no owner)
@@ -292,9 +308,23 @@ final class DaemonSupervisor {
             return $note;
         }
         unset($this->retryAt[$daemon->id]);
+        $this->checked[$daemon->id] = $this->filesMatch($daemon, $holder, $limits);
         $this->daemons->setState($daemon->id, Daemon::RUNNING, $daemon->failures, $daemon->lastExit, new DateTimeImmutable('@' . $this->now()), '');
         $this->logger->info('Daemon started', ['daemon' => $daemon->id, 'context' => $daemon->context]);
         return null;
+    }
+
+    private function filesMatch(Daemon $daemon, int $holder, SandboxLimits $limits): bool {
+        $path = \OpenCCK\App\Agent\Tool\Sandbox\RunCommandTool::scriptOf(['command' => $daemon->command, 'cwd' => $daemon->cwd]);
+        if ($this->folders === null || $path === null) {
+            return false;
+        }
+        try {
+            $folder = $this->folders->locate($holder, $limits, $path, 'daemon', new NullCancellation());
+            return $folder !== null && $this->folders->callHolds(['folder' => $folder], $holder, $limits, new NullCancellation());
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /** @param array<string, string> $secrets */

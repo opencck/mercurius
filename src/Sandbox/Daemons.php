@@ -57,6 +57,19 @@ while True:
         private readonly ?DaemonPorts $ports = null,
     ) {}
 
+    private ?DaemonEntrance $entrance = null;
+
+    /** spec: brief/agent-loop.md#точка-входа-служб — each daemon gets the socket of the entrance */
+    public function useEntrance(DaemonEntrance $entrance): void {
+        $this->entrance = $entrance;
+    }
+
+    /** The pid of the root process of a running daemon. */
+    public function rootOf(int $holder, string $name): ?int {
+        $daemon = $this->daemons[$holder . ':' . $name] ?? null;
+        return $daemon !== null && $daemon['process']->isRunning() ? $daemon['process']->getPid() : null;
+    }
+
     /** Whether a daemon can get a port here (nftables works), not only a socket. */
     public function ports(): bool {
         return $this->ports?->works() ?? false;
@@ -100,6 +113,13 @@ while True:
         }
         CommandRunner::checkEnv($env);
         $this->users->ensure($holder);
+        if ($this->entrance !== null) {
+            try {
+                $env['MERCURIUS_ENTRY'] = $this->entrance->open($holder, $name);
+            } catch (Throwable) {
+                // without the entrance the daemon still runs: it may only wake a job
+            }
+        }
         $log = '"$HOME/' . self::LOG_DIR . '/' . $name . '.log"';
         $logBytes = max(10_000, min($logBytes, 100_000_000));
         // the log is written by the user's own process; the shell of the daemon replaces itself with the command
@@ -130,6 +150,7 @@ while True:
             return false;
         }
         unset($this->daemons[$key]);
+        $this->entrance?->close($holder, $name);
         foreach ($daemon['ports'] as $port) {
             $this->ports?->close($port);
         }

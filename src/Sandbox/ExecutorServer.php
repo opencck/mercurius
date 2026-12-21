@@ -51,6 +51,8 @@ final class ExecutorServer implements RequestHandler {
         private readonly ?Forwards $forwards = null,
         /** daemons of the contexts; null — off */
         private readonly ?Daemons $daemons = null,
+        /** the entrance of daemons; null — off */
+        private readonly ?DaemonEntrance $entrance = null,
     ) {}
 
     public function handleRequest(HttpRequest $request): Response {
@@ -210,6 +212,9 @@ final class ExecutorServer implements RequestHandler {
             'daemon_stop' => ['stopped' => $this->daemons()->stop($id, $request->string('name'))],
             'daemon_list' => ['daemons' => $this->daemons()->list($request->int('all', 0, 0, 1) === 1 ? null : $id), 'ports' => $this->daemons()->ports()],
             'daemon_log' => ['text' => $this->daemons()->tail($id, $limits, $request->string('name'), $request->int('bytes', 20_000, 1, 200_000))],
+            // spec: brief/agent-loop.md#точка-входа-служб — the calls of daemons go to the application, its answers back
+            'daemon_calls' => ['calls' => $this->entrance()->take((float) $request->int('wait', 20, 0, 25))],
+            'daemon_answer' => ['answered' => $this->entrance()->answer($request->string('call'), self::answerOf($request->string('answer')))],
             default => throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404),
         };
     }
@@ -242,6 +247,22 @@ final class ExecutorServer implements RequestHandler {
     /** @throws SandboxError */
     private function forwards(): Forwards {
         return $this->forwards ?? throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404);
+    }
+
+    /** @throws SandboxError */
+    private function entrance(): DaemonEntrance {
+        return $this->entrance ?? throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404);
+    }
+
+    /** @return array<string, mixed> */
+    private static function answerOf(string $json): array {
+        /** @var mixed $decoded */
+        $decoded = json_decode($json, true);
+        if (!is_array($decoded)) {
+            return ['ok' => false, 'error' => 'no answer'];
+        }
+        /** @var array<string, mixed> $decoded */
+        return $decoded;
     }
 
     /** @throws SandboxError */

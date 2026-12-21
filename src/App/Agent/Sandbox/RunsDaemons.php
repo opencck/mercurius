@@ -33,6 +33,17 @@ interface RunsDaemons {
      */
     public function daemonList(?int $holder, SandboxLimits $limits, Cancellation $cancellation): array;
 
+    /**
+     * The calls daemons made at the entrance, waiting up to $wait seconds for one.
+     *
+     * spec: brief/agent-loop.md#точка-входа-служб
+     * @return list<array{id: string, holder: int, name: string, method: string, params: array<string, mixed>}>
+     */
+    public function daemonCalls(int $wait, Cancellation $cancellation): array;
+
+    /** @param array<string, mixed> $answer what the daemon gets back */
+    public function daemonAnswer(string $call, array $answer, Cancellation $cancellation): void;
+
     /** The end of the log of a daemon. */
     public function daemonLog(int $holder, SandboxLimits $limits, string $name, int $bytes, Cancellation $cancellation): string;
 }

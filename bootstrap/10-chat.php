@@ -96,6 +96,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var OpenCCK\Infrastructure\Repository\PostgresImprovementRepository $improvementRepository
  * @var OpenCCK\App\Job\WatchedJobs $jobRepository
  * @var OpenCCK\App\Daemon\DaemonSupervisor|null $daemonSupervisor
+ * @var OpenCCK\App\Daemon\DaemonEndpoint|null $daemonEndpoint
  * @var OpenCCK\Infrastructure\Repository\PostgresDaemonRepository|null $daemonRepository
  * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var OpenCCK\Infrastructure\Repository\PostgresPlaceStreamRepository $placeStreams
@@ -628,6 +629,9 @@ $chat->useMachines($machineCommands);
 // spec: brief/servers.md#ключи-ssh-в-песочнице — one's own key file goes into ~/.ssh past the model
 // spec: brief/agent-loop.md#службы-песочницы — /daemons: the daemons of the member's contexts
 if ($daemonSupervisor !== null && $daemonRepository !== null) {
+    if ($daemonEndpoint !== null) {
+        $chat->useDaemonEndpoint($daemonEndpoint);
+    }
     $chat->useDaemons(new \OpenCCK\App\Service\DaemonCommands($daemonRepository, $daemonSupervisor, $projectRepository));
 }
 if ($sandbox !== null && $sshKeys !== null) {

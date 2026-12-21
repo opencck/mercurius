@@ -163,6 +163,21 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
         return $found;
     }
 
+    /** @var list<array{id: string, holder: int, name: string, method: string, params: array<string, mixed>}> */
+    public array $daemonCallsWaiting = [];
+    /** @var array<string, array<string, mixed>> */
+    public array $daemonAnswers = [];
+
+    public function daemonCalls(int $wait, Cancellation $cancellation): array {
+        $calls = $this->daemonCallsWaiting;
+        $this->daemonCallsWaiting = [];
+        return $calls;
+    }
+
+    public function daemonAnswer(string $call, array $answer, Cancellation $cancellation): void {
+        $this->daemonAnswers[$call] = $answer;
+    }
+
     public function daemonLog(int $holder, SandboxLimits $limits, string $name, int $bytes, Cancellation $cancellation): string {
         return $this->files[$holder]['.mercurius/daemons/' . $name . '.log'] ?? '';
     }

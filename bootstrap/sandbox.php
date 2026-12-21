@@ -55,6 +55,9 @@ try {
 }
 $logger->info('Daemon ports', ['nftables' => $portsWork]);
 $daemons = new \OpenCCK\Sandbox\Daemons($runner, $users, $workspace, ports: $portsWork ? $daemonPorts : null);
+// spec: brief/agent-loop.md#точка-входа-служб — a socket per daemon, answered only to a process of that daemon
+$daemonEntrance = new \OpenCCK\Sandbox\DaemonEntrance($daemons->rootOf(...));
+$daemons->useEntrance($daemonEntrance);
 // spec: brief/agent-loop.md#потоковый-api-исполнителя — a long-lived process nobody touched for half an hour is killed
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(60, static function () use ($streams, $forwards, $logger): void {
     $forwards->reap();
@@ -67,7 +70,7 @@ $daemons = new \OpenCCK\Sandbox\Daemons($runner, $users, $workspace, ports: $por
 // A few connections per address: members cannot crowd out the core.
 $server = SocketHttpServer::createForDirectAccess($logger, connectionLimit: 256, connectionLimitPerIp: 16);
 $server->expose(new InternetAddress('0.0.0.0', 9000));
-$server->start(new ExecutorServer($token, $workspace, $runner, $files, $logger, $streams, $forwards, $daemons), new DefaultErrorHandler());
+$server->start(new ExecutorServer($token, $workspace, $runner, $files, $logger, $streams, $forwards, $daemons, $daemonEntrance), new DefaultErrorHandler());
 $logger->info('Sandbox executor listening', ['port' => 9000]);
 
 trapSignal([2, 15]); // SIGINT, SIGTERM

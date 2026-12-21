@@ -129,6 +129,10 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
         if ($meta !== null && $meta->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER && preg_match('~^job-(\d+)-\d+$~', $meta->chatId, $m) === 1) {
             return 'job:' . $m[1];
         }
+        // spec: brief/agent-loop.md#точка-входа-служб — the tabs a daemon opens are the daemon's
+        if ($meta !== null && $meta->messenger === 'daemon' && preg_match('~^daemon-(\d+)$~', $meta->chatId, $m) === 1) {
+            return 'daemon:' . $m[1];
+        }
         return 'chat:' . $conversation;
     }
 
