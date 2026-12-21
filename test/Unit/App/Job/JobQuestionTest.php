@@ -154,6 +154,9 @@ final class JobQuestionTest extends AsyncTestCase {
 
         $this->questions->answered($this->agentOwner, $question->id, '-100', '7', 'ввёл', false);
         self::assertSame([['p1/projects/3/main', 'job:' . $job->id, ['hh']]], $released, 'the mark goes when the question closes');
+        self::assertSame(['job:' . $job->id], $this->questions->handed($this->agentOwner, '-100', '7'), 'the one who answered acts in the tabs a while after closing');
+        self::assertSame([], $this->questions->handed($visitor, '-100', '7'));
+        $this->now = $this->now->modify('+16 minutes');
         self::assertSame([], $this->questions->handed($this->agentOwner, '-100', '7'));
     }
 

@@ -36,10 +36,14 @@ final class JobQuestions {
     public const THEN_MAX = 1000;
     public const ANSWER_MAX = 500;
     public const MINUTES_DEFAULT = 30;
+    /** how long the one who answered keeps the tabs of the question: the conversation may close it before it acts */
+    public const AFTER_ANSWER = 900;
     private const RESULT_MAX = 1500;
 
     /** @var Closure(): DateTimeImmutable */
     private readonly Closure $now;
+    /** @var array<int, array{job: int, member: int, chat: string, thread: string, until: int}> answered questions whose tabs the one who answered still uses */
+    private array $answered = [];
     /** @var (Closure(string, string, list<string>): void)|null takes the mark «handed to a person» off tabs */
     private ?Closure $release = null;
 
@@ -67,7 +71,17 @@ final class JobQuestions {
                 $holders[] = 'job:' . $job->id;
             }
         }
-        return $holders;
+        // a conversation that closed the question before it acted (a model closes first, then types the code) still
+        // works in the tabs for a while
+        $now = ($this->now)()->getTimestamp();
+        foreach ($this->answered as $id => $kept) {
+            if ($kept['until'] < $now) {
+                unset($this->answered[$id]);
+            } elseif ($kept['member'] === $member->id && $kept['chat'] === $chatId && $kept['thread'] === $threadId) {
+                $holders[] = 'job:' . $kept['job'];
+            }
+        }
+        return array_values(array_unique($holders));
     }
 
     /** @param (Closure(): DateTimeImmutable)|null $now */
@@ -187,6 +201,9 @@ final class JobQuestions {
             return sprintf(t('job.question.no_such'), $id);
         }
         $this->mark($job, $question, t('job.question.mark_answered'));
+        if ($question->tabs !== []) {
+            $this->answered[$question->id] = ['job' => $job->id, 'member' => $member->id, 'chat' => $chatId, 'thread' => $threadId, 'until' => ($this->now)()->getTimestamp() + self::AFTER_ANSWER];
+        }
         $run = $runNow ?? $question->runAfter;
         if ($run && $job->status === Job::ACTIVE && !$job->byEvent() && !$job->byMessage()) {
             $this->scheduler->askNow($job->id);
