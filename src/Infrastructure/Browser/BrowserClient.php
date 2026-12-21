@@ -65,7 +65,7 @@ final class BrowserClient {
      *
      * spec: brief/internet.md#загрузка-файла-в-браузер
      *
-     * @param array{profile: string, ref?: int, x?: int, y?: int, name: string} $query
+     * @param array{profile: string, tab?: string, holders?: string, tabsMax?: int, idleMinutes?: int, ref?: int, x?: int, y?: int, name: string} $query
      * @return array<array-key, mixed>
      * @throws RuntimeException with a message for the model
      */

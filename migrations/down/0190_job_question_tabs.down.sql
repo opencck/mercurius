@@ -1,0 +1,2 @@
+ALTER TABLE job_questions DROP COLUMN IF EXISTS tabs;
+ALTER TABLE job_questions DROP COLUMN IF EXISTS profile;

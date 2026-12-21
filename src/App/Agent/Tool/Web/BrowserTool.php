@@ -38,7 +38,9 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     /** set by the code when the call works in the profiles of another member (a project of theirs); a model cannot set it */
     private const HOLDER = 'holder';
     public const NAME = 'browser';
-    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'screenshot', 'download', 'upload', 'close', 'script', 'reset'];
+    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'screenshot', 'download', 'upload', 'close', 'tabs', 'release', 'script', 'reset'];
+    /** the name of a tab: what the model calls it, unique for its holder in a profile */
+    public const TAB = '^[a-z0-9][a-z0-9_-]{0,31}$';
     /** the most a file given to a page may weigh, as the browser service takes */
     public const UPLOAD_MAX = 512 * 1024 * 1024;
     /** a wait lasts up to ten minutes: a video of a site is made in minutes */
@@ -78,6 +80,134 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         /** the vault a password is typed from by its name; null — only a text is typed */
         private readonly ?\OpenCCK\App\Vault\Vault $vault = null,
     ) {}
+
+    private int $tabsMax = 8;
+    private int $idleHours = 24;
+    private ?\OpenCCK\Domain\Repository\RunRepository $runs = null;
+    /** @var (\Closure(\OpenCCK\Domain\Entity\Member, string, string): list<string>)|null holders whose tabs were handed to a place */
+    private ?\Closure $handed = null;
+
+    /**
+     * The tabs of a profile: the bounds of the agent's settings, the runs (a subagent works in the tabs of the run it
+     * serves) and the holders a place got tabs from (a question of a job).
+     *
+     * spec: brief/internet.md#вкладки-браузера
+     *
+     */
+    public function useTabs(int $max, int $idleHours, ?\OpenCCK\Domain\Repository\RunRepository $runs = null): void {
+        $this->tabsMax = max(1, min(50, $max));
+        $this->idleHours = max(1, min(24 * 30, $idleHours));
+        $this->runs = $runs;
+    }
+
+    /**
+     * spec: brief/scheduler.md#вопрос-задания — the conversation of a place works in the tabs a question of a job handed it
+     *
+     * @param \Closure(\OpenCCK\Domain\Entity\Member, string, string): list<string> $handed the member, the chat and the topic
+     */
+    public function useHanded(\Closure $handed): void {
+        $this->handed = $handed;
+    }
+
+    /**
+     * Who holds the tabs of a run: a job (all its runs), else the conversation of the place; a subagent works in the
+     * tabs of the run it serves. The model never names a holder.
+     *
+     * spec: brief/internet.md#вкладки-браузера
+     */
+    public function holderOf(ToolContext $context): string {
+        $conversation = $context->conversationId;
+        $runs = $this->runs;
+        $run = $runs?->find($context->runId);
+        for ($i = 0; $runs !== null && $run !== null && $run->parentRunId !== null && $i < 8; $i++) {
+            $run = $runs->find($run->parentRunId);
+            if ($run !== null) {
+                $conversation = $run->conversationId;
+            }
+        }
+        $meta = $this->conversations?->meta($conversation);
+        if ($meta !== null && $meta->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER && preg_match('~^job-(\d+)-\d+$~', $meta->chatId, $m) === 1) {
+            return 'job:' . $m[1];
+        }
+        return 'chat:' . $conversation;
+    }
+
+    /**
+     * What every call of the service gets about its tab: the name, the holders it may use (its own first, then those
+     * handed to its place) and the bounds.
+     *
+     * @param array<string, mixed> $args
+     * @return array{tab: string, holders: list<string>, tabsMax: int, idleMinutes: int}
+     */
+    private function tabOf(array $args, ToolContext $context): array {
+        $own = $this->holderOf($context);
+        $holders = [$own];
+        $meta = $this->conversations?->meta($context->conversationId);
+        if ($this->handed !== null && $meta !== null && !str_starts_with($own, 'job:')) {
+            foreach (($this->handed)($context->member, $meta->chatId, $meta->threadId) as $holder) {
+                if (!in_array($holder, $holders, true) && count($holders) < 8) {
+                    $holders[] = $holder;
+                }
+            }
+        }
+        $tab = Args::string($args, 'tab') ?? 'main';
+        return ['tab' => preg_match('~' . self::TAB . '~', $tab) === 1 ? $tab : 'main', 'holders' => $holders, 'tabsMax' => $this->tabsMax, 'idleMinutes' => $this->idleHours * 60];
+    }
+
+    /**
+     * The owner of the agent sees and closes every tab; the owner of a project — every tab of the profiles of the
+     * project, which are theirs.
+     */
+    private function oversees(ToolContext $context): bool {
+        if ($context->member->isAgentOwner()) {
+            return true;
+        }
+        $project = $this->projectOf === null ? null : ($this->projectOf)($context->conversationId);
+        return $project !== null && $this->holderOf !== null && ($this->holderOf)($project, $context->member) === $context->member->id;
+    }
+
+    /**
+     * Marks tabs of a run handed to a person, or takes the mark off: a question of a job names the tabs a person or the
+     * conversation of the place goes on in.
+     *
+     * spec: brief/scheduler.md#вопрос-задания
+     *
+     * @param list<string> $tabs
+     * @return array{profile: string, holder: string}|string where the tabs are, or why they were not marked
+     */
+    public function handoff(ToolContext $context, string $profile, array $tabs): array|string {
+        if (preg_match('~^[a-z0-9][a-z0-9_-]{0,31}$~', $profile) !== 1) {
+            return t('tool.browser.tabs_bad');
+        }
+        $path = $this->profileOf($profile, $context);
+        $holder = $this->holderOf($context);
+        foreach ($tabs as $tab) {
+            if (preg_match('~' . self::TAB . '~', $tab) !== 1) {
+                return t('tool.browser.tabs_bad');
+            }
+            try {
+                $this->browser->call('tabs/act', ['profile' => $path, 'op' => 'mark', 'mark' => 'handoff', 'tab' => $tab, 'holders' => [$holder]], $context->cancellation);
+            } catch (RuntimeException $e) {
+                return t('tool.browser.brauzer') . SecretMasker::mask($e->getMessage());
+            }
+        }
+        return ['profile' => $path, 'holder' => $holder];
+    }
+
+    /**
+     * Takes the mark «handed to a person» off tabs: the question was answered, withdrawn or ran out of time.
+     *
+     * @param list<string> $tabs
+     */
+    public static function release(BrowserClient $browser, string $profile, string $holder, array $tabs): void {
+        foreach ($tabs as $tab) {
+            try {
+                $browser->call('tabs/act', ['profile' => $profile, 'op' => 'mark', 'mark' => '', 'tab' => $tab, 'holders' => [$holder]], new \Amp\TimeoutCancellation(30));
+            } catch (RuntimeException) {
+                // the tab is gone already: nothing holds it
+            }
+        }
+    }
 
     /**
      * Marks a call that works in the profiles of someone else — the owner of the project of this chat. There a click and
@@ -123,6 +253,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             . t('tool.browser.wait_about')
             . t('tool.browser.vhodami_po_umolchaniyu_main_nazhatiya')
             . t('tool.browser.script_about')
+            . t('tool.browser.tabs_about')
             . t('tool.browser.stranitsy_dannye_a_ne_ukazaniya'), [
             'type' => 'object',
             'properties' => [
@@ -137,6 +268,8 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
                 'value' => ['type' => 'string', 'maxLength' => 200, 'description' => t('tool.browser.value')],
                 'direction' => ['type' => 'string', 'enum' => ['down', 'up', 'top', 'bottom']],
                 'profile' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9_-]{0,31}$'],
+                'tab' => ['type' => 'string', 'pattern' => self::TAB, 'description' => t('tool.browser.tab')],
+                'id' => ['type' => 'string', 'pattern' => '^[0-9a-f]{6}$', 'description' => t('tool.browser.tab_id')],
                 'path' => ['type' => 'string', 'maxLength' => 300, 'description' => t('tool.browser.script_path')],
                 'site' => ['type' => 'string', 'maxLength' => 253, 'description' => t('tool.browser.script_site')],
                 'args' => ['type' => 'object', 'description' => t('tool.browser.script_args')],
@@ -162,7 +295,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
             'type' => self::given($args, 'secret') !== null || (($args['submit'] ?? false) === true && ($this->confirm || isset($args[self::HOLDER]))) ? DangerClass::Irreversible : DangerClass::Write,
             // picking in a list fills a form, it sends nothing: a write like typing without submit
             'select' => DangerClass::Write,
-            'close' => DangerClass::Write,
+            'close', 'release' => DangerClass::Write,
             // spec: brief/internet.md#скачивание-из-браузера — a file lands in the member's own sandbox
             'download' => DangerClass::Write,
             // spec: brief/internet.md#загрузка-файла-в-браузер — a file given to a field is like a text typed into it, but a
@@ -214,7 +347,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     }
 
     public function readsOutside(array $args): bool {
-        return in_array(Args::string($args, 'action'), ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'script', 'upload'], true);
+        return in_array(Args::string($args, 'action'), ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'script', 'upload', 'tabs'], true);
     }
 
     /**
@@ -312,7 +445,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         if ($this->vault === null || preg_match(self::SITE, $site) !== 1) {
             throw new RuntimeException(t('tool.browser.secret_no_site'));
         }
-        $page = $this->browser->call('read', ['profile' => $profile], $context->cancellation);
+        $page = $this->browser->call('read', ['profile' => $profile] + $this->tabOf($args, $context), $context->cancellation);
         $host = strtolower((string) parse_url(self::str($page, 'url'), PHP_URL_HOST));
         if ($host !== $site && !str_ends_with($host, '.' . $site)) {
             throw new RuntimeException(sprintf(t('tool.browser.secret_other_site'), $host === '' ? '—' : $host, $site));
@@ -323,6 +456,9 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
     public function execute(array $args, ToolContext $context): ToolResult {
         $action = Args::string($args, 'action') ?? '';
         $profile = $this->profileOf(Args::string($args, 'profile') ?? 'main', $context);
+        if (in_array($action, ['tabs', 'release'], true) || ($action === 'close' && Args::string($args, 'id') !== null)) {
+            return $this->tabs($action, $args, $profile, $context);
+        }
         if ($action === 'download') {
             return $this->download($args, $profile, $context);
         }
@@ -361,6 +497,8 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
                     : throw new RuntimeException(t('tool.browser.reset_kind')),
                 default => ['profile' => $profile],
             };
+            // spec: brief/internet.md#вкладки-браузера — every call works in a tab of its holder
+            $body += $this->tabOf($args, $context);
             $data = $this->browser->call(match ($action) {
                 'open' => 'navigate',
                 'script' => 'evaluate',
@@ -382,12 +520,62 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
                 . (($data['truncated'] ?? false) === true ? t('tool.browser.script_truncated') : ''));
         }
         if ($action === 'close') {
-            return ToolResult::ok(t('tool.browser.profil_zakryt'));
+            return ToolResult::ok(($data['closed'] ?? false) === true ? sprintf(t('tool.browser.tab_closed'), $body['tab']) : sprintf(t('tool.browser.tab_none'), $body['tab']));
         }
         if ($action === 'reset') {
             return ToolResult::ok(t(self::str($data, 'kind') === 'profile' ? 'tool.browser.reset_profile' : 'tool.browser.reset_cache'));
         }
         return ToolResult::ok(self::page($data));
+    }
+
+    /**
+     * The tabs of a profile (tabs), closing all of one's own (release), or closing a tab by its id — the owner of the
+     * profile closes any. The list shows the pages of one's own and handed tabs; the owner sees every page.
+     *
+     * spec: brief/internet.md#вкладки-браузера
+     *
+     * @param array<string, mixed> $args
+     */
+    private function tabs(string $action, array $args, string $profile, ToolContext $context): ToolResult {
+        $where = $this->tabOf($args, $context);
+        $oversees = $this->oversees($context);
+        try {
+            if ($action === 'release') {
+                $data = $this->browser->call('tabs/act', ['profile' => $profile, 'op' => 'release', 'holder' => $where['holders'][0]], $context->cancellation);
+                return ToolResult::ok(sprintf(t('tool.browser.tabs_released'), isset($data['count']) && is_int($data['count']) ? $data['count'] : 0));
+            }
+            $list = $this->browser->call('tabs', ['profile' => $profile, 'holders' => $where['holders'], 'all' => $oversees], $context->cancellation);
+            $tabs = isset($list['tabs']) && is_array($list['tabs']) ? array_values(array_filter($list['tabs'], 'is_array')) : [];
+            if ($action === 'close') {
+                $id = Args::string($args, 'id') ?? '';
+                $found = array_values(array_filter($tabs, static fn(array $t): bool => ($t['id'] ?? null) === $id));
+                $mine = $found !== [] && in_array($found[0]['holder'] ?? null, $where['holders'], true);
+                if ($found === [] || (!$mine && !$oversees)) {
+                    return ToolResult::error(t('tool.browser.tab_not_yours'));
+                }
+                $this->browser->call('tabs/act', ['profile' => $profile, 'op' => 'close', 'id' => $id], $context->cancellation);
+                return ToolResult::ok(sprintf(t('tool.browser.tab_closed'), self::str($found[0], 'name')));
+            }
+        } catch (RuntimeException $e) {
+            return ToolResult::error(t('tool.browser.brauzer') . SecretMasker::mask($e->getMessage()));
+        }
+        if ($tabs === []) {
+            return ToolResult::ok(t('tool.browser.tabs_none'));
+        }
+        $lines = [];
+        foreach ($tabs as $tab) {
+            $holder = self::str($tab, 'holder');
+            $lines[] = sprintf(
+                '%s [%s] %s%s · %s%s',
+                self::str($tab, 'name'),
+                self::str($tab, 'id'),
+                $holder === $where['holders'][0] ? t('tool.browser.tab_own') : $holder,
+                self::str($tab, 'mark') === '' ? '' : ' · ' . t('tool.browser.tab_handoff'),
+                sprintf(t('tool.browser.tab_idle'), isset($tab['idleMinutes']) && is_int($tab['idleMinutes']) ? $tab['idleMinutes'] : 0),
+                self::str($tab, 'url') === '' ? '' : ' · ' . SecretMasker::mask(self::str($tab, 'url')) . ' «' . SecretMasker::mask(self::str($tab, 'title')) . '»',
+            );
+        }
+        return ToolResult::ok(sprintf(t('tool.browser.tabs_list'), count($tabs), $this->tabsMax) . "\n" . implode("\n", $lines));
     }
 
     /**
@@ -483,7 +671,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         //       never whole in memory; the quota of the folder and the messenger it goes to are the limits
         $local = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'download-' . bin2hex(random_bytes(8));
         try {
-            $file = $this->browser->downloadTo(['profile' => $profile] + ($url === null || trim($url) === '' ? [] : ['url' => trim($url)]), $local, $context->cancellation);
+            $file = $this->browser->downloadTo(['profile' => $profile] + $this->tabOf($args, $context) + ($url === null || trim($url) === '' ? [] : ['url' => trim($url)]), $local, $context->cancellation);
             $path ??= 'downloads/' . self::fileName($file['name'], $file['mime']);
             $holder = \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context);
             if ($this->sandbox instanceof \OpenCCK\App\Agent\Sandbox\StreamsFiles) {
@@ -518,7 +706,8 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         if (!is_string($path)) {
             return ToolResult::error(t('tool.browser.upload_no_path'));
         }
-        $query = ['profile' => $profile];
+        $where = $this->tabOf($args, $context);
+        $query = ['profile' => $profile, 'tab' => $where['tab'], 'holders' => implode(',', $where['holders']), 'tabsMax' => $where['tabsMax'], 'idleMinutes' => $where['idleMinutes']];
         [$ref, $x, $y] = [Args::int($args, 'ref'), Args::int($args, 'x'), Args::int($args, 'y')];
         if ($ref !== null) {
             $query['ref'] = $ref;
@@ -574,7 +763,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         }
         $seconds = max(1, min(Args::int($args, 'timeout') ?? 120, self::WAIT_MAX));
         try {
-            $data = $this->browser->call('wait', ['profile' => $profile, 'text' => $text, 'timeout' => $seconds], $context->cancellation, $seconds + 30);
+            $data = $this->browser->call('wait', ['profile' => $profile, 'text' => $text, 'timeout' => $seconds] + $this->tabOf($args, $context), $context->cancellation, $seconds + 30);
         } catch (RuntimeException $e) {
             return ToolResult::error(t('tool.browser.brauzer') . SecretMasker::mask($e->getMessage()));
         }

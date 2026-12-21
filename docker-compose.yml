@@ -441,7 +441,9 @@ services:
     volumes:
       - ./storage/browser:/profiles
     shm_size: 512m
-    mem_limit: 1536m
+    # tabs live up to a day (BROWSER_TABS_MAX a profile): more pages stay open than with one page a profile
+    # spec: brief/internet.md#вкладки-браузера
+    mem_limit: ${BROWSER_MEMORY:-3g}
     security_opt:
       - no-new-privileges:true
     logging:

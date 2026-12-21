@@ -20,10 +20,17 @@ final class InMemoryJobQuestionRepository implements JobQuestionRepository {
         return $this->questions[$id] = new JobQuestion($id, $jobId, $runNumber, $messenger, $chatId, $threadId, '', $text, $then, $runAfter, $deadline, JobQuestion::OPEN, createdAt: new DateTimeImmutable());
     }
 
+    public function setTabs(int $id, string $profile, array $tabs): void {
+        $q = $this->questions[$id] ?? null;
+        if ($q !== null) {
+            $this->questions[$id] = new JobQuestion($q->id, $q->jobId, $q->runNumber, $q->messenger, $q->chatId, $q->threadId, $q->messageId, $q->text, $q->then, $q->runAfter, $q->deadline, $q->status, $q->answeredBy, $q->answer, $q->createdAt, $profile, $tabs);
+        }
+    }
+
     public function setMessage(int $id, string $messageId): void {
         $q = $this->questions[$id] ?? null;
         if ($q !== null) {
-            $this->questions[$id] = new JobQuestion($q->id, $q->jobId, $q->runNumber, $q->messenger, $q->chatId, $q->threadId, $messageId, $q->text, $q->then, $q->runAfter, $q->deadline, $q->status, $q->answeredBy, $q->answer, $q->createdAt);
+            $this->questions[$id] = new JobQuestion($q->id, $q->jobId, $q->runNumber, $q->messenger, $q->chatId, $q->threadId, $messageId, $q->text, $q->then, $q->runAfter, $q->deadline, $q->status, $q->answeredBy, $q->answer, $q->createdAt, $q->profile, $q->tabs);
         }
     }
 
@@ -53,7 +60,7 @@ final class InMemoryJobQuestionRepository implements JobQuestionRepository {
         if ($q === null || !$q->open()) {
             return false;
         }
-        $this->questions[$id] = new JobQuestion($q->id, $q->jobId, $q->runNumber, $q->messenger, $q->chatId, $q->threadId, $q->messageId, $q->text, $q->then, $q->runAfter, $q->deadline, $status, $answeredBy, $answer, $q->createdAt);
+        $this->questions[$id] = new JobQuestion($q->id, $q->jobId, $q->runNumber, $q->messenger, $q->chatId, $q->threadId, $q->messageId, $q->text, $q->then, $q->runAfter, $q->deadline, $status, $answeredBy, $answer, $q->createdAt, $q->profile, $q->tabs);
         return true;
     }
 }

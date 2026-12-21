@@ -38,6 +38,8 @@ final class JobQuestionTool implements Tool {
         private readonly JobRepository $jobs,
         private readonly ConversationRepository $conversations,
         private readonly ?Sandbox $sandbox = null,
+        /** the browser whose tabs a question hands to the place; null — no tabs */
+        private readonly ?\OpenCCK\App\Agent\Tool\Web\BrowserTool $browser = null,
     ) {}
 
     public function definition(): ToolDefinition {
@@ -53,6 +55,8 @@ final class JobQuestionTool implements Tool {
                 'id' => ['type' => 'integer', 'minimum' => 1, 'description' => t('tool.job_question.id')],
                 'answer' => ['type' => 'string', 'maxLength' => JobQuestions::ANSWER_MAX, 'description' => t('tool.job_question.answer')],
                 'run_now' => ['type' => 'boolean'],
+                'tabs' => ['type' => 'array', 'maxItems' => 4, 'items' => ['type' => 'string', 'pattern' => \OpenCCK\App\Agent\Tool\Web\BrowserTool::TAB], 'description' => t('tool.job_question.tabs')],
+                'profile' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9_-]{0,31}$', 'description' => t('tool.job_question.profile')],
             ],
             'required' => ['action'],
             'additionalProperties' => false,
@@ -112,10 +116,26 @@ final class JobQuestionTool implements Tool {
                 return ToolResult::error($image);
             }
         }
+        // spec: brief/internet.md#вкладки-браузера — the tabs named in the question are handed to the place: marked, they
+        //       wait for the person and the conversation of the place works in them
+        $handed = null;
+        /** @var mixed $given */
+        $given = $args['tabs'] ?? [];
+        $tabs = is_array($given) ? array_values(array_unique(array_filter($given, 'is_string'))) : [];
+        if ($tabs !== []) {
+            if ($this->browser === null) {
+                return ToolResult::error(t('tool.job_question.no_browser'));
+            }
+            $where = $this->browser->handoff($context, Args::string($args, 'profile') ?? 'main', $tabs);
+            if (is_string($where)) {
+                return ToolResult::error($where);
+            }
+            $handed = ['profile' => $where['profile'], 'tabs' => $tabs];
+        }
         $minutes = Args::int($args, 'minutes') ?? JobQuestions::MINUTES_DEFAULT;
         /** @var mixed $after */
         $after = $args['run_after'] ?? false;
-        $asked = $this->questions->ask($job, $run, $text, Args::string($args, 'then') ?? '', max(0, $minutes), $after === true, $image);
+        $asked = $this->questions->ask($job, $run, $text, Args::string($args, 'then') ?? '', max(0, $minutes), $after === true, $image, $handed);
         if (is_string($asked)) {
             return ToolResult::error($asked);
         }

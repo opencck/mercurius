@@ -83,9 +83,9 @@ final class BrowserToolTest extends AsyncTestCase {
     public function testAFileOfTheSandboxIsUploadedIntoThePage(): void {
         $page = json_encode(['url' => 'https://syntx.ai/ru/image/banana', 'title' => 'Banana', 'text' => 'smith.png загружен', 'elements' => [], 'uploaded' => 'smith.png', 'size' => 8], JSON_THROW_ON_ERROR);
         $http = new FakeHttpClient([
-            'http://browser:3000/upload?profile=p1%2Fmain&ref=5&name=smith.png' => [200, ['content-type' => 'application/json'], $page],
-            'http://browser:3000/upload?profile=p1%2Fmain&name=smith.png' => [200, ['content-type' => 'application/json'], $page],
-            'http://browser:3000/upload?profile=p1%2Fmain&x=776&y=154&name=smith.png' => [409, ['content-type' => 'application/json'], '{"error":"окно выбора файла не открылось за 10 с"}'],
+            'http://browser:3000/upload?profile=p1%2Fmain&tab=main&holders=chat%3A1&tabsMax=8&idleMinutes=1440&ref=5&name=smith.png' => [200, ['content-type' => 'application/json'], $page],
+            'http://browser:3000/upload?profile=p1%2Fmain&tab=main&holders=chat%3A1&tabsMax=8&idleMinutes=1440&name=smith.png' => [200, ['content-type' => 'application/json'], $page],
+            'http://browser:3000/upload?profile=p1%2Fmain&tab=main&holders=chat%3A1&tabsMax=8&idleMinutes=1440&x=776&y=154&name=smith.png' => [409, ['content-type' => 'application/json'], '{"error":"окно выбора файла не открылось за 10 с"}'],
         ]);
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
         $sandbox->files[1]['refs/smith.png'] = 'PNGBYTES';
@@ -99,7 +99,7 @@ final class BrowserToolTest extends AsyncTestCase {
 
         $done = $tool->execute(['action' => 'upload', 'path' => 'refs/smith.png', 'ref' => 5], $context);
         self::assertFalse($done->isError, $done->content);
-        self::assertSame('POST http://browser:3000/upload?profile=p1%2Fmain&ref=5&name=smith.png', $http->requested[0]);
+        self::assertSame('POST http://browser:3000/upload?profile=p1%2Fmain&tab=main&holders=chat%3A1&tabsMax=8&idleMinutes=1440&ref=5&name=smith.png', $http->requested[0]);
         self::assertSame('PNGBYTES', $http->bodies[0], 'the bytes of the file are the body');
         self::assertSame('application/octet-stream', $http->headers[0]['content-type'] ?? null);
         self::assertStringContainsString('smith.png', $done->content);
@@ -123,7 +123,7 @@ final class BrowserToolTest extends AsyncTestCase {
     public function testAnUploadTakesANameAndTellsAPageThatDidNotChange(): void {
         $page = json_encode(['url' => 'https://syntx.ai/ru/video/kling', 'title' => 'Kling', 'text' => '0/10', 'elements' => [], 'uploaded' => 'frame2-b.jpg', 'size' => 8, 'unchanged' => true], JSON_THROW_ON_ERROR);
         $http = new FakeHttpClient([
-            'http://browser:3000/upload?profile=p1%2Fmain&ref=66&name=frame2-b.jpg' => [200, ['content-type' => 'application/json'], $page],
+            'http://browser:3000/upload?profile=p1%2Fmain&tab=main&holders=chat%3A1&tabsMax=8&idleMinutes=1440&ref=66&name=frame2-b.jpg' => [200, ['content-type' => 'application/json'], $page],
         ]);
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
         $sandbox->files[1]['video/pro_frame2.jpg'] = 'JPGBYTES';
@@ -133,7 +133,7 @@ final class BrowserToolTest extends AsyncTestCase {
         $done = $tool->execute(['action' => 'upload', 'path' => 'video/pro_frame2.jpg', 'ref' => 66, 'name' => 'frame2-b'], $context);
 
         self::assertFalse($done->isError, $done->content);
-        self::assertSame('POST http://browser:3000/upload?profile=p1%2Fmain&ref=66&name=frame2-b.jpg', $http->requested[0], 'a name without an extension keeps that of the file');
+        self::assertSame('POST http://browser:3000/upload?profile=p1%2Fmain&tab=main&holders=chat%3A1&tabsMax=8&idleMinutes=1440&ref=66&name=frame2-b.jpg', $http->requested[0], 'a name without an extension keeps that of the file');
         self::assertStringContainsString(t('tool.browser.upload_unchanged'), $done->content);
         $properties = $tool->definition()->parameters['properties'] ?? null;
         self::assertIsArray($properties);
@@ -225,6 +225,51 @@ final class BrowserToolTest extends AsyncTestCase {
             return $sent['profile'] ?? null;
         }, $http->bodies);
         self::assertSame(['p1/projects/3/main', 'p9/projects/3/main'], $profiles, 'the owner\'s set for a member who writes, their own for one who only reads');
+    }
+
+    /** spec: brief/internet.md#вкладки-браузера — a run of a job works in the tabs of its job, a chat in its own */
+    public function testEveryCallNamesItsTabAndHolder(): void {
+        $http = new FakeHttpClient(['http://browser:3000/read' => [200, ['content-type' => 'application/json'], '{"url":"https://hh.ru/","title":"hh","text":"","elements":[]}']]);
+        $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
+        $job = $conversations->openConversation(1, \OpenCCK\App\Job\Scheduler::MESSENGER, 'job-15-3');
+        $chat = $conversations->openConversation(1, 'telegram', '-100', '7');
+        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), new FakeMessenger(), '42', null, $conversations);
+        $tool->useTabs(3, 2);
+        $tool->useHanded(static fn(Member $m, string $c, string $t): array => $c === '-100' ? ['job:15'] : []);
+        $member = new Member(1, MemberType::Human, Role::admin(), null);
+
+        $tool->execute(['action' => 'read', 'tab' => 'hh'], new ToolContext(1, $job, $member, new NullCancellation()));
+        $tool->execute(['action' => 'read', 'tab' => 'hh'], new ToolContext(2, $chat, $member, new NullCancellation()));
+        $tool->execute(['action' => 'read', 'tab' => '../x'], new ToolContext(2, $chat, $member, new NullCancellation()));
+
+        self::assertStringContainsString('"tab":"hh","holders":["job:15"],"tabsMax":3,"idleMinutes":120', $http->bodies[0], 'all runs of a job share its tabs');
+        self::assertStringContainsString('"holders":["chat:' . $chat . '","job:15"]', $http->bodies[1], 'the place got the tabs of the job that asked it');
+        self::assertStringContainsString('"tab":"main"', $http->bodies[2], 'a bad name is the default tab');
+    }
+
+    /** spec: brief/internet.md#вкладки-браузера — the list hides the pages of others; only the owner of the profile closes another's tab */
+    public function testTheListAndClosingOfTabs(): void {
+        $list = '{"tabs":[{"id":"aa11bb","name":"hh","holder":"job:15","mark":"handoff","idleMinutes":5},{"id":"cc22dd","name":"main","holder":"chat:1","mark":"","idleMinutes":0,"url":"https://ya.ru/","title":"Яндекс"}],"max":8}';
+        $http = new FakeHttpClient([
+            'http://browser:3000/tabs' => [200, ['content-type' => 'application/json'], $list],
+            'http://browser:3000/tabs/act' => [200, ['content-type' => 'application/json'], '{"ok":true,"count":1}'],
+        ]);
+        $tool = $this->tool($http);
+        $member = new Member(1, MemberType::Human, Role::user(), null);
+        $context = new ToolContext(1, 1, $member, new NullCancellation());
+
+        $shown = $tool->execute(['action' => 'tabs'], $context);
+        self::assertStringContainsString('hh [aa11bb] job:15 · передана человеку', $shown->content);
+        self::assertStringContainsString('main [cc22dd] твоя', $shown->content);
+        self::assertStringContainsString('"all":false', $http->bodies[0], 'a member sees the pages of their own tabs only');
+
+        self::assertTrue($tool->execute(['action' => 'close', 'id' => 'aa11bb'], $context)->isError, 'not their tab');
+        self::assertFalse($tool->execute(['action' => 'close', 'id' => 'cc22dd'], $context)->isError);
+        self::assertStringContainsString('"op":"close","id":"cc22dd"', implode("\n", $http->bodies));
+        $owner = new ToolContext(1, 1, (new \OpenCCK\Test\Support\InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner'), new NullCancellation());
+        self::assertFalse($tool->execute(['action' => 'close', 'id' => 'aa11bb'], $owner)->isError, 'the owner of the agent closes any');
+        self::assertSame(DangerClass::Read, $tool->danger(['action' => 'tabs']));
+        self::assertSame(DangerClass::Write, $tool->danger(['action' => 'release']));
     }
 
     private static function context(): ToolContext {

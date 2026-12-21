@@ -14,6 +14,13 @@ interface JobQuestionRepository {
     /** A new open question; null — the job has an open one already. */
     public function ask(int $jobId, int $runNumber, string $messenger, string $chatId, string $threadId, string $text, string $then, bool $runAfter, ?DateTimeImmutable $deadline): ?JobQuestion;
 
+    /**
+     * The tabs of the browser the question hands to its place.
+     *
+     * @param list<string> $tabs
+     */
+    public function setTabs(int $id, string $profile, array $tabs): void;
+
     /** The message that carries the question in its place. */
     public function setMessage(int $id, string $messageId): void;
 

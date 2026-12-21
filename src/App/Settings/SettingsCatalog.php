@@ -42,6 +42,8 @@ final class SettingsCatalog {
         'AGENT_MAX_SUBAGENTS_PER_RUN' => '10',
         'AGENT_DAILY_SPEND_CAP' => '0',
         'BROWSER_CONFIRM' => '0',
+        'BROWSER_TABS_MAX' => '8',
+        'BROWSER_TAB_IDLE_HOURS' => '24',
         'IMPROVE_GATE' => '1',
         'SKILL_MAX_FILES' => '0',
         'AGENT_TOOL_USE_GUIDANCE' => 'auto',
@@ -220,6 +222,9 @@ final class SettingsCatalog {
         'TRACE_RETENTION_DAYS' => ['traces', self::INT, 'settings.about.trace_retention_days'],
         'SSH_CONFIRM_GROUPS' => ['servers', self::TEXT, 'settings.about.ssh_confirm_groups'],
         'BROWSER_CONFIRM' => ['agent', self::INT, 'settings.about.browser_confirm'],
+        // spec: brief/internet.md#вкладки-браузера
+        'BROWSER_TABS_MAX' => ['agent', self::INT, 'settings.about.browser_tabs_max'],
+        'BROWSER_TAB_IDLE_HOURS' => ['agent', self::INT, 'settings.about.browser_tab_idle_hours'],
         'IMPROVE_GATE' => ['agent', self::INT, 'settings.about.improve_gate'],
         'SKILL_MAX_FILES' => ['agent', self::INT, 'settings.about.skill_max_files'],
         'AGENT_TOOL_USE_GUIDANCE' => ['agent', self::TEXT, 'settings.about.agent_tool_use_guidance'],

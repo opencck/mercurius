@@ -57,6 +57,8 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var OpenCCK\Infrastructure\Repository\PostgresApprovalRepository $approvalStore
+ * @var OpenCCK\App\Agent\Tool\Web\BrowserTool|null $browserTool
+ * @var OpenCCK\Infrastructure\Browser\BrowserClient|null $browserClient
  * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
@@ -136,7 +138,12 @@ $tools->register($jobManage);
 $jobQuestions = new \OpenCCK\App\Job\JobQuestions(new \OpenCCK\Infrastructure\Repository\PostgresJobQuestionRepository($db), $jobRepository, $scheduler, $messenger, $logger, $projectRepository);
 $scheduler->useQuestions($jobQuestions);
 $jobManage->useQuestions($jobQuestions);
-$tools->register(new \OpenCCK\App\Agent\Tool\Projects\JobQuestionTool($jobQuestions, $jobRepository, $conversations, $sandbox));
+$tools->register(new \OpenCCK\App\Agent\Tool\Projects\JobQuestionTool($jobQuestions, $jobRepository, $conversations, $sandbox, $browserTool));
+// spec: brief/internet.md#вкладки-браузера — the tabs a question handed go to the conversation of its place and back
+if ($browserTool !== null && $browserClient !== null) {
+    $browserTool->useHanded(static fn(Member $member, string $chat, string $thread): array => $jobQuestions->handed($member, $chat, $thread));
+    $jobQuestions->useRelease(static fn(string $profile, string $holder, array $tabs) => \OpenCCK\App\Agent\Tool\Web\BrowserTool::release($browserClient, $profile, $holder, $tabs));
+}
 $runQueue->useJobQuestions(static fn(Member $member, string $chat, string $thread): string => $jobQuestions->block($member, $chat, $thread));
 // spec: brief/scheduler.md#разрешения-задания — a job run is not asked by a card: what it lacked is one list after the run
 $loop->useScopes(new \OpenCCK\App\Job\JobScopes($conversations, $projectRepository));

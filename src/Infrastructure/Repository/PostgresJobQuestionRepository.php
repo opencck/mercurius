@@ -13,7 +13,7 @@ use UnexpectedValueException;
 
 /** spec: brief/scheduler.md#вопрос-задания */
 final class PostgresJobQuestionRepository implements JobQuestionRepository {
-    private const COLUMNS = 'id, job_id, run_number, messenger, chat_id, thread_id, message_id, text, then_text, run_after, extract(epoch FROM deadline)::bigint AS deadline_at, status, answered_by, answer, extract(epoch FROM created_at)::bigint AS created';
+    private const COLUMNS = 'id, job_id, run_number, messenger, chat_id, thread_id, message_id, text, then_text, run_after, extract(epoch FROM deadline)::bigint AS deadline_at, status, answered_by, answer, extract(epoch FROM created_at)::bigint AS created, profile, tabs';
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -27,6 +27,10 @@ final class PostgresJobQuestionRepository implements JobQuestionRepository {
             return null;
         }
         return $row === null ? null : self::question($row);
+    }
+
+    public function setTabs(int $id, string $profile, array $tabs): void {
+        $this->db->execute('UPDATE job_questions SET profile = ?, tabs = ? WHERE id = ?', [$profile, implode(',', $tabs), $id]);
     }
 
     public function setMessage(int $id, string $messageId): void {
@@ -87,6 +91,8 @@ final class PostgresJobQuestionRepository implements JobQuestionRepository {
             isset($row['answered_by']) && is_int($row['answered_by']) ? $row['answered_by'] : null,
             $str('answer'),
             $at('created'),
+            $str('profile'),
+            array_values(array_filter(explode(',', $str('tabs')), static fn(string $t): bool => $t !== '')),
         );
     }
 }

@@ -190,6 +190,7 @@ $httpCookieScope = static function (\OpenCCK\App\Agent\Tool\ToolContext $context
 $runCommandTool = null;
 $gitTool = null;
 $browserTool = null;
+$browserClient = null;
 $secretProjectOf = static function (int $conversationId, \OpenCCK\Domain\Entity\Member $sender) use ($conversations, $httpCookieProjects): ?int {
     $meta = $conversations->meta($conversationId);
     $project = $meta === null ? null : $httpCookieProjects->active($meta->messenger, $meta->chatId, $meta->threadId);
@@ -418,6 +419,12 @@ if ($serviceModules->add(BrowserTool::MODULE, $browserUrl, $browserToken) && $br
         // spec: brief/internet.md#пароль-из-хранилища-в-браузере — a password is typed from the vault by its name
         $vault,
     ));
+    // spec: brief/internet.md#вкладки-браузера — the bounds of tabs are settings of the agent
+    $browserTool->useTabs(
+        (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'BROWSER_TABS_MAX') ?? '8'),
+        (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'BROWSER_TAB_IDLE_HOURS') ?? '24'),
+        $runs,
+    );
 }
 if ($sandbox !== null) {
     $videoTimeout = max(10, min(1800, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_TIMEOUT') ?? 120)));

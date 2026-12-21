@@ -37,6 +37,10 @@ final class JobQuestion {
         public readonly ?int $answeredBy = null,
         public readonly string $answer = '',
         public readonly ?DateTimeImmutable $createdAt = null,
+        /** the profile of the browser the handed tabs are in; '' — none handed */
+        public readonly string $profile = '',
+        /** @var list<string> the names of the tabs handed to the place */
+        public readonly array $tabs = [],
     ) {}
 
     public function open(): bool {

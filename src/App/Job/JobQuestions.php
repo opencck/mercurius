@@ -40,6 +40,35 @@ final class JobQuestions {
 
     /** @var Closure(): DateTimeImmutable */
     private readonly Closure $now;
+    /** @var (Closure(string, string, list<string>): void)|null takes the mark «handed to a person» off tabs */
+    private ?Closure $release = null;
+
+    /**
+     * spec: brief/internet.md#вкладки-браузера — when a question closes, its tabs go back to the job
+     *
+     * @param Closure(string, string, list<string>): void $release the profile, the holder and the names of the tabs
+     */
+    public function useRelease(Closure $release): void {
+        $this->release = $release;
+    }
+
+    /**
+     * The holders whose tabs a place got by open questions a member may answer: the conversation works in them.
+     *
+     * spec: brief/scheduler.md#вопрос-задания
+     *
+     * @return list<string>
+     */
+    public function handed(Member $member, string $chatId, string $threadId): array {
+        $holders = [];
+        foreach ($this->questions->openAt($chatId, $threadId) as $question) {
+            $job = $question->tabs === [] ? null : $this->jobs->find($question->jobId);
+            if ($job !== null && $this->mayAnswer($member, $job)) {
+                $holders[] = 'job:' . $job->id;
+            }
+        }
+        return $holders;
+    }
 
     /** @param (Closure(): DateTimeImmutable)|null $now */
     public function __construct(
@@ -60,9 +89,10 @@ final class JobQuestions {
      *
      * @param int $minutes how long it waits; 0 — without a bound
      * @param array{string, string}|null $image the name and the bytes of a picture sent after the text
+     * @param array{profile: string, tabs: list<string>}|null $handed the tabs of the browser handed to the place
      * @return JobQuestion|string the question, or why it was not asked
      */
-    public function ask(Job $job, int $run, string $text, string $then, int $minutes, bool $runAfter, ?array $image = null): JobQuestion|string {
+    public function ask(Job $job, int $run, string $text, string $then, int $minutes, bool $runAfter, ?array $image = null, ?array $handed = null): JobQuestion|string {
         $open = $this->questions->openFor($job->id);
         if ($open !== null) {
             return sprintf(t('job.question.already'), $open->id, mb_substr($open->text, 0, 300));
@@ -86,6 +116,9 @@ final class JobQuestions {
             return sprintf(t('job.question.not_sent'), mb_substr(SecretMasker::mask((string) $result->error), 0, 200));
         }
         $this->questions->setMessage($question->id, (string) $result->messageId);
+        if ($handed !== null && $handed['tabs'] !== []) {
+            $this->questions->setTabs($question->id, $handed['profile'], $handed['tabs']);
+        }
         if ($image !== null) {
             $sent = $this->messenger->sendFile($chatId, $image[0], $image[1], null, $threadId);
             if (!$sent->success) {
@@ -131,7 +164,7 @@ final class JobQuestions {
                 $question->then === '' ? '—' : $question->then,
                 $question->deadline === null ? t('job.question.no_deadline') : $question->deadline->setTimezone($this->scheduler->zoneOf($job))->format('Y-m-d H:i T'),
                 mb_substr(trim($job->lastResult ?? ''), 0, self::RESULT_MAX) ?: '—',
-            ));
+            ) . ($question->tabs === [] ? '' : "\n" . sprintf(t('job.question.block_tabs'), implode(', ', $question->tabs), basename($question->profile))));
         }
         return $parts === [] ? '' : t('job.question.block') . "\n" . implode("\n", $parts);
     }
@@ -201,6 +234,13 @@ final class JobQuestions {
     }
 
     private function mark(Job $job, JobQuestion $question, string $mark): void {
+        if ($question->tabs !== [] && $this->release !== null) {
+            try {
+                ($this->release)($question->profile, 'job:' . $job->id, $question->tabs);
+            } catch (\Throwable $e) {
+                $this->logger->info('The tabs of a job question were not released', ['question' => $question->id, 'error' => $e::class]);
+            }
+        }
         if ($question->messageId === '') {
             return;
         }

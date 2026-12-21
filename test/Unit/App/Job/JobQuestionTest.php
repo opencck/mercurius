@@ -136,6 +136,27 @@ final class JobQuestionTest extends AsyncTestCase {
         self::assertStringContainsString('job_question action=answered', $asked);
     }
 
+    /** spec: brief/internet.md#вкладки-браузера — a question hands the tabs of its job to the place and takes them back */
+    public function testTheTabsOfAQuestionGoToThePlaceAndBack(): void {
+        $this->scheduler(new ScriptedLlm([]));
+        $released = [];
+        $this->questions->useRelease(static function (string $profile, string $holder, array $tabs) use (&$released): void {
+            $released[] = [$profile, $holder, $tabs];
+        });
+        $job = $this->jobs->create($this->agentOwner->id, 'telegram', '-100', 'Отклики', 'Откликнись', 'every:30', $this->now->modify('+30 minutes'), null, '7');
+        $question = $this->questions->ask($job, 1, 'Капча?', 'введи во вкладке hh', 30, false, null, ['profile' => 'p1/projects/3/main', 'tabs' => ['hh']]);
+        self::assertInstanceOf(JobQuestion::class, $question);
+
+        self::assertSame(['job:' . $job->id], $this->questions->handed($this->agentOwner, '-100', '7'));
+        $visitor = new Member(77, MemberType::Human, Role::user(), 'Гость');
+        self::assertSame([], $this->questions->handed($visitor, '-100', '7'), 'one who may not answer gets no tabs');
+        self::assertStringContainsString('hh (профиль main)', $this->questions->block($this->agentOwner, '-100', '7'));
+
+        $this->questions->answered($this->agentOwner, $question->id, '-100', '7', 'ввёл', false);
+        self::assertSame([['p1/projects/3/main', 'job:' . $job->id, ['hh']]], $released, 'the mark goes when the question closes');
+        self::assertSame([], $this->questions->handed($this->agentOwner, '-100', '7'));
+    }
+
     public function testAQuestionPastItsTimeClosesAndTheJobGoesOn(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
         $job = $this->jobs->create($this->agentOwner->id, 'telegram', '-100', 'Отклики', 'Откликнись', 'every:30', $this->now->modify('+40 minutes'), null, '7');
