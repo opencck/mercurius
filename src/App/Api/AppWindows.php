@@ -91,6 +91,26 @@ final class AppWindows {
         return $this->windows->remove($m->id, $id);
     }
 
+    /** @var (\Closure(Member, string): bool)|null whether a member sees a context of jobs */
+    private ?\Closure $jobs = null;
+
+    /**
+     * spec: brief/client-app.md#задания-и-службы-в-приложении — a panel of jobs is a tab of a window too
+     *
+     * @param \Closure(Member, string): bool $jobs
+     */
+    public function useJobs(\Closure $jobs): void {
+        $this->jobs = $jobs;
+    }
+
+    /** A chat the member reads, or a context of jobs they see. */
+    private function readable(Member $m, string $chat): bool {
+        if (str_starts_with($chat, 'jobs:')) {
+            return $this->jobs !== null && ($this->jobs)($m, substr($chat, 5));
+        }
+        return $this->chats->canRead($m, $chat);
+    }
+
     /**
      * A window as it may be kept, or null: its id, its view, its project, the tabs of chats the member reads, the one
      * open among them and its place.
@@ -109,7 +129,7 @@ final class AppWindows {
         $given = isset($p['chats']) && is_array($p['chats']) ? array_slice($p['chats'], 0, self::MAX_TABS) : [];
         /** @var mixed $chat */
         foreach ($given as $chat) {
-            if (is_string($chat) && strlen($chat) <= 200 && !in_array($chat, $chats, true) && $this->chats->canRead($m, $chat)) {
+            if (is_string($chat) && strlen($chat) <= 200 && !in_array($chat, $chats, true) && $this->readable($m, $chat)) {
                 $chats[] = $chat;
             }
         }

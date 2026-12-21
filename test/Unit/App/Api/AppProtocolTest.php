@@ -823,7 +823,9 @@ final class AppProtocolTest extends TestCase {
 
     /** spec: brief/client-app.md#окна-приложения — the windows of the member, each with its layout, on every device */
     public function testTheWindowsOfTheMemberAreKeptWithTheirLayouts(): void {
-        $this->protocol->useWindows(new \OpenCCK\App\Api\AppWindows(new \OpenCCK\Test\Support\InMemoryAppWindowRepository(), $this->chats));
+        $windows = new \OpenCCK\App\Api\AppWindows(new \OpenCCK\Test\Support\InMemoryAppWindowRepository(), $this->chats);
+        $windows->useJobs(static fn(Member $m, string $context): bool => $context === 'member:' . $m->id);
+        $this->protocol->useWindows($windows);
         $told = [];
         $this->protocol->attach($this->vera->id, function (string $method, mixed $params) use (&$told): bool {
             $told[] = $method;
@@ -834,6 +836,11 @@ final class AppProtocolTest extends TestCase {
         $kept = $this->result($this->vera, 'windows.put', ['window' => ['id' => 'w2', 'view' => 'console', 'project' => $this->project->id, 'chats' => [$chat, 'ws:p999999', $chat], 'active' => 'ws:p999999', 'place' => $place]]);
         self::assertSame(['id' => 'w2', 'view' => 'console', 'project' => $this->project->id, 'chats' => [$chat], 'active' => null, 'place' => $place], $kept['window'] ?? null, 'a chat one does not read is not kept');
         self::assertContains('windows.changed', $told);
+        // spec: brief/client-app.md#задания-и-службы-в-приложении — a panel of jobs is a tab the window keeps
+        $own = 'jobs:member:' . $this->vera->id;
+        $jobs = $this->result($this->vera, 'windows.put', ['window' => ['id' => 'w4', 'view' => 'console', 'chats' => [$own, 'jobs:global']]]);
+        self::assertSame([$own], is_array($jobs['window'] ?? null) ? $jobs['window']['chats'] ?? null : null, 'a context of jobs one does not see is not kept');
+        $this->call($this->vera, 'windows.remove', ['id' => 'w4']);
         $this->call($this->vera, 'windows.put', ['window' => ['id' => 'main', 'view' => 'chat']]);
         self::assertSame(['main', 'w2'], array_column(self::items($this->result($this->vera, 'windows.list')), 'id'), 'the first window first');
 

@@ -32,17 +32,22 @@ final class AppLayouts {
         private readonly LoggerInterface $logger,
     ) {}
 
-    private ?AppJobs $jobs = null;
+    /** @var (\Closure(Member, string): bool)|null whether a member sees a context of jobs */
+    private ?\Closure $jobs = null;
 
-    /** spec: brief/client-app.md#задания-и-службы-в-приложении — a panel of jobs is kept in the layout as `jobs:<context>` */
-    public function useJobs(AppJobs $jobs): void {
+    /**
+     * spec: brief/client-app.md#задания-и-службы-в-приложении — a panel of jobs is kept in the layout as `jobs:<context>`
+     *
+     * @param \Closure(Member, string): bool $jobs
+     */
+    public function useJobs(\Closure $jobs): void {
         $this->jobs = $jobs;
     }
 
     /** A chat the member reads, or a context of jobs they see. */
     private function readable(Member $m, string $chat): bool {
         if (str_starts_with($chat, 'jobs:')) {
-            return $this->jobs?->sees($m, substr($chat, 5)) === true;
+            return $this->jobs !== null && ($this->jobs)($m, substr($chat, 5));
         }
         return $this->chats->canRead($m, $chat);
     }

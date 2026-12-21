@@ -573,11 +573,13 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
 );
 $appProtocol->useSettings($settingsService->list(...));
 // spec: brief/client-app.md#окна-приложения — the windows of the client app of a member, the same on every device
-$appProtocol->useWindows(new \OpenCCK\App\Api\AppWindows(new \OpenCCK\Infrastructure\Repository\PostgresAppWindowRepository($db), $appChats));
+$appWindows = new \OpenCCK\App\Api\AppWindows(new \OpenCCK\Infrastructure\Repository\PostgresAppWindowRepository($db), $appChats);
+$appProtocol->useWindows($appWindows);
 // spec: brief/client-app.md#задания-и-службы-в-приложении — the jobs of a context in the app, live
 $appJobs = new \OpenCCK\App\Api\AppJobs($jobRepository, $scheduler, $jobManage, $projectRepository, $jobQuestions);
 $appProtocol->useJobs($appJobs, static fn(int $id): ?\OpenCCK\Domain\Entity\Member => $members->find($id));
-$appLayouts->useJobs($appJobs);
+$appLayouts->useJobs($appJobs->sees(...));
+$appWindows->useJobs($appJobs->sees(...));
 $jobRepository->watch(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
 $jobQuestions->useChanged(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
 // spec: brief/client-app.md#вид-чат — the open projects of the list of chats, the same on every device of the member
