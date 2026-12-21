@@ -76,6 +76,11 @@ if ($connectRelease === null) {
     $machinesOff ??= 'clients/connect.json';
 }
 
+// spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of the folders of machines, read by the server itself
+$machineFiles = new \OpenCCK\App\Machine\MachineFiles($machineHub, $logger);
+$machineSkills = new \OpenCCK\App\Machine\MachineSkills(new \OpenCCK\Infrastructure\Repository\PostgresMachineSkillRepository($db), $machineRepository, $machineHub, $machineFiles, $logger);
+$machineCards->useOnActive($machineSkills->soon(...));
+
 $deviceHandler = null;
 // spec: brief/connections.md#клиент-как-мессенджер-и-устройство — desktop clients (role "chat"); the gateway comes in 11-http
 $deviceChat = new \OpenCCK\App\Machine\DeviceChat($members, $machineRepository, $logger);
@@ -93,8 +98,9 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         $logger,
         release: $connectRelease,
         chat: $deviceChat,
+        machineHandler: $machineSkills->handler(...),
     );
-    $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEndpoint, $machineHub, new HandshakeLimiter(), $linkParams, $logger, chat: $deviceChat);
+    $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEndpoint, $machineHub, new HandshakeLimiter(), $linkParams, $logger, chat: $deviceChat, onMachine: $machineSkills->soon(...));
 }
 
 // spec: brief/connections.md#сеть-через-машину — the SOCKS5 door of the sandbox to the network of machines, with
@@ -191,7 +197,7 @@ if ($machineDoor !== null) {
     ));
 }
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineFileTool(
-    new \OpenCCK\App\Machine\MachineFiles($machineHub, $logger),
+    $machineFiles,
     new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
     $machineRepository,
     $machineHub,

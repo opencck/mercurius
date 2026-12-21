@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Machine;
 
+use Closure;
 use Mercurius\Messenger\Button;
 use Mercurius\Messenger\CallbackHandler;
 use Mercurius\Messenger\Messenger;
@@ -55,6 +56,17 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
     }
 
     private ?string $home = null;
+    /** @var (Closure(int): void)|null told the number of a machine the owner let in */
+    private ?Closure $onActive = null;
+
+    /**
+     * spec: brief/skills-mcp.md#раскрытие-по-проводу — a machine let in has its skills listed without coming again
+     *
+     * @param Closure(int): void $onActive
+     */
+    public function useOnActive(Closure $onActive): void {
+        $this->onActive = $onActive;
+    }
 
     /** The home messenger of the agent: news of a new device of the client app go there too. */
     public function useHome(string $home): void {
@@ -123,6 +135,8 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         // a revoked device goes; an approved desktop client is closed too, so it comes back and is served
         if ($status === Machine::REVOKED || $machine->type === Machine::TYPE_CHAT) {
             $this->hub->close($machine->id);
+        } elseif ($this->onActive !== null) {
+            ($this->onActive)($machine->id);
         }
         $outcome = sprintf(t(match ($match[2]) {
             'a' => 'machine.allowed',

@@ -36,6 +36,7 @@ final class DeviceEndpoint {
      * @param Closure(int): bool $isAgentOwner whether a member is an owner of the agent
      * @param Closure(Machine): void $onPending a new machine of a member: the owner's card
      * @param Closure(Machine): void $onEnrolled a new machine got in: news to the chat it was connected from
+     * @param (Closure(Machine): (Closure(string, mixed, Session): mixed))|null $machineHandler
      */
     public function __construct(
         private readonly MachineRepository $machines,
@@ -56,6 +57,8 @@ final class DeviceEndpoint {
         private readonly ?DeviceChat $chat = null,
         /** seconds the connection that holds the place of a device has to answer when the device comes again */
         private readonly float $probeTimeout = 2.0,
+        /** serves what a machine (role "machine") sends; null — nothing, every method is unknown */
+        private readonly ?Closure $machineHandler = null,
     ) {}
 
     /**
@@ -115,8 +118,13 @@ final class DeviceEndpoint {
                 return $this->deny($transport, 'role', 'this key is registered with another role', Session::CLOSE_DENIED, $address, $hello->fingerprint);
             }
             $chat = $this->chat;
-            $session = new Session($transport, $this->policy, $machine->type === Machine::TYPE_CHAT && $chat !== null ? $chat->handler($machine) : static function (string $method, mixed $params, Session $s): mixed {
-                throw new MethodNotFound();
+            $session = new Session($transport, $this->policy, match (true) {
+                $machine->type === Machine::TYPE_CHAT && $chat !== null => $chat->handler($machine),
+                // spec: brief/skills-mcp.md#раскрытие-по-проводу — a machine says when its skills changed
+                $machine->type === Machine::TYPE_MACHINE && $this->machineHandler !== null => ($this->machineHandler)($machine),
+                default => static function (string $method, mixed $params, Session $s): mixed {
+                    throw new MethodNotFound();
+                },
             });
             if (!$this->seat($machine, $session)) {
                 return $this->deny($transport, 'linked', 'this machine is already connected', Session::CLOSE_LINKED, $address, $hello->fingerprint);

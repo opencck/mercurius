@@ -40,6 +40,8 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
         private readonly Rfc6455Acceptor $upgrade = new Rfc6455Acceptor(),
         /** serves desktop clients (role "chat") once they are in */
         private readonly ?DeviceChat $chat = null,
+        /** @var (\Closure(int): void)|null told the number of a machine (role "machine") that came or went */
+        private readonly ?\Closure $onMachine = null,
     ) {}
 
     public function handleHandshake(Request $request): Response {
@@ -85,12 +87,19 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
                 $session->close();
                 return;
             }
+            if ($machine->type === Machine::TYPE_MACHINE && $this->onMachine !== null) {
+                ($this->onMachine)($machine->id);
+            }
             $session->run();
         } catch (ProtocolError $e) {
             $this->logger->notice('Machine broke the protocol', ['machine' => $machine->id, 'reason' => $e->reason]);
         } finally {
             $chat?->close($session);
             $this->hub->detach($machine->id, $session);
+            if ($machine->type === Machine::TYPE_MACHINE && $this->onMachine !== null) {
+                // a revoked machine is closed: what is kept of it goes
+                ($this->onMachine)($machine->id);
+            }
             // how the connection ended: the close code and reason of the socket, or "open" — the session ended first
             $this->logger->info('Machine disconnected', ['machine' => $machine->id, 'socket' => $client->isClosed() ? ($client->getCloseInfo()->getCode() . ' ' . mb_substr($client->getCloseInfo()->getReason(), 0, 60)) : 'open']);
         }
