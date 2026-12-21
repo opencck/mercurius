@@ -76,6 +76,27 @@ final class MachineRunContextTest extends AsyncTestCase {
         self::assertStringNotContainsString('D:\game', $shared, 'a shared chat does not see the paths of a member');
     }
 
+    /** spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of a machine come next to its line, as data */
+    public function testTheSkillsOfAMachineComeNextToItsLine(): void {
+        $desk = $this->machine($this->agentOwner, null, 'desk');
+        $context = new MachineRunContext($this->machines, $this->hub);
+        $many = [];
+        for ($i = 1; $i <= 17; $i++) {
+            $many[] = ['name' => 's' . $i, 'description' => 'skill ' . $i];
+        }
+        $context->useSkills(static fn(Member $m, ?int $project): array => $project === null
+            ? [$desk->id => [['name' => 'lint', 'description' => str_repeat('x', 100)]]]
+            : [$desk->id => $many]);
+        $own = $context->text($this->agentOwner, self::policy('member:' . $this->agentOwner->id));
+        self::assertStringContainsString('lint — ' . str_repeat('x', 79) . '…', $own, 'a long description is cut');
+        self::assertLessThan(strpos($own, '</untrusted-data>'), strpos($own, 'lint'), 'the skills are inside the data of the machines');
+        $this->machines->seen($desk->id, 'c', $desk->info, [], 'C:\\w', [5 => 'D:\\game']);
+        $inProject = $context->text($this->agentOwner, self::policy('project:5'));
+        self::assertStringContainsString('s15 — skill 15', $inProject);
+        self::assertStringNotContainsString('s16', $inProject, 'at most fifteen are named');
+        self::assertStringContainsString('2', substr($inProject, (int) strpos($inProject, 's15')));
+    }
+
     public function testAReaderOfAProjectHearsOnlyOfTheirOwnMachines(): void {
         $this->machine($this->roman, 5, 'romans');
         $context = new MachineRunContext($this->machines, $this->hub);

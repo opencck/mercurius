@@ -145,6 +145,8 @@ $tools->register($machinesTool);
 // spec: brief/connections.md#рабочий-каталог-машины — a run hears of the machines it can work on and their folders
 $machineRunContext = new \OpenCCK\App\Machine\MachineRunContext($machineRepository, $machineHub);
 $runQueue->useMachines($machineRunContext->text(...));
+// spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of a machine come with the note of a run, next to its line
+$machineRunContext->useSkills(static fn(\OpenCCK\Domain\Entity\Member $member, ?int $projectId): array => $skillLibrary->machineSkills($member, $projectId === null ? null : $projectRepository->find($projectId)));
 // spec: brief/connections.md#команды-на-машине — bash with the policy of SSH (and its rules the owner took off), CMD and
 //       PowerShell with their own
 $machineConsole = new \OpenCCK\App\Machine\MachineConsole($machineRepository, $machineHub, $commandAudit, $sshClassifier, new \OpenCCK\CommandPolicy\CmdCommandClassifier(), new \OpenCCK\CommandPolicy\PowerShellCommandClassifier(), $logger);

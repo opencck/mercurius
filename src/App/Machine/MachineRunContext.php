@@ -26,10 +26,28 @@ final class MachineRunContext {
     /** the longest folder a line shows: a path of the client may be 1024 bytes */
     private const FOLDER_SHOWN = 300;
 
+    /** skills of one machine named in its line; more are counted */
+    private const SKILLS_SHOWN = 15;
+    /** the longest description of a skill a line shows */
+    private const SKILL_DESCRIPTION = 80;
+
+    /** @var (\Closure(Member, ?int): array<int, list<array{name: string, description: string}>>)|null */
+    private ?\Closure $skillsOf = null;
+
     public function __construct(
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
     ) {}
+
+    /**
+     * spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of a machine come next to its line, not in the prompt
+     *
+     * @param \Closure(Member, ?int): array<int, list<array{name: string, description: string}>> $skillsOf by machine, for
+     *        a member in the context of a project (null — their own)
+     */
+    public function useSkills(\Closure $skillsOf): void {
+        $this->skillsOf = $skillsOf;
+    }
 
     /** The project of a run's context; null — the member's own. */
     public static function project(MemberPolicy $policy): ?int {
@@ -58,6 +76,7 @@ final class MachineRunContext {
     public function text(Member $member, MemberPolicy $policy, bool $shared = false): string {
         $project = self::project($policy);
         $lines = [];
+        $skills = $this->skillsOf === null ? [] : ($this->skillsOf)($member, $project);
         foreach ($this->usable($member, $policy) as $m) {
             $folder = $m->defaultFolder($project);
             $lines[] = match (true) {
@@ -65,6 +84,12 @@ final class MachineRunContext {
                 $shared => sprintf(t('machine.context.line_hidden'), $m->name, $m->id, self::system($m)),
                 default => sprintf(t('machine.context.line'), $m->name, $m->id, self::system($m), self::shown($folder)),
             };
+            $own = $skills[$m->id] ?? [];
+            if ($own !== []) {
+                $named = array_map(static fn(array $s): string => $s['name'] . ' — ' . (mb_strlen($s['description']) > self::SKILL_DESCRIPTION ? mb_substr($s['description'], 0, self::SKILL_DESCRIPTION - 1) . '…' : $s['description']), array_slice($own, 0, self::SKILLS_SHOWN));
+                $more = count($own) - count($named);
+                $lines[] = sprintf(t('machine.context.skills'), implode('; ', $named)) . ($more > 0 ? sprintf(t('machine.context.skills_more'), $more) : '');
+            }
         }
         return $lines === [] ? '' : t('machine.context.head') . "\n" . UntrustedWrapper::wrap('machines', implode("\n", $lines));
     }

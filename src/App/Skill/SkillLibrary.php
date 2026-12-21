@@ -487,6 +487,31 @@ final class SkillLibrary {
     }
 
     /**
+     * The skills of machines this conversation can open, by machine: the name skill_view takes and the description.
+     * The full catalog is made only when a machine has skills, so the order and the shadowing are the catalog's own.
+     *
+     * spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of a machine come with the note of a run
+     *
+     * @return array<int, list<array{name: string, description: string}>>
+     */
+    public function machineSkills(Member $sender, ?Project $project): array {
+        if (!$sender->role->may(Permission::Skills) || $this->machinesOf === null) {
+            return [];
+        }
+        $entries = $this->machineEntries($sender, $project);
+        if ($entries['work'] === [] && $entries['project'] === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->catalog($sender, $project) as $name => $skill) {
+            if (isset($skill['machine'])) {
+                $out[$skill['machine']][] = ['name' => $name, 'description' => $skill['description']];
+            }
+        }
+        return $out;
+    }
+
+    /**
      * spec: brief/skills-mcp.md#места-и-порядок — a skill of a machine is not in the folders of the sandbox
      *
      * @param CatalogSkill $skill
