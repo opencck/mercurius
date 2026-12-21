@@ -53,6 +53,36 @@ final class DaemonSupervisorTest extends AsyncTestCase {
         );
     }
 
+    /** spec: brief/client-app.md#события-панелей — a change is told with its context; a quiet tick tells nothing */
+    public function testAChangeOfADaemonIsToldAndAQuietTickIsNot(): void {
+        $watched = new \OpenCCK\App\Daemon\WatchedDaemons($this->daemons);
+        $contexts = [];
+        $watched->watch(static function (string $context) use (&$contexts): void {
+            $contexts[] = $context;
+        });
+        $supervisor = new DaemonSupervisor(
+            $watched,
+            $this->sandbox,
+            static fn(string $context): int => 7,
+            static fn(string $context): SandboxLimits => new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4),
+            static fn(string $name, string $context): ?string => null,
+            static function (Daemon $d, string $text): void {},
+            static fn(): array => ['perContext' => 2, 'total' => 3, 'memoryBytes' => 512 * 1024 * 1024, 'logBytes' => 1024 * 1024, 'failures' => 3],
+            new NullLogger(),
+            fn(): int => $this->now,
+        );
+        $made = $supervisor->create(7, 'member:7', 'queue', 'node queue.js', '.', [], true, 'always');
+        self::assertInstanceOf(Daemon::class, $made);
+        self::assertNotSame([], $contexts);
+        self::assertSame(['member:7'], array_values(array_unique($contexts)));
+        $contexts = [];
+        $supervisor->tick();
+        $supervisor->tick();
+        self::assertSame([], $contexts, 'nothing changed');
+        $supervisor->stop($this->stored($made->id));
+        self::assertContains('member:7', $contexts);
+    }
+
     private function stored(int $id): Daemon {
         $daemon = $this->daemons->find($id);
         self::assertNotNull($daemon);

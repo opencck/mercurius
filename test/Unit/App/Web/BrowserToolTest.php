@@ -37,8 +37,14 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertSame(DangerClass::Write, $tool->danger(['action' => 'reset', 'kind' => 'cache']));
         self::assertSame(DangerClass::Irreversible, $tool->danger(['action' => 'reset', 'kind' => 'profile']), 'the sign-ins go with it');
 
+        $changed = [];
+        $tool->onTabs(static function (string $context) use (&$changed): void {
+            $changed[] = $context;
+        });
         $done = $tool->execute(['action' => 'reset'], self::context());
         $tool->execute(['action' => 'reset', 'kind' => 'profile', 'profile' => 'shop'], self::context());
+        // spec: brief/client-app.md#события-панелей — an action is told to the panels of browser tabs of the context
+        self::assertSame(['member:1', 'member:1'], $changed);
 
         self::assertFalse($done->isError, $done->content);
         self::assertSame(['POST http://browser:3000/reset', 'POST http://browser:3000/reset'], $http->requested);

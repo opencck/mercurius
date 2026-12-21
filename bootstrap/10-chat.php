@@ -97,7 +97,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var OpenCCK\App\Job\WatchedJobs $jobRepository
  * @var OpenCCK\App\Daemon\DaemonSupervisor|null $daemonSupervisor
  * @var OpenCCK\App\Daemon\DaemonEndpoint|null $daemonEndpoint
- * @var OpenCCK\Infrastructure\Repository\PostgresDaemonRepository|null $daemonRepository
+ * @var OpenCCK\App\Daemon\WatchedDaemons|null $daemonRepository
  * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var OpenCCK\Infrastructure\Repository\PostgresPlaceStreamRepository $placeStreams
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectPolicyRepository $projectPolicyStore
@@ -111,7 +111,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var OpenCCK\App\Mcp\McpFiles|null $mcpFiles
  * @var OpenCCK\App\Mcp\McpConnect|null $mcpConnect
  * @var OpenCCK\App\Mcp\McpManager $mcpManager
- * @var OpenCCK\Infrastructure\Repository\PostgresMcpServerRepository $mcpServers
+ * @var OpenCCK\App\Mcp\WatchedMcpServers $mcpServers
  * @var OpenCCK\Infrastructure\Media\MediaModels $mediaModels
  * @var OpenCCK\App\Agent\Media\MediaPrefs $mediaPrefs
  * @var OpenCCK\Infrastructure\Config\MediaSettings $mediaSettings

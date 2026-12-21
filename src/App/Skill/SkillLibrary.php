@@ -133,6 +133,7 @@ final class SkillLibrary {
             $this->sandbox->write($skill['owner'], $limits, $skill['dir'] . '/' . $path, $text, $cancellation);
         }
         $this->edits?->record($skill['owner'], $skill['dir'], $name, $now, 'rollback #' . $id);
+        $this->changed($project?->id);
         return null;
     }
 
@@ -261,7 +262,31 @@ final class SkillLibrary {
         }
         $place = self::place($skill['owner'], $skill['dir']);
         $mark === 'pin' ? $this->usage->pin($place, $name, $on) : $this->usage->turnOff($place, $name, $on);
+        $this->changed($project?->id);
         return true;
+    }
+
+    /** @var list<Closure(?int): void> told the project (null — none) whose skills changed */
+    private array $watchers = [];
+
+    /**
+     * spec: brief/client-app.md#события-панелей — the panels of skills read their section again
+     *
+     * @param Closure(?int): void $watcher
+     */
+    public function onChange(Closure $watcher): void {
+        $this->watchers[] = $watcher;
+    }
+
+    /** A watcher that fails never breaks the change. */
+    private function changed(?int $projectId): void {
+        foreach ($this->watchers as $watcher) {
+            try {
+                $watcher($projectId);
+            } catch (Throwable) {
+                // the change is made; only the telling failed
+            }
+        }
     }
 
     /**
@@ -286,7 +311,11 @@ final class SkillLibrary {
         }
         $before($skill['owner'], $limits);
         $outcome = $this->sandbox->exec($skill['owner'], $limits, 'skill-remove-' . $skill['owner'], "rm -rf -- '" . str_replace("'", '', $skill['dir']) . "'", '.', 30, $cancellation);
-        return $outcome->exitCode === 0 ? null : trim($outcome->stderr);
+        if ($outcome->exitCode !== 0) {
+            return trim($outcome->stderr);
+        }
+        $this->changed($project?->id);
+        return null;
     }
 
     /** @var (Closure(Project, Member): ?string)|null the level a member was given in a project; null — nobody but its owner */
@@ -599,6 +628,7 @@ final class SkillLibrary {
             $this->usage?->created(self::place($target['owner'], $root), $bundle->name);
         } catch (Throwable) {
         }
+        $this->changed(preg_match('~^projects/(\d+)/~', $target['dir'], $m) === 1 ? (int) $m[1] : null);
         return $root;
     }
 

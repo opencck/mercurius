@@ -24,11 +24,15 @@ final class AppBrowserTabsTest extends AsyncTestCase {
             'http://browser:3000/tabs' => [200, ['content-type' => 'application/json'], $tabs],
             'http://browser:3000/tabs/act' => [200, ['content-type' => 'application/json'], '{"ok":true}'],
         ]);
+        $changed = [];
         $panel = new AppBrowserTabs(
             new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'),
             static fn(Member $m, string $context): bool => $context === 'member:' . $m->id || $context === 'project:3' || ($context === 'global' && $m->id === 7),
             static fn(Member $m, string $context): bool => $m->id === 7,
             static fn(int $project): int => 7,
+            static function (string $context) use (&$changed): void {
+                $changed[] = $context;
+            },
         );
         $boris = new Member(8, MemberType::Human, Role::user(), 'Борис');
         $list = $panel->list($boris, 'project:3');
@@ -39,6 +43,7 @@ final class AppBrowserTabsTest extends AsyncTestCase {
 
         $anya = new Member(7, MemberType::Human, Role::user(), 'Аня');
         self::assertTrue($panel->act($anya, 'project:3', 't2', 'close')['ok']);
+        self::assertSame(['project:3'], $changed, 'a closed tab is told to the panels of its context');
         try {
             $panel->act($boris, 'project:3', 't2', 'close');
             self::fail('only who manages the context');

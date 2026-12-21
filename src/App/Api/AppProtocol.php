@@ -1709,6 +1709,51 @@ final class AppProtocol {
         });
     }
 
+    /** the events of the panels of a context, by the kind of the panel */
+    private const PANEL_EVENTS = ['daemons' => 'daemons.changed', 'subagents' => 'subagents.changed', 'browser' => 'browser.tabs.changed', 'skills' => 'skills.changed', 'mcp' => 'mcp.changed'];
+    /** @var (\Closure(Member, string): bool)|null whether a member sees a context */
+    private ?\Closure $panelSees = null;
+    /** @var array<string, true> changes of a context waiting to be told, `kind|context` */
+    private array $changedPanels = [];
+
+    /**
+     * @param \Closure(Member, string): bool $sees whether a member sees a context
+     * @param \Closure(int): ?Member $memberOf
+     */
+    public function usePanels(\Closure $sees, \Closure $memberOf): void {
+        $this->panelSees = $sees;
+        $this->memberOf ??= $memberOf;
+    }
+
+    /**
+     * Something a panel of a context shows changed: daemons, subagents, browser tabs, skills or MCP. The devices of
+     * whoever sees the context are told `<kind>.changed {context}` once a second at most; the event carries no
+     * content — a client reads the list again, and the read checks the rights.
+     *
+     * spec: brief/client-app.md#события-панелей
+     */
+    public function contextChanged(string $kind, string $context): void {
+        $event = self::PANEL_EVENTS[$kind] ?? null;
+        $key = $kind . '|' . $context;
+        if ($event === null || $this->panelSees === null || isset($this->changedPanels[$key]) || preg_match('/^(member:\d{1,10}|project:\d{1,10}|global)$/D', $context) !== 1) {
+            return;
+        }
+        $this->changedPanels[$key] = true;
+        \Revolt\EventLoop::delay(1.0, function () use ($key, $event, $context): void {
+            unset($this->changedPanels[$key]);
+            $seen = [];
+            foreach ($this->listeners as $listener => [$memberId, $notify]) {
+                if (!isset($seen[$memberId])) {
+                    $member = $this->memberOf === null ? null : ($this->memberOf)($memberId);
+                    $seen[$memberId] = $member !== null && $this->panelSees !== null && ($this->panelSees)($member, $context);
+                }
+                if ($seen[$memberId] && !$notify($event, ['context' => $context])) {
+                    unset($this->listeners[$listener]);
+                }
+            }
+        });
+    }
+
     /**
      * @param array<array-key, mixed> $p
      * @return array<string, mixed>

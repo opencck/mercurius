@@ -159,6 +159,18 @@ final class SkillLibraryTest extends AsyncTestCase {
         self::assertArrayHasKey('.mercurius/skills/style/SKILL.md', $this->sandbox->files[0] ?? []);
     }
 
+    /** spec: brief/client-app.md#события-панелей — a saved skill tells the panels of skills */
+    public function testASavedSkillIsTold(): void {
+        $library = $this->library();
+        $told = [];
+        $library->onChange(static function (?int $project) use (&$told): void {
+            $told[] = $project;
+        });
+        $tool = new SkillSaveTool($library, $this->projectOf());
+        self::assertFalse($tool->execute(['name' => 'style', 'description' => 'Стиль', 'body' => 'Коротко.', 'where' => 'global'], $this->context($this->agentOwner))->isError);
+        self::assertSame([null], $told);
+    }
+
     public function testTheBuiltInSkillsAreCopiedIntoTheRootReadOnlyOnceAVersion(): void {
         $library = $this->library();
 

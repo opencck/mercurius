@@ -37,6 +37,8 @@ final class AppBrowserTabs {
         private readonly Closure $sees,
         private readonly Closure $manages,
         private readonly Closure $profileOwner,
+        /** @var (Closure(string): void)|null told the context whose tabs were closed or released */
+        private readonly ?Closure $changed = null,
     ) {}
 
     /**
@@ -86,9 +88,11 @@ final class AppBrowserTabs {
         try {
             if ($action === 'close') {
                 $this->browser->call('tabs/act', ['profile' => $profile, 'op' => 'close', 'id' => $id], new TimeoutCancellation(self::TIMEOUT));
+                $this->changed !== null && ($this->changed)($context);
                 return ['ok' => true, 'text' => sprintf(t('tool.browser.tab_closed'), self::str($found, 'name', 80))];
             }
             $data = $this->browser->call('tabs/act', ['profile' => $profile, 'op' => 'release', 'holder' => self::str($found, 'holder', 100)], new TimeoutCancellation(self::TIMEOUT));
+            $this->changed !== null && ($this->changed)($context);
             /** @var mixed $count */
             $count = $data['count'] ?? null;
             return ['ok' => true, 'text' => sprintf(t('tool.browser.tabs_released'), is_int($count) ? $count : 0)];

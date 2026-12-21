@@ -23,12 +23,14 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
 /**
  * Made by the parts before this one:
  *
- * @var OpenCCK\Infrastructure\Repository\PostgresDelegationRepository $delegationRepository
+ * @var OpenCCK\App\Agent\Delegation\WatchedDelegations $delegationRepository
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
  * @var OpenCCK\App\Service\DaemonCommands|null $daemonCommands
+ * @var OpenCCK\App\Daemon\WatchedDaemons|null $daemonRepository
+ * @var OpenCCK\App\Agent\Tool\Web\BrowserTool|null $browserTool
  * @var OpenCCK\Infrastructure\Browser\BrowserClient|null $browserClient
  * @var OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository|null $sshKeys
- * @var OpenCCK\Infrastructure\Repository\PostgresMcpServerRepository $mcpServers
+ * @var OpenCCK\App\Mcp\WatchedMcpServers $mcpServers
  * @var OpenCCK\App\Agent\Tool\Projects\ProjectEditTool $projectEditTool
  * @var 262144|28000000 $a2aFrameMax
  * @var Amp\Websocket\Parser\Rfc6455ParserFactory $a2aParser
@@ -44,7 +46,6 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Mercurius\Messenger\ChatDispatcher $dispatcher
  * @var OpenCCK\App\Job\WatchedJobs $jobRepository
  * @var OpenCCK\App\Daemon\DaemonSupervisor|null $daemonSupervisor
- * @var OpenCCK\Infrastructure\Repository\PostgresDaemonRepository|null $daemonRepository
  * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var OpenCCK\App\Agent\Tool\Projects\JobManageTool $jobManage
  * @var OpenCCK\App\Job\JobQuestions $jobQuestions
@@ -614,13 +615,23 @@ if ($browserClient !== null) {
             $project = $projectRepository->find($projectId);
             return $project === null ? null : ($project->ownerId ?? $members->agentOwner()?->id);
         },
+        static fn(string $context) => $appProtocol->contextChanged('browser', $context),
     ));
+    $browserTool?->onTabs(static fn(string $context) => $appProtocol->contextChanged('browser', $context));
 }
 // spec: brief/client-app.md#задания-и-службы-в-приложении — the subagents of a context, in a panel
 $appProtocol->useSubagents(new \OpenCCK\App\Api\AppSubagents($delegationRepository, $background, $appJobs->sees(...)));
 if ($daemonCommands !== null) {
     $appProtocol->useDaemons($daemonCommands);
 }
+// spec: brief/client-app.md#события-панелей — the panels of a context are told when what they show changes
+$appProtocol->usePanels($appJobs->sees(...), static fn(int $id): ?\OpenCCK\Domain\Entity\Member => $members->find($id));
+$daemonRepository?->watch(static fn(string $context) => $appProtocol->contextChanged('daemons', $context));
+$mcpServers->watch(static fn(string $context) => $appProtocol->contextChanged('mcp', $context));
+$skillLibrary->onChange(static fn(?int $project) => $appProtocol->contextChanged('skills', $project === null ? 'global' : 'project:' . $project));
+$delegationRepository->watch(static function (int $conversation, int $member) use ($appProtocol, $conversations): void {
+    $appProtocol->contextChanged('subagents', $conversations->meta($conversation)->context ?? 'member:' . $member);
+});
 $jobRepository->watch(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
 $jobQuestions->useChanged(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
 // spec: brief/client-app.md#вид-чат — the open projects of the list of chats, the same on every device of the member

@@ -47,7 +47,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\App\Service\PolicyService $policies
  * @var OpenCCK\App\Mcp\McpSecrets $mcpSecrets
- * @var OpenCCK\Infrastructure\Repository\PostgresMcpServerRepository $mcpServers
+ * @var OpenCCK\App\Mcp\WatchedMcpServers $mcpServers
  * @var OpenCCK\App\Mcp\McpManager $mcpManager
  * @var OpenCCK\Infrastructure\Repository\PostgresSecretInheritanceRepository $secretInheritance
  * @var OpenCCK\App\Service\RoleCatalog $roleCatalog
@@ -267,7 +267,8 @@ $daemonRepository = null;
 $daemonEndpoint = null;
 $daemonCommands = null;
 if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
-    $daemonRepository = new \OpenCCK\Infrastructure\Repository\PostgresDaemonRepository($db);
+    // spec: brief/client-app.md#события-панелей — each change of a daemon is told to the panels of its context
+    $daemonRepository = new \OpenCCK\App\Daemon\WatchedDaemons(new \OpenCCK\Infrastructure\Repository\PostgresDaemonRepository($db));
     $daemonEnv = static fn(string $key, int $default): int => max(1, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, $key) ?? (string) $default));
     $daemonOwner = static function (string $context) use ($projectRepository, $agentOwnerDirectory, $members): ?\OpenCCK\Domain\Entity\Member {
         if (preg_match('/^member:(\d+)$/D', $context, $m) === 1) {

@@ -493,7 +493,37 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
         return $this->vault->reveal($name, $context->member) ?? $this->widerSecret($name, $context) ?? throw new RuntimeException(sprintf(t('tool.browser.secret_missing'), $name) . ' ' . \OpenCCK\App\Service\SecretCommand::hint($context->policy->mcpContext ?? null, $name));
     }
 
+    /** @var list<\Closure(string): void> told the context whose browser tabs an action changed */
+    private array $tabWatchers = [];
+
+    /**
+     * spec: brief/client-app.md#события-панелей — the panels of browser tabs read their list again
+     *
+     * @param \Closure(string): void $watcher
+     */
+    public function onTabs(\Closure $watcher): void {
+        $this->tabWatchers[] = $watcher;
+    }
+
     public function execute(array $args, ToolContext $context): ToolResult {
+        $result = $this->act($args, $context);
+        // any action but the list may change a tab: its page, its title, the time it was used
+        if (!$result->isError && $this->tabWatchers !== [] && Args::string($args, 'action') !== 'tabs') {
+            $project = $this->projectOf === null ? null : ($this->projectOf)($context->conversationId);
+            $where = $project === null ? 'member:' . $context->member->id : 'project:' . $project;
+            foreach ($this->tabWatchers as $watcher) {
+                try {
+                    $watcher($where);
+                } catch (\Throwable) {
+                    // the action is done; only the telling failed
+                }
+            }
+        }
+        return $result;
+    }
+
+    /** @param array<string, mixed> $args */
+    private function act(array $args, ToolContext $context): ToolResult {
         $action = Args::string($args, 'action') ?? '';
         $profile = $this->profileOf(Args::string($args, 'profile') ?? 'main', $context);
         if (in_array($action, ['tabs', 'release'], true) || ($action === 'close' && Args::string($args, 'id') !== null)) {

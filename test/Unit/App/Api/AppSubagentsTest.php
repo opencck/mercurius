@@ -62,4 +62,16 @@ final class AppSubagentsTest extends AsyncTestCase {
         self::assertTrue($panel->act($anya, $own->id, 'stop', 0, '')['ok']);
         self::assertSame([], ($panel->list($anya, 'member:7')[0] ?? [])['actions'] ?? null, 'stopped: nothing more to do');
     }
+
+    /** spec: brief/client-app.md#события-панелей — a change of a delegation is told with its conversation and member */
+    public function testAChangeOfADelegationIsTold(): void {
+        $watched = new \OpenCCK\App\Agent\Delegation\WatchedDelegations(new InMemoryDelegationRepository());
+        $told = [];
+        $watched->watch(static function (int $conversation, int $member) use (&$told): void {
+            $told[] = [$conversation, $member];
+        });
+        $made = $watched->create(10, 1, 7, 'c1', 1000, [['part' => ['goal' => 'x'], 'share' => 500]], 60);
+        $watched->finish($made->id, 'done', 'ok');
+        self::assertSame([[10, 7], [10, 7]], $told);
+    }
 }

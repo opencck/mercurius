@@ -174,7 +174,8 @@ $skillMaxFiles = max(0, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'S
 $skillImporter = new \OpenCCK\App\Skill\SkillImporter([new \OpenCCK\App\Skill\GitHubSkillSource($skillHttp, $skillMaxFiles), new \OpenCCK\App\Skill\ArchiveSkillSource($skillHttp, $skillMaxFiles)], $skillMaxFiles);
 $tools->register(new \OpenCCK\App\Agent\Tool\Skills\SkillImportTool($skillImporter, $skillLibrary, $skillProjectOf, $sandbox));
 // spec: brief/skills-mcp.md#mcp-серверы-подключение-и-доверие — external MCP servers over HTTP, and stdio ones in the sandbox, added and approved by the owner
-$mcpServers = new PostgresMcpServerRepository($db);
+// spec: brief/client-app.md#события-панелей — a change of a connection is told to the panels of MCP of its context
+$mcpServers = new \OpenCCK\App\Mcp\WatchedMcpServers(new PostgresMcpServerRepository($db));
 // spec: brief/skills-mcp.md#mcp-серверы-подключение-и-доверие — the MCP client of the package speaks in the agent's language
 $mcpTexts = \OpenCCK\App\Mcp\McpLanguage::texts();
 $stdioMcp = $sandbox === null ? null : new \OpenCCK\Infrastructure\Mcp\StdioMcpClient(
