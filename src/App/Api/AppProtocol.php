@@ -466,6 +466,8 @@ final class AppProtocol {
                 'windows.list', 'windows.put', 'windows.remove' => $this->windowsCall($m, $deviceId, $method, $p),
                 // spec: brief/client-app.md#задания-и-службы-в-приложении
                 'jobs.contexts', 'jobs.list', 'jobs.runs', 'job.act' => $this->jobsCall($m, $deviceId, $method, $p),
+                'daemons.list', 'daemon.act', 'daemon.log' => $this->daemonsCall($m, $deviceId, $method, $p),
+                'subagents.list', 'subagent.act' => $this->subagentsCall($m, $deviceId, $method, $p),
                 'sidebar.get' => $this->sidebarGet($m, $deviceId),
                 'sidebar.put' => $this->sidebarPut($m, $deviceId, $p),
                 'commands.list' => ['items' => CommandCatalog::for($m->isAgentOwner())],
@@ -477,7 +479,7 @@ final class AppProtocol {
                 'manage.settings' => $this->settings($m, $deviceId),
                 'manage.project' => $this->manageReads($deviceId)->project($m, self::int($p, 'project', 1)),
                 'manage.skills' => $this->manageReads($deviceId)->skills($m, self::projectOrNull($p)),
-                'manage.mcp' => $this->manageReads($deviceId)->mcp($m, self::projectOrNull($p)),
+                'manage.mcp' => $this->manageReads($deviceId)->mcp($m, self::projectOrNull($p), ($p['own'] ?? false) === true),
                 'manage.agent' => $this->manageAgent($m, $deviceId, $p),
                 'manage.catalog' => $this->manageCatalog($m, $deviceId, $p),
                 'manage.models' => $this->manageReads($deviceId)->board($m),
@@ -581,6 +583,9 @@ final class AppProtocol {
                 $this->windows !== null ? 'windows' : null,
                 // spec: brief/client-app.md#задания-и-службы-в-приложении — jobs in a panel of the console and on the page of a project
                 $this->jobs !== null ? 'jobs' : null,
+                // spec: brief/client-app.md#задания-и-службы-в-приложении — daemons the same way
+                $this->daemons !== null ? 'daemons' : null,
+                $this->subagents !== null ? 'subagents' : null,
                 // spec: brief/scheduler.md#журнал-запусков-заданий — the runs of a job under it in the list
                 $this->jobs?->keepsRuns() === true ? 'jobs.runs' : null,
                 // spec: brief/channels.md#зеркало-места — a shared chat in the mirror of its project or apart
@@ -1718,6 +1723,59 @@ final class AppProtocol {
             'jobs.runs' => $jobs->runs($m, self::int($p, 'id', 1)),
             default => $jobs->list($m, self::string($p, 'context', 40)),
         };
+    }
+
+    private ?\OpenCCK\App\Service\DaemonCommands $daemons = null;
+
+    public function useDaemons(\OpenCCK\App\Service\DaemonCommands $daemons): void {
+        $this->daemons = $daemons;
+    }
+
+    /**
+     * spec: brief/client-app.md#задания-и-службы-в-приложении
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function daemonsCall(Member $m, int $deviceId, string $method, array $p): array {
+        $daemons = $this->daemons ?? throw new MethodNotFound();
+        if ($method === 'daemon.act') {
+            $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
+            return $daemons->act($m, self::int($p, 'id', 1), self::string($p, 'action', 20)) ?? throw new AppChatError(AppChatError::NOT_FOUND);
+        }
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        if ($method === 'daemon.log') {
+            return ['text' => $daemons->logOf($m, self::int($p, 'id', 1)) ?? throw new AppChatError(AppChatError::NOT_FOUND)];
+        }
+        $context = self::string($p, 'context', 40);
+        return ['context' => $context, 'items' => $daemons->rows($m, $context) ?? throw new AppChatError(AppChatError::NOT_FOUND)];
+    }
+
+    private ?AppSubagents $subagents = null;
+
+    public function useSubagents(AppSubagents $subagents): void {
+        $this->subagents = $subagents;
+    }
+
+    /**
+     * spec: brief/client-app.md#задания-и-службы-в-приложении
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function subagentsCall(Member $m, int $deviceId, string $method, array $p): array {
+        $subagents = $this->subagents ?? throw new MethodNotFound();
+        if ($method === 'subagent.act') {
+            $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
+            /** @var mixed $position */
+            $position = $p['position'] ?? null;
+            /** @var mixed $text */
+            $text = $p['text'] ?? null;
+            return $subagents->act($m, self::int($p, 'id', 1), self::string($p, 'action', 20), is_int($position) ? $position : 0, is_string($text) ? $text : '');
+        }
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $context = self::string($p, 'context', 40);
+        return ['context' => $context, 'items' => $subagents->list($m, $context)];
     }
 
     public function useWindows(AppWindows $windows): void {

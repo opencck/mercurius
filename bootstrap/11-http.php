@@ -23,6 +23,9 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\Infrastructure\Repository\PostgresDelegationRepository $delegationRepository
+ * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
+ * @var OpenCCK\App\Service\DaemonCommands|null $daemonCommands
  * @var OpenCCK\Infrastructure\Repository\PostgresMcpServerRepository $mcpServers
  * @var OpenCCK\App\Agent\Tool\Projects\ProjectEditTool $projectEditTool
  * @var 262144|28000000 $a2aFrameMax
@@ -593,6 +596,11 @@ $appJobs->useRunLog($jobRuns);
 $appProtocol->useJobs($appJobs, static fn(int $id): ?\OpenCCK\Domain\Entity\Member => $members->find($id));
 $appLayouts->useJobs($appJobs->sees(...));
 $appWindows->useJobs($appJobs->sees(...));
+// spec: brief/client-app.md#задания-и-службы-в-приложении — the subagents of a context, in a panel
+$appProtocol->useSubagents(new \OpenCCK\App\Api\AppSubagents($delegationRepository, $background, $appJobs->sees(...)));
+if ($daemonCommands !== null) {
+    $appProtocol->useDaemons($daemonCommands);
+}
 $jobRepository->watch(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
 $jobQuestions->useChanged(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
 // spec: brief/client-app.md#вид-чат — the open projects of the list of chats, the same on every device of the member

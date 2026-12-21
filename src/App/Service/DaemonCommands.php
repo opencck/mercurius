@@ -102,6 +102,56 @@ final class DaemonCommands {
         return $context === WorkContext::GLOBAL ? t('daemon.context.global') : t('daemon.context.member');
     }
 
+    /**
+     * The daemons of one context for the client app, with the actions this member may take; null — the member does
+     * not see that context.
+     *
+     * spec: brief/client-app.md#задания-и-службы-в-приложении
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function rows(Member $member, string $context): ?array {
+        if (preg_match('/^(member:\d{1,10}|project:\d{1,10}|global)$/D', $context) !== 1 || !$this->sees($member, $context)) {
+            return null;
+        }
+        $manages = $this->manages($member, $context);
+        $rows = [];
+        foreach ($this->daemons->list($context) as $d) {
+            $actions = !$manages ? [] : [
+                ...($d->state === Daemon::RUNNING || $d->state === Daemon::WAITING ? ['stop', 'restart'] : ['start']),
+                'delete',
+            ];
+            $rows[] = [
+                'id' => $d->id, 'name' => $d->name, 'command' => mb_substr($d->command, 0, 600), 'state' => $d->state,
+                'autostart' => $d->autostart, 'restart' => $d->restart, 'failures' => $d->failures, 'ports' => $d->ports,
+                'note' => mb_substr($d->note, 0, 400), 'secrets' => array_values($d->secrets), 'actions' => $actions,
+            ];
+        }
+        return $rows;
+    }
+
+    /**
+     * An action on a daemon from the client app: the same rights as the command.
+     *
+     * @return array{ok: bool, text: string}|null null — no such daemon this member sees
+     */
+    public function act(Member $member, int $id, string $action): ?array {
+        $daemon = $this->daemons->find($id);
+        if ($daemon === null || !$this->sees($member, $daemon->context) || !in_array($action, ['start', 'stop', 'restart', 'delete'], true)) {
+            return null;
+        }
+        $text = $this->handle($member, $action . ' ' . $id);
+        $after = $this->daemons->find($id);
+        $ok = $action === 'delete' ? $after === null : $after !== null && $this->manages($member, $daemon->context) && !str_contains($text, t('tool.daemon.not_yours'));
+        return ['ok' => $ok, 'text' => mb_substr($text, 0, 2000)];
+    }
+
+    /** The end of the log of a daemon this member sees; null — none. */
+    public function logOf(Member $member, int $id): ?string {
+        $daemon = $this->daemons->find($id);
+        return $daemon === null || !$this->sees($member, $daemon->context) ? null : $this->supervisor->log($daemon, 20_000);
+    }
+
     /** @return list<Daemon> */
     public function all(): array {
         return $this->daemons->list(null);

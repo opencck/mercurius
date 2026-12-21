@@ -632,7 +632,8 @@ if ($daemonSupervisor !== null && $daemonRepository !== null) {
     if ($daemonEndpoint !== null) {
         $chat->useDaemonEndpoint($daemonEndpoint);
     }
-    $chat->useDaemons(new \OpenCCK\App\Service\DaemonCommands($daemonRepository, $daemonSupervisor, $projectRepository));
+    $daemonCommands = new \OpenCCK\App\Service\DaemonCommands($daemonRepository, $daemonSupervisor, $projectRepository);
+    $chat->useDaemons($daemonCommands);
 }
 if ($sandbox !== null && $sshKeys !== null) {
     $chat->useSshKeys(new \OpenCCK\App\Service\SshKeyCommands($messenger, $sandbox, $sshKeys, static fn(\OpenCCK\Domain\Entity\Member $sender): ?\OpenCCK\Domain\Agent\SandboxLimits => $policies->forMember($sender)->sandbox));

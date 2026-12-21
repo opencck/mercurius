@@ -32,6 +32,15 @@ interface DelegationRepository {
     /** @return list<BackgroundDelegation> running ones, oldest first */
     public function running(?int $conversationId = null): array;
 
+    /**
+     * The delegations of the conversations of a context (`member:5`, `project:3`, `global`), the running ones and those
+     * of the last week, newest first. A conversation without a context is its member's own.
+     *
+     * spec: brief/client-app.md#задания-и-службы-в-приложении
+     * @return list<BackgroundDelegation>
+     */
+    public function inContext(string $context, int $limit): array;
+
     /** @return list<BackgroundDelegation> done but not delivered, oldest first */
     public function undelivered(): array;
 

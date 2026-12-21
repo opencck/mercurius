@@ -132,16 +132,36 @@ final class BackgroundDelegations {
     public function stop(int $conversationId): bool {
         $stopped = false;
         foreach ($this->delegations->running($conversationId) as $delegation) {
-            $this->delegations->requestStop($delegation->id);
+            $this->stopOne($delegation);
             $stopped = true;
-            if (isset($this->active[$delegation->id])) {
-                $this->active[$delegation->id]['cancellation']->cancel();
-            } else {
-                // Nothing runs it in this process (it failed to start): close it here.
-                $this->close($delegation, BackgroundDelegation::STOPPED, t('delegation.background_delegations.ostanovleno_vladeltsem'));
-            }
         }
         return $stopped;
+    }
+
+    /** One running delegation stops, now and after a restart; false — it does not run. */
+    public function stopDelegation(int $id): bool {
+        $delegation = $this->delegations->find($id);
+        if ($delegation === null || $delegation->status !== BackgroundDelegation::RUNNING) {
+            return false;
+        }
+        $this->stopOne($delegation);
+        return true;
+    }
+
+    /** Whether the run of a part works now. */
+    public function partRuns(BackgroundPart $part): bool {
+        $run = self::current($part);
+        return $run !== null && $this->subagents->running($run);
+    }
+
+    private function stopOne(BackgroundDelegation $delegation): void {
+        $this->delegations->requestStop($delegation->id);
+        if (isset($this->active[$delegation->id])) {
+            $this->active[$delegation->id]['cancellation']->cancel();
+        } else {
+            // Nothing runs it in this process (it failed to start): close it here.
+            $this->close($delegation, BackgroundDelegation::STOPPED, t('delegation.background_delegations.ostanovleno_vladeltsem'));
+        }
     }
 
     /**

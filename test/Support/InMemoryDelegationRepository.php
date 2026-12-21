@@ -65,6 +65,15 @@ final class InMemoryDelegationRepository implements DelegationRepository {
         return array_values($parts);
     }
 
+    /** @var (\Closure(int): ?string)|null the context of a conversation; null — none, its member's own */
+    public ?\Closure $contextOf = null;
+
+    public function inContext(string $context, int $limit): array {
+        $found = array_filter($this->delegations, fn(BackgroundDelegation $d): bool => (($this->contextOf === null ? null : ($this->contextOf)($d->conversationId)) ?? 'member:' . $d->memberId) === $context);
+        krsort($found);
+        return array_slice(array_values(array_map($this->view(...), $found)), 0, $limit);
+    }
+
     public function runningCount(int $memberId): int {
         return count(array_filter($this->running(), static fn(BackgroundDelegation $d): bool => $d->memberId === $memberId));
     }

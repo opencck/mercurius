@@ -103,10 +103,14 @@ final class AppWindows {
         $this->jobs = $jobs;
     }
 
-    /** A chat the member reads, or a context of jobs they see. */
+    /**
+     * A chat the member reads, or a panel of a context they see: jobs, daemons, skills, MCP or subagents of it.
+     *
+     * spec: brief/client-app.md#задания-и-службы-в-приложении
+     */
     private function readable(Member $m, string $chat): bool {
-        if (str_starts_with($chat, 'jobs:')) {
-            return $this->jobs !== null && ($this->jobs)($m, substr($chat, 5));
+        if (preg_match('/^(jobs|daemons|skills|mcp|subagents):((?:member|project):\d{1,10}|global)$/D', $chat, $p) === 1) {
+            return $this->jobs !== null && ($this->jobs)($m, $p[2]);
         }
         return $this->chats->canRead($m, $chat);
     }

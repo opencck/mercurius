@@ -61,6 +61,22 @@ final class PostgresDelegationRepository implements DelegationRepository {
         return $parts;
     }
 
+    public function inContext(string $context, int $limit): array {
+        $columns = 'd.id, d.conversation_id, d.run_id, d.member_id, d.call_id, d.reserved, d.status, d.report, d.delivered_at IS NOT NULL AS delivered, '
+            . 'floor(extract(epoch FROM d.deadline_at - now()))::integer AS seconds_left, d.stop_requested';
+        $result = $this->db->execute(
+            'SELECT ' . $columns . ' FROM delegations d JOIN conversations c ON c.id = d.conversation_id
+             WHERE COALESCE(c.context, \'member:\' || c.member_id) = ? AND (d.status = \'running\' OR d.created_at > now() - interval \'7 days\')
+             ORDER BY d.id DESC LIMIT ?',
+            [$context, max(1, min($limit, 100))],
+        );
+        $delegations = [];
+        foreach ($result as $row) {
+            $delegations[] = self::delegation($row);
+        }
+        return $delegations;
+    }
+
     public function runningCount(int $memberId): int {
         $row = $this->db->execute("SELECT count(*) AS n FROM delegations WHERE member_id = ? AND status = 'running'", [$memberId])->fetchRow();
         return $row === null ? 0 : self::int($row, 'n');

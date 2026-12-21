@@ -74,7 +74,8 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
 $subagents = new SubagentRunner($loop, $runs, $transcript, $conversations, $tools, $modelRoles, $agentSettings->subagentMaxTurns, $agentSettings->subagentTokenBudget, $logger, new ModelSelector($modelCatalog, $modelRoles, $routingDecisions, $logger, new PostgresModelReliabilityRepository($db)), $agentSettings->maxSubagentsPerRun);
 // spec: brief/orchestration.md#белый-список-инструментов-субагента — a subagent gets only tools of the white list
 $subagents->allowOnly(explode(',', \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_SUBAGENT_TOOLS') ?? implode(',', SubagentRunner::ALLOWED)));
-$background = new BackgroundDelegations($subagents, new PostgresDelegationRepository($db), $runs, $members, $policies, $logger);
+$delegationRepository = new PostgresDelegationRepository($db);
+$background = new BackgroundDelegations($subagents, $delegationRepository, $runs, $members, $policies, $logger);
 $delegateTask = new DelegateTaskTool($subagents, $background);
 // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job run waits for its subagents: a late report has nobody to reach
 $delegateTask->foregroundIn(static fn(int $conversationId): bool => $conversations->meta($conversationId)?->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER);

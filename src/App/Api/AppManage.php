@@ -480,7 +480,7 @@ final class AppManage {
      * @return array{context: string, items: list<array<string, mixed>>, available: list<array<string, mixed>>, actions: list<array<string, mixed>>}
      * @throws AppChatError
      */
-    public function mcp(Member $m, ?int $projectId): array {
+    public function mcp(Member $m, ?int $projectId, bool $own = false): array {
         $servers = $this->mcp;
         if ($servers === null || !$m->role->may(Permission::Mcp) || $m->status !== MemberStatus::Active) {
             throw $this->forbidden($m, 'mcp');
@@ -492,7 +492,8 @@ final class AppManage {
             }
             $context = WorkContext::project($project->id);
         } else {
-            $context = $m->isAgentOwner() ? WorkContext::GLOBAL : WorkContext::member($m->id);
+            // the owner's MCP without a project are the agent's, unless their own are asked for
+            $context = $m->isAgentOwner() && !$own ? WorkContext::GLOBAL : WorkContext::member($m->id);
         }
         $in = '/mcp ' . $context . ': ';
         $tools = $this->mcpTools ?? static fn(string $key): array => [];

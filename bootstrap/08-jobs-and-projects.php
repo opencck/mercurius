@@ -265,6 +265,7 @@ $scheduler->useSandboxHolders($sandboxHolders);
 $daemonSupervisor = null;
 $daemonRepository = null;
 $daemonEndpoint = null;
+$daemonCommands = null;
 if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
     $daemonRepository = new \OpenCCK\Infrastructure\Repository\PostgresDaemonRepository($db);
     $daemonEnv = static fn(string $key, int $default): int => max(1, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, $key) ?? (string) $default));
