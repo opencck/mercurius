@@ -49,7 +49,7 @@ final class AppMachines {
         $list = match (true) {
             $context === 'global' => array_values(array_filter($this->machines->live(), static fn(Machine $machine): bool => $machine->type === Machine::TYPE_MACHINE && $machine->projectId === null)),
             $project !== null => $this->machines->inContext($m->id, $project),
-            default => $this->machines->inContext((int) $x[2], null),
+            default => $this->machines->inContext((int) ($x[2] ?? 0), null),
         };
         $rows = [];
         foreach (array_slice($list, 0, self::ROWS_MAX) as $machine) {

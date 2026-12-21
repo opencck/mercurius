@@ -181,10 +181,12 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
         ], $waiting, 'by folder: the project folder sorts before the working one');
         $items = \OpenCCK\App\Api\AppManage::skillItems($library->catalog($this->user, $this->project), [], null, $waiting);
         $byName = array_column($items, null, 'name');
-        self::assertSame('machine', $byName['lint']['source'] ?? null);
-        self::assertStringContainsString('машина «desk»', $byName['lint']['about'] ?? '');
+        self::assertArrayHasKey('lint', $byName);
+        self::assertArrayHasKey('evil', $byName);
+        self::assertSame('machine', $byName['lint']['source']);
+        self::assertStringContainsString('машина «desk»', $byName['lint']['about']);
         self::assertTrue($byName['evil']['waiting'] ?? false);
-        self::assertStringContainsString('карантин', $byName['evil']['about'] ?? '');
+        self::assertStringContainsString('карантин', $byName['evil']['about']);
     }
 
     public function testASkillInQuarantineIsNotGiven(): void {
