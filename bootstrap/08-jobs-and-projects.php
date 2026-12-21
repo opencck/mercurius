@@ -132,6 +132,12 @@ $jobManage = new JobManageTool($jobRepository, $scheduler, $projectRepository, $
 // spec: brief/scheduler.md#место-итога-задания — a job reports where its setter chose
 $jobManage->usePlaces($conversations, $members, $connectedMessengers);
 $tools->register($jobManage);
+// spec: brief/scheduler.md#вопрос-задания — a job asks a person in the place of its report, the conversation there answers
+$jobQuestions = new \OpenCCK\App\Job\JobQuestions(new \OpenCCK\Infrastructure\Repository\PostgresJobQuestionRepository($db), $jobRepository, $scheduler, $messenger, $logger, $projectRepository);
+$scheduler->useQuestions($jobQuestions);
+$jobManage->useQuestions($jobQuestions);
+$tools->register(new \OpenCCK\App\Agent\Tool\Projects\JobQuestionTool($jobQuestions, $jobRepository, $conversations, $sandbox));
+$runQueue->useJobQuestions(static fn(Member $member, string $chat, string $thread): string => $jobQuestions->block($member, $chat, $thread));
 // spec: brief/scheduler.md#разрешения-задания — a job run is not asked by a card: what it lacked is one list after the run
 $loop->useScopes(new \OpenCCK\App\Job\JobScopes($conversations, $projectRepository));
 // spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания — a check in the sandbox before the model

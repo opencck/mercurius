@@ -872,6 +872,31 @@ final class RunQueue {
     }
 
     /** The active items of the conversation's plan after the text of the turn. */
+    /** @var (Closure(Member, string, string): string)|null the open questions of jobs in a place, for one who may answer */
+    private ?Closure $jobQuestions = null;
+
+    /**
+     * spec: brief/scheduler.md#вопрос-задания — the conversation of the place where a job asked sees the open question
+     *
+     * @param Closure(Member, string, string): string $questions the member, the chat and the topic
+     */
+    public function useJobQuestions(Closure $questions): void {
+        $this->jobQuestions = $questions;
+    }
+
+    private function withQuestions(Member $member, ConversationMeta $meta, string $text): string {
+        if ($this->jobQuestions === null || $meta->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER) {
+            return $text;
+        }
+        try {
+            $block = ($this->jobQuestions)($member, $meta->chatId, $meta->threadId);
+        } catch (Throwable $e) {
+            $this->logger->warning('Job questions of the place were not read', ['error' => $e::class]);
+            return $text;
+        }
+        return $block === '' ? $text : $text . "\n\n" . $block;
+    }
+
     private function withPlan(int $conversationId, string $text): string {
         $plan = $this->plan?->active($conversationId);
         return $plan === null ? $text : $text . "\n\n" . $plan;
@@ -1164,7 +1189,7 @@ final class RunQueue {
             return null;
         }
         try {
-            $this->transcript->appendUser($conversationId, $run->id, $this->withMachines($member, $conversationId, $policy, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text))), $messageId);
+            $this->transcript->appendUser($conversationId, $run->id, $this->withMachines($member, $conversationId, $policy, $this->withQuestions($member, $meta, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text)))), $messageId);
             $observer = new MessengerRunObserver($this->messenger, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps, summary: $this->summary === null ? 'off' : ($this->summary)(), link: $this->links?->of($meta->chatId));
             $observer->start();
         } catch (Throwable $e) {

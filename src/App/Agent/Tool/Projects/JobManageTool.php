@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  */
 final class JobManageTool implements Tool {
     public const NAME = 'job_manage';
-    public const ACTIONS = ['list', 'edit', 'cancel', 'pause', 'resume', 'run_now', 'trust', 'distrust', 'filter', 'model', 'to_project'];
+    public const ACTIONS = ['list', 'edit', 'cancel', 'pause', 'resume', 'run_now', 'trust', 'distrust', 'filter', 'model', 'to_project', 'unask'];
     private const PROMPT_MAX = 4000;
 
     public function __construct(
@@ -47,7 +47,7 @@ final class JobManageTool implements Tool {
 
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.job_manage.zadaniya_po_raspisaniyu_action_list')
-            . t('tool.job_manage.edit_about') . ' ' . t('tool.job_manage.pause_priostanovit_resume_vozobnovit_run') . ' ' . t('tool.job_manage.filter_model') . ' ' . t('tool.job_manage.to_project_about') . ' ' . t('tool.job_manage.deliver_about'), [
+            . t('tool.job_manage.edit_about') . ' ' . t('tool.job_manage.pause_priostanovit_resume_vozobnovit_run') . ' ' . t('tool.job_manage.filter_model') . ' ' . t('tool.job_manage.to_project_about') . ' ' . t('tool.job_manage.deliver_about') . ' ' . t('tool.job_manage.unask_about'), [
             'type' => 'object',
             'properties' => [
                 'action' => ['type' => 'string', 'enum' => self::ACTIONS],
@@ -105,7 +105,7 @@ final class JobManageTool implements Tool {
                 return ToolResult::error($filtered);
             }
             $list = $filtered;
-            $lines = array_map(fn(Job $j): string => self::line($j, $this->scheduler), $list);
+            $lines = array_map(fn(Job $j): string => self::line($j, $this->scheduler) . JobQuestionTool::line($this->questions?->waits($j->id)), $list);
             // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a one-off job that ran stays in the list for a day, with its outcome
             foreach ($this->jobs->finished($context->member->isAgentOwner() ? null : $context->member->id, $mine, new DateTimeImmutable('-1 day')) as $job) {
                 $lines[] = self::finishedLine($job);
@@ -125,6 +125,13 @@ final class JobManageTool implements Tool {
         }
         if ($action === 'edit') {
             return $this->edit($job, $args, $context);
+        }
+        // spec: brief/scheduler.md#вопрос-задания — a pause and a cancel close the question of the job, unask withdraws it
+        if (in_array($action, ['cancel', 'pause', 'unask'], true)) {
+            $withdrawn = $this->questions?->withdraw($job->id);
+            if ($action === 'unask') {
+                return $withdrawn === null ? ToolResult::error(sprintf(t('tool.job_manage.no_question'), $job->id)) : ToolResult::ok(sprintf(t('tool.job_manage.unasked'), $withdrawn->id, $job->id));
+            }
         }
         return match ($action) {
             'cancel' => $this->cancel($job),
@@ -321,6 +328,12 @@ final class JobManageTool implements Tool {
 
     private ?\OpenCCK\Domain\Repository\ConversationRepository $conversations = null;
     private ?\OpenCCK\Domain\Repository\MemberRepository $members = null;
+    private ?\OpenCCK\App\Job\JobQuestions $questions = null;
+
+    /** spec: brief/scheduler.md#вопрос-задания — the list shows a job that waits for an answer */
+    public function useQuestions(\OpenCCK\App\Job\JobQuestions $questions): void {
+        $this->questions = $questions;
+    }
 
     /** spec: brief/scheduler.md#место-итога-задания — the place of the call, and the members the owner picks by */
     /** @param list<string>|null $messengers the messenger channels of the instance; null — any channel with a chat */

@@ -67,6 +67,10 @@ final class AskChoiceTool implements Tool {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $meta = $this->conversations->meta($context->conversationId);
+        // spec: brief/scheduler.md#вопрос-задания — a run of a job asks a person by job_question, not by deciding itself
+        if ($meta !== null && $meta->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER) {
+            return ToolResult::error(t('tool.ask_choice.job'));
+        }
         if ($meta === null || !in_array($meta->messenger, $this->chatMessengers, true) || $context->member->isAgent()) {
             return ToolResult::error(t('tool.ask_choice.nobody'));
         }

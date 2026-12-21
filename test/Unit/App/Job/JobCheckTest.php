@@ -146,8 +146,8 @@ final class JobCheckTest extends AsyncTestCase {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Ответил в теме.')]));
         $job = $this->jobs->create($this->agentOwner->id, 'telegram', '-100', 'Ответы', 'Ответь на вопросы о вакансиях', 'message', null, null, '7');
         $this->jobs->setMessageFilter($job->id, MessageFilter::stored('')->toJson());
-        $owner = $this->agentOwner;
-        $jobs = new MessageJobs($this->jobs, $scheduler, static fn(IncomingMessage $m): ?Member => $m->userId === '42' ? $owner : null, new NullLogger(), 0.05);
+        $agentOwner = $this->agentOwner;
+        $jobs = new MessageJobs($this->jobs, $scheduler, static fn(IncomingMessage $m): ?Member => $m->userId === '42' ? $agentOwner : null, new NullLogger(), 0.05);
 
         $jobs->heard(self::message('42', 'где отклик на вакансию?'));
         $jobs->heard(self::message('42', 'и ещё один вопрос'));
@@ -159,7 +159,7 @@ final class JobCheckTest extends AsyncTestCase {
         self::assertCount(1, $this->stack->llm->requests, 'one run for the burst');
         $asked = array_slice($this->stack->llm->requests[0]->messages, -1)[0]->content ?? '';
         self::assertStringContainsString('и ещё один вопрос', $asked);
-        self::assertStringNotContainsString('посторонний', $asked, 'a stranger does not start it by default');
+        self::assertStringNotContainsString('посторонний', $asked, 'one who is not a member does not start it by default');
         self::assertStringNotContainsString('это бот', $asked);
         self::assertSame('message', $this->stack->runs->find(1)?->outside, 'the messages mark the run as outside data');
     }

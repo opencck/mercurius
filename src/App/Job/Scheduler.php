@@ -147,6 +147,12 @@ final class Scheduler implements ChatlessRuns {
     /** One pass: held reports out of the quiet hours, then the due jobs, each in its own fiber. */
     public function tick(bool $wait = false): void {
         $now = ($this->now)();
+        // spec: brief/scheduler.md#вопрос-задания — a question past its time closes, the job runs again by its schedule
+        try {
+            $this->questions?->expire();
+        } catch (Throwable $e) {
+            $this->logger->warning('Job questions were not expired', ['error' => $e::class]);
+        }
         foreach ($this->jobs->pendingReports() as $job) {
             if (!$this->quietFor($now, $job)) {
                 if ($this->budget !== null && !$this->budget->take()) {
@@ -288,6 +294,12 @@ final class Scheduler implements ChatlessRuns {
 
     private function run(Job $job, ?string $event = null, string $source = 'webhook'): void {
         $number = $job->runs + 1;
+        // spec: brief/scheduler.md#вопрос-задания — while a person has not answered, the job does not run
+        if ($this->questions?->waits($job->id) !== null) {
+            $this->logger->info('Job run skipped: its question waits for an answer', ['job' => $job->id]);
+            $this->jobs->finish($job->id, $job->lastResult ?? '', null);
+            return;
+        }
         // spec: brief/scheduler.md#наблюдение-за-страницей — a watched address: the model only when what it gives changed
         // ref: references/hermes-agent/cron/scheduler.py@e96221fa — hermes runs a pre-check script and skips the agent when
         //      it says nothing changed; here the check is the fingerprint of the page, kept in the job
@@ -350,6 +362,12 @@ final class Scheduler implements ChatlessRuns {
     /** @var (Closure(Job): void)|null */
     private ?Closure $needs = null;
     private ?JobCheck $check = null;
+    private ?JobQuestions $questions = null;
+
+    /** spec: brief/scheduler.md#вопрос-задания */
+    public function useQuestions(JobQuestions $questions): void {
+        $this->questions = $questions;
+    }
 
     /** spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания */
     public function useCheck(JobCheck $check): void {
@@ -608,9 +626,35 @@ final class Scheduler implements ChatlessRuns {
      */
     public function homeOf(string $chat): ?array {
         $job = preg_match('~^job-(\d+)-\d+$~', $chat, $m) === 1 ? $this->jobs->find((int) $m[1]) : null;
-        if ($job === null) {
+        return $job === null ? null : $this->chatOf($job);
+    }
+
+    /**
+     * Where a job asks a person: the chat and topic of its report, else the private chat of the person it runs for.
+     *
+     * spec: brief/scheduler.md#вопрос-задания
+     *
+     * @return array{string, string, ?string}|null the messenger, the chat and the topic; null — nobody to ask
+     */
+    public function placeOf(Job $job): ?array {
+        $chat = $this->chatOf($job);
+        if ($chat !== null) {
+            return [$job->deliver === Job::DELIVER_PRIVATE ? $this->home : $job->messenger, $chat[0], $chat[1]];
+        }
+        try {
+            $person = $this->runnerOf($job, $this->projectOf($job));
+        } catch (\RuntimeException) {
             return null;
         }
+        if ($person->isAgent()) {
+            return null;
+        }
+        $private = \OpenCCK\App\Service\HomeMessenger::chatOf($this->home, $this->members->externalId($person->id, $this->home));
+        return $private === null ? null : [$this->home, $private, null];
+    }
+
+    /** @return array{string, ?string}|null */
+    private function chatOf(Job $job): ?array {
         // spec: brief/scheduler.md#место-итога-задания — a place the setter chose wins
         if ($job->deliver === Job::DELIVER_CHAT && $job->deliverChat !== '') {
             return [$job->deliverChat, $job->deliverThread === '' ? null : $job->deliverThread];

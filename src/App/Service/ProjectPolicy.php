@@ -32,7 +32,7 @@ final class ProjectPolicy {
     ];
 
     /** the tools of the project itself: whoever writes in it has them, whatever their role gives */
-    public const OWN_TOOLS = ['project', 'project_edit', 'job_create', 'job_manage'];
+    public const OWN_TOOLS = ['project', 'project_edit', 'job_create', 'job_manage', 'job_question'];
 
     public function __construct(
         private readonly ProjectPolicyRepository $repository,
