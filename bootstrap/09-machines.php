@@ -82,6 +82,9 @@ $machineFiles = new \OpenCCK\App\Machine\MachineFiles($machineHub, $logger);
 $machineSkillList = new \OpenCCK\Infrastructure\Repository\PostgresMachineSkillRepository($db);
 $machineSkills = new \OpenCCK\App\Machine\MachineSkills($machineSkillList, $machineRepository, $machineHub, $machineFiles, $logger);
 $machineCards->useOnActive($machineSkills->soon(...));
+// spec: brief/skills-mcp.md#согласие-и-проверка — the holder of a machine says yes to the skills of a folder once
+$machineSkillCards = new \OpenCCK\App\Machine\MachineSkillCards($machineSkills, $machineRepository, $members, $messenger, $homeMessenger, $logger);
+$machineSkills->useConsent($machineSkillCards->ask(...), $machineSkillCards->changed(...));
 // spec: brief/skills-mcp.md#места-и-порядок — the skills of the machines a run reaches join its catalog
 $skillLibrary->useMachines($machineSkillList, $machineSkills, static fn(\OpenCCK\Domain\Entity\Member $member, ?\OpenCCK\Domain\Project\Project $project): array => array_values(array_filter(
     $machineRepository->inContext($member->id, $project?->id),

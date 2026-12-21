@@ -76,6 +76,53 @@ final class MachineSkills {
         private readonly float $every = 10.0,
     ) {}
 
+    /** the holder said yes to the skills of a folder */
+    public const YES = 'yes';
+    /** the holder said no, or turned them off */
+    public const NO = 'no';
+    /** the holder was asked and has not answered */
+    public const ASKED = 'asked';
+
+    /** @var (Closure(Machine, string, list<string>): void)|null asks the holder about the skills of a folder */
+    private ?Closure $ask = null;
+    /** @var (Closure(Machine, string, list<string>): void)|null tells the holder skills came or changed after a yes */
+    private ?Closure $changed = null;
+
+    /**
+     * spec: brief/skills-mcp.md#согласие-и-проверка — the card of a folder and the news of skills that came after it
+     *
+     * @param Closure(Machine, string, list<string>): void $ask
+     * @param Closure(Machine, string, list<string>): void $changed
+     */
+    public function useConsent(Closure $ask, Closure $changed): void {
+        $this->ask = $ask;
+        $this->changed = $changed;
+    }
+
+    /**
+     * The print a consent holds for: the key of the machine and the path of the folder, so a new path asks again.
+     */
+    public static function print(Machine $machine, string $path): string {
+        return hash('sha256', $machine->fingerprint . "\n" . $path);
+    }
+
+    /** The decision about the skills of a folder of a machine as it is now; null — not asked. */
+    public function consent(Machine $machine, string $folder): ?string {
+        $path = self::folders($machine)[$folder] ?? null;
+        return $path === null ? null : $this->skills->consent($machine->id, $folder, self::print($machine, $path));
+    }
+
+    /** Records the holder's decision about the folder as it is now; false — the machine names no such folder. */
+    public function decide(Machine $machine, string $folder, string $decision, int $by): bool {
+        $path = self::folders($machine)[$folder] ?? null;
+        if ($path === null) {
+            return false;
+        }
+        $this->skills->decide($machine->id, $folder, self::print($machine, $path), $decision, $by);
+        $this->logger->info('Machine skills decided', ['machine' => $machine->id, 'folder' => $folder, 'decision' => $decision, 'by' => $by]);
+        return true;
+    }
+
     /** The folder key of a project on a machine. */
     public static function projectFolder(int $projectId): string {
         return 'project:' . $projectId;
@@ -178,21 +225,53 @@ final class MachineSkills {
                 continue; // the machine did not answer: what the server knew stays
             }
             $rows = [];
+            $fresh = [];
             foreach ($listed as $entry) {
                 $old = $known[$folder][$entry['name']] ?? null;
-                $row = $old !== null && $old['hint'] === $entry['sha256'] && $old['state'] !== self::UNREADABLE
-                    ? ['files' => $entry['files']] + $old
-                    : $this->read($machine, $path, $entry, $cancellation);
+                $reuse = $old !== null && $old['hint'] === $entry['sha256'] && $old['state'] !== self::UNREADABLE;
+                $row = $reuse ? ['files' => $entry['files']] + $old : $this->read($machine, $path, $entry, $cancellation);
                 if ($row !== null) {
                     $rows[] = $row;
                     $count++;
                     $quarantined += $row['state'] === self::OK ? 0 : 1;
+                    if (!$reuse && $row['state'] === self::OK && ($old === null || $old['sha256'] !== $row['sha256'])) {
+                        $fresh[] = $row['name'];
+                    }
                 }
             }
             $this->skills->replace($machine->id, $folder, $rows);
+            $this->askOrTell($machine, $folder, $path, $rows, $fresh);
         }
         $this->skills->keep($machine->id, $kept);
         $this->logger->info('Machine skills listed', ['machine' => $machine->id, 'skills' => $count, 'quarantine' => $quarantined, 'ms' => (int) round((microtime(true) - $started) * 1000.0)]);
+    }
+
+    /**
+     * The holder is asked once about a folder that has skills (for its path now); after a yes, skills that came or
+     * changed are told in one message with a button that turns them off.
+     *
+     * spec: brief/skills-mcp.md#согласие-и-проверка
+     *
+     * @param list<array{folder: string, name: string, description: string, hint: string, sha256: string, size: int, files: int, state: string, reason: string}> $rows
+     * @param list<string> $fresh
+     */
+    private function askOrTell(Machine $machine, string $folder, string $path, array $rows, array $fresh): void {
+        $ok = array_values(array_map(static fn(array $r): string => $r['name'], array_filter($rows, static fn(array $r): bool => $r['state'] === self::OK)));
+        if ($ok === []) {
+            return;
+        }
+        $print = self::print($machine, $path);
+        $decision = $this->skills->consent($machine->id, $folder, $print);
+        try {
+            if ($decision === null && $this->ask !== null) {
+                $this->skills->decide($machine->id, $folder, $print, self::ASKED);
+                ($this->ask)($machine, $folder, $ok);
+            } elseif ($decision === self::YES && $fresh !== [] && $this->changed !== null) {
+                ($this->changed)($machine, $folder, $fresh);
+            }
+        } catch (Throwable $e) {
+            $this->logger->warning('The holder of a machine was not told about its skills', ['machine' => $machine->id, 'error' => $e::class]);
+        }
     }
 
     /**

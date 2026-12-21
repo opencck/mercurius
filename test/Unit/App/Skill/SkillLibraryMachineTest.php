@@ -80,6 +80,8 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
             $rows[] = ['folder' => $folder, 'name' => $s[0], 'description' => $s[1], 'hint' => '', 'sha256' => '', 'size' => 1, 'files' => 1, 'state' => $s[2] ?? MachineSkills::OK, 'reason' => ''];
         }
         $this->list->replace($m->id, $folder, $rows);
+        $path = MachineSkills::folders($m)[$folder] ?? '';
+        $this->list->decide($m->id, $folder, MachineSkills::print($m, $path), MachineSkills::YES);
     }
 
     private function library(): SkillLibrary {
@@ -154,6 +156,17 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
         self::assertArrayNotHasKey('bench', $catalog);
         self::assertArrayHasKey('bench@m' . $this->mine->id, $catalog);
         self::assertArrayHasKey('bench@m' . $this->theirs->id, $catalog);
+    }
+
+    /** spec: brief/skills-mcp.md#согласие-и-проверка — the skills of a folder reach a run after its holder said yes */
+    public function testAFolderWithoutTheYesOfItsHolderGivesNothing(): void {
+        $this->machineHas($this->mine, 'work', [['lint', 'Линтер']]);
+        $library = $this->library();
+        self::assertArrayHasKey('lint', $library->catalog($this->user, null));
+        $this->list->decide($this->mine->id, 'work', MachineSkills::print($this->mine, '/w'), MachineSkills::ASKED);
+        self::assertArrayNotHasKey('lint', $library->catalog($this->user, null), 'asked, not answered');
+        $this->list->decide($this->mine->id, 'work', MachineSkills::print($this->mine, '/elsewhere'), MachineSkills::YES);
+        self::assertArrayNotHasKey('lint', $library->catalog($this->user, null), 'a yes for another path of the folder');
     }
 
     public function testASkillInQuarantineIsNotGiven(): void {

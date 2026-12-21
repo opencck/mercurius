@@ -574,8 +574,14 @@ final class SkillLibrary {
             $this->machinesSeen[$machine->id] = $machine;
             $folders = \OpenCCK\App\Machine\MachineSkills::folders($machine);
             $projectFolder = $project === null ? null : \OpenCCK\App\Machine\MachineSkills::projectFolder($project->id);
+            $consent = [];
             foreach ($list->of($machine->id) as $row) {
                 if ($row['state'] !== \OpenCCK\App\Machine\MachineSkills::OK || !isset($folders[$row['folder']])) {
+                    continue;
+                }
+                // spec: brief/skills-mcp.md#согласие-и-проверка — only a folder its holder said yes to, for its path now
+                $consent[$row['folder']] ??= $list->consent($machine->id, $row['folder'], \OpenCCK\App\Machine\MachineSkills::print($machine, $folders[$row['folder']]));
+                if ($consent[$row['folder']] !== \OpenCCK\App\Machine\MachineSkills::YES) {
                     continue;
                 }
                 $kind = match ($row['folder']) {
@@ -651,6 +657,9 @@ final class SkillLibrary {
         return $lines === [] ? '' : t('skill.library.index') . "\n" . implode("\n", $lines);
     }
 
+    /** who opens a skill now: the log of a skill of another member's machine names them */
+    private ?int $viewer = null;
+
     /**
      * The text of a skill, or one of its files; null when the conversation has no such skill or file. With it — where
      * the skill lies: the sandbox folder (owner) and the path in it (dir); null for a built-in one.
@@ -658,6 +667,7 @@ final class SkillLibrary {
      * @return array{text: string, files: list<string>, dir: ?string, owner: ?int, machine: array{id: int, name: string, folder: string, skill: string}|null}|null
      */
     public function view(Member $sender, ?Project $project, string $name, ?string $file, Cancellation $cancellation): ?array {
+        $this->viewer = $sender->id;
         $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
         if ($skill === null) {
             return null;
@@ -762,6 +772,10 @@ final class SkillLibrary {
             if ($verdict === null || $verdict['state'] !== \OpenCCK\App\Machine\MachineSkills::OK) {
                 $this->logger->warning('A skill of a machine is refused by the check', ['machine' => $machine->id]);
                 return null;
+            }
+            if (($skill['holder'] ?? null) !== $this->viewer) {
+                // spec: brief/skills-mcp.md#согласие-и-проверка — the text of another member's computer read into a run
+                $this->logger->info('A skill of another member\'s machine was opened', ['machine' => $machine->id, 'sha256' => hash('sha256', $raw), 'by' => $this->viewer]);
             }
             return ['text' => ImportedSkill::head($raw)['body'], 'files' => $reader->files($machine, $folder, $name, $cancellation)];
         } catch (\OpenCCK\App\Machine\MachineFailure) {

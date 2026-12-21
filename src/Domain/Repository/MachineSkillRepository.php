@@ -11,6 +11,7 @@ namespace OpenCCK\Domain\Repository;
  * spec: brief/skills-mcp.md#раскрытие-по-проводу
  *
  * @phpstan-type MachineSkillRow array{folder: string, name: string, description: string, hint: string, sha256: string, size: int, files: int, state: string, reason: string}
+ * @psalm-type MachineSkillRow = array{folder: string, name: string, description: string, hint: string, sha256: string, size: int, files: int, state: string, reason: string}
  */
 interface MachineSkillRepository {
     /**
@@ -36,4 +37,15 @@ interface MachineSkillRepository {
 
     /** Drops everything of a machine: it was revoked. */
     public function forget(int $machineId): void;
+
+    /**
+     * The decision of the holder about the skills of a folder — `asked`, `yes` or `no` — when it was made for this
+     * print of the folder; null — never asked, or asked about another path.
+     *
+     * spec: brief/skills-mcp.md#согласие-и-проверка
+     */
+    public function consent(int $machineId, string $folder, string $print): ?string;
+
+    /** Records a decision (or that the holder was asked) for the folder as it is now. */
+    public function decide(int $machineId, string $folder, string $print, string $decision, ?int $by = null): void;
 }

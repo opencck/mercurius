@@ -74,5 +74,19 @@ final class PostgresMachineSkillRepository implements MachineSkillRepository {
 
     public function forget(int $machineId): void {
         $this->db->execute('DELETE FROM machine_skills WHERE machine_id = ?', [$machineId]);
+        $this->db->execute('DELETE FROM machine_skill_consents WHERE machine_id = ?', [$machineId]);
+    }
+
+    public function consent(int $machineId, string $folder, string $print): ?string {
+        $row = $this->db->execute('SELECT decision FROM machine_skill_consents WHERE machine_id = ? AND folder = ? AND print = ?', [$machineId, $folder, $print])->fetchRow();
+        return $row === null ? null : self::text($row, 'decision');
+    }
+
+    public function decide(int $machineId, string $folder, string $print, string $decision, ?int $by = null): void {
+        $this->db->execute(
+            'INSERT INTO machine_skill_consents (machine_id, folder, print, decision, decided_by) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (machine_id, folder) DO UPDATE SET print = excluded.print, decision = excluded.decision, decided_by = excluded.decided_by, changed_at = now()',
+            [$machineId, $folder, $print, $decision, $by],
+        );
     }
 }
