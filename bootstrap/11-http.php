@@ -37,8 +37,10 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var Mercurius\Messenger\Deduplicator $deduplicator
  * @var Mercurius\Messenger\ChatDispatcher $dispatcher
- * @var OpenCCK\Infrastructure\Repository\PostgresJobRepository $jobRepository
+ * @var OpenCCK\App\Job\WatchedJobs $jobRepository
  * @var OpenCCK\App\Job\Scheduler $scheduler
+ * @var OpenCCK\App\Agent\Tool\Projects\JobManageTool $jobManage
+ * @var OpenCCK\App\Job\JobQuestions $jobQuestions
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Service\AccountLinks $accountLinks
  * @var list<string> $connectedMessengers
@@ -564,7 +566,7 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     },
     null,
     // spec: brief/client-app.md#раскладка-панелей — the layout of panes of a member, the same on every device
-    new \OpenCCK\App\Api\AppLayouts(new \OpenCCK\Infrastructure\Repository\PostgresAppLayoutRepository($db), $appChats, $logger),
+    $appLayouts = new \OpenCCK\App\Api\AppLayouts(new \OpenCCK\Infrastructure\Repository\PostgresAppLayoutRepository($db), $appChats, $logger),
     $appFiles,
     $appFileTickets,
     $appPlaces,
@@ -572,6 +574,12 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
 $appProtocol->useSettings($settingsService->list(...));
 // spec: brief/client-app.md#окна-приложения — the windows of the client app of a member, the same on every device
 $appProtocol->useWindows(new \OpenCCK\App\Api\AppWindows(new \OpenCCK\Infrastructure\Repository\PostgresAppWindowRepository($db), $appChats));
+// spec: brief/client-app.md#задания-и-службы-в-приложении — the jobs of a context in the app, live
+$appJobs = new \OpenCCK\App\Api\AppJobs($jobRepository, $scheduler, $jobManage, $projectRepository, $jobQuestions);
+$appProtocol->useJobs($appJobs, static fn(int $id): ?\OpenCCK\Domain\Entity\Member => $members->find($id));
+$appLayouts->useJobs($appJobs);
+$jobRepository->watch(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
+$jobQuestions->useChanged(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
 // spec: brief/client-app.md#вид-чат — the open projects of the list of chats, the same on every device of the member
 $appProtocol->useSidebarNodes(new \OpenCCK\App\Api\AppSidebarNodes(new \OpenCCK\Infrastructure\Repository\PostgresAppSidebarNodeRepository($db), $appChats));
 // spec: brief/client-app.md#голос-в-клиентском-приложении — the record button while speech is recognised: the whisper

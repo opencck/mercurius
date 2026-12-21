@@ -44,6 +44,28 @@ final class JobQuestions {
     private readonly Closure $now;
     /** @var array<int, array{job: int, member: int, chat: string, thread: string, until: int}> answered questions whose tabs the one who answered still uses */
     private array $answered = [];
+    /** @var (Closure(Job): void)|null told when a question of a job is asked or closed */
+    private ?Closure $changed = null;
+
+    /**
+     * spec: brief/client-app.md#задания-и-службы-в-приложении — the list of jobs shows a waiting question at once
+     *
+     * @param Closure(Job): void $changed
+     */
+    public function useChanged(Closure $changed): void {
+        $this->changed = $changed;
+    }
+
+    private function told(Job $job): void {
+        if ($this->changed !== null) {
+            try {
+                ($this->changed)($job);
+            } catch (\Throwable) {
+                // the list of an app is a view
+            }
+        }
+    }
+
     /** @var (Closure(string, string, list<string>): void)|null takes the mark «handed to a person» off tabs */
     private ?Closure $release = null;
 
@@ -140,6 +162,7 @@ final class JobQuestions {
             }
         }
         $this->logger->info('Job asked a person', ['job' => $job->id, 'question' => $question->id]);
+        $this->told($job);
         return $this->questions->find($question->id) ?? $question;
     }
 
@@ -251,6 +274,7 @@ final class JobQuestions {
     }
 
     private function mark(Job $job, JobQuestion $question, string $mark): void {
+        $this->told($job);
         if ($question->tabs !== [] && $this->release !== null) {
             try {
                 ($this->release)($question->profile, 'job:' . $job->id, $question->tabs);

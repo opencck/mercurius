@@ -94,7 +94,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var bool $importFailed
  * @var array{dir: string, commit: string}|null $imported
  * @var OpenCCK\Infrastructure\Repository\PostgresImprovementRepository $improvementRepository
- * @var OpenCCK\Infrastructure\Repository\PostgresJobRepository $jobRepository
+ * @var OpenCCK\App\Job\WatchedJobs $jobRepository
  * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var OpenCCK\Infrastructure\Repository\PostgresPlaceStreamRepository $placeStreams
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectPolicyRepository $projectPolicyStore

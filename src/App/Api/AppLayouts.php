@@ -32,6 +32,21 @@ final class AppLayouts {
         private readonly LoggerInterface $logger,
     ) {}
 
+    private ?AppJobs $jobs = null;
+
+    /** spec: brief/client-app.md#задания-и-службы-в-приложении — a panel of jobs is kept in the layout as `jobs:<context>` */
+    public function useJobs(AppJobs $jobs): void {
+        $this->jobs = $jobs;
+    }
+
+    /** A chat the member reads, or a context of jobs they see. */
+    private function readable(Member $m, string $chat): bool {
+        if (str_starts_with($chat, 'jobs:')) {
+            return $this->jobs?->sees($m, substr($chat, 5)) === true;
+        }
+        return $this->chats->canRead($m, $chat);
+    }
+
     /**
      * The layout of a project (null — chats without a project) and its version; panes of chats the member does not
      * read are left out and named in `dropped`.
@@ -66,7 +81,7 @@ final class AppLayouts {
             if (!is_string($id) || !is_string($chat)) {
                 continue;
             }
-            if ($this->chats->canRead($m, $chat)) {
+            if ($this->readable($m, $chat)) {
                 /** @var mixed $zoom */
                 $zoom = is_array($pane) ? ($pane['zoom'] ?? null) : null;
                 $kept = ['id' => $id, 'chat' => $chat];
@@ -123,7 +138,7 @@ final class AppLayouts {
             if (!is_string($id) || preg_match(self::PANE_ID, $id) !== 1 || isset($ids[$id]) || !is_string($chat) || strlen($chat) > 80) {
                 throw new AppChatError(AppChatError::LAYOUT);
             }
-            if (!$this->chats->canRead($m, $chat)) {
+            if (!$this->readable($m, $chat)) {
                 $this->logger->notice('App layout refused', ['member' => $m->id, 'project' => $project, 'reason' => 'chat']);
                 throw new AppChatError(AppChatError::FORBIDDEN);
             }

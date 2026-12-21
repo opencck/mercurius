@@ -84,7 +84,7 @@ require __DIR__ . '/11-http.php';
  * @var OpenCCK\App\Service\GroupGate $groupGate
  * @var OpenCCK\App\Api\BotLogin|null $botLogin
  * @var OpenCCK\App\Service\HealthService $health
- * @var OpenCCK\Infrastructure\Repository\PostgresJobRepository $jobRepository
+ * @var OpenCCK\App\Job\WatchedJobs $jobRepository
  * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var Monolog\Logger $logger
  * @var OpenCCK\Infrastructure\Config\MemorySettings $memorySettings

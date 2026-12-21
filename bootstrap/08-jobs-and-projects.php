@@ -74,7 +74,8 @@ use Mercurius\Memory\Domain\ContentScreen;
 $agentOwnerZone = new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_OWNER_TIMEZONE') ?? '+03:00');
 $quietRaw = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'QUIET_HOURS') ?? '23-8';
 $quietHours = preg_match('~^(\d{1,2})-(\d{1,2})$~', $quietRaw, $q) === 1 ? [(int) $q[1] % 24, (int) $q[2] % 24] : null;
-$jobRepository = new PostgresJobRepository($db);
+// spec: brief/client-app.md#задания-и-службы-в-приложении — a change of a job is told to the lists of the app
+$jobRepository = new \OpenCCK\App\Job\WatchedJobs(new PostgresJobRepository($db));
 $jobTokens = max(1000, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'JOB_TOKEN_BUDGET') ?? '300000'));
 // spec: brief/scheduler.md#наблюдение-за-страницей — a watched address is read through the guard of internal addresses, as text
 $jobWatchHttp = $webHttp();

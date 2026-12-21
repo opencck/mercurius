@@ -464,6 +464,8 @@ final class AppProtocol {
                 'layout.get' => $this->layoutGet($m, $deviceId, $p),
                 'layout.put' => $this->layoutPut($m, $deviceId, $p),
                 'windows.list', 'windows.put', 'windows.remove' => $this->windowsCall($m, $deviceId, $method, $p),
+                // spec: brief/client-app.md#задания-и-службы-в-приложении
+                'jobs.contexts', 'jobs.list', 'job.act' => $this->jobsCall($m, $deviceId, $method, $p),
                 'sidebar.get' => $this->sidebarGet($m, $deviceId),
                 'sidebar.put' => $this->sidebarPut($m, $deviceId, $p),
                 'commands.list' => ['items' => CommandCatalog::for($m->isAgentOwner())],
@@ -577,6 +579,8 @@ final class AppProtocol {
                 $this->manageReads !== null ? 'manage' : null,
                 // spec: brief/client-app.md#окна-приложения — the windows of the app and the layout of each
                 $this->windows !== null ? 'windows' : null,
+                // spec: brief/client-app.md#задания-и-службы-в-приложении — jobs in a panel of the console and on the page of a project
+                $this->jobs !== null ? 'jobs' : null,
                 // spec: brief/channels.md#зеркало-места — a shared chat in the mirror of its project or apart
                 'mirror',
                 // spec: brief/client-app.md#раздел-модели — the models of the agent for its owner, in tabs
@@ -1657,6 +1661,61 @@ final class AppProtocol {
     private ?AppWindows $windows = null;
 
     /** spec: brief/client-app.md#окна-приложения */
+    private ?AppJobs $jobs = null;
+    /** @var \Closure(int): ?Member|null a member by number, for telling who sees a changed job */
+    private ?\Closure $memberOf = null;
+    /** @var array<int, true> jobs whose change waits to be told */
+    private array $changedJobs = [];
+
+    /**
+     * spec: brief/client-app.md#задания-и-службы-в-приложении
+     *
+     * @param \Closure(int): ?Member $memberOf
+     */
+    public function useJobs(AppJobs $jobs, \Closure $memberOf): void {
+        $this->jobs = $jobs;
+        $this->memberOf = $memberOf;
+    }
+
+    /**
+     * A job changed (a run, a result, a question, an action): the devices of whoever sees it are told `jobs.changed
+     * {job}` once a second at most; a client reads the list of its open panel again.
+     *
+     * spec: brief/client-app.md#задания-и-службы-в-приложении
+     */
+    public function jobChanged(\OpenCCK\Domain\Job\Job $job): void {
+        if ($this->jobs === null || isset($this->changedJobs[$job->id])) {
+            return;
+        }
+        $this->changedJobs[$job->id] = true;
+        \Revolt\EventLoop::delay(1.0, function () use ($job): void {
+            unset($this->changedJobs[$job->id]);
+            $seen = [];
+            foreach ($this->listeners as $key => [$memberId, $notify]) {
+                $seen[$memberId] ??= ($m = $this->memberOf === null ? null : ($this->memberOf)($memberId)) !== null && $this->jobs?->seesJob($m, $job) === true;
+                if ($seen[$memberId] && !$notify('jobs.changed', ['job' => $job->id])) {
+                    unset($this->listeners[$key]);
+                }
+            }
+        });
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function jobsCall(Member $m, int $deviceId, string $method, array $p): array {
+        $jobs = $this->jobs ?? throw new MethodNotFound();
+        if ($method === 'job.act') {
+            $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
+            return $jobs->act($m, self::int($p, 'id', 1), self::string($p, 'action', 20));
+        }
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        return $method === 'jobs.contexts'
+            ? ['items' => $jobs->contexts($m)]
+            : $jobs->list($m, self::string($p, 'context', 40));
+    }
+
     public function useWindows(AppWindows $windows): void {
         $this->windows = $windows;
     }
