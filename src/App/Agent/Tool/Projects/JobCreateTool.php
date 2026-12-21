@@ -68,6 +68,13 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
         ]);
     }
 
+    private ?\OpenCCK\Domain\Repository\JobRunRepository $log = null;
+
+    /** spec: brief/scheduler.md#журнал-запусков-заданий */
+    public function useRunLog(\OpenCCK\Domain\Repository\JobRunRepository $log): void {
+        $this->log = $log;
+    }
+
     /**
      * The options of a job's runs, the same in job_create and job_manage edit.
      *
@@ -82,7 +89,44 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
             'token_budget' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10_000_000, 'description' => t('tool.job_create.token_budget')],
             'message_from' => ['type' => 'string', 'enum' => [\OpenCCK\App\Job\MessageFilter::FROM_MEMBERS, \OpenCCK\App\Job\MessageFilter::FROM_ANY], 'description' => t('tool.job_create.message_from')],
             'message_words' => ['type' => 'string', 'maxLength' => 1000, 'description' => t('tool.job_create.message_words')],
+            // spec: brief/scheduler.md#журнал-запусков-заданий — the jobs of the same project whose last result comes into a run
+            'context_from' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1], 'maxItems' => self::SOURCES_MAX, 'description' => t('tool.job_create.context_from')],
         ];
+    }
+
+    public const SOURCES_MAX = 5;
+
+    /**
+     * The jobs whose last result a job takes: of the same project, not the job itself; [] clears them.
+     *
+     * spec: brief/scheduler.md#журнал-запусков-заданий
+     * ref: references/hermes-agent/cron/jobs.py@e96221fa (context_from) — a job names the jobs whose output it reads;
+     *      here only jobs of its own project, and their results come in as untrusted data
+     *
+     * @param array<string, mixed> $args
+     */
+    public static function applySources(JobRepository $jobs, ?\OpenCCK\Domain\Repository\JobRunRepository $log, \OpenCCK\Domain\Job\Job $job, array $args): ?string {
+        if (!array_key_exists('context_from', $args)) {
+            return null;
+        }
+        if ($log === null) {
+            return t('tool.job_create.context_from_off');
+        }
+        $given = is_array($args['context_from']) ? $args['context_from'] : [];
+        $ids = [];
+        /** @var mixed $id */
+        foreach (array_slice($given, 0, self::SOURCES_MAX) as $id) {
+            if (!is_int($id) || $id < 1 || $id === $job->id) {
+                return t('tool.job_create.context_from_bad');
+            }
+            $source = $jobs->find($id);
+            if ($source === null || $job->projectId === null || $source->projectId !== $job->projectId) {
+                return sprintf(t('tool.job_create.context_from_project'), $id);
+            }
+            $ids[] = $id;
+        }
+        $log->setSources($job->id, $ids);
+        return null;
     }
 
     /**
@@ -236,7 +280,7 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
             // spec: brief/scheduler.md#наблюдение-за-страницей — the job watches the address: the model only when it changed
             $this->jobs->setWatch($job->id, $watch);
         }
-        $options = self::applyRunOptions($this->jobs, $job, $args);
+        $options = self::applyRunOptions($this->jobs, $job, $args) ?? self::applySources($this->jobs, $this->log, $this->jobs->find($job->id) ?? $job, $args);
         if ($options !== null) {
             $this->jobs->setStatus($job->id, \OpenCCK\Domain\Job\Job::DONE);
             return ToolResult::error($options);

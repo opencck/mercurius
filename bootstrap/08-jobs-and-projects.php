@@ -37,6 +37,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository $reasoningEffortStore
  * @var OpenCCK\App\Agent\ContextMemory|null $contextMemory
  * @var Amp\Postgres\PostgresConnectionPool $db
+ * @var OpenCCK\App\Agent\ConversationAudience $audience
  * @var OpenCCK\Infrastructure\Config\MemorySettings $memorySettings
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
  * @var Monolog\Logger $logger
@@ -145,6 +146,19 @@ if ($browserTool !== null && $browserClient !== null) {
     $browserTool->useHanded(static fn(Member $member, string $chat, string $thread): array => $jobQuestions->handed($member, $chat, $thread));
     $jobQuestions->useRelease(static fn(string $profile, string $holder, array $tabs) => \OpenCCK\App\Agent\Tool\Web\BrowserTool::release($browserClient, $profile, $holder, $tabs));
 }
+// spec: brief/scheduler.md#журнал-запусков-заданий — each run kept with its outcome and tokens; a job takes the last
+//       results of the jobs it names; a run of a job of a project searches the runs of the project's jobs
+$jobRuns = new \OpenCCK\Infrastructure\Repository\PostgresJobRunRepository($db);
+$scheduler->useRunLog($jobRuns, 90);
+$jobCreate->useRunLog($jobRuns);
+$jobManage->useRunLog($jobRuns);
+$audience->useJobs(static function (int $jobId) use ($jobRepository): array {
+    $job = $jobRepository->find($jobId);
+    if ($job === null || $job->projectId === null) {
+        return [];
+    }
+    return array_map(static fn(\OpenCCK\Domain\Job\Job $j): int => $j->id, $jobRepository->ofProjects([$job->projectId]));
+});
 $runQueue->useJobQuestions(static fn(Member $member, string $chat, string $thread): string => $jobQuestions->block($member, $chat, $thread));
 // spec: brief/scheduler.md#разрешения-задания — a job run is not asked by a card: what it lacked is one list after the run
 $loop->useScopes(new \OpenCCK\App\Job\JobScopes($conversations, $projectRepository));

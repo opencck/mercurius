@@ -88,6 +88,11 @@ final class PostgresEpisodeRepository implements EpisodeRepository {
             // spec: brief/members.md#несколько-пользователей — the private chats of a former owner stay theirs
             return $scope->hidden === [] ? ['', []] : [' AND c.member_id <> ALL(?::bigint[])', ['{' . implode(',', $scope->hidden) . '}']];
         }
+        if ($scope->prefixes !== []) {
+            // spec: brief/scheduler.md#журнал-запусков-заданий — a run of a job of a project sees the runs of the project's jobs
+            $like = array_map(static fn(string $p): string => '"' . $p . '%"', $scope->prefixes);
+            return [' AND c.messenger = ? AND (c.chat_id = ? OR c.chat_id LIKE ANY(?::text[]))', [(string) $scope->messenger, (string) $scope->chatId, '{' . implode(',', $like) . '}']];
+        }
         return [' AND c.messenger = ? AND c.chat_id = ?', [(string) $scope->messenger, (string) $scope->chatId]];
     }
 

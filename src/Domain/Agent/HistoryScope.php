@@ -15,6 +15,8 @@ final class HistoryScope {
         public readonly ?string $chatId,
         /** @var list<int> members whose conversations are left out of all: former owners */
         public readonly array $hidden = [],
+        /** @var list<string> other chats of the same messenger it sees, by the beginning of their ids */
+        public readonly array $prefixes = [],
     ) {}
 
     /**
@@ -24,8 +26,12 @@ final class HistoryScope {
         return new self(null, null, $hidden);
     }
 
-    public static function chat(string $messenger, string $chatId): self {
-        return new self($messenger, $chatId);
+    /**
+     * @param list<string> $prefixes the beginnings of the ids of other chats of the messenger it sees too: the runs of
+     *        the jobs of a project ("job-12-"); letters, digits, "-" and "_" only
+     */
+    public static function chat(string $messenger, string $chatId, array $prefixes = []): self {
+        return new self($messenger, $chatId, [], array_values(array_filter($prefixes, static fn(string $p): bool => preg_match('/^[A-Za-z0-9_-]{1,64}$/', $p) === 1)));
     }
 
     public function isAll(): bool {
@@ -33,6 +39,20 @@ final class HistoryScope {
     }
 
     public function allows(string $messenger, string $chatId): bool {
-        return $this->messenger === null || ($this->messenger === $messenger && $this->chatId === $chatId);
+        if ($this->messenger === null) {
+            return true;
+        }
+        if ($this->messenger !== $messenger) {
+            return false;
+        }
+        if ($this->chatId === $chatId) {
+            return true;
+        }
+        foreach ($this->prefixes as $prefix) {
+            if (str_starts_with($chatId, $prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

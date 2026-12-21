@@ -27,9 +27,11 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/cron/jobs.py@e96221fa:L2141-L2217 (pause_job, resume_job, trigger_job) — pause, resume and
  *      run now; here resuming counts the next run from now, so a slot missed while paused does not run at once
  */
-final class JobManageTool implements Tool {
+final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside {
     public const NAME = 'job_manage';
-    public const ACTIONS = ['list', 'edit', 'cancel', 'pause', 'resume', 'run_now', 'trust', 'distrust', 'filter', 'model', 'to_project', 'unask'];
+    public const ACTIONS = ['list', 'runs', 'edit', 'cancel', 'pause', 'resume', 'run_now', 'trust', 'distrust', 'filter', 'model', 'to_project', 'unask'];
+    private const RUNS_MAX = 60;
+    private const RUN_RESULT = 300;
     private const PROMPT_MAX = 4000;
 
     public function __construct(
@@ -47,7 +49,7 @@ final class JobManageTool implements Tool {
 
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.job_manage.zadaniya_po_raspisaniyu_action_list')
-            . t('tool.job_manage.edit_about') . ' ' . t('tool.job_manage.pause_priostanovit_resume_vozobnovit_run') . ' ' . t('tool.job_manage.filter_model') . ' ' . t('tool.job_manage.to_project_about') . ' ' . t('tool.job_manage.deliver_about') . ' ' . t('tool.job_manage.unask_about'), [
+            . t('tool.job_manage.edit_about') . ' ' . t('tool.job_manage.pause_priostanovit_resume_vozobnovit_run') . ' ' . t('tool.job_manage.filter_model') . ' ' . t('tool.job_manage.to_project_about') . ' ' . t('tool.job_manage.deliver_about') . ' ' . t('tool.job_manage.unask_about') . ' ' . t('tool.job_manage.runs_about'), [
             'type' => 'object',
             'properties' => [
                 'action' => ['type' => 'string', 'enum' => self::ACTIONS],
@@ -61,6 +63,10 @@ final class JobManageTool implements Tool {
                 // spec: brief/scheduler.md#место-итога-задания
                 'deliver' => ['type' => 'string', 'enum' => ['default', 'here', 'private'], 'description' => t('tool.job_manage.deliver')],
                 'member' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.job_manage.member')],
+                // spec: brief/scheduler.md#журнал-запусков-заданий
+                'from' => ['type' => 'string', 'pattern' => '^\\d{4}-\\d{2}-\\d{2}$', 'description' => t('tool.job_manage.runs_from')],
+                'to' => ['type' => 'string', 'pattern' => '^\\d{4}-\\d{2}-\\d{2}$', 'description' => t('tool.job_manage.runs_to')],
+                'results' => ['type' => 'boolean', 'description' => t('tool.job_manage.runs_results')],
             ] + JobCreateTool::runOptions(),
             'additionalProperties' => false,
         ]);
@@ -71,7 +77,20 @@ final class JobManageTool implements Tool {
         if (Args::string($args, 'action') === 'trust') {
             return DangerClass::Irreversible;
         }
+        if (Args::string($args, 'action') === 'runs') {
+            return DangerClass::Read;
+        }
         return in_array(Args::string($args, 'action') ?? 'list', ['list'], true) && Args::int($args, 'id') === null ? DangerClass::Read : DangerClass::Write;
+    }
+
+    /**
+     * The results of runs are what those runs wrote, and they may have read outside data: asking for them marks the
+     * run. The counts and outcomes are the log's own, made by code.
+     *
+     * spec: brief/scheduler.md#журнал-запусков-заданий
+     */
+    public function readsOutside(array $args): bool {
+        return Args::string($args, 'action') === 'runs' && ($args['results'] ?? false) === true;
     }
 
     public function untrusted(): bool {
@@ -85,20 +104,11 @@ final class JobManageTool implements Tool {
     public function execute(array $args, ToolContext $context): ToolResult {
         $id = Args::int($args, 'id');
         $action = Args::string($args, 'action') ?? ($id === null ? 'list' : 'cancel');
+        if ($action === 'runs') {
+            return $this->runsOf($args, $context);
+        }
         if ($action === 'list') {
-            $list = $this->jobs->list($context->member->isAgentOwner() ? null : $context->member->id);
-            /** @var list<int> $mine the projects the member works with */
-            $mine = [];
-            // spec: brief/scheduler.md#задания-проекта — the jobs of a project are seen by everyone who works with it
-            if (!$context->member->isAgentOwner() && $this->projects !== null) {
-                $mine = array_map(static fn(\OpenCCK\Domain\Project\Project $p): int => $p->id, $this->projects->all(100, $context->member->id));
-                $seen = array_map(static fn(Job $j): int => $j->id, $list);
-                foreach ($this->jobs->ofProjects($mine) as $job) {
-                    if (!in_array($job->id, $seen, true)) {
-                        $list[] = $job;
-                    }
-                }
-            }
+            [$list, $mine] = $this->visible($context->member);
             // spec: brief/scheduler.md#место-итога-задания — the owner of the agent picks the jobs of a member or a project
             $filtered = $this->only($list, $args, $context);
             if (is_string($filtered)) {
@@ -144,6 +154,113 @@ final class JobManageTool implements Tool {
             'model' => $this->model($job, Args::string($args, 'role') ?? 'main'),
             default => ToolResult::error(t('tool.job_manage.neizvestnoe_deystvie') . $action),
         };
+    }
+
+    /**
+     * The jobs a member sees: their own (every job, for the owner of the agent) and those of the projects they work with.
+     *
+     * spec: brief/scheduler.md#задания-проекта — the jobs of a project are seen by everyone who works with it
+     *
+     * @return array{list<Job>, list<int>} the jobs and the projects the member works with
+     */
+    private function visible(\OpenCCK\Domain\Entity\Member $member): array {
+        $list = $this->jobs->list($member->isAgentOwner() ? null : $member->id);
+        $mine = [];
+        if (!$member->isAgentOwner() && $this->projects !== null) {
+            $mine = array_map(static fn(\OpenCCK\Domain\Project\Project $p): int => $p->id, $this->projects->all(100, $member->id));
+            $seen = array_map(static fn(Job $j): int => $j->id, $list);
+            foreach ($this->jobs->ofProjects($mine) as $job) {
+                if (!in_array($job->id, $seen, true)) {
+                    $list[] = $job;
+                }
+            }
+        }
+        return [$list, $mine];
+    }
+
+    private ?\OpenCCK\Domain\Repository\JobRunRepository $log = null;
+
+    /** spec: brief/scheduler.md#журнал-запусков-заданий */
+    public function useRunLog(\OpenCCK\Domain\Repository\JobRunRepository $log): void {
+        $this->log = $log;
+    }
+
+    /**
+     * The runs of the jobs a member sees, one job or all, within days: the counts first — made by code, so a report
+     * does not count by itself — then the runs, newest first; their results only when asked.
+     *
+     * spec: brief/scheduler.md#журнал-запусков-заданий
+     * ref: references/hermes-agent/cron/jobs.py@e96221fa (cron/output/<job>/<time>.md) — hermes keeps the output of each
+     *      run as a file; here a row of the log, with the outcome and the tokens
+     *
+     * @param array<string, mixed> $args
+     */
+    private function runsOf(array $args, ToolContext $context): ToolResult {
+        if ($this->log === null) {
+            return ToolResult::error(t('tool.job_manage.runs_off'));
+        }
+        [$list] = $this->visible($context->member);
+        $id = Args::int($args, 'id');
+        if ($id !== null) {
+            $list = array_values(array_filter($list, static fn(Job $j): bool => $j->id === $id));
+            if ($list === []) {
+                return ToolResult::error(sprintf(t('tool.job_manage.zadaniya_net'), $id));
+            }
+        }
+        $filtered = $this->only($list, $args, $context);
+        if (is_string($filtered)) {
+            return ToolResult::error($filtered);
+        }
+        $list = $filtered;
+        // a run in a project counts the jobs of that project unless it names others: a report of the project does not
+        // see the personal jobs of the one it runs for
+        if ($id === null && trim(Args::string($args, 'project') ?? '') === '' && preg_match('/^project:(\d+)$/', $context->policy->mcpContext ?? '', $m) === 1) {
+            $list = array_values(array_filter($list, static fn(Job $j): bool => $j->projectId === (int) $m[1]));
+        }
+        $zone = $id !== null && $list !== [] ? $this->scheduler->zoneOf($list[0]) : $this->scheduler->zone($context->member->id);
+        try {
+            $from = new DateTimeImmutable((Args::string($args, 'from') ?? 'today') . ' 00:00', $zone);
+            $to = (new DateTimeImmutable((Args::string($args, 'to') ?? Args::string($args, 'from') ?? 'today') . ' 00:00', $zone))->modify('+1 day');
+        } catch (\Exception) {
+            return ToolResult::error(t('tool.job_manage.runs_dates'));
+        }
+        if ($to <= $from) {
+            return ToolResult::error(t('tool.job_manage.runs_dates'));
+        }
+        $titles = [];
+        foreach ($list as $job) {
+            $titles[$job->id] = $job->title;
+        }
+        $runs = $this->log->list(array_keys($titles), $from, $to, 1000);
+        $count = array_count_values(array_map(static fn(\OpenCCK\Domain\Job\JobRun $r): string => $r->outcome, $runs));
+        $of = static fn(string $outcome): int => $count[$outcome] ?? 0;
+        $tokens = array_sum(array_map(static fn(\OpenCCK\Domain\Job\JobRun $r): int => $r->tokens, $runs));
+        $byModel = array_sum(array_map($of, \OpenCCK\Domain\Job\JobRun::BY_MODEL));
+        $lines = [sprintf(
+            t('tool.job_manage.runs_summary'),
+            $from->format('Y-m-d'),
+            $to->modify('-1 day')->format('Y-m-d'),
+            count($runs),
+            $byModel,
+            $of(\OpenCCK\Domain\Job\JobRun::DONE),
+            $of(\OpenCCK\Domain\Job\JobRun::SILENT),
+            $of(\OpenCCK\Domain\Job\JobRun::APPROVAL),
+            $of(\OpenCCK\Domain\Job\JobRun::FAILED),
+            count($runs) - $byModel,
+            $tokens,
+        )];
+        $results = ($args['results'] ?? false) === true;
+        foreach (array_slice($runs, 0, self::RUNS_MAX) as $run) {
+            $line = sprintf(t('tool.job_manage.runs_line'), $run->jobId, $titles[$run->jobId] ?? '', $run->number, $run->startedAt->setTimezone($zone)->format('Y-m-d H:i'), t('job.run.' . $run->outcome), $run->tokens);
+            if ($results && trim($run->result) !== '') {
+                $line .= "\n" . \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::wrap('job:' . $run->jobId, mb_substr(trim($run->result), 0, self::RUN_RESULT));
+            }
+            $lines[] = $line;
+        }
+        if (count($runs) > self::RUNS_MAX) {
+            $lines[] = sprintf(t('tool.job_manage.runs_more'), count($runs) - self::RUNS_MAX);
+        }
+        return ToolResult::ok(implode("\n", $lines));
     }
 
     /** A job is managed by whoever set it, by the owner of the agent, and by those who change its project. */
@@ -295,7 +412,7 @@ final class JobManageTool implements Tool {
         if ($options !== []) {
             // spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания — a check changed after outside data
             //       carries the mark, as a new text does
-            $refused = JobCreateTool::applyRunOptions($this->jobs, $job, $options);
+            $refused = JobCreateTool::applyRunOptions($this->jobs, $job, $options) ?? JobCreateTool::applySources($this->jobs, $this->log, $this->jobs->find($job->id) ?? $job, $options);
             if ($refused !== null) {
                 return ToolResult::error($refused);
             }

@@ -62,6 +62,23 @@ final class ConversationAudience {
         if ($meta === null) {
             return null;
         }
-        return $member->isAgentOwner() && $this->isPrivate($conversationId) ? HistoryScope::all($this->formerAgentOwners === null ? [] : ($this->formerAgentOwners)()) : HistoryScope::chat($meta->messenger, $meta->chatId);
+        if ($member->isAgentOwner() && $this->isPrivate($conversationId)) {
+            return HistoryScope::all($this->formerAgentOwners === null ? [] : ($this->formerAgentOwners)());
+        }
+        // spec: brief/scheduler.md#журнал-запусков-заданий — a run of a job of a project sees the runs of every job of
+        //       that project, so a job finds what another one did; a personal job sees its own runs
+        if ($this->jobsOf !== null && $meta->messenger === 'job' && preg_match('/^job-(\d+)-\d+$/', $meta->chatId, $m) === 1) {
+            $prefixes = array_map(static fn(int $job): string => 'job-' . $job . '-', ($this->jobsOf)((int) $m[1]));
+            return HistoryScope::chat($meta->messenger, $meta->chatId, $prefixes === [] ? ['job-' . $m[1] . '-'] : $prefixes);
+        }
+        return HistoryScope::chat($meta->messenger, $meta->chatId);
+    }
+
+    /** @var (\Closure(int): list<int>)|null the jobs of the project of a job, the job among them; [] — no project */
+    private ?\Closure $jobsOf = null;
+
+    /** @param \Closure(int): list<int> $jobsOf the jobs of the project of a job, the job among them */
+    public function useJobs(\Closure $jobsOf): void {
+        $this->jobsOf = $jobsOf;
     }
 }
