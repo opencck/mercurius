@@ -27,6 +27,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
  * @var OpenCCK\App\Service\DaemonCommands|null $daemonCommands
  * @var OpenCCK\Infrastructure\Browser\BrowserClient|null $browserClient
+ * @var OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository|null $sshKeys
  * @var OpenCCK\Infrastructure\Repository\PostgresMcpServerRepository $mcpServers
  * @var OpenCCK\App\Agent\Tool\Projects\ProjectEditTool $projectEditTool
  * @var 262144|28000000 $a2aFrameMax
@@ -910,6 +911,29 @@ $appManage->useSpend(static function (int $days) use ($db): array {
 });
 $appManage->useModules($serviceModules->states(...));
 $appManage->useKeys($wsApiKeys->active(...), $vault->names(...));
+if ($sshKeys !== null) {
+    $appManage->useSshKeys(static function (\OpenCCK\Domain\Entity\Member $m) use ($sshKeys, $projectRepository): array {
+        $rows = [];
+        $add = static function (int $holder, string $where) use ($sshKeys, &$rows): void {
+            foreach ($sshKeys->of($holder) as $key) {
+                $rows[] = ['name' => $key->name, 'where' => $where, 'fingerprint' => $key->fingerprint, 'passphrase' => $key->passphraseSecret];
+            }
+        };
+        $add($m->id, \Mercurius\I18n\t('manage.ssh_keys.own'));
+        foreach ($projectRepository->all(50, $m->isAgentOwner() ? null : $m->id) as $project) {
+            $level = $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id));
+            $owner = $project->ownerId;
+            if ($owner !== null && $level?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true) {
+                try {
+                    $add(\OpenCCK\Sandbox\Workspace::projectHolder($project->id, $owner), sprintf(\Mercurius\I18n\t('manage.ssh_keys.project'), $project->name));
+                } catch (\Throwable) {
+                    // a project out of the range of holders has no folder of its own
+                }
+            }
+        }
+        return $rows;
+    });
+}
 $appManage->useVersion($version, (string) \OpenCCK\App\Service\CorePrompt::VERSION);
 $appProtocol->useManage($appManage);
 // spec: brief/client-app.md#вход-в-клиентское-приложение — the devices of a member and a code for the next one

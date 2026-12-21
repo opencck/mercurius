@@ -297,6 +297,18 @@ final class AppManage {
         $this->secrets = $secrets;
     }
 
+    /** @var (Closure(Member): list<array{name: string, where: string, fingerprint: string, passphrase: ?string}>)|null */
+    private ?Closure $sshKeys = null;
+
+    /**
+     * spec: brief/servers.md#ключи-ssh-проекта — the member's own keys and those of the projects it manages, side by side
+     *
+     * @param Closure(Member): list<array{name: string, where: string, fingerprint: string, passphrase: ?string}> $keys
+     */
+    public function useSshKeys(Closure $keys): void {
+        $this->sshKeys = $keys;
+    }
+
     public function useVersion(string $application, string $prompt): void {
         $this->version = [$application, $prompt];
     }
@@ -748,6 +760,14 @@ final class AppManage {
                 ]);
             }
             $blocks[] = self::block('secrets', $rows, [self::action('secret_add', '/secret ' . self::VALUE, 'secret')]);
+        }
+        if ($this->sshKeys !== null) {
+            $rows = [];
+            foreach (array_slice(($this->sshKeys)($m), 0, self::ROWS_MAX) as $key) {
+                $rows[] = self::row($key['name'], $key['where'] . ' · ' . $key['fingerprint'] . ($key['passphrase'] === null ? '' : ' · ' . sprintf(t('manage.ssh_keys.passphrase'), $key['passphrase'])));
+            }
+            // keys are made and handed to a project by the agent: the private part never leaves the sandbox
+            $blocks[] = self::block('ssh_keys', $rows);
         }
         return $blocks;
     }

@@ -124,6 +124,10 @@ final class AppManageTest extends TestCase {
             static fn(): array => [['id' => 3, 'member' => 1, 'name' => 'laptop', 'created' => 1, 'used' => null]],
             static fn(Member $m): array => [['name' => 'db-password', 'kind' => 'password']],
         );
+        $manage->useSshKeys(static fn(Member $m): array => [
+            ['name' => 'id_ed25519', 'where' => 'own', 'fingerprint' => 'SHA256:abc', 'passphrase' => null],
+            ['name' => 'deploy', 'where' => 'project LessTalk', 'fingerprint' => 'SHA256:def', 'passphrase' => 'DEPLOY_PASS'],
+        ]);
         $manage->useVersion('1.2.3', '13');
         $this->protocol->useManage($manage);
     }
@@ -257,7 +261,10 @@ final class AppManageTest extends TestCase {
         self::assertSame(['laptop'], array_column(self::rows(self::rows($machines['blocks'])[0]['rows'] ?? null), 'title'), 'a member sees their own machines');
 
         $keys = $this->result($this->vera, 'manage.agent', ['section' => 'keys']);
-        self::assertCount(1, (array) $keys['blocks'], 'the keys of the API are the agent owner\'s');
+        self::assertCount(2, (array) $keys['blocks'], 'the keys of the API are the agent owner\'s');
+        $ssh = self::rows(self::rows($keys['blocks'])[1]['rows'] ?? null);
+        self::assertSame(['id_ed25519', 'deploy'], array_column($ssh, 'title'), 'own keys and those of a project side by side');
+        self::assertStringContainsString('project LessTalk', json_encode($ssh[1] ?? [], JSON_THROW_ON_ERROR));
         self::assertSame(['/secret db-password {value}', '/secret - db-password'], self::commands(self::rows(self::rows($keys['blocks'])[0]['rows'] ?? null)[0]['actions'] ?? null));
 
         foreach (AppManage::AGENT as $section) {
