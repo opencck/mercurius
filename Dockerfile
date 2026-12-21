@@ -6,8 +6,10 @@ FROM php:8.2-cli-bookworm@sha256:2867ae7fa1f7f248b94897c81d9154255526aec97b8493d
 # (spec: brief/network.md#чтение-мест-агентами).
 # No pecl-ev: amphp/postgres over ext-pgsql refuses to run on the ev loop driver.
 # Revolt falls back to its stream_select driver, which is enough at the current load.
+# git and openssh-client: the application reads a remote branch itself to check a grant of a folder of scripts
+# (spec: brief/agent-loop.md#разрешение-на-папку-скриптов).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq-dev libzip-dev libjpeg62-turbo-dev libpng-dev libwebp-dev git unzip \
+    && apt-get install -y --no-install-recommends libpq-dev libzip-dev libjpeg62-turbo-dev libpng-dev libwebp-dev git openssh-client unzip \
     && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install pgsql pcntl sockets zip gd \
     && docker-php-ext-enable opcache \

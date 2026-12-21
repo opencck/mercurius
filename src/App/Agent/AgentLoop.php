@@ -130,6 +130,11 @@ final class AgentLoop {
         $this->compactor?->usePlan($plan);
     }
 
+    /** spec: brief/agent-loop.md#разрешение-на-папку-скриптов */
+    public function useFolders(\OpenCCK\App\Agent\Grants\RepoFolders $folders): void {
+        $this->round->useFolders($folders);
+    }
+
     /** spec: brief/agent-loop.md#разрешения-навсегда — grants of a scope and runs with nobody to ask */
     public function useScopes(RunScopes $scopes): void {
         $this->round->useScopes($scopes);

@@ -181,6 +181,8 @@ final class GrantKeys {
             return sprintf(t('agent.grants.l_in_area'), $m[1], self::label($m[2]));
         }
         return match (true) {
+            // spec: brief/agent-loop.md#разрешение-на-папку-скриптов
+            preg_match('~^folder:(.+)#([^:#]+):([^ ]*)( .+)?$~', $key, $m) === 1 => sprintf(t('agent.grants.folder'), $m[3], $m[1], $m[2]) . (($m[4] ?? '') === '' ? '' : ' (' . trim($m[4]) . ')'),
             preg_match('~^ssh-any:(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.wide_ssh'), $m[1]),
             preg_match('~^ssh(?:-hardline|-sudo)?:v\d+:([^:]+):~', $key, $m) === 1 => sprintf(t('agent.grants.l_ssh'), $m[1]),
             preg_match('~^model-role-any:(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.wide_model'), $m[1]),

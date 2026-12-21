@@ -294,6 +294,7 @@ $a2aServer = null;
 $checkpoints = $sandbox === null ? null : new \OpenCCK\App\Agent\Sandbox\Checkpoints($sandbox, $logger);
 $recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($members, $homeMessenger);
 $sshKeys = null;
+$repoFolders = null;
 if ($sandbox !== null && $checkpoints !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\CheckpointTool($sandbox, $checkpoints));
     $tools->register(new ReadFileTool($sandbox));
@@ -307,6 +308,11 @@ if ($sandbox !== null && $checkpoints !== null) {
     $sshKeys = new \OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository($db);
     $tools->register($gitTool = new \OpenCCK\App\Agent\Tool\Sandbox\GitTool($sandbox, $sandbox, $vault, $agentSettings->toolTimeout, $sshKeys));
     $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\SshKeyTool($sandbox, $sandbox, $sshKeys, $vault));
+    // spec: brief/agent-loop.md#разрешение-на-папку-скриптов — a grant of the scripts of a folder of a repository, checked
+    //       against the remote branch by the application
+    $remoteRepo = new \OpenCCK\App\Agent\Grants\RemoteRepo(logger: $logger);
+    $repoFolders = new \OpenCCK\App\Agent\Grants\RepoFolders($sandbox, $sandbox, $remoteRepo->blob(...), $sshKeys);
+    $runCommandTool->useFolders($repoFolders);
     // spec: brief/agent-loop.md#файлы-между-ядром-песочницей-и-чатом — a file the agent made goes to the chat it was asked in
     // spec: brief/internet.md#между-агентами — in a task of another agent a file goes with the answer
     $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendFileTool($sandbox, $messenger, $conversations, $recipients, static function (int $runId, string $name, string $bytes) use (&$a2aServer): bool {
@@ -493,6 +499,10 @@ $loop = new AgentLoop(
     spend: new SpendGuard($llmCalls, $agentSettings->dailySpendCap, $agentSettings->monthlySpendCap, $logger),
 );
 // spec: brief/agent-loop.md#инструменты — models that answer in prose are told to act through tools
+if ($repoFolders !== null) {
+    $loop->useFolders($repoFolders);
+    $browserTool?->useFolders($repoFolders);
+}
 $loop->useToolUseGuidance(new \OpenCCK\App\Agent\ToolUseGuidance(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_TOOL_USE_GUIDANCE') ?? 'auto'));
 // spec: brief/models.md#усилие-мышления — the effort of a request by its run: the settings are read live, kept five seconds
 $reasoningEffortStore = new \OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository($db);

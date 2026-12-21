@@ -32,7 +32,7 @@ use function Mercurius\I18n\t;
  * spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — navigation, reading, clicks, input, screenshots; acting for the owner only with a
  *       card; profiles keep logins
  */
-final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall, NeedsService, \OpenCCK\App\Agent\Tool\PreparesInConversation, \OpenCCK\App\Agent\Tool\DecidedByMember, \OpenCCK\App\Agent\Tool\LongRunning {
+final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant, ReadsOutside, PreparesCall, NeedsService, \OpenCCK\App\Agent\Tool\PreparesInConversation, \OpenCCK\App\Agent\Tool\DecidedByMember, \OpenCCK\App\Agent\Tool\LongRunning {
     use \OpenCCK\App\Agent\Tool\SecretInheritance;
 
     /** set by the code when the call works in the profiles of another member (a project of theirs); a model cannot set it */
@@ -400,7 +400,27 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         if (trim($source) === '' || !mb_check_encoding($source, 'UTF-8')) {
             return t('tool.browser.script_not_text');
         }
-        return ['site' => $site, 'source' => $source, 'sha256' => hash('sha256', $source)] + $args;
+        unset($args['folder']);
+        // spec: brief/agent-loop.md#разрешение-на-папку-скриптов — a script of a repository may be granted by its folder
+        $folder = $this->folders === null || self::scriptMode($path) !== 'act' ? null : $this->folders->locate($holder, $limits, $path, 'prepare', $cancellation);
+        return ['site' => $site, 'source' => $source, 'sha256' => hash('sha256', $source)] + ($folder === null ? [] : ['folder' => $folder]) + $args;
+    }
+
+    private ?\OpenCCK\App\Agent\Grants\RepoFolders $folders = null;
+
+    /** spec: brief/agent-loop.md#разрешение-на-папку-скриптов */
+    public function useFolders(\OpenCCK\App\Agent\Grants\RepoFolders $folders): void {
+        $this->folders = $folders;
+    }
+
+    /** A script of a folder of a repository on this site, while the file is what the remote branch holds. */
+    public function wideGrant(array $args): ?array {
+        $folder = \OpenCCK\App\Agent\Grants\RepoFolders::given($args['folder'] ?? null);
+        $site = Args::string($args, 'site');
+        if (Args::string($args, 'action') !== 'script' || $folder === null || $site === null || $folder['path'] !== \OpenCCK\App\Agent\Grants\RepoFolders::plain(Args::string($args, 'path') ?? '')) {
+            return null;
+        }
+        return [\OpenCCK\App\Agent\Grants\RepoFolders::key($folder) . ' site:' . $site, \OpenCCK\App\Agent\Grants\RepoFolders::label($folder) . ' — ' . $site];
     }
 
     /** read, act, or null — not a script path. */

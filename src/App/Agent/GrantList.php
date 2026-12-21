@@ -33,10 +33,10 @@ final class GrantList {
     private const WIDEN_FROM = 3;
     /** the longest selector put into the data of a button as it is */
     private const KEY_MAX = 24;
-    private const GROUPS = ['servers', 'secrets', 'http', 'models', 'settings', 'messages', 'scopes', 'other'];
+    private const GROUPS = ['servers', 'secrets', 'http', 'folders', 'models', 'settings', 'messages', 'scopes', 'other'];
     private const ALIASES = [
         'серверы' => 'servers', 'секреты' => 'secrets', 'запросы' => 'http', 'модели' => 'models', 'настройки' => 'settings',
-        'сообщения' => 'messages', 'области' => 'scopes', 'охваты' => 'scopes', 'areas' => 'scopes', 'остальное' => 'other', 'unused' => 'unused', 'неиспользуемые' => 'unused',
+        'сообщения' => 'messages', 'папки' => 'folders', 'области' => 'scopes', 'охваты' => 'scopes', 'areas' => 'scopes', 'остальное' => 'other', 'unused' => 'unused', 'неиспользуемые' => 'unused',
     ];
 
     /** @var Closure(): DateTimeImmutable */
@@ -54,6 +54,8 @@ final class GrantList {
     /** The group a grant is listed in, by its key. */
     public static function group(string $key): string {
         return match (true) {
+            // spec: brief/agent-loop.md#разрешение-на-папку-скриптов — grants of folders of scripts stand apart
+            \OpenCCK\App\Agent\Grants\RepoFolders::isKey($key) => 'folders',
             str_starts_with($key, GrantKeys::SCOPE) || preg_match('~^(job|project):\d+\|~', $key) === 1 => 'scopes',
             preg_match('~^(ssh|ssh-any|ssh-hardline|ssh-sudo|server-add|server-edit|server-remove|file-write|file-write-hardline):~', $key) === 1 => 'servers',
             preg_match('~^(http-secret|git-secret|sql-read|sql-write):~', $key) === 1 => 'secrets',

@@ -315,6 +315,13 @@ final class ToolRound {
         $this->gate->request($this->runs->find($state->run->id) ?? $state->run, $call, $state->member, $decider);
         return false;
     }
+    private ?\OpenCCK\App\Agent\Grants\RepoFolders $folders = null;
+
+    /** spec: brief/agent-loop.md#разрешение-на-папку-скриптов */
+    public function useFolders(\OpenCCK\App\Agent\Grants\RepoFolders $folders): void {
+        $this->folders = $folders;
+    }
+
     /**
      * A saved "always" grant of the member covers this call.
      *
@@ -332,6 +339,17 @@ final class ToolRound {
         //       the run works in; after outside data only a grant the owner gave for that
         $keys = GrantKeys::of($tool, $args, $name)->candidates($name, $this->scopes?->of($run) ?? []);
         $grant = $this->approvals->grantFor($state->member->id, $keys, $run->conversationId, $run->outside !== null);
+        // spec: brief/agent-loop.md#разрешение-на-папку-скриптов — a grant of a folder holds while the script is what the
+        //       remote branch holds; otherwise only the other grants count
+        if ($grant !== null && \OpenCCK\App\Agent\Grants\RepoFolders::isKey($grant->key)) {
+            $holder = $state->policy->holder ?? $state->member->id;
+            $holder = $holder === Tool\Sandbox\SandboxTool::AGENT_OWNERS_AREA && !$state->member->isAgentOwner() ? $state->member->id : $holder;
+            if ($this->folders === null || !$this->folders->callHolds($args, $holder, $state->policy->sandbox, new \Amp\NullCancellation())) {
+                $this->logger->info('Folder grant not used: the script is not what the branch holds', ['run' => $state->run->id, 'tool' => $name, 'grant' => $grant->id]);
+                $others = array_values(array_filter($keys, static fn(string $k): bool => !\OpenCCK\App\Agent\Grants\RepoFolders::isKey($k)));
+                $grant = $this->approvals->grantFor($state->member->id, $others, $run->conversationId, $run->outside !== null);
+            }
+        }
         if ($grant === null) {
             return false;
         }

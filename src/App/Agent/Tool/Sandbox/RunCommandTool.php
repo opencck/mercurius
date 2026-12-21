@@ -28,7 +28,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/mcp_tool_config.py@e96221fa:L199-L246 (_build_safe_env) — a credential reaches a
  *      child process through its own environment only; here per call, by name, after the owner's card
  */
-final class RunCommandTool extends SandboxTool implements GrantKeyed {
+final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant, \OpenCCK\App\Agent\Tool\PreparesCall {
     public const NAME = 'run_command';
 
     /** @param positive-int $defaultTimeout seconds when the model gives none (AGENT_TOOL_TIMEOUT) */
@@ -192,6 +192,60 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed {
 
     public function grantKey(array $args): ?string {
         return self::areaGrant($args, $this->ownGrantKey($args), self::NAME);
+    }
+
+    /** A run of one script of a folder: an interpreter or none, the file, plain arguments — no shell around it. */
+    private const SCRIPT = '~^\s*(?:(?:bash|sh|python3?|node|php|ruby)\s+)?((?:\./)?[A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:sh|py|js|mjs|cjs|php|rb))((?:\s+[A-Za-z0-9_@%+=:,./-]+)*)\s*$~';
+    private ?\OpenCCK\App\Agent\Grants\RepoFolders $folders = null;
+
+    /** spec: brief/agent-loop.md#разрешение-на-папку-скриптов */
+    public function useFolders(\OpenCCK\App\Agent\Grants\RepoFolders $folders): void {
+        $this->folders = $folders;
+    }
+
+    /**
+     * A command that needs a grant and runs one script of a repository gets the repository of that script: the card
+     * offers the grant of its folder, and a saved one is checked against the remote branch.
+     *
+     * spec: brief/agent-loop.md#разрешение-на-папку-скриптов
+     */
+    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, \Amp\Cancellation $cancellation): array {
+        unset($args['folder']);
+        $path = self::scriptOf($args);
+        $limits = $policy->sandbox;
+        if ($this->folders === null || $path === null || $limits === null || self::inAgentOwnersArea($args) || $this->danger($args) !== DangerClass::Irreversible) {
+            return $args;
+        }
+        $holder = $policy->holder ?? $member->id;
+        $holder = $holder === self::AGENT_OWNERS_AREA && !$member->isAgentOwner() ? $member->id : $holder;
+        $folder = $this->folders->locate($holder, $limits, $path, 'prepare', $cancellation);
+        return $folder === null ? $args : $args + ['folder' => $folder];
+    }
+
+    /**
+     * The path of the script a command runs, from the folder of the run; null — not one plain script.
+     *
+     * @param array<string, mixed> $args
+     */
+    public static function scriptOf(array $args): ?string {
+        if (preg_match(self::SCRIPT, Args::string($args, 'command') ?? '', $m) !== 1) {
+            return null;
+        }
+        $cwd = trim(Args::string($args, 'cwd') ?? '');
+        return \OpenCCK\App\Agent\Grants\RepoFolders::plain(($cwd === '' || $cwd === '.' ? '' : rtrim($cwd, '/') . '/') . $m[1]);
+    }
+
+    public function wideGrant(array $args): ?array {
+        $folder = \OpenCCK\App\Agent\Grants\RepoFolders::given($args['folder'] ?? null);
+        if ($folder === null || $folder['path'] !== self::scriptOf($args)) {
+            return null;
+        }
+        $names = array_values(array_unique(self::secretsOf($args)));
+        sort($names);
+        return [
+            \OpenCCK\App\Agent\Grants\RepoFolders::key($folder) . ($names === [] ? '' : ' secrets:' . implode(',', $names)),
+            \OpenCCK\App\Agent\Grants\RepoFolders::label($folder) . ($names === [] ? '' : ' + ' . implode(', ', $names)),
+        ];
     }
 
     public function describe(array $args): string {
