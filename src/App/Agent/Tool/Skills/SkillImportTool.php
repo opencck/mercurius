@@ -131,7 +131,7 @@ final class SkillImportTool implements Tool, ReadsOutside, ChangesSandbox, \Open
         } catch (InvalidArgumentException | SandboxFailure $e) {
             return ToolResult::error($e->getMessage());
         }
-        return ToolResult::ok(sprintf(t('tool.skill_import.done'), $bundle->name, $dir, $bundle->files === [] ? '—' : implode(', ', array_keys($bundle->files)), $findings === [] ? t('skill.import.clean') : self::listed($findings)));
+        return ToolResult::ok(sprintf(t('tool.skill_import.done'), $bundle->name, $dir, $bundle->files === [] ? '—' : implode(', ', array_keys($bundle->files)), $findings === [] ? t('skill.import.clean') : self::listed($findings)) . \OpenCCK\App\Skill\SkillLint::tail($bundle));
     }
 
     /**

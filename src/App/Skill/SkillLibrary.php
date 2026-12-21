@@ -648,13 +648,61 @@ final class SkillLibrary {
             return '';
         }
         $stats = $this->stats($sender, $project, $catalog);
-        $lines = [];
+        $shown = [];
         foreach ($catalog as $name => $skill) {
             if (!($stats[$name]['off'] ?? false)) {
-                $lines[] = sprintf('- %s: %s [%s]', $name, $skill['description'], $skill['where']);
+                $shown[$name] = $skill;
             }
         }
-        return $lines === [] ? '' : t('skill.library.index') . "\n" . implode("\n", $lines);
+        if ($shown === []) {
+            return '';
+        }
+        $bare = self::overBudget($shown, $stats);
+        $lines = [];
+        foreach ($shown as $name => $skill) {
+            $lines[] = isset($bare[$name]) ? sprintf('- %s [%s]', $name, $skill['where']) : sprintf('- %s: %s [%s]', $name, $skill['description'], $skill['where']);
+        }
+        return t('skill.library.index') . "\n" . implode("\n", $lines);
+    }
+
+    /** the characters of the index of skills in the prompt; over them the least opened skills lose their descriptions */
+    public const INDEX_BUDGET = 8000;
+
+    /**
+     * The skills that are named without their description so the index fits INDEX_BUDGET: the least opened first,
+     * the pinned ones last; every name stays.
+     *
+     * spec: brief/skills-mcp.md#постепенное-раскрытие-у-всех-скиллов
+     * ref: docs/claude-code-skills.md:L1086-L1094 (fetched 2026-12-21) — the listing keeps every name and drops the
+     *      descriptions of the skills invoked least
+     *
+     * @param array<string, CatalogSkill> $shown
+     * @param array<string, array{views: int, last: ?int, created: int, pinned: bool, off: bool}> $stats
+     * @return array<string, true>
+     */
+    private static function overBudget(array $shown, array $stats): array {
+        $size = 0;
+        foreach ($shown as $name => $skill) {
+            $size += mb_strlen(sprintf('- %s: %s [%s]', $name, $skill['description'], $skill['where'])) + 1;
+        }
+        if ($size <= self::INDEX_BUDGET) {
+            return [];
+        }
+        $order = array_keys($shown);
+        usort($order, static function (string $a, string $b) use ($stats): int {
+            $x = $stats[$a] ?? null;
+            $y = $stats[$b] ?? null;
+            return [(int) ($x['pinned'] ?? false), $x['last'] ?? 0, $x['views'] ?? 0, $a] <=> [(int) ($y['pinned'] ?? false), $y['last'] ?? 0, $y['views'] ?? 0, $b];
+        });
+        $bare = [];
+        foreach ($order as $name) {
+            if ($size <= self::INDEX_BUDGET) {
+                break;
+            }
+            $size -= mb_strlen($shown[$name]['description']) + 2;
+            $bare[$name] = true;
+        }
+        return $bare;
     }
 
     /** who opens a skill now: the log of a skill of another member's machine names them */

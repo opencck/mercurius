@@ -250,7 +250,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
             return ToolResult::error(t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'));
         }
         $dir = $this->library->write($bundle, ['owner' => $target['owner'], 'dir' => $target['dir'], 'limits' => $limits], $context->cancellation, 'skill_save');
-        return ToolResult::ok(sprintf(t('tool.skill_save.done'), $bundle->name, $dir));
+        return ToolResult::ok(sprintf(t('tool.skill_save.done'), $bundle->name, $dir) . \OpenCCK\App\Skill\SkillLint::tail($bundle));
     }
 
     /**
@@ -275,7 +275,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         } catch (\OpenCCK\App\Machine\MachineFailure $e) {
             return ToolResult::error(SecretMasker::mask($e->getMessage()));
         }
-        return ToolResult::ok(sprintf(t('tool.skill_save.machine_done'), $bundle->name, $machine->name, $machine->id, t($folder === \OpenCCK\App\Machine\MachineSkills::WORK ? 'tool.skill_view.machine_work' : 'tool.skill_view.machine_project')));
+        return ToolResult::ok(sprintf(t('tool.skill_save.machine_done'), $bundle->name, $machine->name, $machine->id, t($folder === \OpenCCK\App\Machine\MachineSkills::WORK ? 'tool.skill_view.machine_work' : 'tool.skill_view.machine_project')) . \OpenCCK\App\Skill\SkillLint::tail($bundle));
     }
 
     /**

@@ -35,6 +35,11 @@ final class SkillViewTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
         private readonly ?Closure $projectsOf = null,
     ) {}
 
+    /** files of a skill named after its text; more are counted */
+    private const FILES_SHOWN = 50;
+    /** @var array<string, string> run:name:file => the sum of the text given in that run */
+    private array $given = [];
+
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.skill_view.about'), [
             'type' => 'object',
@@ -114,7 +119,9 @@ final class SkillViewTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
             }
             return ToolResult::error($path === null ? sprintf(t('tool.skill_view.aktivnogo_skilla_net'), $name) : sprintf(t('tool.skill_view.no_file'), $name, $path));
         }
-        $text = $skill['files'] === [] ? $skill['text'] : $skill['text'] . sprintf(t('tool.skill_view.files_list'), implode("\n", array_map(static fn(string $p): string => '- ' . $p, $skill['files'])));
+        $files = array_slice($skill['files'], 0, self::FILES_SHOWN);
+        $more = count($skill['files']) - count($files);
+        $text = $files === [] ? $skill['text'] : $skill['text'] . sprintf(t('tool.skill_view.files_list'), implode("\n", array_map(static fn(string $p): string => '- ' . $p, $files)) . ($more > 0 ? "\n" . sprintf(t('tool.skill_view.files_more'), $more) : ''));
         if ($path === null && $skill['machine'] !== null) {
             // spec: brief/skills-mcp.md#раскрытие-по-проводу — where the skill lies on the machine, by its folder, never the full path
             $m = $skill['machine'];
@@ -122,6 +129,18 @@ final class SkillViewTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
         } elseif ($path === null && $skill['dir'] !== null && $skill['owner'] !== null) {
             $here = self::inContextFolder($skill['dir'], $skill['owner'], \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context));
             $text .= $here === null ? t('tool.skill_view.change_elsewhere') : sprintf(t('tool.skill_view.change_here'), $here . '/SKILL.md', $here . '/SKILL.md');
+        }
+        // spec: brief/skills-mcp.md#постепенное-раскрытие-у-всех-скиллов — the same text again in one run is not given twice
+        // ref: references/hermes-agent/tools/skills_tool.py@e96221fa:L779-L800 (_skill_view_with_bump) — a view
+        //      byte-identical to one already served returns a short stub
+        $seen = $context->runId . ':' . $name . ':' . ($path ?? '');
+        $sum = hash('sha256', $text);
+        if (($this->given[$seen] ?? null) === $sum) {
+            return ToolResult::ok(sprintf(t('tool.skill_view.unchanged'), $name));
+        }
+        $this->given[$seen] = $sum;
+        if (count($this->given) > 1000) {
+            $this->given = array_slice($this->given, -500, null, true);
         }
         return ToolResult::ok($text);
     }
