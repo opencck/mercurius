@@ -838,8 +838,9 @@ final class AppProtocolTest extends TestCase {
         self::assertContains('windows.changed', $told);
         // spec: brief/client-app.md#задания-и-службы-в-приложении — a panel of jobs is a tab the window keeps
         $own = 'jobs:member:' . $this->vera->id;
-        $jobs = $this->result($this->vera, 'windows.put', ['window' => ['id' => 'w4', 'view' => 'console', 'chats' => [$own, 'jobs:global']]]);
-        self::assertSame([$own], is_array($jobs['window'] ?? null) ? $jobs['window']['chats'] ?? null : null, 'a context of jobs one does not see is not kept');
+        $machines = 'machines:member:' . $this->vera->id;
+        $jobs = $this->result($this->vera, 'windows.put', ['window' => ['id' => 'w4', 'view' => 'console', 'chats' => [$own, 'jobs:global', $machines]]]);
+        self::assertSame([$own, $machines], is_array($jobs['window'] ?? null) ? $jobs['window']['chats'] ?? null : null, 'a context of jobs one does not see is not kept; a panel of machines is kept');
         $this->call($this->vera, 'windows.remove', ['id' => 'w4']);
         $this->call($this->vera, 'windows.put', ['window' => ['id' => 'main', 'view' => 'chat']]);
         self::assertSame(['main', 'w2'], array_column(self::items($this->result($this->vera, 'windows.list')), 'id'), 'the first window first');

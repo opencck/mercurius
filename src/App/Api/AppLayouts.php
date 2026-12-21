@@ -45,12 +45,12 @@ final class AppLayouts {
     }
 
     /**
-     * A chat the member reads, or a panel of a context they see: jobs, daemons, skills, MCP, subagents or browser tabs of it.
+     * A chat the member reads, or a panel of a context they see: jobs, daemons, skills, MCP, subagents, browser tabs or machines of it.
      *
      * spec: brief/client-app.md#задания-и-службы-в-приложении
      */
     private function readable(Member $m, string $chat): bool {
-        if (preg_match('/^(jobs|daemons|skills|mcp|subagents|browser):((?:member|project):\d{1,10}|global)$/D', $chat, $p) === 1) {
+        if (preg_match('/^(jobs|daemons|skills|mcp|subagents|browser|machines):((?:member|project):\d{1,10}|global)$/D', $chat, $p) === 1) {
             return $this->jobs !== null && ($this->jobs)($m, $p[2]);
         }
         return $this->chats->canRead($m, $chat);
