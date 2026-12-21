@@ -131,8 +131,8 @@ final class DaemonEndpoint {
         if (!$this->admit($daemon->id, $limits['callsPerMinute'])) {
             return self::error(sprintf(t('daemon.entry.too_often'), $limits['callsPerMinute']));
         }
-        $owner = ($this->ownerOf)($daemon->context);
-        if ($owner === null) {
+        $contextOwner = ($this->ownerOf)($daemon->context);
+        if ($contextOwner === null) {
             return self::error(t('daemon.no_folder'));
         }
         /** @var mixed $args */
@@ -142,7 +142,7 @@ final class DaemonEndpoint {
                 'message' => $this->message($daemon, self::text($params, 'text')),
                 'ask' => $this->ask($daemon, self::text($params, 'text'), self::number($params, 'minutes', 30)),
                 'answer' => $this->answer($daemon, self::number($params, 'question', 0)),
-                'browser' => $this->browser($daemon, $owner, is_array($args) ? $args : []),
+                'browser' => $this->browser($daemon, $contextOwner, is_array($args) ? $args : []),
                 default => $this->step($daemon, self::text($params, 'prompt', self::PROMPT_MAX), self::number($params, 'max_tokens', 1000), $limits['tokensPerDay']),
             };
         } catch (Throwable $e) {
@@ -214,22 +214,22 @@ final class DaemonEndpoint {
      * @param array<array-key, mixed> $args
      * @return array<string, mixed>
      */
-    private function browser(Daemon $daemon, Member $owner, array $args): array {
+    private function browser(Daemon $daemon, Member $contextOwner, array $args): array {
         $tool = $this->browser;
-        $policy = ($this->policyOf)($daemon->context, $owner);
+        $policy = ($this->policyOf)($daemon->context, $contextOwner);
         if ($tool === null || $policy === null || $this->conversationOf === null) {
             return self::error(t('daemon.entry.no_browser'));
         }
         /** @var array<string, mixed> $args */
-        $context = new ToolContext(0, ($this->conversationOf)($daemon), $owner, new NullCancellation(), $policy);
+        $context = new ToolContext(0, ($this->conversationOf)($daemon), $contextOwner, new NullCancellation(), $policy);
         if ($tool instanceof PreparesCall) {
-            $prepared = $tool->prepare($args, $owner, $policy, new NullCancellation());
+            $prepared = $tool->prepare($args, $contextOwner, $policy, new NullCancellation());
             if (is_string($prepared)) {
                 return self::error($prepared);
             }
             $args = $prepared;
         }
-        if ($tool->danger($args) === DangerClass::Irreversible && !$this->granted($daemon, $owner, $tool, $args)) {
+        if ($tool->danger($args) === DangerClass::Irreversible && !$this->granted($daemon, $contextOwner, $tool, $args)) {
             return self::error(t('daemon.entry.lacking'));
         }
         $result = $tool->execute($args, $context);
@@ -242,16 +242,16 @@ final class DaemonEndpoint {
      *
      * @param array<string, mixed> $args
      */
-    private function granted(Daemon $daemon, Member $owner, Tool $tool, array $args): bool {
+    private function granted(Daemon $daemon, Member $contextOwner, Tool $tool, array $args): bool {
         $scope = 'daemon:' . $daemon->id;
         $keys = GrantKeys::of($tool, $args, 'browser');
-        $grant = $this->approvals->grantFor($owner->id, $keys->candidates('browser', [$scope]), null, !($this->checked)($daemon));
+        $grant = $this->approvals->grantFor($contextOwner->id, $keys->candidates('browser', [$scope]), null, !($this->checked)($daemon));
         if ($grant !== null) {
             $this->approvals->useGrant($grant->id);
             return true;
         }
         $label = SecretMasker::mask($tool instanceof GrantKeyed ? $tool->describe($args) : 'browser');
-        $this->approvals->noteNeed($scope, $owner->id, $keys->exact, mb_substr($label, 0, 300));
+        $this->approvals->noteNeed($scope, $contextOwner->id, $keys->exact, mb_substr($label, 0, 300));
         ($this->lacking)($scope, sprintf('«%s»', $daemon->name));
         return false;
     }

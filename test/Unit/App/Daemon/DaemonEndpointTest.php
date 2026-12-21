@@ -33,7 +33,7 @@ final class DaemonEndpointTest extends AsyncTestCase {
     private InMemoryApprovalRepository $approvals;
     private FakeKeyedTool $browser;
     private Daemon $daemon;
-    private Member $owner;
+    private Member $contextOwner;
     private bool $checked = true;
     /** @var list<string> */
     private array $lacked = [];
@@ -45,7 +45,7 @@ final class DaemonEndpointTest extends AsyncTestCase {
         $this->messenger = new FakeMessenger();
         $this->approvals = new InMemoryApprovalRepository();
         $this->browser = new FakeKeyedTool('browser', 'browser-script:hh.ru:abc');
-        $this->owner = new Member(7, MemberType::Human, Role::user(), 'Аня');
+        $this->contextOwner = new Member(7, MemberType::Human, Role::user(), 'Аня');
         $made = $this->daemons->create('member:7', 'replies', 'node replies.js', '.', [], true, 'always', 7);
         self::assertNotNull($made);
         $this->daemon = $made;
@@ -59,7 +59,7 @@ final class DaemonEndpointTest extends AsyncTestCase {
             $this->messenger,
             $this->approvals,
             fn(int $holder, string $name): ?Daemon => $holder === 7 && $name === 'replies' ? $this->daemon : null,
-            fn(string $context): Member => $this->owner,
+            fn(string $context): Member => $this->contextOwner,
             static fn(string $context): array => ['chatId' => '7', 'threadId' => null],
             static fn(string $context, Member $m): MemberPolicy => new MemberPolicy(null, new RunLimits(30, 100, 9, 1), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true),
             fn(Daemon $d): bool => $this->checked,
@@ -93,12 +93,12 @@ final class DaemonEndpointTest extends AsyncTestCase {
         self::assertSame('open', $endpoint->handle(7, 'replies', 'answer', ['question' => $id])['status'] ?? null);
 
         $message = $this->questions->questions[$id]['message'];
-        $stranger = new Member(9, MemberType::Human, Role::user(), 'Чужой');
-        self::assertFalse($endpoint->answered(self::reply('кот', $message), $stranger), 'only who may answer');
-        self::assertTrue($endpoint->answered(self::reply('кот', $message), $this->owner));
+        $outsider = new Member(9, MemberType::Human, Role::user(), 'Чужой');
+        self::assertFalse($endpoint->answered(self::reply('кот', $message), $outsider), 'only who may answer');
+        self::assertTrue($endpoint->answered(self::reply('кот', $message), $this->contextOwner));
         $read = $endpoint->handle(7, 'replies', 'answer', ['question' => $id]);
         self::assertSame(['ok' => true, 'status' => 'answered', 'answer' => 'кот'], $read);
-        self::assertFalse($endpoint->answered(self::reply('ещё', $message), $this->owner), 'answered once');
+        self::assertFalse($endpoint->answered(self::reply('ещё', $message), $this->contextOwner), 'answered once');
     }
 
     public function testAnIrreversibleActionNeedsAGrantOfTheDaemonAndItsFilesChecked(): void {

@@ -148,7 +148,7 @@ final class DaemonSupervisorTest extends AsyncTestCase {
         $tool = new DaemonTool($this->daemons, $this->supervisor, $projects, $runs);
         $limits = new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4);
         $inProject = static fn(Member $m, int $run = 0): ToolContext => new ToolContext($run, 1, $m, new NullCancellation(), (new MemberPolicy(null, new RunLimits(30, 100, 9, 1), $limits, true))->withMcpContext('project:' . $project->id, true));
-        $owner = new Member(7, MemberType::Human, Role::user(), 'Аня');
+        $anya = new Member(7, MemberType::Human, Role::user(), 'Аня');
         $reader = new Member(8, MemberType::Human, Role::user(), 'Боб');
         $args = ['action' => 'create', 'name' => 'queue', 'command' => 'node queue.js'];
 
@@ -156,14 +156,14 @@ final class DaemonSupervisorTest extends AsyncTestCase {
         self::assertSame(DangerClass::Write, $tool->danger(['action' => 'restart', 'name' => 'queue']));
         self::assertNotSame($tool->grantKey($args), $tool->grantKey(['command' => 'node other.js'] + $args), 'a grant is for this very command');
         self::assertTrue($tool->execute($args, $inProject($reader))->isError, 'a reader of the project makes none');
-        $made = $tool->execute($args, $inProject($owner));
+        $made = $tool->execute($args, $inProject($anya));
         self::assertFalse($made->isError, $made->content);
         self::assertSame('project:' . $project->id, $this->daemons->list(null)[0]->context ?? null);
         self::assertStringContainsString('queue', $tool->execute(['action' => 'list'], $inProject($reader))->content, 'a reader sees them');
 
         $run = $runs->start(1, 7, 'm', new RunLimits(30, 100, 9, 1), null, 'web_read');
         self::assertNotNull($run);
-        self::assertTrue($tool->execute(['action' => 'create', 'name' => 'other', 'command' => 'x'], $inProject($owner, $run->id))->isError, 'outside data makes no daemon');
+        self::assertTrue($tool->execute(['action' => 'create', 'name' => 'other', 'command' => 'x'], $inProject($anya, $run->id))->isError, 'outside data makes no daemon');
         self::assertTrue($tool->readsOutside(['action' => 'log', 'name' => 'queue']));
     }
 

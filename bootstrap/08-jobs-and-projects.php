@@ -275,8 +275,8 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
         }
         if (preg_match('/^project:(\d+)$/D', $context, $m) === 1) {
             $project = $projectRepository->find((int) $m[1]);
-            $owner = $project->ownerId ?? $agentOwnerDirectory->member()?->id;
-            return $owner === null ? null : $members->find($owner);
+            $contextOwner = $project->ownerId ?? $agentOwnerDirectory->member()?->id;
+            return $contextOwner === null ? null : $members->find($contextOwner);
         }
         return $agentOwnerDirectory->member();
     };
@@ -294,16 +294,16 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
             return $context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL ? 0 : null;
         },
         static function (string $context) use ($daemonOwner, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
-            $owner = $daemonOwner($context);
-            return $owner === null ? null : $policies->forMember($owner)->sandbox;
+            $contextOwner = $daemonOwner($context);
+            return $contextOwner === null ? null : $policies->forMember($contextOwner)->sandbox;
         },
         static fn(string $name, string $context): ?string => $mcpSecrets->value($name, $context),
         static function (\OpenCCK\Domain\Daemon\Daemon $daemon, string $text) use ($daemonOwner, $members, $personalPlace): void {
             $told = [];
-            foreach ([$daemon->createdBy === null ? null : $members->find($daemon->createdBy), $daemonOwner($daemon->context)] as $who) {
-                if ($who !== null && !isset($told[$who->id])) {
-                    $told[$who->id] = true;
-                    $personalPlace->tell($who, $text);
+            foreach ([$daemon->createdBy === null ? null : $members->find($daemon->createdBy), $daemonOwner($daemon->context)] as $recipient) {
+                if ($recipient !== null && !isset($told[$recipient->id])) {
+                    $told[$recipient->id] = true;
+                    $personalPlace->tell($recipient, $text);
                 }
             }
         },
@@ -328,8 +328,8 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
                 return ['chatId' => $topic['chatId'], 'threadId' => $topic['threadId'] === '' ? null : $topic['threadId']];
             }
         }
-        $owner = $daemonOwner($context);
-        $chat = $owner === null ? null : (\OpenCCK\App\Service\HomeMessenger::personChat($members, $owner->id, $homeMessenger)[1] ?? null);
+        $contextOwner = $daemonOwner($context);
+        $chat = $contextOwner === null ? null : (\OpenCCK\App\Service\HomeMessenger::personChat($members, $contextOwner->id, $homeMessenger)[1] ?? null);
         return $chat === null ? null : ['chatId' => $chat, 'threadId' => null];
     };
     $daemonEndpoint = new \OpenCCK\App\Daemon\DaemonEndpoint(
@@ -356,7 +356,7 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
         },
         $daemonOwner,
         $daemonPlace,
-        static fn(string $context, \OpenCCK\Domain\Entity\Member $owner): \OpenCCK\Domain\Agent\MemberPolicy => $policies->forMember($owner)->withMcpContext($context, true),
+        static fn(string $context, \OpenCCK\Domain\Entity\Member $contextOwner): \OpenCCK\Domain\Agent\MemberPolicy => $policies->forMember($contextOwner)->withMcpContext($context, true),
         $daemonSupervisor->checked(...),
         static function (string $scope, string $title) use ($approvals): void {
             $approvals->afterRun(false, $scope, $title);
@@ -379,8 +379,8 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
         $logger,
         $browserTool,
         static function (\OpenCCK\Domain\Daemon\Daemon $daemon) use ($conversations, $projectRepository, $daemonOwner): int {
-            $owner = $daemonOwner($daemon->context);
-            $conversation = $conversations->openConversation($owner->id ?? 0, 'daemon', 'daemon-' . $daemon->id);
+            $contextOwner = $daemonOwner($daemon->context);
+            $conversation = $conversations->openConversation($contextOwner->id ?? 0, 'daemon', 'daemon-' . $daemon->id);
             if (preg_match('/^project:(\d+)$/D', $daemon->context, $m) === 1) {
                 // the tabs and profile of a daemon of a project are the project's, as in a chat of it
                 $projectRepository->activate('daemon', 'daemon-' . $daemon->id, (int) $m[1]);

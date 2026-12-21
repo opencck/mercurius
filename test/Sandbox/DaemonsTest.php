@@ -38,8 +38,8 @@ final class DaemonsTest extends SandboxTestCase {
         self::assertStringContainsString('tick:' . $this->workspace->uid(911) . ':v1:', $log);
         self::assertStringContainsString('.mercurius/daemons/echoer.sock', $log);
         self::assertTrue($this->daemons->list(911)[0]['running'] ?? false);
-        $owner = $this->sh(911, 'stat -c %u .mercurius/daemons/echoer.log')->stdout;
-        self::assertSame((string) $this->workspace->uid(911), trim($owner), 'the log is the user\'s own file');
+        $logOwner = $this->sh(911, 'stat -c %u .mercurius/daemons/echoer.log')->stdout;
+        self::assertSame((string) $this->workspace->uid(911), trim($logOwner), 'the log is the user\'s own file');
         self::assertStringNotContainsString('v1', $this->sh(912, 'ps -eo args 2>/dev/null || true')->stdout, 'the secret is not in the arguments');
     }
 
@@ -81,16 +81,16 @@ final class DaemonsTest extends SandboxTestCase {
         $entrance = new \OpenCCK\Sandbox\DaemonEntrance($this->daemons->rootOf(...));
         $this->daemons->useEntrance($entrance);
         $ask = 'python3 -c \'import os,socket;s=socket.socket(socket.AF_UNIX);s.connect(os.environ["MERCURIUS_ENTRY"]);s.sendall(b"{\\"method\\":\\"message\\",\\"params\\":{\\"text\\":\\"hi\\"}}\\n");print(s.recv(4096).decode())\'';
-        $this->daemons->start(918, self::limits(), 'asker', $ask . '; sleep 30', $this->workspace->home(918), [], 10_000, 0);
+        $this->daemons->start(918, self::limits(), 'questioner', $ask . '; sleep 30', $this->workspace->home(918), [], 10_000, 0);
         $calls = $entrance->take(5.0);
         $first = $calls[0] ?? null;
         self::assertNotNull($first);
         self::assertSame(918, $first['holder']);
         $entrance->answer($first['id'], ['ok' => true, 'message' => '42']);
         delay(1.0);
-        self::assertStringContainsString('"message":"42"', $this->daemons->tail(918, self::limits(), 'asker', 2000));
+        self::assertStringContainsString('"message":"42"', $this->daemons->tail(918, self::limits(), 'questioner', 2000));
 
-        $path = \OpenCCK\Sandbox\DaemonEntrance::DIR . '/918-asker.sock';
+        $path = \OpenCCK\Sandbox\DaemonEntrance::DIR . '/918-questioner.sock';
         $other = $this->sh(918, 'python3 -c \'import socket;s=socket.socket(socket.AF_UNIX);s.connect("' . $path . '");s.sendall(b"{}\\n");print(s.recv(4096).decode())\'');
         self::assertStringContainsString('not this daemon', $other->stdout, 'a command of the same user is not the daemon');
     }

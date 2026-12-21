@@ -135,14 +135,14 @@ final class JobRunLogTest extends AsyncTestCase {
         $other = $this->projects->create('Другое', 'другое', $this->agentOwner->id);
         $replies = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Отклики', 'Откликнись', 'every:30', null);
         $report = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Отчёт', 'Напиши отчёт за день', 'every:10', $this->now);
-        $stranger = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Чужое', 'Чужое', 'every:30', null);
+        $otherJob = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Чужое', 'Чужое', 'every:30', null);
         $this->jobs->setProject($replies->id, $project->id);
         $this->jobs->setProject($report->id, $project->id);
-        $this->jobs->setProject($stranger->id, $other->id);
+        $this->jobs->setProject($otherJob->id, $other->id);
         $reportJob = $this->jobs->find($report->id);
         self::assertNotNull($reportJob);
 
-        self::assertNotNull(JobCreateTool::applySources($this->jobs, $this->log, $reportJob, ['context_from' => [$stranger->id]]), 'a job of another project is not read');
+        self::assertNotNull(JobCreateTool::applySources($this->jobs, $this->log, $reportJob, ['context_from' => [$otherJob->id]]), 'a job of another project is not read');
         self::assertNotNull(JobCreateTool::applySources($this->jobs, $this->log, $reportJob, ['context_from' => [$report->id]]), 'nor the job itself');
         self::assertNull(JobCreateTool::applySources($this->jobs, $this->log, $reportJob, ['context_from' => [$replies->id]]));
         $this->log->add($replies->id, 7, $project->id, $this->now->modify('-1 hour'), JobRun::DONE, 500, 'Откликнулся на вакансию «Повар».', 9, true);

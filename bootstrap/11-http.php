@@ -922,10 +922,10 @@ if ($sshKeys !== null) {
         $add($m->id, \Mercurius\I18n\t('manage.ssh_keys.own'));
         foreach ($projectRepository->all(50, $m->isAgentOwner() ? null : $m->id) as $project) {
             $level = $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id));
-            $owner = $project->ownerId;
-            if ($owner !== null && $level?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true) {
+            $projectOwner = $project->ownerId;
+            if ($projectOwner !== null && $level?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true) {
                 try {
-                    $add(\OpenCCK\Sandbox\Workspace::projectHolder($project->id, $owner), sprintf(\Mercurius\I18n\t('manage.ssh_keys.project'), $project->name));
+                    $add(\OpenCCK\Sandbox\Workspace::projectHolder($project->id, $projectOwner), sprintf(\Mercurius\I18n\t('manage.ssh_keys.project'), $project->name));
                 } catch (\Throwable) {
                     // a project out of the range of holders has no folder of its own
                 }

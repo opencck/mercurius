@@ -108,8 +108,8 @@ final class AppBrowserTabs {
         if ($p[1] === 'member') {
             return 'p' . $p[2] . '/' . self::PROFILE;
         }
-        $owner = ($this->profileOwner)((int) $p[2]);
-        return $owner === null ? null : 'p' . $owner . '/projects/' . $p[2] . '/' . self::PROFILE;
+        $holder = ($this->profileOwner)((int) $p[2]);
+        return $holder === null ? null : 'p' . $holder . '/projects/' . $p[2] . '/' . self::PROFILE;
     }
 
     /** @return list<array<array-key, mixed>> */
