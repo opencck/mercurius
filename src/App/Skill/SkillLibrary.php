@@ -32,6 +32,9 @@ use function Mercurius\I18n\t;
  * a directory: a built-in one copied into a folder can be changed there; a folder's skill can become a submodule.
  *
  * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files: built-in ones plus the folders of the member and the project
+ *
+ * @phpstan-type CatalogSkill array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int}
+ * @psalm-type CatalogSkill = array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int}
  */
 final class SkillLibrary {
     /** spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the layout of skills */
@@ -72,7 +75,7 @@ final class SkillLibrary {
      */
     public function origin(Member $sender, ?Project $project, string $name, Cancellation $cancellation): ?array {
         $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
-        if ($skill === null || $skill['dir'] === null || $skill['owner'] === null || $this->sandbox === null || !$this->changeable($sender, $project, $skill)) {
+        if ($skill === null || self::onMachine($skill) || $skill['dir'] === null || $skill['owner'] === null || $this->sandbox === null || !$this->changeable($sender, $project, $skill)) {
             return null;
         }
         $limits = ($this->limitsOf)($skill['owner']);
@@ -103,7 +106,7 @@ final class SkillLibrary {
      */
     public function history(Member $sender, ?Project $project, string $name): array {
         $skill = $this->catalog($sender, $project)[$name] ?? null;
-        if ($skill === null || $skill['dir'] === null || $skill['owner'] === null || $this->edits === null) {
+        if ($skill === null || self::onMachine($skill) || $skill['dir'] === null || $skill['owner'] === null || $this->edits === null) {
             return [];
         }
         return $this->edits->forSkill($skill['owner'], $skill['dir'], 20);
@@ -115,6 +118,9 @@ final class SkillLibrary {
      */
     public function rollback(Member $sender, ?Project $project, string $name, int $id, Cancellation $cancellation): ?string {
         $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
+        if ($skill !== null && self::onMachine($skill)) {
+            return sprintf(t('skill.library.on_machine'), $name);
+        }
         $edit = $this->edits?->find($id);
         if ($skill === null || $skill['dir'] === null || $skill['owner'] === null || $edit === null
             || $edit['owner'] !== $skill['owner'] || $edit['dir'] !== $skill['dir']) {
@@ -210,7 +216,7 @@ final class SkillLibrary {
      * ref: references/hermes-agent/agent/curator.py@e96221fa:L234-L235 — a never-active skill is anchored on when it
      *      was made or first seen, so it does not go stale at once nor stay fresh for ever
      *
-     * @param array<string, array{description: string, where: string, dir: ?string, owner: ?int}>|null $catalog
+     * @param array<string, CatalogSkill>|null $catalog
      * @return array<string, array{views: int, last: ?int, created: int, pinned: bool, off: bool}>
      */
     public function stats(Member $sender, ?Project $project, ?array $catalog = null): array {
@@ -220,7 +226,7 @@ final class SkillLibrary {
         $all = $this->usage->stats();
         $out = [];
         foreach ($catalog ?? $this->catalog($sender, $project) as $name => $skill) {
-            $place = self::place($skill['owner'], $skill['dir']);
+            $place = self::placeOf($skill);
             $use = $all[$place][$name] ?? $all[''][$name] ?? null;
             if ($use === null && $place !== self::BUILTIN_PLACE) {
                 try {
@@ -260,7 +266,7 @@ final class SkillLibrary {
         if ($skill === null || $this->usage === null || !$this->changeable($sender, $project, $skill)) {
             return false;
         }
-        $place = self::place($skill['owner'], $skill['dir']);
+        $place = self::placeOf($skill);
         $mark === 'pin' ? $this->usage->pin($place, $name, $on) : $this->usage->turnOff($place, $name, $on);
         $this->changed($project?->id);
         return true;
@@ -301,6 +307,9 @@ final class SkillLibrary {
         $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
         if ($skill === null) {
             return sprintf(t('service.skill_commands.skilla_net_skills_spisok'), $name);
+        }
+        if (self::onMachine($skill)) {
+            return sprintf(t('skill.library.on_machine'), $name);
         }
         if (!$this->changeable($sender, $project, $skill)) {
             return sprintf(t('skill.library.not_yours'), $name);
@@ -375,9 +384,13 @@ final class SkillLibrary {
      *
      * spec: brief/skills-mcp.md#скиллы-в-проекте
      *
-     * @param array{description: string, where: string, dir: ?string, owner: ?int} $skill
+     * @param CatalogSkill $skill
      */
     private function changeable(Member $sender, ?Project $project, array $skill): bool {
+        if (self::onMachine($skill)) {
+            // spec: brief/skills-mcp.md#места-и-порядок — pin and off of a skill of a machine are its holder's
+            return ($skill['holder'] ?? null) === $sender->id;
+        }
         if ($skill['dir'] === null || $skill['owner'] === null) {
             return true;
         }
@@ -405,6 +418,9 @@ final class SkillLibrary {
         $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
         if ($skill === null) {
             throw new \RuntimeException(sprintf(t('service.skill_commands.skilla_net_skills_spisok'), $name));
+        }
+        if (self::onMachine($skill)) {
+            throw new \RuntimeException(sprintf(t('skill.library.on_machine'), $name));
         }
         $mine = ($this->limitsOf)($sender->id);
         if ($this->sandbox === null || $mine === null) {
@@ -445,20 +461,149 @@ final class SkillLibrary {
     /**
      * Every skill the conversation can use, the nearest place winning.
      *
-     * @return array<string, array{description: string, where: string, dir: ?string, owner: ?int}>
+     * @return array<string, CatalogSkill>
      */
-    public function catalog(Member $sender, ?Project $project, ?Cancellation $cancellation = null): array {
+    public function catalog(Member $sender, ?Project $project, ?Cancellation $cancellation = null, bool $withMachines = true): array {
         $found = [];
         foreach ($this->builtin as $name => $bundle) {
             $found[$name] = ['description' => $bundle->description, 'where' => t('skill.library.builtin'), 'dir' => null, 'owner' => null];
         }
-        foreach (array_reverse($this->places($sender, $project)) as $place) {
+        $places = $this->places($sender, $project);
+        // spec: brief/skills-mcp.md#места-и-порядок — the project on a machine → the project → the machine → the member
+        //       (in a project — its owner) → the global ones → the built-in ones
+        $machines = $withMachines && $places !== [] ? $this->machineEntries($sender, $project) : ['work' => [], 'project' => []];
+        foreach (array_reverse($places) as $place) {
             foreach ($this->read($place['owner'], $place['dir'], $cancellation ?? new NullCancellation()) as $name => $description) {
                 $found[$name] = ['description' => $description, 'where' => $place['label'], 'dir' => $place['dir'] . '/' . $name, 'owner' => $place['owner']];
+            }
+            if ($place['dir'] === self::MINE && $place['owner'] !== self::AGENT_OWNERS) {
+                $this->addMachine($found, $machines['work'], $sender);
+            } elseif (str_starts_with($place['dir'], 'projects/')) {
+                $this->addMachine($found, $machines['project'], $sender);
             }
         }
         ksort($found);
         return $found;
+    }
+
+    /**
+     * spec: brief/skills-mcp.md#места-и-порядок — a skill of a machine is not in the folders of the sandbox
+     *
+     * @param CatalogSkill $skill
+     */
+    private static function onMachine(array $skill): bool {
+        return isset($skill['machine']);
+    }
+
+    /**
+     * The key of the place of a skill for its use: built in, the owner and the folder of the skills, or the machine and
+     * the kind of its folder (never its path).
+     *
+     * @param CatalogSkill $skill
+     */
+    private static function placeOf(array $skill): string {
+        if (isset($skill['machine'])) {
+            return 'machine:' . $skill['machine'] . ':' . ($skill['folder'] ?? '');
+        }
+        return self::place($skill['owner'], $skill['dir']);
+    }
+
+    private ?\OpenCCK\Domain\Repository\MachineSkillRepository $machineList = null;
+    private ?\OpenCCK\App\Machine\MachineSkills $machineReader = null;
+    /** @var (Closure(Member, ?Project): list<\OpenCCK\Domain\Machine\Machine>)|null */
+    private ?Closure $machinesOf = null;
+    /** @var array<int, \OpenCCK\Domain\Machine\Machine> the machines of the last catalog: their skills are read from them */
+    private array $machinesSeen = [];
+
+    /**
+     * spec: brief/skills-mcp.md#места-и-порядок — the skills of machines join the catalog
+     *
+     * @param Closure(Member, ?Project): list<\OpenCCK\Domain\Machine\Machine> $machinesOf the machines of a context that are
+     *        active and on the line
+     */
+    public function useMachines(\OpenCCK\Domain\Repository\MachineSkillRepository $list, \OpenCCK\App\Machine\MachineSkills $reader, Closure $machinesOf): void {
+        $this->machineList = $list;
+        $this->machineReader = $reader;
+        $this->machinesOf = $machinesOf;
+    }
+
+    /**
+     * The skills of the machines a member reaches here: of the working folders, and of the folders of this project on
+     * the machines. A machine of a project gives its skills to members with the write level, as the machine itself.
+     *
+     * spec: brief/skills-mcp.md#места-и-порядок
+     *
+     * @return array{work: list<array{machine: \OpenCCK\Domain\Machine\Machine, folder: string, path: string, name: string, description: string}>, project: list<array{machine: \OpenCCK\Domain\Machine\Machine, folder: string, path: string, name: string, description: string}>}
+     */
+    private function machineEntries(Member $sender, ?Project $project): array {
+        $out = ['work' => [], 'project' => []];
+        $list = $this->machineList;
+        if ($this->machinesOf === null || $list === null) {
+            return $out;
+        }
+        $writes = $project === null || $this->levelOf($project, $sender)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+        foreach (($this->machinesOf)($sender, $project) as $machine) {
+            if (!$writes && $machine->memberId !== $sender->id) {
+                continue;
+            }
+            $this->machinesSeen[$machine->id] = $machine;
+            $folders = \OpenCCK\App\Machine\MachineSkills::folders($machine);
+            $projectFolder = $project === null ? null : \OpenCCK\App\Machine\MachineSkills::projectFolder($project->id);
+            foreach ($list->of($machine->id) as $row) {
+                if ($row['state'] !== \OpenCCK\App\Machine\MachineSkills::OK || !isset($folders[$row['folder']])) {
+                    continue;
+                }
+                $kind = match ($row['folder']) {
+                    \OpenCCK\App\Machine\MachineSkills::WORK => 'work',
+                    $projectFolder => 'project',
+                    default => null,
+                };
+                if ($kind !== null) {
+                    $out[$kind][] = ['machine' => $machine, 'folder' => $row['folder'], 'path' => $folders[$row['folder']], 'name' => $row['name'], 'description' => $row['description']];
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Puts the skills of machines of one level into the catalog. A skill of the member's own machine takes the place
+     * of a nearer-lying name; a skill of another member's machine, a built-in name and one name on two machines are
+     * given under the name with the machine (`<name>@m<number>`) and shadow nothing.
+     *
+     * spec: brief/skills-mcp.md#места-и-порядок
+     * ref: docs/claude-code-skills.md:L205-L237 (fetched 2026-12-21) — the skill of an added folder runs under a name
+     *      with a prefix instead of replacing the project's one
+     * ref: references/hermes-agent/agent/skill_utils.py@e96221fa:L452-L463 (pick_skill_candidate) — two different
+     *      skills of one name in one tier are not chosen between
+     *
+     * @param array<string, CatalogSkill> $found
+     * @param list<array{machine: \OpenCCK\Domain\Machine\Machine, folder: string, path: string, name: string, description: string}> $entries
+     */
+    private function addMachine(array &$found, array $entries, Member $sender): void {
+        $byName = [];
+        foreach ($entries as $e) {
+            $byName[$e['name']][] = $e;
+        }
+        foreach ($byName as $name => $group) {
+            foreach ($group as $e) {
+                $machine = $e['machine'];
+                $own = $machine->memberId === $sender->id;
+                $plain = count($group) === 1 && $own && !isset($this->builtin[$name]);
+                $key = $plain ? $name : $name . '@m' . $machine->id;
+                $found[$key] = [
+                    'description' => $e['description'],
+                    'where' => sprintf(t($e['folder'] === \OpenCCK\App\Machine\MachineSkills::WORK ? 'skill.library.machine' : 'skill.library.machine_project'), $machine->name),
+                    'dir' => null,
+                    'owner' => null,
+                    'machine' => $machine->id,
+                    'folder' => $e['folder'],
+                    'path' => $e['path'],
+                    'skill' => $name,
+                    'holder' => $machine->memberId,
+                ];
+            }
+        }
     }
 
     /** The index for the system prompt; empty when there are no skills. */
@@ -466,7 +611,8 @@ final class SkillLibrary {
         if (!$sender->role->may(Permission::Skills)) {
             return '';
         }
-        $catalog = $this->catalog($sender, $project);
+        // spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of machines come with the note of a run, not in the prompt
+        $catalog = $this->catalog($sender, $project, null, false);
         if ($catalog === []) {
             return '';
         }
@@ -484,7 +630,7 @@ final class SkillLibrary {
      * The text of a skill, or one of its files; null when the conversation has no such skill or file. With it — where
      * the skill lies: the sandbox folder (owner) and the path in it (dir); null for a built-in one.
      *
-     * @return array{text: string, files: list<string>, dir: ?string, owner: ?int}|null
+     * @return array{text: string, files: list<string>, dir: ?string, owner: ?int, machine: array{id: int, name: string, folder: string, skill: string}|null}|null
      */
     public function view(Member $sender, ?Project $project, string $name, ?string $file, Cancellation $cancellation): ?array {
         $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
@@ -498,18 +644,22 @@ final class SkillLibrary {
         if ($file === null) {
             // ref: references/hermes-agent/tools/skill_usage.py@e96221fa:L1-L6 — a counter bump is best effort
             try {
-                $this->usage?->touch(self::place($skill['owner'], $skill['dir']), $name);
+                $this->usage?->touch(self::placeOf($skill), $name);
             } catch (Throwable) {
             }
         }
-        return $shown + ['dir' => $skill['dir'], 'owner' => $skill['owner']];
+        $machine = isset($skill['machine']) ? ($this->machinesSeen[$skill['machine']] ?? null) : null;
+        return $shown + ['dir' => $skill['dir'], 'owner' => $skill['owner'], 'machine' => $machine === null ? null : ['id' => $machine->id, 'name' => $machine->name, 'folder' => $skill['folder'] ?? '', 'skill' => $skill['skill'] ?? $name]];
     }
 
     /**
-     * @param array{description: string, where: string, dir: ?string, owner: ?int} $skill
+     * @param CatalogSkill $skill
      * @return array{text: string, files: list<string>}|null
      */
     private function show(array $skill, string $name, ?string $file, Cancellation $cancellation): ?array {
+        if (self::onMachine($skill)) {
+            return $this->showMachine($skill, $file, $cancellation);
+        }
         if ($skill['dir'] === null || $skill['owner'] === null) {
             $bundle = $this->builtin[$name];
             if ($file !== null) {
@@ -549,6 +699,47 @@ final class SkillLibrary {
             }
             return ['text' => $text, 'files' => $files];
         } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * The text or a file of a skill of a machine, read from the machine now and checked as it is read; null — the
+     * machine is gone, the file is not there, or the check refuses it.
+     *
+     * spec: brief/skills-mcp.md#раскрытие-по-проводу — the bytes given to the model are the bytes checked
+     *
+     * @param CatalogSkill $skill
+     * @return array{text: string, files: list<string>}|null
+     */
+    private function showMachine(array $skill, ?string $file, Cancellation $cancellation): ?array {
+        $machine = $this->machinesSeen[$skill['machine'] ?? 0] ?? null;
+        $reader = $this->machineReader;
+        $name = $skill['skill'] ?? '';
+        $folder = $skill['path'] ?? '';
+        if ($machine === null || $reader === null || $name === '' || $folder === '') {
+            return null;
+        }
+        try {
+            if ($file !== null) {
+                if (preg_match('~^(?!\\.)[A-Za-z0-9_-][A-Za-z0-9._-]*(/(?!\\.)[A-Za-z0-9_-][A-Za-z0-9._-]*){0,3}$~', $file) !== 1) {
+                    return null;
+                }
+                $text = $reader->fetch($machine, \OpenCCK\App\Machine\MachineSkills::path($machine, $folder, $name, $file), $cancellation);
+                if (!mb_check_encoding($text, 'UTF-8') || SkillGuard::blocks(SkillGuard::scan(ImportedSkill::fromFiles(['SKILL.md' => "---\nname: x\n---\n", $file => $text], 'machine', '')))) {
+                    $this->logger->warning('A file of a skill of a machine is refused by the check', ['machine' => $machine->id]);
+                    return null;
+                }
+                return ['text' => $text, 'files' => []];
+            }
+            $raw = $reader->fetch($machine, \OpenCCK\App\Machine\MachineSkills::path($machine, $folder, $name), $cancellation);
+            $verdict = \OpenCCK\App\Machine\MachineSkills::check($name, $raw);
+            if ($verdict === null || $verdict['state'] !== \OpenCCK\App\Machine\MachineSkills::OK) {
+                $this->logger->warning('A skill of a machine is refused by the check', ['machine' => $machine->id]);
+                return null;
+            }
+            return ['text' => ImportedSkill::head($raw)['body'], 'files' => $reader->files($machine, $folder, $name, $cancellation)];
+        } catch (\OpenCCK\App\Machine\MachineFailure) {
             return null;
         }
     }

@@ -33,7 +33,6 @@ use function Amp\File\read;
  * the description from what it read and checks the text with SkillGuard. A dangerous or unreadable skill is kept in
  * quarantine: in the list, with the reason, never given to a run.
  *
- * spec: brief/skills-mcp.md#скиллы-машины
  * spec: brief/skills-mcp.md#раскрытие-по-проводу
  * spec: brief/skills-mcp.md#согласие-и-проверка
  * ref: references/hermes-agent/agent/skill_utils.py@e96221fa:L615-L665 (is_quarantined_project_skill) — a skill of a
@@ -252,7 +251,7 @@ final class MachineSkills {
     /** The path of a file of a skill on the machine, with the separator of its system. */
     public static function path(Machine $machine, string $folder, string $name, string $file = 'SKILL.md'): string {
         $sep = $machine->info['os'] === 'windows' ? '\\' : '/';
-        $parts = ['.mercurius', 'skills', $name, ...explode('/', $file)];
+        $parts = ['.mercurius', 'skills', $name, ...array_filter(explode('/', $file), static fn(string $p): bool => $p !== '.' && $p !== '')];
         return rtrim($folder, '\\/') . $sep . implode($sep, $parts);
     }
 
@@ -311,6 +310,41 @@ final class MachineSkills {
         $text = str_replace(['<', '>'], ['‹', '›'], $text);
         $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
         return mb_strlen($text) > self::DESCRIPTION ? mb_substr($text, 0, self::DESCRIPTION - 1) . '…' : $text;
+    }
+
+    /** files of a skill named to the model */
+    private const FILES = 50;
+
+    /**
+     * The files of a skill folder on the machine, two levels down, without hidden names and links: what skill_view
+     * names after the text. Empty when the machine does not answer.
+     *
+     * @return list<string>
+     */
+    public function files(Machine $machine, string $folder, string $name, Cancellation $cancellation): array {
+        $out = [];
+        $queue = [''];
+        while ($queue !== [] && count($out) < self::FILES) {
+            $sub = array_shift($queue);
+            try {
+                $listed = $this->files->list($machine, self::path($machine, $folder, $name, $sub === '' ? '.' : $sub), $cancellation);
+            } catch (MachineFailure) {
+                continue;
+            }
+            foreach ($listed['entries'] as $e) {
+                if (str_starts_with($e['name'], '.') || preg_match('~[\\\\/:]~', $e['name']) === 1) {
+                    continue;
+                }
+                $path = $sub === '' ? $e['name'] : $sub . '/' . $e['name'];
+                if ($e['type'] === 'd' && substr_count($path, '/') < 1 && !in_array($e['name'], ['node_modules', '__pycache__'], true)) {
+                    $queue[] = $path;
+                } elseif ($e['type'] === 'f' && $path !== 'SKILL.md' && count($out) < self::FILES) {
+                    $out[] = $path;
+                }
+            }
+        }
+        sort($out);
+        return $out;
     }
 
     /**

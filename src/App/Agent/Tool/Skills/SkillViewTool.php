@@ -24,7 +24,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/skills_tool.py@e96221fa:L634 (skill_view) — name plus file_path reads a file of
  *      the skill
  */
-final class SkillViewTool implements Tool {
+final class SkillViewTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside {
     public const NAME = 'skill_view';
 
     /** @param Closure(int, ?string, \OpenCCK\Domain\Entity\Member): ?Project $projectOf the project of a conversation: one named, else the active one */
@@ -39,7 +39,7 @@ final class SkillViewTool implements Tool {
         return new ToolDefinition(self::NAME, t('tool.skill_view.about'), [
             'type' => 'object',
             'properties' => [
-                'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 64],
+                'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 80],
                 'project' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.skill.project')],
                 'file_path' => ['type' => 'string', 'maxLength' => 300, 'description' => t('tool.skill_view.file_path')],
                 // spec: brief/skills-mcp.md#скиллы-в-проекте — a member takes a skill of the project or its owner as an archive
@@ -70,6 +70,16 @@ final class SkillViewTool implements Tool {
 
     public function untrusted(): bool {
         return false;
+    }
+
+    /**
+     * A skill of another member's machine is text of their computer: it is always given under the name with the
+     * machine (`<name>@m<number>`), and reading it spends no saved grant of this run.
+     *
+     * spec: brief/skills-mcp.md#согласие-и-проверка — the run that opened a skill of another member's machine is marked
+     */
+    public function readsOutside(array $args): bool {
+        return preg_match('~@m\d+$~', Args::string($args, 'name') ?? '') === 1;
     }
 
     public function timeout(): int {
@@ -105,7 +115,11 @@ final class SkillViewTool implements Tool {
             return ToolResult::error($path === null ? sprintf(t('tool.skill_view.aktivnogo_skilla_net'), $name) : sprintf(t('tool.skill_view.no_file'), $name, $path));
         }
         $text = $skill['files'] === [] ? $skill['text'] : $skill['text'] . sprintf(t('tool.skill_view.files_list'), implode("\n", array_map(static fn(string $p): string => '- ' . $p, $skill['files'])));
-        if ($path === null && $skill['dir'] !== null && $skill['owner'] !== null) {
+        if ($path === null && $skill['machine'] !== null) {
+            // spec: brief/skills-mcp.md#раскрытие-по-проводу — where the skill lies on the machine, by its folder, never the full path
+            $m = $skill['machine'];
+            $text .= sprintf(t('tool.skill_view.on_machine'), $m['name'], $m['id'], t($m['folder'] === \OpenCCK\App\Machine\MachineSkills::WORK ? 'tool.skill_view.machine_work' : 'tool.skill_view.machine_project'), $m['skill']);
+        } elseif ($path === null && $skill['dir'] !== null && $skill['owner'] !== null) {
             $here = self::inContextFolder($skill['dir'], $skill['owner'], \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context));
             $text .= $here === null ? t('tool.skill_view.change_elsewhere') : sprintf(t('tool.skill_view.change_here'), $here . '/SKILL.md', $here . '/SKILL.md');
         }

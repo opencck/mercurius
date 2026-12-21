@@ -40,6 +40,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
  * @var OpenCCK\App\Vault\Vault $vault
  * @var OpenCCK\App\Agent\RunQueue $runQueue
+ * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
  */
 
 $machineRepository = new PostgresMachineRepository($db);
@@ -78,8 +79,14 @@ if ($connectRelease === null) {
 
 // spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of the folders of machines, read by the server itself
 $machineFiles = new \OpenCCK\App\Machine\MachineFiles($machineHub, $logger);
-$machineSkills = new \OpenCCK\App\Machine\MachineSkills(new \OpenCCK\Infrastructure\Repository\PostgresMachineSkillRepository($db), $machineRepository, $machineHub, $machineFiles, $logger);
+$machineSkillList = new \OpenCCK\Infrastructure\Repository\PostgresMachineSkillRepository($db);
+$machineSkills = new \OpenCCK\App\Machine\MachineSkills($machineSkillList, $machineRepository, $machineHub, $machineFiles, $logger);
 $machineCards->useOnActive($machineSkills->soon(...));
+// spec: brief/skills-mcp.md#места-и-порядок — the skills of the machines a run reaches join its catalog
+$skillLibrary->useMachines($machineSkillList, $machineSkills, static fn(\OpenCCK\Domain\Entity\Member $member, ?\OpenCCK\Domain\Project\Project $project): array => array_values(array_filter(
+    $machineRepository->inContext($member->id, $project?->id),
+    static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->status === \OpenCCK\Domain\Machine\Machine::ACTIVE && $machineHub->online($m->id),
+)));
 
 $deviceHandler = null;
 // spec: brief/connections.md#клиент-как-мессенджер-и-устройство — desktop clients (role "chat"); the gateway comes in 11-http
