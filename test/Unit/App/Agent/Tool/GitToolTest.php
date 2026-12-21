@@ -89,6 +89,26 @@ final class GitToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['args' => ['commit', '-m', 'x'], 'ssh_key' => 'deploy'], $this->context())->isError, 'a key only for the network');
     }
 
+    /** spec: brief/servers.md#ключи-ssh-проекта — a run of a project uses the key of the project, a personal one is moved first */
+    public function testARunOfAProjectTakesTheKeyOfTheProject(): void {
+        $keys = new \OpenCCK\Test\Support\InMemorySshKeyRepository();
+        $project = \OpenCCK\Sandbox\Workspace::projectHolder(3, 1);
+        $keys->save(new \OpenCCK\Domain\Ssh\SshKey(1, 'mine', 'SHA256:m', 'ssh-ed25519 MINE'));
+        $keys->save(new \OpenCCK\Domain\Ssh\SshKey($project, 'deploy', 'SHA256:d', 'ssh-ed25519 DEPLOY'));
+        $this->tool();
+        $tool = new GitTool($this->sandbox, $this->sandbox, $this->vault, 120, $keys);
+        $policy = new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true);
+        $inProject = new ToolContext(3, 9, $this->agentOwner, new NullCancellation(), $policy->withMcpContext('project:3', true, $project));
+
+        $result = $tool->execute(['args' => ['pull'], 'ssh_key' => 'deploy'], $inProject);
+        self::assertFalse($result->isError, $result->content);
+        self::assertStringContainsString('exec ' . $project . ' git', implode("\n", $this->sandbox->calls), 'in the folder of the project');
+
+        $personal = $tool->execute(['args' => ['pull'], 'ssh_key' => 'mine'], $inProject);
+        self::assertTrue($personal->isError);
+        self::assertStringContainsString('to_project', $personal->content, 'the way to move it is named');
+    }
+
     public function testWithoutASecretNothingIsAdded(): void {
         $tool = $this->tool();
 

@@ -173,7 +173,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
             }
             $token = $this->vault->reveal($secret, $context->member) ?? $this->widerSecret($secret, $context);
             if ($token === null || $token === '') {
-                return ToolResult::error(sprintf(t('tool.git.no_secret'), $secret));
+                return ToolResult::error(sprintf(t('tool.git.no_secret'), $secret) . ' ' . \OpenCCK\App\Service\SecretCommand::hint($context->policy->mcpContext ?? null, $secret));
             }
             $user = preg_replace('~[\r\n:]~', '', Args::string($args, 'username') ?? 'x-access-token') ?? 'x-access-token';
             $basic = base64_encode($user . ':' . $token);
@@ -194,9 +194,14 @@ final class GitTool extends SandboxTool implements GrantKeyed {
             if ($secret !== null || !in_array($list[0], self::NETWORK, true)) {
                 return ToolResult::error(sprintf(t('tool.git.key_commands'), implode(', ', self::NETWORK)));
             }
-            $key = $this->keys?->find($context->member->id, $keyName);
+            // spec: brief/servers.md#ключи-ssh-проекта — the key of the folder the run works in: the project's in a run of
+            //       a project, else the member's; a personal key is not in a project's folder and is moved there first
+            $holder = SshKeyTool::keysHolder($context, null) ?? $context->member->id;
+            $key = $this->keys?->find($holder, $keyName);
             if ($key === null) {
-                return ToolResult::error(sprintf(t('tool.git.no_key'), $keyName));
+                return ToolResult::error($holder !== $context->member->id && $this->keys?->find($context->member->id, $keyName) !== null
+                    ? sprintf(t('tool.git.key_personal'), $keyName, $keyName)
+                    : sprintf(t('tool.git.no_key'), $keyName));
             }
             $passphrase = $key->passphraseSecret === null ? null : $this->vault->reveal($key->passphraseSecret, $context->member);
             $env['GIT_SSH_COMMAND'] = 'ssh -i "$HOME/.ssh/' . $key->name . '" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=' . ($passphrase === null ? 'yes' : 'no');

@@ -96,8 +96,8 @@ final class AgentStack {
     }
 
     /** The chat with the commands of servers and secrets. */
-    public function useServers(\OpenCCK\App\Service\ServerCommands $servers): void {
-        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->messenger, $this->approvalService, servers: $servers);
+    public function useServers(\OpenCCK\App\Service\ServerCommands $servers, ?\OpenCCK\App\Service\ProjectCommands $projects = null): void {
+        $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->messenger, $this->approvalService, servers: $servers, projects: $projects);
     }
 
     /** The chat where answers to the agent's personal messages go back to who asked. */

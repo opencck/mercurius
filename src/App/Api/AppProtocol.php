@@ -465,7 +465,7 @@ final class AppProtocol {
                 'layout.put' => $this->layoutPut($m, $deviceId, $p),
                 'windows.list', 'windows.put', 'windows.remove' => $this->windowsCall($m, $deviceId, $method, $p),
                 // spec: brief/client-app.md#задания-и-службы-в-приложении
-                'jobs.contexts', 'jobs.list', 'job.act' => $this->jobsCall($m, $deviceId, $method, $p),
+                'jobs.contexts', 'jobs.list', 'jobs.runs', 'job.act' => $this->jobsCall($m, $deviceId, $method, $p),
                 'sidebar.get' => $this->sidebarGet($m, $deviceId),
                 'sidebar.put' => $this->sidebarPut($m, $deviceId, $p),
                 'commands.list' => ['items' => CommandCatalog::for($m->isAgentOwner())],
@@ -581,6 +581,8 @@ final class AppProtocol {
                 $this->windows !== null ? 'windows' : null,
                 // spec: brief/client-app.md#задания-и-службы-в-приложении — jobs in a panel of the console and on the page of a project
                 $this->jobs !== null ? 'jobs' : null,
+                // spec: brief/scheduler.md#журнал-запусков-заданий — the runs of a job under it in the list
+                $this->jobs?->keepsRuns() === true ? 'jobs.runs' : null,
                 // spec: brief/channels.md#зеркало-места — a shared chat in the mirror of its project or apart
                 'mirror',
                 // spec: brief/client-app.md#раздел-модели — the models of the agent for its owner, in tabs
@@ -1711,9 +1713,11 @@ final class AppProtocol {
             return $jobs->act($m, self::int($p, 'id', 1), self::string($p, 'action', 20));
         }
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
-        return $method === 'jobs.contexts'
-            ? ['items' => $jobs->contexts($m)]
-            : $jobs->list($m, self::string($p, 'context', 40));
+        return match ($method) {
+            'jobs.contexts' => ['items' => $jobs->contexts($m)],
+            'jobs.runs' => $jobs->runs($m, self::int($p, 'id', 1)),
+            default => $jobs->list($m, self::string($p, 'context', 40)),
+        };
     }
 
     public function useWindows(AppWindows $windows): void {

@@ -124,6 +124,8 @@ if ($contextMemory !== null) {
 $personalPlace = new \OpenCCK\App\Service\PersonalPlace($messenger, $members, $homeMessenger, $logger);
 $scheduler->useHomeMessenger($homeMessenger);
 $scheduler->useProjects($projectRepository);
+// spec: brief/servers.md#команда-секрета-по-контексту — a missing secret is named with the command of the run's context
+\OpenCCK\App\Service\SecretCommand::useProjects(static fn(int $id): ?string => $projectRepository->find($id)?->name);
 $scheduler->useInbox(static fn(Member $to, string $text): bool => $personalPlace->tell($to, $text));
 $jobText = new ContentScreen(static fn(string $text): bool => SecretMasker::mask($text) !== $text);
 $jobCreate = new JobCreateTool($jobRepository, $conversations, $scheduler, $jobText, $runs, $projectRepository);

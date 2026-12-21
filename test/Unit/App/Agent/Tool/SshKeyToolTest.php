@@ -108,4 +108,43 @@ final class SshKeyToolTest extends AsyncTestCase {
         self::assertSame(["exec 7 rm -f '.ssh/git' '.ssh/git.pub' @. t30"], $this->sandbox->calls);
         self::assertNull($this->keys->find(7, 'git'));
     }
+
+    private function inProject(): ToolContext {
+        $policy = new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true);
+        return new ToolContext(3, 9, $this->member, new NullCancellation(), $policy->withMcpContext('project:3', true, \OpenCCK\Sandbox\Workspace::projectHolder(3, 7)));
+    }
+
+    /** spec: brief/servers.md#ключи-ssh-проекта */
+    public function testARunOfAProjectMakesAndListsTheKeysOfTheProject(): void {
+        $project = \OpenCCK\Sandbox\Workspace::projectHolder(3, 7);
+        $this->sandbox->outcome = new CommandOutcome(0, "KEY\tdeploy\tSHA256:Zm9v\t" . self::PUB . "\n", '', false, false, 1);
+
+        $made = $this->tool()->execute(['action' => 'create', 'name' => 'deploy'], $this->inProject());
+
+        self::assertFalse($made->isError, $made->content);
+        self::assertNotNull($this->keys->find($project, 'deploy'), 'the key is the project\'s');
+        self::assertNull($this->keys->find(7, 'deploy'));
+        self::assertSame($project, SshKeyTool::keysHolder($this->inProject(), null));
+        self::assertSame(7, SshKeyTool::keysHolder($this->inProject(), 'own'));
+        self::assertNull(SshKeyTool::keysHolder($this->context(), 'project'), 'no project outside a project');
+        self::assertSame(DangerClass::Irreversible, $this->tool()->danger(['action' => 'to_project', 'name' => 'deploy']));
+    }
+
+    /** spec: brief/servers.md#ключи-ssh-проекта */
+    public function testAKeyOfTheMemberIsCopiedIntoTheProjectPastTheModel(): void {
+        $project = \OpenCCK\Sandbox\Workspace::projectHolder(3, 7);
+        $this->keys->save(new SshKey(7, 'git', 'SHA256:git', 'ssh-ed25519 GIT'));
+        $this->sandbox->files[7]['.ssh/git'] = "-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n-----END OPENSSH PRIVATE KEY-----\n";
+        $this->sandbox->files[7]['.ssh/git.pub'] = "ssh-ed25519 GIT\n";
+        $this->sandbox->outcomes = [new CommandOutcome(0, '', '', false, false, 1), new CommandOutcome(0, "KEY\tgit\tSHA256:git\tssh-ed25519 GIT\n", '', false, false, 1)];
+
+        $moved = $this->tool()->execute(['action' => 'to_project', 'name' => 'git'], $this->inProject());
+
+        self::assertFalse($moved->isError, $moved->content);
+        self::assertStringNotContainsString('secret', $moved->content, 'the private key never reaches the model');
+        self::assertStringNotContainsString('PRIVATE', implode("\n", $this->sandbox->calls), 'nor the command line');
+        self::assertStringContainsString('exec ' . $project . ' mkdir -p .ssh', implode("\n", $this->sandbox->calls), 'written in the folder of the project');
+        self::assertNotNull($this->keys->find($project, 'git'));
+        self::assertNotNull($this->keys->find(7, 'git'), 'the member keeps their copy');
+    }
 }

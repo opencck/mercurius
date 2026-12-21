@@ -23,6 +23,11 @@ final class ProjectCommands {
 
     public function __construct(private readonly ProjectRepository $projects) {}
 
+    /** The name of the project a chat or topic works in; null — none. */
+    public function activeName(string $messenger, string $chatId, string $threadId = ''): ?string {
+        return $this->projects->active($messenger, $chatId, $threadId)?->name;
+    }
+
     public function list(string $messenger, string $chatId, string $threadId = ''): string {
         $all = $this->projects->all(self::LIST);
         if ($all === []) {

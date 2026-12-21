@@ -199,6 +199,21 @@ final class ServerCommandsTest extends AsyncTestCase {
         self::assertStringContainsString('только в личном чате', implode("\n", $this->stack->messenger->texts('send')));
     }
 
+    /** spec: brief/servers.md#команда-секрета-по-контексту */
+    public function testInAChatOfAProjectTheCommandOfTheProjectIsNamed(): void {
+        $projects = new \OpenCCK\Test\Support\InMemoryProjectRepository();
+        $project = $projects->create('Отклики', 'работа', 1);
+        $projects->activate('telegram', '-100500', $project->id);
+        $projects->activate('telegram', '42', $project->id);
+        $this->stack->useServers(new ServerCommands($this->vault, null, new InMemoryCommandAuditRepository()), new \OpenCCK\App\Service\ProjectCommands($projects));
+
+        $this->stack->sayInGroup('/secret hh-token abc123456789');
+        self::assertStringContainsString('/secret Отклики: <имя> <значение>', implode("\n", $this->stack->messenger->texts('send')));
+
+        $this->stack->say('/secret hh-token abc123456789');
+        self::assertStringContainsString('/secret Отклики: hh-token <значение>', implode("\n", $this->stack->messenger->texts('send')), 'a personal secret saved in a chat of a project names the command of the project');
+    }
+
     public function testWhenTheMessageCannotBeDeletedTheAgentOwnerIsTold(): void {
         $this->stack->messenger->deleteFails = true;
 

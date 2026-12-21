@@ -41,6 +41,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var OpenCCK\App\Agent\Tool\Projects\JobManageTool $jobManage
  * @var OpenCCK\App\Job\JobQuestions $jobQuestions
+ * @var OpenCCK\Infrastructure\Repository\PostgresJobRunRepository $jobRuns
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Service\AccountLinks $accountLinks
  * @var list<string> $connectedMessengers
@@ -577,6 +578,7 @@ $appWindows = new \OpenCCK\App\Api\AppWindows(new \OpenCCK\Infrastructure\Reposi
 $appProtocol->useWindows($appWindows);
 // spec: brief/client-app.md#задания-и-службы-в-приложении — the jobs of a context in the app, live
 $appJobs = new \OpenCCK\App\Api\AppJobs($jobRepository, $scheduler, $jobManage, $projectRepository, $jobQuestions);
+$appJobs->useRunLog($jobRuns);
 $appProtocol->useJobs($appJobs, static fn(int $id): ?\OpenCCK\Domain\Entity\Member => $members->find($id));
 $appLayouts->useJobs($appJobs->sees(...));
 $appWindows->useJobs($appJobs->sees(...));

@@ -466,7 +466,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         if ($host !== $site && !str_ends_with($host, '.' . $site)) {
             throw new RuntimeException(sprintf(t('tool.browser.secret_other_site'), $host === '' ? '—' : $host, $site));
         }
-        return $this->vault->reveal($name, $context->member) ?? $this->widerSecret($name, $context) ?? throw new RuntimeException(sprintf(t('tool.browser.secret_missing'), $name));
+        return $this->vault->reveal($name, $context->member) ?? $this->widerSecret($name, $context) ?? throw new RuntimeException(sprintf(t('tool.browser.secret_missing'), $name) . ' ' . \OpenCCK\App\Service\SecretCommand::hint($context->policy->mcpContext ?? null, $name));
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {

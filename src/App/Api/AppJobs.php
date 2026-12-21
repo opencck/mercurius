@@ -116,6 +116,42 @@ final class AppJobs {
         return ['ok' => !$result->isError, 'text' => $result->content];
     }
 
+    private ?\OpenCCK\Domain\Repository\JobRunRepository $log = null;
+
+    /** spec: brief/scheduler.md#журнал-запусков-заданий */
+    public function useRunLog(\OpenCCK\Domain\Repository\JobRunRepository $log): void {
+        $this->log = $log;
+    }
+
+    public function keepsRuns(): bool {
+        return $this->log !== null;
+    }
+
+    /**
+     * The last runs of a job a member sees, newest first: for a person, so the results are shown as they are.
+     *
+     * spec: brief/scheduler.md#журнал-запусков-заданий
+     *
+     * @return array{items: list<array{number: int, at: string, outcome: string, tokens: int, result: string}>}
+     */
+    public function runs(Member $m, int $id): array {
+        $job = $this->jobs->find($id);
+        if ($job === null || !$this->seesJob($m, $job) || $this->log === null) {
+            throw new AppChatError(AppChatError::NOT_FOUND);
+        }
+        $items = [];
+        foreach ($this->log->list([$job->id], new DateTimeImmutable('-90 days'), new DateTimeImmutable('+1 minute'), 30) as $run) {
+            $items[] = [
+                'number' => $run->number,
+                'at' => $run->startedAt->format(DateTimeImmutable::ATOM),
+                'outcome' => $run->outcome,
+                'tokens' => $run->tokens,
+                'result' => mb_substr(trim($run->result), 0, self::RESULT_MAX),
+            ];
+        }
+        return ['items' => $items];
+    }
+
     /** As job_manage: whoever set it, the owner of the agent, a member of its project with write. */
     private function mayAct(Member $m, Job $job): bool {
         if ($m->isAgentOwner() || $job->memberId === $m->id) {

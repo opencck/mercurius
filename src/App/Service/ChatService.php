@@ -709,10 +709,18 @@ final class ChatService implements MessageHandler {
             $carries = CommandSecrets::secretCarries($argument);
             if (!$member->role->may(Permission::Secrets)) {
                 $this->reply($message, t(self::AGENT_OWNER_ONLY));
-            } elseif (!$message->isPrivateChat) {
-                $this->reply($message, t(self::SECRET_PRIVATE));
             } else {
-                $this->reply($message, $this->servers->secret($member, $argument));
+                // spec: brief/servers.md#команда-секрета-по-контексту — in a chat of a project the command of the project
+                //       comes first: a personal secret is not seen by the runs of the project
+                $project = $this->projects?->activeName($message->messenger, $message->chatId, MessageMeta::topicKey($message));
+                $plain = trim($argument) !== '' && preg_match('~^\s*[^\s:]{1,100}:~u', $argument) !== 1 && !str_starts_with(ltrim($argument), '-') && !str_starts_with(ltrim($argument), 'inherit');
+                if (!$message->isPrivateChat) {
+                    $this->reply($message, t(self::SECRET_PRIVATE) . ($project === null ? '' : "\n" . sprintf(t('secret.command.in_project'), $project, $project)));
+                } else {
+                    $saved = $this->servers->secret($member, $argument);
+                    $name = preg_split('~\s+~', trim($argument))[0] ?? '';
+                    $this->reply($message, $saved . ($project !== null && $plain && $carries ? "\n" . sprintf(t('secret.command.personal_in_project'), $project, $project, $name) : ''));
+                }
             }
             if ($carries && !$this->deleteOnce($message)) {
                 $this->reply($message, t('service.chat.ne_udalos_udalit_soobschenie_s'));

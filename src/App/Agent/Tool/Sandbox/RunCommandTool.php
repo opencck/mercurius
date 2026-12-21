@@ -154,7 +154,7 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed {
                 }
                 $value = $secret($name, $context);
                 if ($value === null || $value === '') {
-                    return ToolResult::error(sprintf(t('tool.run_command.no_secret'), $name));
+                    return ToolResult::error(sprintf(t('tool.run_command.no_secret'), $name) . ' ' . \OpenCCK\App\Service\SecretCommand::hint($context->policy->mcpContext ?? null, $name));
                 }
                 $env[$variable] = $value;
             }

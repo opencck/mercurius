@@ -117,4 +117,19 @@ final class AppJobsTest extends AsyncTestCase {
         self::assertTrue($this->app->act($this->ann, $job->id, 'unask')['ok']);
         self::assertSame('active', $this->app->list($this->ann, 'member:7')['items'][0]['state']);
     }
+
+    /** spec: brief/scheduler.md#журнал-запусков-заданий */
+    public function testTheRunsOfAJobAreReadByWhoeverSeesIt(): void {
+        $log = new \OpenCCK\Test\Support\InMemoryJobRunRepository();
+        $this->app->useRunLog($log);
+        $job = $this->jobs->create($this->ann->id, 'telegram', '7', 'Почта', 'Разбери', 'every:30', new DateTimeImmutable('+30 minutes'));
+        $log->add($job->id, 1, null, new DateTimeImmutable('-1 hour'), \OpenCCK\Domain\Job\JobRun::DONE, 900, 'Разобрал 3 письма.', 1, false);
+        $log->add($job->id, 2, null, new DateTimeImmutable('-30 minutes'), \OpenCCK\Domain\Job\JobRun::SKIPPED, 0, '', null, false);
+
+        $items = $this->app->runs($this->ann, $job->id)['items'];
+        self::assertSame([2, 1], array_column($items, 'number'), 'newest first');
+        self::assertSame('Разобрал 3 письма.', $items[1]['result']);
+        $this->expectException(AppChatError::class);
+        $this->app->runs($this->bob, $job->id);
+    }
 }

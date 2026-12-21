@@ -287,7 +287,7 @@ final class HttpRequestTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
             }
             if ($value === null) {
                 $names = $this->vault === null ? [] : array_column($this->vault->names($context->member), 'name');
-                return ToolResult::error(sprintf(t('tool.http_request.no_secret'), $name, $names === [] ? '—' : implode(', ', $names)));
+                return ToolResult::error(sprintf(t('tool.http_request.no_secret'), $name, $names === [] ? '—' : implode(', ', $names)) . ' ' . \OpenCCK\App\Service\SecretCommand::hint($context->policy->mcpContext ?? null, $name));
             }
             $values[$name] = $value;
         }
