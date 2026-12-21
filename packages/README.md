@@ -45,7 +45,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 | [mercurius-web](https://github.com/opencck/mercurius-web) | [../services/web/](../services/web/) | `4bf8245` | 2026-12-17 | `web` (включён по умолчанию) | Веб-приложение на адресе агента: браузер, PWA (работа без сети), Telegram Mini App без скрипта Telegram, вход через Telegram; статика за непривилегированным nginx, заголовки безопасности ставит ядро |
 | [mercurius-media-video](https://github.com/opencck/mercurius-media-video) | [../services/media-video/](../services/media-video/) | `839b8ad` | 2026-12-09 | `media-video` | ffmpeg за HTTP API: кадры и звук видео, конвертация аудио, монтаж по описанию в JSON |
 | [mercurius-media-docs](https://github.com/opencck/mercurius-media-docs) | [../services/media-docs/](../services/media-docs/) | `5631856` | 2026-12-09 | `media-docs` | Текст docx, pptx, xlsx, odt, PDF, RTF и сборка docx, xlsx, pptx по описанию (Python) |
-| [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `acd5b43` | 2026-12-09 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
+| [mercurius-browser](https://github.com/opencck/mercurius-browser) | [../services/browser/](../services/browser/) | `9be301e` | 2026-12-21 | `browser` | Chromium с окном под puppeteer-core за API на Fastify, проверка адресов |
 | [mercurius-skill-creator](https://github.com/opencck/mercurius-skill-creator) | [../skills/skill-creator/](../skills/skill-creator/) | `c63571b` | 2026-11-21 | — | Встроенный скилл: создание и доработка скиллов агентом |
 | [mercurius-skill-memory-file](https://github.com/opencck/mercurius-skill-memory-file) | [../skills/memory-file/](../skills/memory-file/) | `79c1a72` | 2026-12-09 | — | Встроенный скилл: сжатие и порядок в `MEMORY.md` участника |
 | [mercurius-skill-context-compact](https://github.com/opencck/mercurius-skill-context-compact) | [../skills/context-compact/](../skills/context-compact/) | `abc9f33` | 2026-12-09 | — | Встроенный скилл: шаблон резюме при сжатии беседы ([шаблон пересказа](../brief/agent-loop.md#шаблон-пересказа-скилл-context-compact)) |
@@ -73,6 +73,9 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+- 2026-12-21 — референсы сервиса браузера: `mercurius-browser` `9be301e` (сабмодули browser-harness и browser-use в
+  `references/`, индекс версий; в образ и в проверку кода не входят).
 
 - 2026-12-17 — живой разговор: `mercurius-ui` `71f4aca`, `380fd9f` (режим в поле ввода чата и консоли, озвучка
   ответов), `mercurius-desktop` `f5b32e0`, `mercurius-web` `4bf8245`, `mercurius-i18n` `4fe66b7`, `ead8ed6`, `05f3bd6`

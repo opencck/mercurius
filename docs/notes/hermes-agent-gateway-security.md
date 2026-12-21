@@ -446,6 +446,30 @@ reviewed: 2026-11-16
 - Сеть в песочнице по умолчанию открыта (`docker_network: true`).
 - Квота диска работает только на XFS с pquota — на типичном ext4 лимита нет.
 
+### 6.8. Фоновые процессы
+
+Дополнение 2026-12-21 (читались начало `tools/process_registry.py` и имена функций его спутников).
+
+- **Реестр в памяти процесса** для команд, запущенных `terminal(background=true)`: кольцевой буфер вывода 200 КБ,
+  опрос, журнал, ожидание, остановка; завершённые хранятся 30 минут, всего не больше 64 записей —
+  `references/hermes-agent/tools/process_registry.py@e96221fa:L1-L5, L62-L67` (`MAX_OUTPUT_CHARS`,
+  `FINISHED_TTL_SECONDS`, `MAX_PROCESSES`).
+- **Процесс принадлежит сессии** (`ProcessSession`, L546): идентификаторы задачи и сессии, флаг
+  `notify_on_complete` (L591) — по завершении агент получает уведомление и начинает новый ход, `watch_patterns`
+  (L593) — уведомление по строке вывода, с ограничением частоты (L73–L102): не чаще раза в 15 с, после трёх
+  нарушений и восьми срабатываний за жизнь наблюдение выключается.
+- **Восстановление после падения шлюза** — контрольный файл `processes.json`
+  (`tools/process_registry_checkpoint.py@e96221fa:L21, L85`: `_write_checkpoint`, `recover_from_checkpoint`);
+  процессы на хосте опознаются по pid и времени старта.
+- **Остановка** убивает процесс с потомками и проверяет, кто выжил
+  (`tools/process_registry_termination.py@e96221fa:L133-L163`).
+- **Предел памяти работника** — `_worker_memory_max_bytes` (L129); на Linux процесс может идти в области systemd.
+- **Чего нет:** описанных заранее процессов с автозапуском и перезапуском после падения — процесс живёт, пока его
+  не остановят или пока жива сессия.
+
+**Вывод.** Для [служб песочницы](../../brief/agent-loop.md#службы-песочницы) берём буфер вывода с пределом, предел
+числа, остановку с потомками и запись для восстановления; перезапуск и список служб делаем сами.
+
 ## 7. Браузер
 
 Описание — `references/hermes-agent/website/docs/user-guide/features/browser.md`; код — `references/hermes-agent/tools/browser_*.py` (около 8 тыс. строк, читал выборочно).
@@ -893,7 +917,8 @@ reviewed: 2026-11-16
 **Окружения**
 
 - `tools/environments/base.py` и `docker.py` — фрагменты. `local.py`, `local_env_policy.py`, `ssh.py`, `docker_egress.py` — только имена функций и начала. `modal.py`, `managed_modal.py`, `daytona.py`, `vercel_sandbox.py`, `file_sync.py`, `sandbox_scope.py`, `sandbox_conformance.py`, `docker_ownership.py`, `base_processes.py`, `base_output.py` — не читались.
-- `tools/terminal_tool.py` и спутники, `process_registry*.py`, sudo (`terminal_tool_sudo*.py`), `file_operations*.py`, `path_security.py`, `file_tools_write_guards.py`, `checkpoint_manager.py` — не читались; сведения о защите путей — из документации.
+- `tools/process_registry*.py` — начало основного файла и имена функций спутников (раздел 6.8).
+- `tools/terminal_tool.py` и спутники, sudo (`terminal_tool_sudo*.py`), `file_operations*.py`, `path_security.py`, `file_tools_write_guards.py`, `checkpoint_manager.py` — не читались; сведения о защите путей — из документации.
 - `code_execution_tool.py` — константы и имена функций; `code_kernel*.py` — нет.
 - `website/docs/user-guide/egress/`, `terminal-environment-plugin.md`, `tools-runtime.md` — нет.
 - Вопрос «hermes в контейнере + docker-бэкенд через сокет» по коду не проверялся; вывод в 11.3 сделан по документации и `SECURITY.md`.

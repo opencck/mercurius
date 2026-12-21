@@ -278,7 +278,7 @@
 - Версия репозитория — это коммит сабмодуля. Таблица в индексе должна совпадать с `git submodule status`.
 - **Референс одного модуля** лежит сабмодулем в `references/` репозитория этого модуля, со своим индексом
   `references/README.md` по тем же правилам (решение владельца 2026-12-17): `services/parakeet/references/`,
-  `services/voiceprint/references/`, `clients/tinyasr/references/`. На серверы такие референсы не попадают (`bin/update.sh` не обновляет сабмодули
+  `services/voiceprint/references/`, `services/browser/references/`, `clients/tinyasr/references/`. На серверы такие референсы не попадают (`bin/update.sh` не обновляет сабмодули
   рекурсивно). Конспект — в корневом `docs/notes/`, поле `local` — путь от корня; ссылка из кода — от корня
   основного репозитория: `ref: services/parakeet/references/parakeet-rs/src/<файл>@<коммит>:L<от>-L<до>`.
 - Конспект репозитория в `docs/notes/` привязан к версии: поле `commit` во frontmatter.

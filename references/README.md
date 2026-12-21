@@ -47,6 +47,7 @@
 | сервис `parakeet` | [services/parakeet/references/README.md](../services/parakeet/references/README.md) | `altunenes/parakeet-rs` |
 | сервис `voiceprint` | [services/voiceprint/references/README.md](../services/voiceprint/references/README.md) | `collectiveai-team/coro` (диаризацию берёт из `parakeet-rs` сервиса `parakeet`) |
 | спутник `tinyasr` | [clients/tinyasr/references/README.md](../clients/tinyasr/references/README.md) | `dkaraush/tinyasr`, `Rebel028/tinyasr-server` |
+| сервис `browser` | [services/browser/references/README.md](../services/browser/references/README.md) | `browser-use/browser-harness`, `browser-use/browser-use` |
 
 Пакеты Меркуриуса — тоже сабмодули, но это наш код, а не референсы: их версии и журнал ведутся в
 [packages/README.md](../packages/README.md).
