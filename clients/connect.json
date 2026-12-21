@@ -1,12 +1,12 @@
 {
-    "commit": "1fd334846fa3dac528075549d67a3e9799f223cb",
-    "version": "v0.4.1",
+    "commit": "482232d0c65f01107707db73badb6b09d34addf6",
+    "version": "v0.5.0",
     "sha256": {
-        "darwin-amd64": "22aa1a3d5f734ff4b98fb59ea7471d543ff1353d925548ca47e8c0d358e76977",
-        "darwin-arm64": "1a368eb18974a2fa6d686c5d5e37cbb774a82d4a8adbe36b784ebabcee56ae38",
-        "linux-amd64": "57cfdc94c9e34c355069cfcfe38718e8c8e391d614da9c37ae118c92b88be532",
-        "linux-arm64": "ce2d191cb594342187ec860773332ee6bf6ff50b176f9a3c923fc62f0861081c",
-        "windows-amd64": "0838e277c0d2022f688dd172eb4ebc586472695264886c9900d73311f913e75a",
-        "windows-arm64": "6aa0d99b368264279ff282af6fe7e0b3629fe9ac166202bfc687fe79b69123ca"
+        "darwin-amd64": "2589f6bce98c041ec1b75567b757011b64727f8681f899962cc0da61fcec04f1",
+        "darwin-arm64": "64ee12954cb60f7e703133fddc7def864cb15a023bb5659684a2f93338155439",
+        "linux-amd64": "bf1d99fab6ca54daefd2232dbf2f7efbc45033a58a3d91074c3f366b8646c8c6",
+        "linux-arm64": "1b0c9dc60fae57ba37987d0635cdf38a69fa58f51ca2afc85feabb0cd8d0673f",
+        "windows-amd64": "4b4de4a16beb0b5532e50342800f0dcda9f887fc0e95f1ff14d10c7407b75404",
+        "windows-arm64": "f1ffc60fbfe6aba40cf66c5f7ee17299e0837020ebb2e5254ced180ff6871440"
     }
 }
