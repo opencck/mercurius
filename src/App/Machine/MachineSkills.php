@@ -119,8 +119,31 @@ final class MachineSkills {
             return false;
         }
         $this->skills->decide($machine->id, $folder, self::print($machine, $path), $decision, $by);
+        $this->changed($machine);
         $this->logger->info('Machine skills decided', ['machine' => $machine->id, 'folder' => $folder, 'decision' => $decision, 'by' => $by]);
         return true;
+    }
+
+    /** @var list<Closure(Machine): void> told a machine whose list or consent changed */
+    private array $watchers = [];
+
+    /**
+     * spec: brief/skills-mcp.md#раскрытие-по-проводу — the panels of the client app read the skills again
+     *
+     * @param Closure(Machine): void $watcher
+     */
+    public function onChange(Closure $watcher): void {
+        $this->watchers[] = $watcher;
+    }
+
+    private function changed(Machine $machine): void {
+        foreach ($this->watchers as $watcher) {
+            try {
+                $watcher($machine);
+            } catch (Throwable) {
+                // the change is made; only the telling failed
+            }
+        }
     }
 
     /** The folder key of a project on a machine. */
@@ -243,6 +266,7 @@ final class MachineSkills {
             $this->askOrTell($machine, $folder, $path, $rows, $fresh);
         }
         $this->skills->keep($machine->id, $kept);
+        $this->changed($machine);
         $this->logger->info('Machine skills listed', ['machine' => $machine->id, 'skills' => $count, 'quarantine' => $quarantined, 'ms' => (int) round((microtime(true) - $started) * 1000.0)]);
     }
 

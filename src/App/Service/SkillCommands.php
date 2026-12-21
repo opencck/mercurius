@@ -34,8 +34,14 @@ final class SkillCommands {
     public function list(Member $sender, IncomingMessage $message): string {
         $project = $this->project($message);
         $catalog = $this->library->catalog($sender, $project);
+        // spec: brief/skills-mcp.md#согласие-и-проверка — the skills of machines that are not given, and why
+        $waiting = '';
+        foreach (array_slice($this->library->machineWaiting($sender, $project), 0, 40) as $w) {
+            $waiting .= sprintf("\n%s [%s]: %s", $w['name'], $w['where'], t('skill.library.state.' . $w['state']));
+        }
+        $waiting = $waiting === '' ? '' : "\n\n" . t('service.skill_commands.machine_waiting') . $waiting;
         if ($catalog === []) {
-            return t('service.skill_commands.skillov_net_poprosite_menya_predlozhit');
+            return t('service.skill_commands.skillov_net_poprosite_menya_predlozhit') . $waiting;
         }
         $stats = $this->library->stats($sender, $project, $catalog);
         $lines = [];
@@ -43,7 +49,7 @@ final class SkillCommands {
             $off = ($stats[$name]['off'] ?? false) ? ' · ' . t('service.skill_commands.off') : '';
             $lines[] = sprintf('%s [%s]%s%s: %s', $name, $skill['where'], self::usage($name, $stats), $off, $skill['description']);
         }
-        return t('service.skill_commands.skilly') . implode("\n", $lines) . t('service.skill_commands.usage_files');
+        return t('service.skill_commands.skilly') . implode("\n", $lines) . $waiting . t('service.skill_commands.usage_files');
     }
 
     public function skill(Member $sender, IncomingMessage $message, string $argument): string {

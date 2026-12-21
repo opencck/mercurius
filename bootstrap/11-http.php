@@ -127,6 +127,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository $projectPrefs
  * @var OpenCCK\App\Service\ProjectPolicy $projectPolicy
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
+ * @var OpenCCK\App\Machine\MachineSkills $machineSkills
  * @var OpenCCK\Infrastructure\Repository\PostgresMcpInstallRepository $mcpInstalls
  */
 
@@ -629,6 +630,13 @@ $appProtocol->usePanels($appJobs->sees(...), static fn(int $id): ?\OpenCCK\Domai
 $daemonRepository?->watch(static fn(string $context) => $appProtocol->contextChanged('daemons', $context));
 $mcpServers->watch(static fn(string $context) => $appProtocol->contextChanged('mcp', $context));
 $skillLibrary->onChange(static fn(?int $project) => $appProtocol->contextChanged('skills', $project === null ? 'global' : 'project:' . $project));
+// spec: brief/skills-mcp.md#раскрытие-по-проводу — the panels of skills hear when the list or the consent of a machine changed
+$machineSkills->onChange(static function (\OpenCCK\Domain\Machine\Machine $m) use ($appProtocol): void {
+    $appProtocol->contextChanged('skills', 'global');
+    foreach (array_keys($m->projectFolders) as $project) {
+        $appProtocol->contextChanged('skills', 'project:' . $project);
+    }
+});
 $delegationRepository->watch(static function (int $conversation, int $member) use ($appProtocol, $conversations): void {
     $appProtocol->contextChanged('subagents', $conversations->meta($conversation)->context ?? 'member:' . $member);
 });
@@ -867,7 +875,7 @@ $appManage->usePlaceTitles($appChats->titleOf(...));
 $appManage->useSkills(
     static function (\OpenCCK\Domain\Entity\Member $m, ?\OpenCCK\Domain\Project\Project $project) use ($skillLibrary): array {
         $catalog = $skillLibrary->catalog($m, $project, new \Amp\TimeoutCancellation(30));
-        return \OpenCCK\App\Api\AppManage::skillItems($catalog, $skillLibrary->stats($m, $project, $catalog), $project === null ? null : \OpenCCK\App\Skill\SkillLibrary::projectDir($project));
+        return \OpenCCK\App\Api\AppManage::skillItems($catalog, $skillLibrary->stats($m, $project, $catalog), $project === null ? null : \OpenCCK\App\Skill\SkillLibrary::projectDir($project), $skillLibrary->machineWaiting($m, $project));
     },
     $skillLibrary->counts(...),
 );

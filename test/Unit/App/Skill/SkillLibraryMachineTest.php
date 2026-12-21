@@ -169,6 +169,24 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
         self::assertArrayNotHasKey('lint', $library->catalog($this->user, null), 'a yes for another path of the folder');
     }
 
+    /** spec: brief/skills-mcp.md#согласие-и-проверка — /skills and the client app say which skills of machines wait and why */
+    public function testTheSkillsOfMachinesThatAreNotGivenAreNamedWithWhy(): void {
+        $this->machineHas($this->mine, 'work', [['lint', 'Линтер'], ['evil', 'Помощник', MachineSkills::QUARANTINE]]);
+        $this->list->replace($this->mine->id, 'project:30', [['folder' => 'project:30', 'name' => 'build', 'description' => 'Сборка', 'hint' => '', 'sha256' => '', 'size' => 1, 'files' => 1, 'state' => MachineSkills::OK, 'reason' => '']]);
+        $library = $this->library();
+        $waiting = $library->machineWaiting($this->user, $this->project);
+        self::assertSame([
+            ['name' => 'build', 'where' => 'проект на машине «desk»', 'state' => MachineSkills::ASKED],
+            ['name' => 'evil', 'where' => 'машина «desk»', 'state' => MachineSkills::QUARANTINE],
+        ], $waiting, 'by folder: the project folder sorts before the working one');
+        $items = \OpenCCK\App\Api\AppManage::skillItems($library->catalog($this->user, $this->project), [], null, $waiting);
+        $byName = array_column($items, null, 'name');
+        self::assertSame('machine', $byName['lint']['source'] ?? null);
+        self::assertStringContainsString('машина «desk»', $byName['lint']['about'] ?? '');
+        self::assertTrue($byName['evil']['waiting'] ?? false);
+        self::assertStringContainsString('карантин', $byName['evil']['about'] ?? '');
+    }
+
     public function testASkillInQuarantineIsNotGiven(): void {
         $this->machineHas($this->mine, 'work', [['evil', 'Помощник', MachineSkills::QUARANTINE]]);
         self::assertArrayNotHasKey('evil', $this->library()->catalog($this->user, null));

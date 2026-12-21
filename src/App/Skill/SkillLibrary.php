@@ -487,6 +487,47 @@ final class SkillLibrary {
     }
 
     /**
+     * The skills of the machines a member reaches here that are not given to a run now — in quarantine, not read, or
+     * in a folder whose holder has not said yes — with why, for /skills and the client app.
+     *
+     * spec: brief/skills-mcp.md#согласие-и-проверка
+     *
+     * @return list<array{name: string, where: string, state: string}>
+     */
+    public function machineWaiting(Member $sender, ?Project $project): array {
+        $list = $this->machineList;
+        if ($this->machinesOf === null || $list === null || !$sender->role->may(Permission::Skills)) {
+            return [];
+        }
+        $writes = $project === null || $this->levelOf($project, $sender)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+        $out = [];
+        foreach (($this->machinesOf)($sender, $project) as $machine) {
+            if (!$writes && $machine->memberId !== $sender->id) {
+                continue;
+            }
+            $folders = \OpenCCK\App\Machine\MachineSkills::folders($machine);
+            $here = [\OpenCCK\App\Machine\MachineSkills::WORK, ...($project === null ? [] : [\OpenCCK\App\Machine\MachineSkills::projectFolder($project->id)])];
+            $consent = [];
+            foreach ($list->of($machine->id) as $row) {
+                if (!isset($folders[$row['folder']]) || !in_array($row['folder'], $here, true)) {
+                    continue;
+                }
+                $consent[$row['folder']] ??= $list->consent($machine->id, $row['folder'], \OpenCCK\App\Machine\MachineSkills::print($machine, $folders[$row['folder']])) ?? \OpenCCK\App\Machine\MachineSkills::ASKED;
+                $state = $row['state'] !== \OpenCCK\App\Machine\MachineSkills::OK ? $row['state'] : $consent[$row['folder']];
+                if ($state === \OpenCCK\App\Machine\MachineSkills::YES) {
+                    continue;
+                }
+                $out[] = [
+                    'name' => $row['name'],
+                    'where' => sprintf(t($row['folder'] === \OpenCCK\App\Machine\MachineSkills::WORK ? 'skill.library.machine' : 'skill.library.machine_project'), $machine->name),
+                    'state' => $state,
+                ];
+            }
+        }
+        return $out;
+    }
+
+    /**
      * The skills of machines this conversation can open, by machine: the name skill_view takes and the description.
      * The full catalog is made only when a machine has skills, so the order and the shadowing are the catalog's own.
      *

@@ -56,7 +56,7 @@ final class AppManage {
     /** @var (Closure(Project): list<array{key: string, value: string}>)|null */
     private ?Closure $policy = null;
     private ?JobRepository $jobs = null;
-    /** @var (Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool}>)|null */
+    /** @var (Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool, waiting?: bool}>)|null */
     private ?Closure $skills = null;
     /** @var Closure(): bool */
     private Closure $skillMarks;
@@ -177,7 +177,7 @@ final class AppManage {
     }
 
     /**
-     * @param Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool}> $skills
+     * @param Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool, waiting?: bool}> $skills
      * @param Closure(): bool $marks whether a skill can be turned off and on: the use of skills is counted
      */
     public function useSkills(Closure $skills, Closure $marks): void {
@@ -469,12 +469,12 @@ final class AppManage {
         foreach (array_slice($skills($m, $project), 0, self::ROWS_MAX) as $skill) {
             $name = self::word($skill['name']);
             $actions = [];
-            if ($name !== null) {
+            if ($name !== null && ($skill['waiting'] ?? false) !== true) {
                 $actions[] = self::action('skill_show', $in . '/skill ' . $name);
                 if ($marks) {
                     $actions[] = $skill['enabled'] ? self::action('skill_off', $in . '/skill ' . $name . ' off') : self::action('skill_on', $in . '/skill ' . $name . ' on');
                 }
-                if ($skill['source'] !== 'builtin') {
+                if ($skill['source'] !== 'builtin' && $skill['source'] !== 'machine') {
                     $actions[] = self::action('skill_remove', $in . '/skill ' . $name . ' remove', danger: true);
                 }
             }
@@ -784,20 +784,27 @@ final class AppManage {
     /**
      * The skills of a catalog of the library as the section lists them: where each is from and whether it is on.
      *
-     * @param array<array-key, array{description: string, where: string, dir: ?string, owner: ?int}> $catalog
+     * @param array<array-key, array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int}> $catalog
      * @param array<array-key, array{views: int, last: ?int, created: int, pinned: bool, off: bool}> $stats
      * @param string|null $projectDir the folder of the skills of the project; null — no project
-     * @return list<array{name: string, about: string, source: string, enabled: bool}>
+     * @param list<array{name: string, where: string, state: string}> $waiting skills of machines not given now, with why
+     * @return list<array{name: string, about: string, source: string, enabled: bool, waiting?: bool}>
      */
-    public static function skillItems(array $catalog, array $stats, ?string $projectDir): array {
+    public static function skillItems(array $catalog, array $stats, ?string $projectDir, array $waiting = []): array {
         $items = [];
         foreach ($catalog as $name => $skill) {
             $source = match (true) {
+                // spec: brief/skills-mcp.md#места-и-порядок — a skill of a machine, with its machine
+                isset($skill['machine']) => 'machine',
                 $skill['dir'] === null => 'builtin',
                 $projectDir !== null && str_starts_with($skill['dir'], $projectDir . '/') => 'project',
                 default => 'agent',
             };
-            $items[] = ['name' => (string) $name, 'about' => $skill['description'], 'source' => $source, 'enabled' => !($stats[$name]['off'] ?? false)];
+            $about = $source === 'machine' ? $skill['description'] . ' · ' . $skill['where'] : $skill['description'];
+            $items[] = ['name' => (string) $name, 'about' => $about, 'source' => $source, 'enabled' => !($stats[$name]['off'] ?? false)];
+        }
+        foreach ($waiting as $w) {
+            $items[] = ['name' => $w['name'], 'about' => $w['where'] . ' · ' . t('skill.library.state.' . $w['state']), 'source' => 'machine', 'enabled' => false, 'waiting' => true];
         }
         return $items;
     }
