@@ -468,6 +468,7 @@ final class AppProtocol {
                 'jobs.contexts', 'jobs.list', 'jobs.runs', 'job.act' => $this->jobsCall($m, $deviceId, $method, $p),
                 'daemons.list', 'daemon.act', 'daemon.log' => $this->daemonsCall($m, $deviceId, $method, $p),
                 'subagents.list', 'subagent.act' => $this->subagentsCall($m, $deviceId, $method, $p),
+                'browser.tabs', 'browser.tab' => $this->browserTabsCall($m, $deviceId, $method, $p),
                 'sidebar.get' => $this->sidebarGet($m, $deviceId),
                 'sidebar.put' => $this->sidebarPut($m, $deviceId, $p),
                 'commands.list' => ['items' => CommandCatalog::for($m->isAgentOwner())],
@@ -586,6 +587,7 @@ final class AppProtocol {
                 // spec: brief/client-app.md#задания-и-службы-в-приложении — daemons the same way
                 $this->daemons !== null ? 'daemons' : null,
                 $this->subagents !== null ? 'subagents' : null,
+                $this->browserTabs !== null ? 'browser.tabs' : null,
                 // spec: brief/scheduler.md#журнал-запусков-заданий — the runs of a job under it in the list
                 $this->jobs?->keepsRuns() === true ? 'jobs.runs' : null,
                 // spec: brief/channels.md#зеркало-места — a shared chat in the mirror of its project or apart
@@ -1749,6 +1751,29 @@ final class AppProtocol {
         }
         $context = self::string($p, 'context', 40);
         return ['context' => $context, 'items' => $daemons->rows($m, $context) ?? throw new AppChatError(AppChatError::NOT_FOUND)];
+    }
+
+    private ?AppBrowserTabs $browserTabs = null;
+
+    public function useBrowserTabs(AppBrowserTabs $tabs): void {
+        $this->browserTabs = $tabs;
+    }
+
+    /**
+     * spec: brief/client-app.md#задания-и-службы-в-приложении
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function browserTabsCall(Member $m, int $deviceId, string $method, array $p): array {
+        $tabs = $this->browserTabs ?? throw new MethodNotFound();
+        $context = self::string($p, 'context', 40);
+        if ($method === 'browser.tab') {
+            $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
+            return $tabs->act($m, $context, self::string($p, 'id', 80), self::string($p, 'action', 20));
+        }
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        return $tabs->list($m, $context);
     }
 
     private ?AppSubagents $subagents = null;

@@ -26,6 +26,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresDelegationRepository $delegationRepository
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
  * @var OpenCCK\App\Service\DaemonCommands|null $daemonCommands
+ * @var OpenCCK\Infrastructure\Browser\BrowserClient|null $browserClient
  * @var OpenCCK\Infrastructure\Repository\PostgresMcpServerRepository $mcpServers
  * @var OpenCCK\App\Agent\Tool\Projects\ProjectEditTool $projectEditTool
  * @var 262144|28000000 $a2aFrameMax
@@ -596,6 +597,24 @@ $appJobs->useRunLog($jobRuns);
 $appProtocol->useJobs($appJobs, static fn(int $id): ?\OpenCCK\Domain\Entity\Member => $members->find($id));
 $appLayouts->useJobs($appJobs->sees(...));
 $appWindows->useJobs($appJobs->sees(...));
+// spec: brief/client-app.md#задания-и-службы-в-приложении — the browser tabs of a context, in a panel
+if ($browserClient !== null) {
+    $appProtocol->useBrowserTabs(new \OpenCCK\App\Api\AppBrowserTabs(
+        $browserClient,
+        $appJobs->sees(...),
+        static function (\OpenCCK\Domain\Entity\Member $m, string $context) use ($projectRepository): bool {
+            if ($m->isAgentOwner() || $context === 'member:' . $m->id) {
+                return true;
+            }
+            $project = preg_match('/^project:(\d+)$/D', $context, $p) === 1 ? $projectRepository->find((int) $p[1]) : null;
+            return $project !== null && $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+        },
+        static function (int $projectId) use ($projectRepository, $members): ?int {
+            $project = $projectRepository->find($projectId);
+            return $project === null ? null : ($project->ownerId ?? $members->agentOwner()?->id);
+        },
+    ));
+}
 // spec: brief/client-app.md#задания-и-службы-в-приложении — the subagents of a context, in a panel
 $appProtocol->useSubagents(new \OpenCCK\App\Api\AppSubagents($delegationRepository, $background, $appJobs->sees(...)));
 if ($daemonCommands !== null) {
