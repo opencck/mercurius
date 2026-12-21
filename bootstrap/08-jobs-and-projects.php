@@ -56,6 +56,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
  * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
+ * @var OpenCCK\Infrastructure\Repository\PostgresApprovalRepository $approvalStore
  * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
@@ -133,6 +134,10 @@ $jobManage->usePlaces($conversations, $members, $connectedMessengers);
 $tools->register($jobManage);
 // spec: brief/scheduler.md#разрешения-задания — a job run is not asked by a card: what it lacked is one list after the run
 $loop->useScopes(new \OpenCCK\App\Job\JobScopes($conversations, $projectRepository));
+// spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания — a check in the sandbox before the model
+if ($sandbox !== null) {
+    $scheduler->useCheck(new \OpenCCK\App\Job\JobCheck($sandbox, $tools, $approvalStore));
+}
 $scheduler->useNeeds(static function (\OpenCCK\Domain\Job\Job $job) use ($approvals): void {
     $approvals->afterRun($job->status === \OpenCCK\Domain\Job\Job::DONE, 'job:' . $job->id, sprintf('#%d «%s»', $job->id, $job->title));
 });

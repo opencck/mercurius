@@ -64,7 +64,7 @@ final class Scheduler implements ChatlessRuns {
      */
     public const SELF_REVIEW_TOOLS = ['trace_review', 'spending', 'self_info', 'history_search', 'experience_search', 'memory_search', 'skill_view', 'improvement_propose'];
     /** The answer of a run when there is nothing to tell: the result is kept, nothing is delivered. */
-    public const SILENT = '[SILENT]';
+    public const SILENT = \OpenCCK\App\Agent\Silence::MARKER;
     public const MESSENGER = 'job';
     private const BATCH = 5;
     private const REPORT_MAX = 3500;
@@ -124,7 +124,7 @@ final class Scheduler implements ChatlessRuns {
     /** A project's clock changed: its active jobs by a schedule count their next runs by the new one. */
     public function rescheduleProject(int $projectId): void {
         foreach ($this->jobs->ofProjects([$projectId]) as $job) {
-            if ($job->byEvent() || $job->status !== Job::ACTIVE) {
+            if ($job->byEvent() || $job->byMessage() || $job->status !== Job::ACTIVE) {
                 continue;
             }
             try {
@@ -235,6 +235,17 @@ final class Scheduler implements ChatlessRuns {
         return async(fn() => $this->run($job, $event));
     }
 
+    /**
+     * Runs a job by a message that the caller has claimed; the messages are data, not instructions.
+     *
+     * spec: brief/scheduler.md#задание-по-сообщению
+     *
+     * @return Future<null>
+     */
+    public function runMessage(Job $job, string $messages): Future {
+        return async(fn() => $this->run($job, $messages, 'message'));
+    }
+
     /** A run of a job: its conversation is on the channel "job". */
     public function owns(Run $run): bool {
         return $this->conversations->meta($run->conversationId)?->messenger === self::MESSENGER;
@@ -271,13 +282,12 @@ final class Scheduler implements ChatlessRuns {
                 $this->logger->error('Job run failed', ['job' => $job->id, 'error' => $e::class]);
                 $text = t('job.job_scheduler.zapusk_ne_udalsya_vnutrennyaya_oshibka');
             }
-            $this->report($job, $number, $text, $job->byEvent());
+            $this->report($job, $number, $text, $job->byEvent() || $job->byMessage());
         });
     }
 
-    private function run(Job $job, ?string $event = null): void {
+    private function run(Job $job, ?string $event = null, string $source = 'webhook'): void {
         $number = $job->runs + 1;
-        $source = 'webhook';
         // spec: brief/scheduler.md#наблюдение-за-страницей — a watched address: the model only when what it gives changed
         // ref: references/hermes-agent/cron/scheduler.py@e96221fa — hermes runs a pre-check script and skips the agent when
         //      it says nothing changed; here the check is the fingerprint of the page, kept in the job
@@ -297,13 +307,40 @@ final class Scheduler implements ChatlessRuns {
             $event = mb_substr($page, 0, 20_000);
             $source = 'watch:' . $job->watchUrl;
         }
+        // spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания — no work, no model: an empty output skips the
+        //       run, a failure of the check is reported, an output goes into the run as data
+        if ($event === null && $job->check !== '' && $this->check !== null) {
+            try {
+                $project = $this->projectOf($job);
+                $member = $this->runnerOf($job, $project);
+                $scopes = $project === null ? ['job:' . $job->id] : ['job:' . $job->id, 'project:' . $project->id];
+                $checked = $this->check->run($job, $member, $this->policy($member, $job, $project), $scopes, !$job->trusted && $job->origin !== null, new NullCancellation());
+            } catch (Throwable $e) {
+                $this->logger->error('Job check failed', ['job' => $job->id, 'error' => $e::class]);
+                $checked = ['skip' => false, 'output' => '', 'error' => t('job.job_scheduler.zapusk_ne_udalsya_vnutrennyaya_oshibka')];
+            }
+            if ($checked['error'] !== null) {
+                $this->report($job, $number, sprintf(t('job.check.failed'), $checked['error']), false);
+                if ($this->needs !== null) {
+                    ($this->needs)($this->jobs->find($job->id) ?? $job);
+                }
+                return;
+            }
+            if ($checked['skip']) {
+                $this->logger->info('Job run skipped by its check', ['job' => $job->id]);
+                $this->jobs->finish($job->id, $job->lastResult ?? '', null);
+                return;
+            }
+            $event = mb_substr($checked['output'], 0, JobCheck::OUTPUT_MAX);
+            $source = 'check';
+        }
         try {
             $text = $this->execute($job, $number, $event, $source);
         } catch (Throwable $e) {
             $this->logger->error('Job run failed', ['job' => $job->id, 'error' => $e::class]);
             $text = t('job.job_scheduler.zapusk_ne_udalsya_vnutrennyaya_oshibka');
         }
-        $this->report($job, $number, $text, $event !== null && $source === 'webhook');
+        $this->report($job, $number, $text, $event !== null && ($source === 'webhook' || $source === 'message'));
         // spec: brief/scheduler.md#разрешения-задания — what the run lacked goes to the owner as one card
         if ($this->needs !== null) {
             ($this->needs)($this->jobs->find($job->id) ?? $job);
@@ -312,6 +349,12 @@ final class Scheduler implements ChatlessRuns {
 
     /** @var (Closure(Job): void)|null */
     private ?Closure $needs = null;
+    private ?JobCheck $check = null;
+
+    /** spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания */
+    public function useCheck(JobCheck $check): void {
+        $this->check = $check;
+    }
 
     /** @param Closure(Job): void $needs shows the owner the grants the last run of the job lacked */
     public function useNeeds(Closure $needs): void {
@@ -326,7 +369,8 @@ final class Scheduler implements ChatlessRuns {
             $this->deliver($job, sprintf(t('job.job_scheduler.zadanie_zhdet_vashego_podtverzhdeniya'), $job->id, $job->title, $byEvent ? t('job.job_scheduler.sobytie') : t('job.job_scheduler.zapusk'), $number));
             return;
         }
-        if (str_starts_with(ltrim($text), self::SILENT)) {
+        // spec: brief/scheduler.md#молчание-задания — the marker at the start, at the end or alone on a line
+        if (\OpenCCK\App\Agent\Silence::autonomous($text)) {
             // ref: references/hermes-agent/cron/scheduler.py@e96221fa:L543-L575 — [SILENT] is not delivered
             $this->jobs->finish($job->id, mb_substr($text, 0, 2000), null);
             return;
@@ -477,7 +521,9 @@ final class Scheduler implements ChatlessRuns {
         if ($job->title === 'self-review') {
             $tools = array_values(array_intersect($tools, self::SELF_REVIEW_TOOLS));
         }
-        $limits = $basePolicy->run->min(new RunLimits($basePolicy->run->maxTurns, $this->tokenBudget, $basePolicy->run->runTimeout, $basePolicy->run->toolTimeout));
+        // spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания — a job's own ceiling, never above every job's
+        $budget = $job->tokenBudget > 0 ? min($job->tokenBudget, $this->tokenBudget) : $this->tokenBudget;
+        $limits = $basePolicy->run->min(new RunLimits($basePolicy->run->maxTurns, max(1, $budget), $basePolicy->run->runTimeout, $basePolicy->run->toolTimeout));
         // spec: brief/agent-loop.md#папка-контекста — the folder of the project goes with the rest of the policy: without
         //       it the job worked in the owner's own folder and did not find what the chat of the project left
         return new MemberPolicy($tools, $limits, $basePolicy->sandbox, $basePolicy->mayRequestApproval, false, $basePolicy->irreversible, mcpContext: $basePolicy->mcpContext, mcpOpen: $basePolicy->mcpOpen, holder: $basePolicy->holder);
@@ -504,19 +550,25 @@ final class Scheduler implements ChatlessRuns {
         $this->conversations->setMeta($conversation, PromptBuilder::system($member, ($this->now)(), $core, project: $block, skills: $this->skills?->index($member, $project) ?? '', rules: $rules), $model);
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — an event, a watched page or a job set up after outside data
         //       marks the run: no saved grant applies in it, unless the owner trusts the source of the job
-        $outside = $job->trusted ? null : implode(', ', array_filter([$event === null ? null : $source, $job->origin]));
+        //       The output of the check is what a command of the run would print: it is data, not a mark
+        $outside = $job->trusted ? null : implode(', ', array_filter([$event === null || $source === 'check' ? null : $source, $job->origin]));
         // spec: brief/models.md#усилие-мышления — a job answers in its role, with the effort of its project or of its author
         $scope = $project !== null ? EffortScope::project($project->id) : EffortScope::member($job->memberId);
         $run = $this->runs->start($conversation, $member->id, $model, $policy->run, null, $outside === '' ? null : $outside, $job->modelRole !== '' ? $job->modelRole : ModelRole::MAIN, null, $scope->toString()) ?? throw new \RuntimeException('run did not start');
         $this->transcript->appendUser($conversation, $run->id, sprintf(
             t('job.job_scheduler.zadanie_zapusk_zadanie_sdelay_ego'),
-            $event === null || $source !== 'webhook' ? t('job.job_scheduler.po_raspisaniyu') : t('job.job_scheduler.po_sobytiyu'),
+            $event === null || !in_array($source, ['webhook', 'message'], true) ? t('job.job_scheduler.po_raspisaniyu') : t('job.job_scheduler.po_sobytiyu'),
             $job->title,
             $number,
             ($this->now)()->setTimezone($this->zoneOf($job))->format('Y-m-d H:i T'),
             $job->lastResult === null ? '' : t('job.job_scheduler.itog_proshlogo_zapuska') . $job->lastResult,
             $job->prompt,
-            $event === null ? '' : t($source === 'webhook' ? 'job.job_scheduler.sobytie_prishlo_izvne_eto_dannye' : 'job.job_scheduler.watch_changed') . UntrustedWrapper::wrap($source, $event),
+            $event === null ? '' : t(match ($source) {
+                'webhook' => 'job.job_scheduler.sobytie_prishlo_izvne_eto_dannye',
+                'check' => 'job.check.said',
+                'message' => 'job.message.said',
+                default => 'job.job_scheduler.watch_changed',
+            }) . UntrustedWrapper::wrap($source, $event),
         ) . "\n\n" . t('job.job_scheduler.lacking'));
         return $this->complete($job, $number, $this->loop->run($run, $policy, $member, new SilentObserver(), new NullCancellation()));
     }

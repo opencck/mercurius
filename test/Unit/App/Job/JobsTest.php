@@ -572,6 +572,40 @@ description: Отчёт о диске таблицей
         self::assertStringContainsString('ответь ровно [SILENT]', array_slice($this->stack->llm->requests[0]->messages, -1)[0]->content ?? '');
     }
 
+    /** spec: brief/scheduler.md#молчание-задания — a run that wrote a file and says so in its last words stays silent */
+    public function testAJobStaysSilentAfterOrdinaryActionsWithTheMarkerAtTheEnd(): void {
+        $scheduler = $this->scheduler(new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('c1', 'note', '{"q":"seen.txt"}')),
+            ScriptedLlm::text("Проверил отклики.\nНовых ответов нет. [SILENT]"),
+        ]));
+        $this->stack->registry->register(new FakeTool('note', DangerClass::Write));
+        $this->stack->loop->useScopes(new \OpenCCK\App\Job\JobScopes($this->stack->conversations));
+        $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Отклики', 'Проверь ответы', 'every:60', $this->now);
+
+        $scheduler->tick(true);
+
+        self::assertCount(2, $this->stack->llm->requests, 'no request to report the write');
+        self::assertSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'Отклики')));
+    }
+
+    /** spec: brief/scheduler.md#молчание-задания — after an irreversible action the run tells what it did */
+    public function testAJobReportsAfterAnIrreversibleAction(): void {
+        $scheduler = $this->scheduler(new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('c1', 'apply', '{"q":"vacancy 7"}')),
+            ScriptedLlm::text('[SILENT]'),
+            ScriptedLlm::text('Отправил отклик на вакансию 7.'),
+        ]));
+        $this->stack->registry->register(new FakeTool('apply', DangerClass::Irreversible));
+        $this->stack->loop->useScopes(new \OpenCCK\App\Job\JobScopes($this->stack->conversations));
+        $job = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Отклики', 'Откликнись', 'every:60', $this->now);
+        $this->stack->approvals->addGrant($this->agentOwner->id, 'scope:job:' . $job->id, null, false);
+
+        $scheduler->tick(true);
+
+        self::assertCount(3, $this->stack->llm->requests, 'the silent answer after the action is asked to report');
+        self::assertNotSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'вакансию 7')));
+    }
+
     public function testAJobIsPausedResumedAndRunNow(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([]));
         $this->stack->say('привет');

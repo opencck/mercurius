@@ -35,8 +35,30 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId, $deliver, $chat, $thread);
+        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId, $deliver, $chat, $thread, check: $j->check, tokenBudget: $j->tokenBudget, messageFilter: $j->messageFilter);
         return true;
+    }
+
+    public function setRunOptions(int $id, string $check, int $tokenBudget): bool {
+        $j = $this->jobs[$id] ?? null;
+        if ($j === null) {
+            return false;
+        }
+        $this->jobs[$id] = self::with($j, check: $check, tokenBudget: max(0, $tokenBudget));
+        return true;
+    }
+
+    public function setMessageFilter(int $id, string $filter): bool {
+        $j = $this->jobs[$id] ?? null;
+        if ($j === null) {
+            return false;
+        }
+        $this->jobs[$id] = self::with($j, messageFilter: $filter);
+        return true;
+    }
+
+    public function byMessagePlace(string $messenger, string $chatId, string $threadId): array {
+        return array_values(array_filter($this->jobs, static fn(Job $j): bool => $j->byMessage() && $j->status === Job::ACTIVE && $j->messenger === $messenger && $j->chatId === $chatId && $j->threadId === $threadId));
     }
 
     public function setModelRole(int $id, string $role): bool {
@@ -66,7 +88,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $projectId, $j->deliver, $j->deliverChat, $j->deliverThread);
+        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $projectId, $j->deliver, $j->deliverChat, $j->deliverThread, check: $j->check, tokenBudget: $j->tokenBudget, messageFilter: $j->messageFilter);
         return true;
     }
 
@@ -133,7 +155,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $title, $prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $origin ?? $j->origin, $origin === null && $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId);
+        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $title, $prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $origin ?? $j->origin, $origin === null && $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId, $j->deliver, $j->deliverChat, $j->deliverThread, check: $j->check, tokenBudget: $j->tokenBudget, messageFilter: $j->messageFilter);
         return true;
     }
 
@@ -142,7 +164,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $schedule, $next, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId);
+        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $schedule, $next, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId, $j->deliver, $j->deliverChat, $j->deliverThread, check: $j->check, tokenBudget: $j->tokenBudget, messageFilter: $j->messageFilter);
         return true;
     }
 
@@ -188,7 +210,7 @@ final class InMemoryJobRepository implements JobRepository {
 
     public function claimEvent(int $id): bool {
         $j = $this->jobs[$id] ?? null;
-        if ($j === null || !$j->byEvent() || $j->status !== Job::ACTIVE || ($this->running[$id] ?? false)) {
+        if ($j === null || (!$j->byEvent() && !$j->byMessage()) || $j->status !== Job::ACTIVE || ($this->running[$id] ?? false)) {
             return false;
         }
         $this->running[$id] = true;
@@ -230,6 +252,9 @@ final class InMemoryJobRepository implements JobRepository {
         ?bool $trusted = null,
         ?string $hookFilter = null,
         ?string $modelRole = null,
+        ?string $check = null,
+        ?int $tokenBudget = null,
+        ?string $messageFilter = null,
     ): Job {
         return new Job(
             $j->id,
@@ -256,6 +281,9 @@ final class InMemoryJobRepository implements JobRepository {
             $j->deliver,
             $j->deliverChat,
             $j->deliverThread,
+            $check ?? $j->check,
+            $tokenBudget ?? $j->tokenBudget,
+            $messageFilter ?? $j->messageFilter,
         );
     }
 }

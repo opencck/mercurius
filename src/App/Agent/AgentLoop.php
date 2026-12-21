@@ -133,7 +133,10 @@ final class AgentLoop {
     /** spec: brief/agent-loop.md#разрешения-навсегда — grants of a scope and runs with nobody to ask */
     public function useScopes(RunScopes $scopes): void {
         $this->round->useScopes($scopes);
+        $this->scopes = $scopes;
     }
+
+    private ?RunScopes $scopes = null;
 
     /** spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — many MCP tools go to the model through the bridge tool_search */
     public function useToolSearch(\OpenCCK\App\Agent\Tool\ToolSearch $search): void {
@@ -404,7 +407,11 @@ final class AgentLoop {
         $state->textAction = null;
         // spec: brief/channels.md#на-что-агент-отвечает-и-когда-молчит — [SILENT] is for a turn with nothing to say: a run that acted (a
         //      skill set up, a file written) tells what it did and what failed, once asked
-        if (!$state->silenceRetried && str_starts_with(ltrim($text), '[SILENT]') && $this->actionsNote($state->run->id, $state->policy) !== '') {
+        // spec: brief/scheduler.md#молчание-задания — a run nobody watches (a job) stays silent after its ordinary
+        //      actions: it checks by commands and keeps quiet by its prompt; only an irreversible action must be told
+        $alone = $this->scopes?->unattended($state->run) !== null;
+        $silent = $alone ? Silence::autonomous($text) : Silence::opens($text);
+        if (!$state->silenceRetried && $silent && $this->actionsNote($state->run->id, $state->policy, $alone ? DangerClass::Irreversible : DangerClass::Write) !== '') {
             $state->silenceRetried = true;
             $state->silenceAfterActions = true;
             $state->partial = '';
@@ -583,7 +590,7 @@ final class AgentLoop {
             return [Message::assistant($state->selfCheck), Message::user(\Mercurius\I18n\t('agent.agent_loop.self_check'))];
         }
         if ($state->silenceAfterActions) {
-            return [Message::assistant('[SILENT]'), Message::user(\Mercurius\I18n\t('agent.agent_loop.silent_after_actions'))];
+            return [Message::assistant(Silence::MARKER), Message::user(\Mercurius\I18n\t('agent.agent_loop.silent_after_actions'))];
         }
         if ($state->laterPromise !== null) {
             return [Message::assistant($state->laterPromise), Message::user(\Mercurius\I18n\t('agent.agent_loop.later_promise'))];
@@ -934,7 +941,8 @@ final class AgentLoop {
      *
      * spec: brief/agent-loop.md#контекст-модели — history of earlier runs without tool rounds, with the actions they made
      */
-    private function actionsNote(int $runId, ?MemberPolicy $policy = null): string {
+    /** @param DangerClass $least the calls counted: from writes, or only irreversible ones */
+    private function actionsNote(int $runId, ?MemberPolicy $policy = null, DangerClass $least = DangerClass::Write): string {
         $calls = [];
         $lines = [];
         try {
@@ -955,7 +963,8 @@ final class AgentLoop {
                     continue;
                 }
                 /** @var array<string, mixed> $args */
-                if ($tool->danger($args) === DangerClass::Read) {
+                $danger = $tool->danger($args);
+                if ($danger === DangerClass::Read || ($least === DangerClass::Irreversible && $danger !== DangerClass::Irreversible)) {
                     continue;
                 }
                 $result = preg_replace('~\s+~u', ' ', $entry->message->content) ?? '';

@@ -169,7 +169,7 @@ final class MessengerRunObserver implements RunObserver {
         $this->text = '';
         $this->streamed = 0;
         $this->shown = '';
-        if (trim($text) === '' || str_starts_with(ltrim($text), '[SILENT]') || !$this->started) {
+        if (trim($text) === '' || Silence::opens($text) || !$this->started) {
             return;
         }
         $this->working();
@@ -365,11 +365,11 @@ final class MessengerRunObserver implements RunObserver {
         // spec: brief/channels.md#на-что-агент-отвечает-и-когда-молчит — in a free group the agent may stay silent
         // ref: references/hermes-agent/gateway/response_filters.py@e96221fa:L241-L256 (silence_allowed) — only a turn nobody
         //      waits for may vanish; someone who asked gets a visible answer
-        if ($reason === StopReason::Answered && str_starts_with(ltrim($finalText), '[SILENT]') && !$this->silenceAllowed) {
+        if ($reason === StopReason::Answered && Silence::opens($finalText) && !$this->silenceAllowed) {
             $rest = trim(substr(ltrim($finalText), strlen('[SILENT]')));
             $finalText = $rest === '' ? t('agent.channel_run_observer.nothing_to_add') : $rest;
         }
-        if ($reason === StopReason::Answered && str_starts_with(ltrim($finalText), '[SILENT]')) {
+        if ($reason === StopReason::Answered && Silence::opens($finalText)) {
             $stream = $this->stream;
             if ($stream !== null && $this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
                 $this->closeStep();

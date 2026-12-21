@@ -422,6 +422,13 @@ final class ChatService implements MessageHandler {
     private ?ProjectMirror $mirror = null;
 
     /** spec: brief/channels.md#поток-проекта-в-нескольких-местах */
+    private ?\OpenCCK\App\Job\MessageJobs $messageJobs = null;
+
+    /** spec: brief/scheduler.md#задание-по-сообщению — a message in a place starts the jobs set to run on it */
+    public function useMessageJobs(\OpenCCK\App\Job\MessageJobs $jobs): void {
+        $this->messageJobs = $jobs;
+    }
+
     public function useMirror(ProjectMirror $mirror): void {
         $this->mirror = $mirror;
     }
@@ -507,6 +514,13 @@ final class ChatService implements MessageHandler {
         //       its other places; each place is written to on its own, nobody waits for them here
         if (!$message->isPrivateChat && $this->mirror !== null) {
             $this->mirror->heard($message);
+        }
+        if (!$message->isPrivateChat && $this->messageJobs !== null) {
+            try {
+                $this->messageJobs->heard($message);
+            } catch (\Throwable $e) {
+                $this->logger->warning('Jobs by message were not checked', ['error' => $e::class]);
+            }
         }
         if (!$message->isPrivateChat && $this->groups !== null) {
             // spec: brief/channels.md#на-что-агент-отвечает-и-когда-молчит — a group decides who is answered and when

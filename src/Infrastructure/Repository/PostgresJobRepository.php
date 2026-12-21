@@ -11,7 +11,7 @@ use OpenCCK\Domain\Repository\JobRepository;
 use UnexpectedValueException;
 
 final class PostgresJobRepository implements JobRepository {
-    private const COLUMNS = "id, member_id, messenger, chat_id, title, prompt, schedule, extract(epoch FROM next_run_at)::bigint AS next, runs, last_result, pending_report, status, hook_secret, watch_url, watch_hash, origin, trusted, thread_id, hook_filter, model_role, project_id, deliver, deliver_chat, deliver_thread";
+    private const COLUMNS = "id, member_id, messenger, chat_id, title, prompt, schedule, extract(epoch FROM next_run_at)::bigint AS next, runs, last_result, pending_report, status, hook_secret, watch_url, watch_hash, origin, trusted, thread_id, hook_filter, model_role, project_id, deliver, deliver_chat, deliver_thread, check_command, token_budget, message_filter";
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -149,7 +149,7 @@ final class PostgresJobRepository implements JobRepository {
     public function claimEvent(int $id): bool {
         return $this->db->execute(
             "UPDATE jobs SET running = true, last_run_at = now(), runs = runs + 1
-             WHERE id = ? AND schedule = 'event' AND status = 'active' AND NOT running RETURNING id",
+             WHERE id = ? AND schedule IN ('event', 'message') AND status = 'active' AND NOT running RETURNING id",
             [$id],
         )->fetchRow() !== null;
     }
@@ -179,6 +179,25 @@ final class PostgresJobRepository implements JobRepository {
         return $this->db->execute('UPDATE jobs SET deliver = ?, deliver_chat = ?, deliver_thread = ? WHERE id = ? RETURNING id', [$deliver, $chat, $thread, $id])->fetchRow() !== null;
     }
 
+    public function setRunOptions(int $id, string $check, int $tokenBudget): bool {
+        return $this->db->execute('UPDATE jobs SET check_command = ?, token_budget = ? WHERE id = ? RETURNING id', [$check, max(0, $tokenBudget), $id])->fetchRow() !== null;
+    }
+
+    public function setMessageFilter(int $id, string $filter): bool {
+        return $this->db->execute('UPDATE jobs SET message_filter = ? WHERE id = ? RETURNING id', [$filter, $id])->fetchRow() !== null;
+    }
+
+    public function byMessagePlace(string $messenger, string $chatId, string $threadId): array {
+        $found = [];
+        foreach ($this->db->execute(
+            "SELECT " . self::COLUMNS . " FROM jobs WHERE schedule = 'message' AND status = 'active' AND messenger = ? AND chat_id = ? AND thread_id = ? ORDER BY id LIMIT 20",
+            [$messenger, $chatId, $threadId],
+        ) as $row) {
+            $found[] = self::job($row);
+        }
+        return $found;
+    }
+
     public function setModelRole(int $id, string $role): bool {
         return $this->db->execute('UPDATE jobs SET model_role = ? WHERE id = ? RETURNING id', [$role, $id])->fetchRow() !== null;
     }
@@ -202,6 +221,6 @@ final class PostgresJobRepository implements JobRepository {
         $str = static fn(string $k): string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : throw new UnexpectedValueException('Malformed job row: ' . $k);
         $opt = static fn(string $k): ?string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : null;
         $next = isset($row['next']) && is_int($row['next']) ? new DateTimeImmutable('@' . $row['next']) : null;
-        return new Job($int('id'), $int('member_id'), $str('messenger'), $str('chat_id'), $str('title'), $str('prompt'), $str('schedule'), $next, $int('runs'), $opt('last_result'), $opt('pending_report'), $str('status'), $opt('hook_secret'), $opt('watch_url'), $opt('watch_hash'), $opt('origin'), ($row['trusted'] ?? false) === true, $str('thread_id'), $str('hook_filter'), $str('model_role'), isset($row['project_id']) && is_int($row['project_id']) ? $row['project_id'] : null, $str('deliver'), $str('deliver_chat'), $str('deliver_thread'));
+        return new Job($int('id'), $int('member_id'), $str('messenger'), $str('chat_id'), $str('title'), $str('prompt'), $str('schedule'), $next, $int('runs'), $opt('last_result'), $opt('pending_report'), $str('status'), $opt('hook_secret'), $opt('watch_url'), $opt('watch_hash'), $opt('origin'), ($row['trusted'] ?? false) === true, $str('thread_id'), $str('hook_filter'), $str('model_role'), isset($row['project_id']) && is_int($row['project_id']) ? $row['project_id'] : null, $str('deliver'), $str('deliver_chat'), $str('deliver_thread'), $str('check_command'), $int('token_budget'), $str('message_filter'));
     }
 }

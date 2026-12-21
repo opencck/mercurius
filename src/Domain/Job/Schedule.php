@@ -23,6 +23,8 @@ final class Schedule {
     private const DAY_NAMES = [1 => 'job.schedule.day_1', 2 => 'job.schedule.day_2', 3 => 'job.schedule.day_3', 4 => 'job.schedule.day_4', 5 => 'job.schedule.day_5', 6 => 'job.schedule.day_6', 7 => 'job.schedule.day_7'];
     /** runs on a webhook, never by time */
     public const EVENT = 'event';
+    /** spec: brief/scheduler.md#задание-по-сообщению */
+    public const MESSAGE = 'message';
 
     private function __construct(
         public readonly string $kind,
@@ -47,6 +49,7 @@ final class Schedule {
         [$kind, $value] = array_pad(explode(':', trim($schedule), 2), 2, '');
         return match (true) {
             $kind === self::EVENT && $value === '' => new self(self::EVENT, ''),
+            $kind === self::MESSAGE && $value === '' => new self(self::MESSAGE, ''),
             $kind === 'once' && strtotime($value) !== false => new self('once', $value),
             $kind === 'every' && ctype_digit($value) && (int) $value >= self::MIN_EVERY => new self('every', $value),
             $kind === 'daily' && preg_match('~^([01]\d|2[0-3]):[0-5]\d$~', $value) === 1 => new self('daily', $value),
@@ -56,12 +59,12 @@ final class Schedule {
     }
 
     public function __toString(): string {
-        return $this->kind === self::EVENT ? self::EVENT : $this->kind . ':' . $this->value;
+        return $this->kind === self::EVENT || $this->kind === self::MESSAGE ? $this->kind : $this->kind . ':' . $this->value;
     }
 
     /** The first run after $now; null when a one-off job's moment has passed and always for a job by event. */
     public function next(DateTimeImmutable $now, DateTimeZone $zone, bool $first = false): ?DateTimeImmutable {
-        if ($this->kind === self::EVENT) {
+        if ($this->kind === self::EVENT || $this->kind === self::MESSAGE) {
             return null;
         }
         if ($this->kind === 'once') {
@@ -94,6 +97,7 @@ final class Schedule {
             'once' => t('job.schedule.odnazhdy') . $this->value,
             'every' => sprintf(t('job.schedule.kazhdye_min'), (int) $this->value),
             self::EVENT => t('job.schedule.po_sobytiyu_webhook'),
+            self::MESSAGE => t('job.schedule.by_message'),
             'weekly' => self::describeWeekly($this->value),
             default => t('job.schedule.kazhdyy_den_v') . $this->value,
         };

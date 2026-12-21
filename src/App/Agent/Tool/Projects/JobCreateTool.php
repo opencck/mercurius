@@ -29,6 +29,7 @@ use function Mercurius\I18n\t;
 final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall, \OpenCCK\App\Agent\Tool\GrantKeyed {
     public const NAME = 'job_create';
     private const PROMPT_MAX = 4000;
+    public const CHECK_MAX = 2000;
 
     public function __construct(
         private readonly JobRepository $jobs,
@@ -61,10 +62,58 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
                 'schedule' => ['type' => 'string', 'minLength' => 4, 'maxLength' => 60, 'description' => t('tool.job_create.schedule_in')],
                 'watch' => ['type' => 'string', 'pattern' => '^https?://', 'maxLength' => 2048, 'description' => t('tool.job_create.watch')],
                 'project' => ['type' => 'string', 'minLength' => 1, 'maxLength' => \OpenCCK\Domain\Project\Project::NAME_MAX],
-            ],
+            ] + self::runOptions(),
             'required' => ['title', 'prompt', 'schedule'],
             'additionalProperties' => false,
         ]);
+    }
+
+    /**
+     * The options of a job's runs, the same in job_create and job_manage edit.
+     *
+     * spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания
+     * spec: brief/scheduler.md#задание-по-сообщению
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function runOptions(): array {
+        return [
+            'check' => ['type' => 'string', 'maxLength' => self::CHECK_MAX, 'description' => t('tool.job_create.check')],
+            'token_budget' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10_000_000, 'description' => t('tool.job_create.token_budget')],
+            'message_from' => ['type' => 'string', 'enum' => [\OpenCCK\App\Job\MessageFilter::FROM_MEMBERS, \OpenCCK\App\Job\MessageFilter::FROM_ANY], 'description' => t('tool.job_create.message_from')],
+            'message_words' => ['type' => 'string', 'maxLength' => 1000, 'description' => t('tool.job_create.message_words')],
+        ];
+    }
+
+    /**
+     * Sets the check, the ceiling of tokens and the filter of messages a call names; why not, or null.
+     *
+     * @param array<string, mixed> $args
+     */
+    public static function applyRunOptions(JobRepository $jobs, \OpenCCK\Domain\Job\Job $job, array $args): ?string {
+        $check = Args::string($args, 'check');
+        $budget = Args::int($args, 'token_budget');
+        if ($check !== null || $budget !== null) {
+            $check = $check === null ? $job->check : trim($check);
+            if (str_contains($check, "\0")) {
+                return t('tool.job_create.check_bad');
+            }
+            $jobs->setRunOptions($job->id, $check, $budget ?? $job->tokenBudget);
+        }
+        $from = Args::string($args, 'message_from');
+        $words = Args::string($args, 'message_words');
+        if ($from !== null || $words !== null) {
+            if (!$job->byMessage()) {
+                return t('tool.job_create.message_only');
+            }
+            $old = \OpenCCK\App\Job\MessageFilter::stored($job->messageFilter);
+            $filter = \OpenCCK\App\Job\MessageFilter::given($from ?? $old->from, $words ?? implode(',', $old->words));
+            if (is_string($filter)) {
+                return $filter;
+            }
+            $jobs->setMessageFilter($job->id, $filter->toJson());
+        }
+        return null;
     }
 
     /**
@@ -139,13 +188,19 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
             return ToolResult::error($e->getMessage());
         }
         $first = $schedule->next(new DateTimeImmutable(), $this->scheduler->zone($context->member->id), true);
-        $byEvent = (string) $schedule === Schedule::EVENT;
+        $byMessage = (string) $schedule === Schedule::MESSAGE;
+        $byEvent = (string) $schedule === Schedule::EVENT || $byMessage;
         if ($first === null && !$byEvent) {
             return ToolResult::error(t('tool.job_create.eto_vremya_uzhe_proshlo'));
         }
         $meta = $this->conversations->meta($context->conversationId);
         if ($meta === null) {
             return ToolResult::error(t('tool.job_create.beseda_ne_naydena'));
+        }
+        // spec: brief/scheduler.md#задание-по-сообщению — the place is the chat or topic of this conversation: a shared
+        //       place of a messenger of the instance, where the setter writes now
+        if ($byMessage && (!\OpenCCK\App\Service\PlaceKind::shared($meta->chatId, $meta->threadId) || in_array($meta->messenger, [Scheduler::MESSENGER, \OpenCCK\App\Peer\A2aServer::MESSENGER], true))) {
+            return ToolResult::error(t('tool.job_create.message_place'));
         }
         $watch = trim(Args::string($args, 'watch') ?? '');
         if ($watch !== '' && ($byEvent || preg_match('~^https?://[^\s/]+~i', $watch) !== 1)) {
@@ -180,6 +235,18 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
         if ($watch !== '') {
             // spec: brief/scheduler.md#наблюдение-за-страницей — the job watches the address: the model only when it changed
             $this->jobs->setWatch($job->id, $watch);
+        }
+        $options = self::applyRunOptions($this->jobs, $job, $args);
+        if ($options !== null) {
+            $this->jobs->setStatus($job->id, \OpenCCK\Domain\Job\Job::DONE);
+            return ToolResult::error($options);
+        }
+        if ($byMessage) {
+            if (($args['message_from'] ?? null) === null && ($args['message_words'] ?? null) === null) {
+                $this->jobs->setMessageFilter($job->id, \OpenCCK\App\Job\MessageFilter::stored('')->toJson());
+            }
+            $placed = $this->jobs->find($job->id) ?? $job;
+            return ToolResult::ok(sprintf(t('tool.job_create.by_message'), $job->id, $job->title, \OpenCCK\App\Job\MessageFilter::stored($placed->messageFilter)->describe()));
         }
         if ($first === null) {
             return ToolResult::ok(sprintf(t('tool.job_create.zadanie_postavleno_po_sobytiyu_vladelets'), $job->id, $job->title, $job->id));

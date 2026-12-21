@@ -61,7 +61,7 @@ final class JobManageTool implements Tool {
                 // spec: brief/scheduler.md#место-итога-задания
                 'deliver' => ['type' => 'string', 'enum' => ['default', 'here', 'private'], 'description' => t('tool.job_manage.deliver')],
                 'member' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.job_manage.member')],
-            ],
+            ] + JobCreateTool::runOptions(),
             'additionalProperties' => false,
         ]);
     }
@@ -205,7 +205,7 @@ final class JobManageTool implements Tool {
         if ($job->status === Job::ACTIVE) {
             return ToolResult::ok(sprintf(t('tool.job_manage.zadanie_i_tak_idet'), $job->id, $job->title));
         }
-        if (!$job->byEvent()) {
+        if (!$job->byEvent() && !$job->byMessage()) {
             try {
                 $next = Schedule::parse($job->schedule)->next(new DateTimeImmutable(), $this->scheduler->zoneOf($job));
             } catch (InvalidArgumentException) {
@@ -262,7 +262,8 @@ final class JobManageTool implements Tool {
         $given = trim(Args::string($args, 'schedule') ?? '');
         $project = Args::string($args, 'project');
         $deliver = Args::string($args, 'deliver');
-        if ($title === '' && $prompt === '' && $given === '' && $project === null && $deliver === null) {
+        $options = array_intersect_key($args, JobCreateTool::runOptions());
+        if ($title === '' && $prompt === '' && $given === '' && $project === null && $deliver === null && $options === []) {
             return ToolResult::error(t('tool.job_manage.edit_nothing'));
         }
         if ($deliver !== null) {
@@ -284,8 +285,19 @@ final class JobManageTool implements Tool {
                 return $moved;
             }
         }
+        if ($options !== []) {
+            // spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания — a check changed after outside data
+            //       carries the mark, as a new text does
+            $refused = JobCreateTool::applyRunOptions($this->jobs, $job, $options);
+            if ($refused !== null) {
+                return ToolResult::error($refused);
+            }
+            if (isset($options['check'])) {
+                $this->jobs->rewrite($job->id, $job->title, $job->prompt, $this->runs?->find($context->runId)?->outside);
+            }
+        }
         if ($given !== '') {
-            if ($job->byEvent()) {
+            if ($job->byEvent() || $job->byMessage() || $given === Schedule::MESSAGE) {
                 return ToolResult::error(t('tool.job_manage.zadanie_po_sobytiyu_zapuskaetsya_webhook'));
             }
             try {
@@ -401,7 +413,7 @@ final class JobManageTool implements Tool {
     }
 
     private function runNow(Job $job): ToolResult {
-        if ($job->byEvent()) {
+        if ($job->byEvent() || $job->byMessage()) {
             return ToolResult::error(t('tool.job_manage.zadanie_po_sobytiyu_zapuskaetsya_webhook'));
         }
         if ($job->status !== Job::ACTIVE) {
@@ -429,6 +441,9 @@ final class JobManageTool implements Tool {
             $job->status === Job::ACTIVE ? t('tool.job_manage.vklyucheno') : t('tool.job_manage.na_pauze'),
             $job->nextRunAt === null ? '—' : $job->nextRunAt->setTimezone($scheduler->zoneOf($job))->format('Y-m-d H:i T'),
             $job->runs,
-        ) . (Scheduler::destination($job) === '' ? '' : ' · ' . Scheduler::destination($job));
+        ) . (Scheduler::destination($job) === '' ? '' : ' · ' . Scheduler::destination($job))
+            . ($job->check === '' ? '' : ' · ' . sprintf(t('tool.job_manage.with_check'), mb_substr($job->check, 0, 120)))
+            . ($job->tokenBudget > 0 ? ' · ' . sprintf(t('tool.job_manage.with_budget'), $job->tokenBudget) : '')
+            . ($job->byMessage() ? ' · ' . \OpenCCK\App\Job\MessageFilter::stored($job->messageFilter)->describe() : '');
     }
 }

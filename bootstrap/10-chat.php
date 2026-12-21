@@ -345,6 +345,9 @@ $projectMirror = new \OpenCCK\App\Service\ProjectMirror(
     $logger,
 );
 $chat->useMirror($projectMirror);
+// spec: brief/scheduler.md#задание-по-сообщению — a message in a place starts the jobs set to run on it
+$messageSenders = new SenderResolver($members, $agentOwnerAccounts);
+$chat->useMessageJobs(new \OpenCCK\App\Job\MessageJobs($jobRepository, $scheduler, static fn(\Mercurius\Messenger\IncomingMessage $m): ?Member => $messageSenders->resolve($m->messenger, $m->userId, $m->displayName ?? $m->userName), $logger));
 $tracer->onRunFinished(static function (int $run) use ($projectMirror): void {
     $projectMirror->finished($run);
 });

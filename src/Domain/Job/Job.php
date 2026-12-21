@@ -51,6 +51,17 @@ final class Job {
         public readonly string $deliver = '',
         public readonly string $deliverChat = '',
         public readonly string $deliverThread = '',
+        /**
+         * The command run in the sandbox of the job's context before a run: an empty output skips the run without the
+         * model, an output goes into the run as data. '' — no check.
+         *
+         * spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания
+         */
+        public readonly string $check = '',
+        /** tokens a run of this job may spend, below the ceiling of every job; 0 — that ceiling */
+        public readonly int $tokenBudget = 0,
+        /** spec: brief/scheduler.md#задание-по-сообщению — who writes and which words start a job by a message */
+        public readonly string $messageFilter = '',
     ) {}
 
     public const DELIVER_DEFAULT = '';
@@ -59,5 +70,10 @@ final class Job {
 
     public function byEvent(): bool {
         return $this->schedule === Schedule::EVENT;
+    }
+
+    /** spec: brief/scheduler.md#задание-по-сообщению — the job runs on a message in its place, not by the clock */
+    public function byMessage(): bool {
+        return $this->schedule === Schedule::MESSAGE;
     }
 }

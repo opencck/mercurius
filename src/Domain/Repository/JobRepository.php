@@ -30,6 +30,25 @@ interface JobRepository {
      */
     public function setProject(int $id, ?int $projectId): bool;
 
+    /**
+     * The check before a run ('' — none) and the job's own ceiling of tokens a run (0 — the ceiling of every job).
+     *
+     * spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания
+     */
+    public function setRunOptions(int $id, string $check, int $tokenBudget): bool;
+
+    /** spec: brief/scheduler.md#задание-по-сообщению — who writes and which words start the job */
+    public function setMessageFilter(int $id, string $filter): bool;
+
+    /**
+     * Active jobs run by a message in this place.
+     *
+     * spec: brief/scheduler.md#задание-по-сообщению
+     *
+     * @return list<Job>
+     */
+    public function byMessagePlace(string $messenger, string $chatId, string $threadId): array;
+
     /** spec: brief/scheduler.md#место-итога-задания — where the report of a job goes */
     public function setDelivery(int $id, string $deliver, string $chat, string $thread): bool;
 
