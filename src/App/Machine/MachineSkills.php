@@ -190,8 +190,13 @@ final class MachineSkills {
                     $machine = $this->machines->byId($machineId);
                     if ($machine === null || $machine->status === Machine::REVOKED) {
                         $this->skills->forget($machineId);
+                        if ($machine !== null) {
+                            $this->changed($machine);
+                        }
                         continue;
                     }
+                    // a machine that came or went: the panels of its contexts read it again
+                    $this->changed($machine);
                     if ($machine->status === Machine::ACTIVE && $this->hub->online($machineId)) {
                         $this->refresh($machine, new TimeoutCancellation(self::REFRESH_TIMEOUT));
                     }

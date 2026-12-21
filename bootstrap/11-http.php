@@ -128,6 +128,10 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Service\ProjectPolicy $projectPolicy
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
  * @var OpenCCK\App\Machine\MachineSkills $machineSkills
+ * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
+ * @var OpenCCK\App\Machine\MachineHub $machineHub
+ * @var OpenCCK\App\Machine\MachineCards $machineCards
+ * @var OpenCCK\Infrastructure\Repository\PostgresMachineSkillRepository $machineSkillList
  * @var OpenCCK\Infrastructure\Repository\PostgresMcpInstallRepository $mcpInstalls
  */
 
@@ -636,7 +640,17 @@ $machineSkills->onChange(static function (\OpenCCK\Domain\Machine\Machine $m) us
     foreach (array_keys($m->projectFolders) as $project) {
         $appProtocol->contextChanged('skills', 'project:' . $project);
     }
+    // spec: brief/client-app.md#события-панелей — the panels of machines: the context of the machine and the projects of its folders
+    $appProtocol->contextChanged('machines', $m->projectId === null ? 'member:' . $m->memberId : 'project:' . $m->projectId);
+    if ($m->projectId === null) {
+        $appProtocol->contextChanged('machines', 'global');
+    }
+    foreach (array_keys($m->projectFolders) as $project) {
+        $appProtocol->contextChanged('machines', 'project:' . $project);
+    }
 });
+// spec: brief/client-app.md#задания-и-службы-в-приложении — the machines of a context in a panel and on the page of a project
+$appProtocol->useMachinesPanel(new \OpenCCK\App\Api\AppMachines($machineRepository, $machineSkillList, $machineHub->online(...), $appJobs->sees(...), $machineCards->holder(...)));
 $delegationRepository->watch(static function (int $conversation, int $member) use ($appProtocol, $conversations): void {
     $appProtocol->contextChanged('subagents', $conversations->meta($conversation)->context ?? 'member:' . $member);
 });

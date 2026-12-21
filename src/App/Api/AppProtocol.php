@@ -468,6 +468,7 @@ final class AppProtocol {
                 'jobs.contexts', 'jobs.list', 'jobs.runs', 'job.act' => $this->jobsCall($m, $deviceId, $method, $p),
                 'daemons.list', 'daemon.act', 'daemon.log' => $this->daemonsCall($m, $deviceId, $method, $p),
                 'subagents.list', 'subagent.act' => $this->subagentsCall($m, $deviceId, $method, $p),
+                'machines.list' => $this->machinesCall($m, $deviceId, $p),
                 'browser.tabs', 'browser.tab' => $this->browserTabsCall($m, $deviceId, $method, $p),
                 'sidebar.get' => $this->sidebarGet($m, $deviceId),
                 'sidebar.put' => $this->sidebarPut($m, $deviceId, $p),
@@ -587,6 +588,8 @@ final class AppProtocol {
                 // spec: brief/client-app.md#задания-и-службы-в-приложении — daemons the same way
                 $this->daemons !== null ? 'daemons' : null,
                 $this->subagents !== null ? 'subagents' : null,
+                // spec: brief/client-app.md#задания-и-службы-в-приложении — the machines of a context
+                $this->machinesPanel !== null ? 'machines' : null,
                 $this->browserTabs !== null ? 'browser.tabs' : null,
                 // spec: brief/scheduler.md#журнал-запусков-заданий — the runs of a job under it in the list
                 $this->jobs?->keepsRuns() === true ? 'jobs.runs' : null,
@@ -1710,7 +1713,7 @@ final class AppProtocol {
     }
 
     /** the events of the panels of a context, by the kind of the panel */
-    private const PANEL_EVENTS = ['daemons' => 'daemons.changed', 'subagents' => 'subagents.changed', 'browser' => 'browser.tabs.changed', 'skills' => 'skills.changed', 'mcp' => 'mcp.changed'];
+    private const PANEL_EVENTS = ['daemons' => 'daemons.changed', 'subagents' => 'subagents.changed', 'browser' => 'browser.tabs.changed', 'skills' => 'skills.changed', 'mcp' => 'mcp.changed', 'machines' => 'machines.changed'];
     /** @var (\Closure(Member, string): bool)|null whether a member sees a context */
     private ?\Closure $panelSees = null;
     /** @var array<string, true> changes of a context waiting to be told, `kind|context` */
@@ -1819,6 +1822,25 @@ final class AppProtocol {
         }
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         return $tabs->list($m, $context);
+    }
+
+    private ?AppMachines $machinesPanel = null;
+
+    public function useMachinesPanel(AppMachines $machines): void {
+        $this->machinesPanel = $machines;
+    }
+
+    /**
+     * spec: brief/client-app.md#задания-и-службы-в-приложении
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function machinesCall(Member $m, int $deviceId, array $p): array {
+        $machines = $this->machinesPanel ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $context = self::string($p, 'context', 40);
+        return ['context' => $context, 'items' => $machines->list($m, $context)];
     }
 
     private ?AppSubagents $subagents = null;
