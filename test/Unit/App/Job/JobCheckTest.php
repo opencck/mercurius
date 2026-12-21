@@ -190,8 +190,10 @@ final class JobCheckTest extends AsyncTestCase {
 
         $made = $create->execute(['title' => 'Почта', 'prompt' => 'Разбери', 'schedule' => 'every:10', 'check' => 'ls new', 'token_budget' => 30_000], $private);
         self::assertFalse($made->isError, $made->content);
-        self::assertSame('ls new', $this->jobs->find(1)?->check);
-        self::assertSame(30_000, $this->jobs->find(1)->tokenBudget);
+        $placed = $this->jobs->find(1);
+        self::assertNotNull($placed);
+        self::assertSame('ls new', $placed->check);
+        self::assertSame(30_000, $placed->tokenBudget);
 
         self::assertTrue($create->execute(['title' => 'Ответы', 'prompt' => 'Ответь', 'schedule' => 'message'], $private)->isError, 'not in a private chat');
         $byMessage = $create->execute(['title' => 'Ответы', 'prompt' => 'Ответь', 'schedule' => 'message', 'message_words' => 'вакансия'], $topic);

@@ -67,13 +67,14 @@ final class JobCheck {
         }
         if ($tool->danger($args) === DangerClass::Irreversible) {
             $keys = GrantKeys::of($tool, $args, RunCommandTool::NAME);
-            $grant = $this->approvals?->grantFor($runner->id, $keys->candidates(RunCommandTool::NAME, $scopes), null, $outside);
-            if ($grant === null) {
+            $approvals = $this->approvals;
+            $grant = $approvals?->grantFor($runner->id, $keys->candidates(RunCommandTool::NAME, $scopes), null, $outside);
+            if ($approvals === null || $grant === null) {
                 $label = SecretMasker::mask($tool instanceof GrantKeyed ? $tool->describe($args) : RunCommandTool::NAME);
-                $this->approvals?->noteNeed('job:' . $job->id, $runner->id, $keys->exact, mb_substr($label, 0, 300));
+                $approvals?->noteNeed('job:' . $job->id, $runner->id, $keys->exact, mb_substr($label, 0, 300));
                 return self::failed(sprintf(t('agent.grants.lacking'), GrantKeys::label($keys->exact)));
             }
-            $this->approvals->useGrant($grant->id);
+            $approvals->useGrant($grant->id);
         }
         $holder = SandboxTool::holderOf(new ToolContext(0, 0, $runner, $cancellation, $policy));
         $outcome = $this->sandbox->exec($holder, $policy->sandbox, 'check-' . $job->id, $job->check, '.', self::TIMEOUT, $cancellation);
