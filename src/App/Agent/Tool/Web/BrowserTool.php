@@ -172,8 +172,8 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
      *
      * spec: brief/scheduler.md#вопрос-задания
      *
-     * @param list<string> $tabs
-     * @return array{profile: string, holder: string}|string where the tabs are, or why they were not marked
+     * @param list<string> $tabs none named — every tab the run holds in the profile
+     * @return array{profile: string, holder: string, tabs: list<string>}|string where the tabs are, or why they were not marked
      */
     public function handoff(ToolContext $context, string $profile, array $tabs): array|string {
         if (preg_match('~^[a-z0-9][a-z0-9_-]{0,31}$~', $profile) !== 1) {
@@ -181,6 +181,22 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
         }
         $path = $this->profileOf($profile, $context);
         $holder = $this->holderOf($context);
+        if ($tabs === []) {
+            // a question that named no tab hands every tab its job holds: a model asks without naming the page it
+            // stopped on (found live: the conversation could not go on where the job had stopped)
+            try {
+                $list = $this->browser->call('tabs', ['profile' => $path, 'holders' => [$holder]], $context->cancellation);
+            } catch (RuntimeException) {
+                return ['profile' => $path, 'holder' => $holder, 'tabs' => []];
+            }
+            /** @var mixed $row */
+            foreach (isset($list['tabs']) && is_array($list['tabs']) ? $list['tabs'] : [] as $row) {
+                $name = is_array($row) && ($row['holder'] ?? null) === $holder ? self::str($row, 'name') : '';
+                if ($name !== '' && count($tabs) < 4) {
+                    $tabs[] = $name;
+                }
+            }
+        }
         foreach ($tabs as $tab) {
             if (preg_match('~' . self::TAB . '~', $tab) !== 1) {
                 return t('tool.browser.tabs_bad');
@@ -191,7 +207,7 @@ final class BrowserTool implements Tool, GrantKeyed, ReadsOutside, PreparesCall,
                 return t('tool.browser.brauzer') . SecretMasker::mask($e->getMessage());
             }
         }
-        return ['profile' => $path, 'holder' => $holder];
+        return ['profile' => $path, 'holder' => $holder, 'tabs' => $tabs];
     }
 
     /**

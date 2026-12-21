@@ -118,19 +118,20 @@ final class JobQuestionTool implements Tool {
         }
         // spec: brief/internet.md#вкладки-браузера — the tabs named in the question are handed to the place: marked, they
         //       wait for the person and the conversation of the place works in them
+        //       None named — every tab the job holds in the profile goes
         $handed = null;
         /** @var mixed $given */
         $given = $args['tabs'] ?? [];
         $tabs = is_array($given) ? array_values(array_unique(array_filter($given, 'is_string'))) : [];
-        if ($tabs !== []) {
-            if ($this->browser === null) {
-                return ToolResult::error(t('tool.job_question.no_browser'));
-            }
+        if ($tabs !== [] && $this->browser === null) {
+            return ToolResult::error(t('tool.job_question.no_browser'));
+        }
+        if ($this->browser !== null) {
             $where = $this->browser->handoff($context, Args::string($args, 'profile') ?? 'main', $tabs);
             if (is_string($where)) {
                 return ToolResult::error($where);
             }
-            $handed = ['profile' => $where['profile'], 'tabs' => $tabs];
+            $handed = $where['tabs'] === [] ? null : ['profile' => $where['profile'], 'tabs' => $where['tabs']];
         }
         $minutes = Args::int($args, 'minutes') ?? JobQuestions::MINUTES_DEFAULT;
         /** @var mixed $after */

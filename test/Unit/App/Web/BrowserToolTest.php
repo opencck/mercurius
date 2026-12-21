@@ -272,6 +272,23 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertSame(DangerClass::Write, $tool->danger(['action' => 'release']));
     }
 
+    /** spec: brief/scheduler.md#вопрос-задания — a question that names no tab hands every tab of its job */
+    public function testAQuestionHandsEveryTabOfTheJobWhenItNamesNone(): void {
+        $list = '{"tabs":[{"id":"aa11bb","name":"demo","holder":"job:27","mark":"","idleMinutes":0,"url":"https://example.com/","title":"x"},{"id":"cc22dd","name":"other","holder":"chat:3","mark":"","idleMinutes":0}],"max":8}';
+        $http = new FakeHttpClient([
+            'http://browser:3000/tabs' => [200, ['content-type' => 'application/json'], $list],
+            'http://browser:3000/tabs/act' => [200, ['content-type' => 'application/json'], '{"ok":true,"count":1}'],
+        ]);
+        $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
+        $run = $conversations->openConversation(1, \OpenCCK\App\Job\Scheduler::MESSENGER, 'job-27-1');
+        $tool = new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), new FakeMessenger(), '42', null, $conversations);
+
+        $where = $tool->handoff(new ToolContext(1, $run, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation()), 'main', []);
+
+        self::assertSame(['profile' => 'p1/main', 'holder' => 'job:27', 'tabs' => ['demo']], $where, 'only the tabs of the job');
+        self::assertStringContainsString('"op":"mark","mark":"handoff","tab":"demo","holders":["job:27"]', implode("\n", $http->bodies));
+    }
+
     private static function context(): ToolContext {
         return new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation());
     }
