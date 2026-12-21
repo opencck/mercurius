@@ -128,6 +128,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Service\ProjectPolicy $projectPolicy
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
  * @var OpenCCK\App\Machine\MachineSkills $machineSkills
+ * @var OpenCCK\App\Agent\Tool\Machines\MachinesTool $machinesTool
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\App\Machine\MachineHub $machineHub
  * @var OpenCCK\App\Machine\MachineCards $machineCards
@@ -650,10 +651,12 @@ $machineSkills->onChange(static function (\OpenCCK\Domain\Machine\Machine $m) us
     }
 });
 // spec: brief/client-app.md#задания-и-службы-в-приложении — the machines of a context in a panel and on the page of a project
-$appProtocol->useMachinesPanel(new \OpenCCK\App\Api\AppMachines($machineRepository, $machineSkillList, $machineHub->online(...), $appJobs->sees(...), $machineCards->holder(...), static function (\OpenCCK\Domain\Entity\Member $m, int $id) use ($projectRepository): bool {
+$appProtocol->useMachinesPanel($appMachines = new \OpenCCK\App\Api\AppMachines($machineRepository, $machineSkillList, $machineHub->online(...), $appJobs->sees(...), $machineCards->holder(...), static function (\OpenCCK\Domain\Entity\Member $m, int $id) use ($projectRepository): bool {
     $project = $projectRepository->find($id);
     return $project !== null && $project->levelOf($m, $projectRepository->memberLevel($id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
 }));
+// spec: brief/skills-mcp.md#раскрытие-по-проводу — the tool machines names what of the skills of each machine a run gets
+$machinesTool->useSkills(static fn(\OpenCCK\Domain\Entity\Member $m, \OpenCCK\Domain\Machine\Machine $machine, ?int $project): array => $appMachines->skillCounts($machine, $project));
 $delegationRepository->watch(static function (int $conversation, int $member) use ($appProtocol, $conversations): void {
     $appProtocol->contextChanged('subagents', $conversations->meta($conversation)->context ?? 'member:' . $member);
 });

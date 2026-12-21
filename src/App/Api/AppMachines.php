@@ -89,7 +89,7 @@ final class AppMachines {
      *
      * @return array{skills: int, skillsWaiting: int}
      */
-    private function skillCounts(Machine $machine, ?int $project): array {
+    public function skillCounts(Machine $machine, ?int $project): array {
         if ($this->skills === null) {
             return ['skills' => 0, 'skillsWaiting' => 0];
         }

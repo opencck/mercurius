@@ -49,6 +49,31 @@ final class MachinesTool implements Tool {
         $this->holder = $holder;
     }
 
+    /** @var (\Closure(\OpenCCK\Domain\Entity\Member, \OpenCCK\Domain\Machine\Machine, ?int): array{skills: int, skillsWaiting: int})|null */
+    private ?\Closure $skills = null;
+
+    /**
+     * spec: brief/skills-mcp.md#раскрытие-по-проводу — each machine says what of its skills a run here gets: the agent
+     * that is asked about the skills of a computer sees an old client or a folder waiting for consent
+     *
+     * @param \Closure(\OpenCCK\Domain\Entity\Member, \OpenCCK\Domain\Machine\Machine, ?int): array{skills: int, skillsWaiting: int} $skills
+     */
+    public function useSkills(\Closure $skills): void {
+        $this->skills = $skills;
+    }
+
+    /** The line of the skills of a machine. */
+    private function skillsLine(\OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Machine\Machine $m, ?int $projectId): string {
+        if ($this->skills === null || $m->type !== \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE) {
+            return '';
+        }
+        if (!in_array('skills', $m->capabilities, true)) {
+            return "\n   " . t('tool.machines.skills_old');
+        }
+        $c = ($this->skills)($member, $m, $projectId);
+        return "\n   " . sprintf(t('tool.machines.skills'), $c['skills'], $c['skillsWaiting']);
+    }
+
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.machines.about'));
     }
@@ -71,7 +96,7 @@ final class MachinesTool implements Tool {
         $list = $this->machines->inContext($context->member->id, $projectId);
         $out = $list === []
             ? t('tool.machines.none')
-            : implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . "\n   " . MachineRunContext::folders($m, $projectId), $list));
+            : implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . "\n   " . MachineRunContext::folders($m, $projectId) . $this->skillsLine($context->member, $m, $projectId), $list));
         $holder = $this->holder;
         if ($holder !== null && $context->member->isAgentOwner()) {
             $here = array_map(static fn($m): int => $m->id, $list);
