@@ -136,7 +136,8 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         if (self::onMachine($args)) {
             // spec: brief/skills-mcp.md#запись-скиллов-на-машину — the skills of this machine, for good if its holder says so
             $place = \OpenCCK\App\Agent\GrantKeys::machinePlace(Args::int($args, 'machine_id') ?? 0, 'skills');
-            return $this->readsOutside($args) ? \OpenCCK\App\Agent\GrantKeys::HELD_MACHINE . $place : $place;
+            // another member's machine: only this exact skill, never every later one
+            return $this->readsOutside($args) ? \OpenCCK\App\Agent\GrantKeys::HELD_MACHINE . $place . ':' . hash('sha256', json_encode([Args::string($args, 'name'), Args::string($args, 'description'), Args::string($args, 'body'), $args['files'] ?? null, Args::string($args, 'path'), Args::string($args, 'machine_skill_path')], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) : $place;
         }
         return Args::string($args, 'where') === 'global' ? \OpenCCK\App\Agent\GrantKeys::AGENT_OWNERS_SCOPE . 'skill_save' : null;
     }
@@ -145,6 +146,13 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         if (self::onMachine($args)) {
             // spec: brief/skills-mcp.md#запись-скиллов-на-машину — the card shows the text that lands in the place of instructions
             $text = Args::string($args, 'body') ?? sprintf(t('tool.skill_save.machine_card_draft'), Args::string($args, 'path') ?? '');
+            $files = isset($args['files']) && is_array($args['files']) ? $args['files'] : [];
+            $listed = [];
+            /** @var mixed $content */
+            foreach ($files as $file => $content) {
+                $listed[] = sprintf('%s (%d)', (string) $file, is_string($content) ? mb_strlen($content) : 0);
+            }
+            $text = sprintf(t('tool.skill_save.machine_card_head'), Args::string($args, 'description') ?? '', $listed === [] ? '—' : implode(', ', $listed)) . "\n\n" . $text;
             return sprintf(
                 t('tool.skill_save.machine_card'),
                 Args::string($args, 'name') ?? '',

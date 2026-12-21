@@ -338,6 +338,14 @@ final class ToolRound {
         // spec: brief/agent-loop.md#разрешения-навсегда — the call's own key, a wider key of the tool, the grant of a scope
         //       the run works in; after outside data only a grant the owner gave for that
         $keys = GrantKeys::of($tool, $args, $name)->candidates($name, $this->scopes?->of($run) ?? []);
+        if ($run->outside !== null) {
+            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — a place of instructions is never written on a saved
+            //       grant in a run that read outside data
+            $keys = array_values(array_filter($keys, static fn(string $k): bool => !str_contains($k, GrantKeys::MACHINE_HARDLINE . 'place:')));
+            if ($keys === []) {
+                return false;
+            }
+        }
         $grant = $this->approvals->grantFor($state->member->id, $keys, $run->conversationId, $run->outside !== null);
         // spec: brief/agent-loop.md#разрешение-на-папку-скриптов — a grant of a folder holds while the script is what the
         //       remote branch holds; otherwise only the other grants count

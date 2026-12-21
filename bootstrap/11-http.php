@@ -650,7 +650,10 @@ $machineSkills->onChange(static function (\OpenCCK\Domain\Machine\Machine $m) us
     }
 });
 // spec: brief/client-app.md#задания-и-службы-в-приложении — the machines of a context in a panel and on the page of a project
-$appProtocol->useMachinesPanel(new \OpenCCK\App\Api\AppMachines($machineRepository, $machineSkillList, $machineHub->online(...), $appJobs->sees(...), $machineCards->holder(...)));
+$appProtocol->useMachinesPanel(new \OpenCCK\App\Api\AppMachines($machineRepository, $machineSkillList, $machineHub->online(...), $appJobs->sees(...), $machineCards->holder(...), static function (\OpenCCK\Domain\Entity\Member $m, int $id) use ($projectRepository): bool {
+    $project = $projectRepository->find($id);
+    return $project !== null && $project->levelOf($m, $projectRepository->memberLevel($id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+}));
 $delegationRepository->watch(static function (int $conversation, int $member) use ($appProtocol, $conversations): void {
     $appProtocol->contextChanged('subagents', $conversations->meta($conversation)->context ?? 'member:' . $member);
 });

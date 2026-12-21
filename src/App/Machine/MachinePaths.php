@@ -51,15 +51,24 @@ final class MachinePaths {
         return null;
     }
 
-    /** @return 'skills'|'hooks'|null the kind of place of instructions the words of a command name */
+    /**
+     * The kind of place of instructions the words of a command name. A command can build a name the check does not
+     * see whole (`"$D/sk""ills"`), so any mention of `.mercurius`, or of `.git` and `hooks` together, counts.
+     *
+     * @return 'skills'|'hooks'|null
+     */
     public static function instructionsIn(string $text): ?string {
         $t = strtolower(str_replace('\\', '/', $text));
-        foreach (self::INSTRUCTION_PARTS as $part => $kind) {
-            if (str_contains($t, trim($part, '/'))) {
-                return $kind;
-            }
-        }
-        return null;
+        return match (true) {
+            str_contains($t, '.mercurius') || str_contains($t, 'mercur~') => 'skills',
+            str_contains($t, '.git') && str_contains($t, 'hooks') => 'hooks',
+            default => null,
+        };
+    }
+
+    /** The name of the skill whose SKILL.md a path is, read as the file system reads it; null — not such a file. */
+    public static function skillFile(string $path): ?string {
+        return preg_match('~/\.mercurius/skills/([^/]+)/skill\.md$~', self::normal($path), $m) === 1 ? $m[1] : null;
     }
 
     public static function secret(string $path): bool {

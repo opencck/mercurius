@@ -31,7 +31,7 @@ use function Mercurius\I18n\t;
  */
 final class MachineSkillCards implements CallbackHandler, TakesOwnPresses {
     public const PREFIX = 'mk';
-    private const DATA = '/^mk:(\d+):(w|p\d+):([yn])$/';
+    private const DATA = '/^mk:(\d+):(w|p\d+):([yn]):([0-9a-f]{12})$/';
     /** names of skills a card shows */
     private const NAMES = 10;
 
@@ -70,12 +70,21 @@ final class MachineSkillCards implements CallbackHandler, TakesOwnPresses {
      *
      * @param list<string> $names
      */
-    public function ask(Machine $machine, string $folder, array $names): void {
+    public function ask(Machine $machine, string $folder, array $names): bool {
         $text = sprintf(t('machine.skills.ask'), $machine->name, $machine->id, self::where($folder), count($names), self::names($names));
-        $this->send($machine, $text, [
-            new Button(t('machine.skills.yes'), sprintf('%s:%d:%s:y', self::PREFIX, $machine->id, self::code($folder))),
-            new Button(t('machine.skills.no'), sprintf('%s:%d:%s:n', self::PREFIX, $machine->id, self::code($folder))),
+        return $this->send($machine, $text, [
+            new Button(t('machine.skills.yes'), self::data($machine, $folder, 'y')),
+            new Button(t('machine.skills.no'), self::data($machine, $folder, 'n')),
         ]);
+    }
+
+    /**
+     * The data of a button: the machine, the folder and the start of the print of its path now — a card pressed after
+     * the folder moved to another path decides nothing.
+     */
+    private static function data(Machine $machine, string $folder, string $choice): string {
+        $print = substr(MachineSkills::print($machine, MachineSkills::folders($machine)[$folder] ?? ''), 0, 12);
+        return sprintf('%s:%d:%s:%s:%s', self::PREFIX, $machine->id, self::code($folder), $choice, $print);
     }
 
     /**
@@ -85,21 +94,22 @@ final class MachineSkillCards implements CallbackHandler, TakesOwnPresses {
      */
     public function changed(Machine $machine, string $folder, array $names): void {
         $text = sprintf(t('machine.skills.changed'), $machine->name, $machine->id, self::where($folder), self::names($names));
-        $this->send($machine, $text, [new Button(t('machine.skills.off'), sprintf('%s:%d:%s:n', self::PREFIX, $machine->id, self::code($folder)))]);
+        $this->send($machine, $text, [new Button(t('machine.skills.off'), self::data($machine, $folder, 'n'))]);
     }
 
     /** @param list<Button> $buttons */
-    private function send(Machine $machine, string $text, array $buttons): void {
+    private function send(Machine $machine, string $text, array $buttons): bool {
         // the holder's private chat; a machine of the private context was connected from it anyway
         $chat = HomeMessenger::personChat($this->members, $machine->memberId, $this->home)[1] ?? ($machine->projectId === null ? $machine->chatId : null);
         if ($chat === null) {
             $this->logger->warning('The holder of a machine has no private chat for the card of its skills', ['machine' => $machine->id]);
-            return;
+            return false;
         }
         $sent = $this->messenger->send(new OutgoingMessage($chat, $text, disableLinkPreview: true, buttons: [$buttons]));
         if (!$sent->success) {
             $this->logger->warning('The card of machine skills was not delivered', ['machine' => $machine->id]);
         }
+        return $sent->success;
     }
 
     /** The holder of the machine presses their own card. */
@@ -125,7 +135,7 @@ final class MachineSkillCards implements CallbackHandler, TakesOwnPresses {
         }
         $folder = self::folder($m[2]);
         $yes = $m[3] === 'y';
-        if (!$this->skills->decide($machine, $folder, $yes ? MachineSkills::YES : MachineSkills::NO, $machine->memberId)) {
+        if (!$this->skills->decide($machine, $folder, $yes ? MachineSkills::YES : MachineSkills::NO, $machine->memberId, $m[4])) {
             $this->messenger->answerCallback($callback->callbackId, t('machine.skills.gone'));
             return;
         }

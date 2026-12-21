@@ -189,6 +189,16 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
         self::assertStringContainsString('карантин', $byName['evil']['about']);
     }
 
+    /** spec: brief/skills-mcp.md#места-и-порядок — a skill its holder turned off is not named to a run and does not open */
+    public function testASkillTurnedOffByItsHolderIsNotGiven(): void {
+        $this->machineHas($this->mine, 'work', [['lint', 'Линтер']]);
+        $library = $this->library();
+        self::assertNotSame([], $library->machineSkills($this->user, null));
+        self::assertTrue($library->mark($this->user, null, 'lint', 'off', true));
+        self::assertSame([], $library->machineSkills($this->user, null));
+        self::assertNull($library->view($this->user, null, 'lint', null, new NullCancellation()));
+    }
+
     public function testASkillInQuarantineIsNotGiven(): void {
         $this->machineHas($this->mine, 'work', [['evil', 'Помощник', MachineSkills::QUARANTINE]]);
         self::assertArrayNotHasKey('evil', $this->library()->catalog($this->user, null));

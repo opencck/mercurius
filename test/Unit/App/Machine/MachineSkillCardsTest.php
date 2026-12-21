@@ -48,6 +48,10 @@ final class MachineSkillCardsTest extends AsyncTestCase {
         $this->cards = new MachineSkillCards($this->skills, $machines, $members, $this->messenger, 'telegram', new NullLogger());
     }
 
+    private function data(string $folder, string $path, string $choice): string {
+        return sprintf('mk:%d:%s:%s:%s', $this->machine->id, $folder, $choice, substr(MachineSkills::print($this->machine, $path), 0, 12));
+    }
+
     private function press(string $user, string $data): IncomingCallback {
         return new IncomingCallback('telegram', 'cb' . random_int(1, 1_000_000), '77', $user, null, '100', $data, 'u1');
     }
@@ -59,26 +63,32 @@ final class MachineSkillCardsTest extends AsyncTestCase {
         self::assertSame('77', $sent[1], 'the private chat, not the group of the project where the machine was connected');
         self::assertStringContainsString('build, test', $sent[2]);
         $buttons = $this->messenger->buttons['100'] ?? [];
-        self::assertSame('mk:' . $this->machine->id . ':p30:y', $buttons[0][0]->data ?? null);
+        self::assertSame('mk:' . $this->machine->id . ':p30:y:' . substr(MachineSkills::print($this->machine, '/r/game'), 0, 12), $buttons[0][0]->data ?? null);
     }
 
     public function testOnlyTheHolderDecides(): void {
-        $owner = $this->press('42', 'mk:' . $this->machine->id . ':w:y');
+        $owner = $this->press('42', $this->data('w', '/r/work', 'y'));
         self::assertFalse($this->cards->ownPress($owner));
         $this->cards->handleCallback($owner);
         self::assertNull($this->skills->consent($this->machine, 'work'), 'the owner of the agent does not decide for the holder');
 
-        $holder = $this->press('77', 'mk:' . $this->machine->id . ':w:y');
+        $holder = $this->press('77', $this->data('w', '/r/work', 'y'));
         self::assertTrue($this->cards->ownPress($holder));
         $this->cards->handleCallback($holder);
         self::assertSame(MachineSkills::YES, $this->skills->consent($this->machine, 'work'));
 
-        $this->cards->handleCallback($this->press('77', 'mk:' . $this->machine->id . ':w:n'));
+        $this->cards->handleCallback($this->press('77', $this->data('w', '/r/work', 'n')));
         self::assertSame(MachineSkills::NO, $this->skills->consent($this->machine, 'work'), 'the button of the news turns the folder off');
     }
 
+    /** a card sent for one path of a folder decides nothing once the folder moved */
+    public function testACardOfAnOldPathDecidesNothing(): void {
+        $this->cards->handleCallback($this->press('77', $this->data('p30', '/r/old-game', 'y')));
+        self::assertNull($this->skills->consent($this->machine, 'project:30'));
+    }
+
     public function testAFolderTheMachineDoesNotNameIsNotDecided(): void {
-        $this->cards->handleCallback($this->press('77', 'mk:' . $this->machine->id . ':p99:y'));
+        $this->cards->handleCallback($this->press('77', $this->data('p99', '', 'y')));
         self::assertNull($this->skills->consent($this->machine, 'project:99'));
         self::assertSame([], $this->list->consents);
     }

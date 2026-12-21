@@ -104,16 +104,17 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         if ($prefix === null) {
             return null;
         }
-        $kind = $this->instructions($args);
-        if ($kind !== null && $prefix !== rtrim(\OpenCCK\App\Agent\GrantKeys::MACHINE_HARDLINE, ':')) {
-            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — a change in a place of instructions: this machine and this place
-            $place = \OpenCCK\App\Agent\GrantKeys::machinePlace(Args::int($args, 'machine_id') ?? 0, $kind);
-            return $this->readsOutside($args) ? \OpenCCK\App\Agent\GrantKeys::HELD_MACHINE . $place : $place;
-        }
         $shell = Args::string($args, 'shell') ?? '';
         $env = self::env($args);
         ksort($env);
         $what = hash('sha256', json_encode([Args::string($args, 'command') ?? '', Args::string($args, 'cwd'), $env, Args::string($args, 'stdin')], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $kind = $this->instructions($args);
+        if ($kind !== null && $prefix === 'machine') {
+            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — a change in a place of instructions: this machine and
+            //       this place; raised rights keep their card each time, another member's machine — only this exact call
+            $place = \OpenCCK\App\Agent\GrantKeys::machinePlace(Args::int($args, 'machine_id') ?? 0, $kind);
+            return $this->readsOutside($args) ? \OpenCCK\App\Agent\GrantKeys::HELD_MACHINE . $place . ':' . $what : $place;
+        }
         $key = sprintf('%s:v%d:%s:%d:%s', $prefix, MachineConsole::version($shell), $shell, Args::int($args, 'machine_id') ?? 0, $what);
         // another holder's machine: only this exact call, granted by its holder, covers it — no tool or area grant
         return $this->readsOutside($args) ? \OpenCCK\App\Agent\GrantKeys::HELD_MACHINE . $key : $key;
@@ -127,9 +128,13 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         return ['machine-any:' . (Args::int($args, 'machine_id') ?? 0), sprintf(t('agent.grants.wide_machine'), Args::string($args, 'machine_name') ?? '', Args::int($args, 'machine_id') ?? 0)];
     }
 
-    /** @param array<string, mixed> $args the kind of place of instructions the command or its folder names */
+    /**
+     * The kind of place of instructions the command, its folder, its stdin or its environment names.
+     *
+     * @param array<string, mixed> $args
+     */
     private function instructions(array $args): ?string {
-        return \OpenCCK\App\Machine\MachinePaths::instructionsIn((Args::string($args, 'command') ?? '') . ' ' . (Args::string($args, 'cwd') ?? ''));
+        return \OpenCCK\App\Machine\MachinePaths::instructionsIn(implode(' ', [Args::string($args, 'command') ?? '', Args::string($args, 'cwd') ?? '', Args::string($args, 'stdin') ?? '', ...array_values(self::env($args))]));
     }
 
     public function describe(array $args): string {

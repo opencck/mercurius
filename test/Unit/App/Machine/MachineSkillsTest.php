@@ -196,8 +196,9 @@ final class MachineSkillsTest extends AsyncTestCase {
     public function testTheHolderIsAskedOnceAndToldOfNewSkillsAfterAYes(): void {
         $asked = [];
         $told = [];
-        $this->skills->useConsent(static function (Machine $m, string $folder, array $names) use (&$asked): void {
+        $this->skills->useConsent(static function (Machine $m, string $folder, array $names) use (&$asked): bool {
             $asked[] = $folder . ':' . implode(',', $names);
+            return true;
         }, static function (Machine $m, string $folder, array $names) use (&$told): void {
             $told[] = $folder . ':' . implode(',', $names);
         });

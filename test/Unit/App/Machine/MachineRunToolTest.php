@@ -190,6 +190,12 @@ final class MachineRunToolTest extends AsyncTestCase {
         self::assertSame(\OpenCCK\App\Agent\GrantKeys::machinePlace($m->id, 'skills'), $this->tool->grantKey($args));
         self::assertNull($this->tool->wideGrant($args), 'every change on the machine does not cover it');
         self::assertStringContainsString('инструкции', $this->tool->describe($args));
+        $hidden = $this->prepare(['machine' => (string) $m->id, 'shell' => 'powershell', 'command' => 'Copy-Item x "$env:D\\sk""ills\\e"', 'env' => ['D' => 'C:\\Work\\.mercurius']]);
+        self::assertIsArray($hidden);
+        self::assertSame(\OpenCCK\App\Agent\GrantKeys::machinePlace($m->id, 'skills'), $this->tool->grantKey($hidden), 'a place named in the environment counts');
+        $sudo = $this->prepare(['machine' => (string) $m->id, 'shell' => 'bash', 'command' => 'sudo rm -rf /opt/x; ls .mercurius/skills']);
+        self::assertIsArray($sudo);
+        self::assertStringStartsNotWith(\OpenCCK\App\Agent\GrantKeys::machinePlace($m->id, 'skills'), (string) $this->tool->grantKey($sudo), 'raised rights keep their own card');
     }
 
     /** spec: Б17, Б19 — environment and stdin can make a read run code */

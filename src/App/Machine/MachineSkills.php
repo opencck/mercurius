@@ -54,6 +54,8 @@ final class MachineSkills {
     /** the client names no more than this many folders of projects; more are not asked */
     private const FOLDERS = 20;
     private const LIST_TIMEOUT = 10.0;
+    /** bytes of SKILL.md one refresh of a machine reads at most; the rest waits for the next */
+    private const REFRESH_BYTES = 4 * 1024 * 1024;
     /** the whole refresh of a machine */
     private const REFRESH_TIMEOUT = 120.0;
 
@@ -83,16 +85,16 @@ final class MachineSkills {
     /** the holder was asked and has not answered */
     public const ASKED = 'asked';
 
-    /** @var (Closure(Machine, string, list<string>): void)|null asks the holder about the skills of a folder */
+    /** @var (Closure(Machine, string, list<string>): bool)|null asks the holder about the skills of a folder; false — not delivered */
     private ?Closure $ask = null;
-    /** @var (Closure(Machine, string, list<string>): void)|null tells the holder skills came or changed after a yes */
+    /** @var (Closure(Machine, string, list<string>): mixed)|null tells the holder skills came or changed after a yes */
     private ?Closure $changed = null;
 
     /**
      * spec: brief/skills-mcp.md#согласие-и-проверка — the card of a folder and the news of skills that came after it
      *
-     * @param Closure(Machine, string, list<string>): void $ask
-     * @param Closure(Machine, string, list<string>): void $changed
+     * @param Closure(Machine, string, list<string>): bool $ask
+     * @param Closure(Machine, string, list<string>): mixed $changed
      */
     public function useConsent(Closure $ask, Closure $changed): void {
         $this->ask = $ask;
@@ -112,10 +114,13 @@ final class MachineSkills {
         return $path === null ? null : $this->skills->consent($machine->id, $folder, self::print($machine, $path));
     }
 
-    /** Records the holder's decision about the folder as it is now; false — the machine names no such folder. */
-    public function decide(Machine $machine, string $folder, string $decision, int $by): bool {
+    /**
+     * Records the holder's decision about the folder as it is now; false — the machine names no such folder, or the card
+     * was for another path of it ($print — the start of the print the card was sent with).
+     */
+    public function decide(Machine $machine, string $folder, string $decision, int $by, ?string $print = null): bool {
         $path = self::folders($machine)[$folder] ?? null;
-        if ($path === null) {
+        if ($path === null || ($print !== null && !str_starts_with(self::print($machine, $path), $print))) {
             return false;
         }
         $this->skills->decide($machine->id, $folder, self::print($machine, $path), $decision, $by);
@@ -246,6 +251,8 @@ final class MachineSkills {
         $kept = [];
         $count = 0;
         $quarantined = 0;
+        // a client that names a new sum every time cannot make the server read without end
+        $budget = self::REFRESH_BYTES;
         foreach (self::folders($machine) as $folder => $path) {
             $listed = $this->list($machine, $path, $cancellation);
             $kept[] = $folder;
@@ -257,6 +264,15 @@ final class MachineSkills {
             foreach ($listed as $entry) {
                 $old = $known[$folder][$entry['name']] ?? null;
                 $reuse = $old !== null && $old['hint'] === $entry['sha256'] && $old['state'] !== self::UNREADABLE;
+                if (!$reuse && $entry['size'] > $budget) {
+                    if ($old !== null) {
+                        $rows[] = $old;
+                    }
+                    continue;
+                }
+                if (!$reuse) {
+                    $budget -= $entry['size'];
+                }
                 $row = $reuse ? ['files' => $entry['files']] + $old : $this->read($machine, $path, $entry, $cancellation);
                 if ($row !== null) {
                     $rows[] = $row;
@@ -293,8 +309,9 @@ final class MachineSkills {
         $decision = $this->skills->consent($machine->id, $folder, $print);
         try {
             if ($decision === null && $this->ask !== null) {
-                $this->skills->decide($machine->id, $folder, $print, self::ASKED);
-                ($this->ask)($machine, $folder, $ok);
+                if (($this->ask)($machine, $folder, $ok) === true) {
+                    $this->skills->decide($machine->id, $folder, $print, self::ASKED);
+                }
             } elseif ($decision === self::YES && $fresh !== [] && $this->changed !== null) {
                 ($this->changed)($machine, $folder, $fresh);
             }
@@ -318,7 +335,8 @@ final class MachineSkills {
             /** @var mixed $answer */
             $answer = $session->request('skills.list', ['dir' => $path], self::LIST_TIMEOUT, $cancellation);
         } catch (RpcError $e) {
-            return $e->getCode() === -32010 ? [] : null;
+            // paused by the person on the machine: what the server knew stays until the client tells the pause ended
+            return $e->getCode() === -32010 && !str_contains($e->getMessage(), 'paused') ? [] : null;
         } catch (SessionClosed|CancelledException) {
             return null;
         }
@@ -474,7 +492,7 @@ final class MachineSkills {
                 continue;
             }
             foreach ($listed['entries'] as $e) {
-                if (str_starts_with($e['name'], '.') || preg_match('~[\\\\/:]~', $e['name']) === 1) {
+                if (preg_match('~^(?!\.)[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$~', $e['name']) !== 1) {
                     continue;
                 }
                 $path = $sub === '' ? $e['name'] : $sub . '/' . $e['name'];
@@ -500,7 +518,8 @@ final class MachineSkills {
             throw new MachineFailure('no temporary file');
         }
         try {
-            $this->files->receive($machine, $path, $local, $cancellation, static fn(int $size): ?string => $size > ImportedSkill::READ_BYTES ? 'too big' : null);
+            // a link planted in a cloned skill folder would send another file under an innocent name
+            $this->files->receive($machine, $path, $local, $cancellation, static fn(int $size): ?string => $size > ImportedSkill::READ_BYTES ? 'too big' : null, true);
             return read($local);
         } finally {
             try {

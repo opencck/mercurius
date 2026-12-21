@@ -70,11 +70,12 @@ final class MachineFiles {
      * @return array{size: int, sha256: string}
      * @throws MachineFailure
      */
-    public function receive(Machine $machine, string $path, string $localFile, Cancellation $cancellation, ?\Closure $accept = null): array {
+    public function receive(Machine $machine, string $path, string $localFile, Cancellation $cancellation, ?\Closure $accept = null, bool $plain = false): array {
         $session = $this->session($machine);
         $stream = $this->open($session);
         /** @var mixed $answer */
-        $answer = $this->ask($session, 'file.read', ['path' => $path, 'stream' => $stream->id, 'max' => 0], $cancellation, $stream);
+        // spec: brief/skills-mcp.md#раскрытие-по-проводу — plain: no link on the way (a client older than `skills` does not get it)
+        $answer = $this->ask($session, 'file.read', ['path' => $path, 'stream' => $stream->id, 'max' => 0] + ($plain ? ['plain' => true] : []), $cancellation, $stream);
         $size = is_array($answer) ? ($answer['size'] ?? null) : null;
         $sum = is_array($answer) ? ($answer['sha256'] ?? null) : null;
         if (!is_int($size) || $size < 0 || !is_string($sum) || preg_match('/^[0-9a-f]{64}$/', $sum) !== 1) {

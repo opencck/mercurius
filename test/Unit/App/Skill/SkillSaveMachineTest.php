@@ -146,7 +146,7 @@ final class SkillSaveMachineTest extends AsyncTestCase {
         self::assertIsArray($args);
         self::assertSame($this->roman->id, $this->tool->decider($args)?->id);
         self::assertTrue($this->tool->readsOutside($args));
-        self::assertSame(GrantKeys::HELD_MACHINE . GrantKeys::machinePlace($m->id, 'skills'), $this->tool->grantKey($args));
+        self::assertStringStartsWith(GrantKeys::HELD_MACHINE . GrantKeys::machinePlace($m->id, 'skills') . ':', (string) $this->tool->grantKey($args), 'only this exact skill: never every later one');
     }
 
     public function testAnOldClientIsToldNotWrittenTo(): void {

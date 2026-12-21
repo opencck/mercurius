@@ -28,6 +28,7 @@ final class AppMachines {
      * @param Closure(int): bool $online whether a machine is on the line
      * @param Closure(Member, string): bool $sees whether a member sees a context
      * @param Closure(int): string $holder the name of a member, as lists show it
+     * @param (Closure(Member, int): bool)|null $writes whether a member has the write level in a project; null — everyone who sees it
      */
     public function __construct(
         private readonly MachineRepository $machines,
@@ -35,6 +36,7 @@ final class AppMachines {
         private readonly Closure $online,
         private readonly Closure $sees,
         private readonly Closure $holder,
+        private readonly ?Closure $writes = null,
     ) {}
 
     /**
@@ -51,6 +53,10 @@ final class AppMachines {
             $project !== null => $this->machines->inContext($m->id, $project),
             default => $this->machines->inContext((int) ($x[2] ?? 0), null),
         };
+        if ($project !== null && $this->writes !== null && !($this->writes)($m, $project)) {
+            // spec: brief/connections.md#права-и-принадлежность — a reader of a project reaches only a machine of their own
+            $list = array_values(array_filter($list, static fn(Machine $machine): bool => $machine->memberId === $m->id));
+        }
         $rows = [];
         foreach (array_slice($list, 0, self::ROWS_MAX) as $machine) {
             $rows[] = $this->row($m, $machine, $project);

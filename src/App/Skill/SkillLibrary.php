@@ -227,10 +227,11 @@ final class SkillLibrary {
         $out = [];
         foreach ($catalog ?? $this->catalog($sender, $project) as $name => $skill) {
             $place = self::placeOf($skill);
-            $use = $all[$place][$name] ?? $all[''][$name] ?? null;
+            $own = $skill['skill'] ?? $name;
+            $use = $all[$place][$own] ?? $all[''][$own] ?? null;
             if ($use === null && $place !== self::BUILTIN_PLACE) {
                 try {
-                    $this->usage->created($place, $name);
+                    $this->usage->created($place, $own);
                 } catch (Throwable) {
                 }
                 $use = ['views' => 0, 'last' => null, 'created' => time(), 'pinned' => false, 'off' => false];
@@ -267,7 +268,8 @@ final class SkillLibrary {
             return false;
         }
         $place = self::placeOf($skill);
-        $mark === 'pin' ? $this->usage->pin($place, $name, $on) : $this->usage->turnOff($place, $name, $on);
+        $own = $skill['skill'] ?? $name;
+        $mark === 'pin' ? $this->usage->pin($place, $own, $on) : $this->usage->turnOff($place, $own, $on);
         $this->changed($project?->id);
         return true;
     }
@@ -544,8 +546,11 @@ final class SkillLibrary {
             return [];
         }
         $out = [];
-        foreach ($this->catalog($sender, $project) as $name => $skill) {
-            if (isset($skill['machine'])) {
+        $catalog = $this->catalog($sender, $project);
+        $stats = $this->stats($sender, $project, $catalog);
+        foreach ($catalog as $name => $skill) {
+            // a skill its holder turned off is not named to a run
+            if (isset($skill['machine']) && !($stats[$name]['off'] ?? false)) {
                 $out[$skill['machine']][] = ['name' => $name, 'description' => $skill['description']];
             }
         }
@@ -607,7 +612,9 @@ final class SkillLibrary {
         if ($this->machinesOf === null || $list === null) {
             return $out;
         }
-        $writes = $project === null || $this->levelOf($project, $sender)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+        // spec: brief/skills-mcp.md#места-и-порядок — an entrance of the network or MCP gets only the skills of its own machines
+        $writes = $sender->type === \OpenCCK\Domain\Entity\MemberType::Human
+            && ($project === null || $this->levelOf($project, $sender)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true);
         foreach (($this->machinesOf)($sender, $project) as $machine) {
             if (!$writes && $machine->memberId !== $sender->id) {
                 continue;
@@ -746,9 +753,6 @@ final class SkillLibrary {
         return $bare;
     }
 
-    /** who opens a skill now: the log of a skill of another member's machine names them */
-    private ?int $viewer = null;
-
     /**
      * The text of a skill, or one of its files; null when the conversation has no such skill or file. With it — where
      * the skill lies: the sandbox folder (owner) and the path in it (dir); null for a built-in one.
@@ -756,19 +760,23 @@ final class SkillLibrary {
      * @return array{text: string, files: list<string>, dir: ?string, owner: ?int, machine: array{id: int, name: string, folder: string, skill: string}|null}|null
      */
     public function view(Member $sender, ?Project $project, string $name, ?string $file, Cancellation $cancellation): ?array {
-        $this->viewer = $sender->id;
-        $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
+        $catalog = $this->catalog($sender, $project, $cancellation);
+        $skill = $catalog[$name] ?? null;
         if ($skill === null) {
             return null;
         }
-        $shown = $this->show($skill, $name, $file, $cancellation);
+        if (isset($skill['machine']) && ($this->stats($sender, $project, [$name => $skill])[$name]['off'] ?? false)) {
+            // spec: brief/skills-mcp.md#места-и-порядок — a skill of a machine its holder turned off does not open
+            return null;
+        }
+        $shown = $this->show($skill, $name, $file, $cancellation, $sender->id);
         if ($shown === null) {
             return null;
         }
         if ($file === null) {
             // ref: references/hermes-agent/tools/skill_usage.py@e96221fa:L1-L6 — a counter bump is best effort
             try {
-                $this->usage?->touch(self::placeOf($skill), $name);
+                $this->usage?->touch(self::placeOf($skill), $skill['skill'] ?? $name);
             } catch (Throwable) {
             }
         }
@@ -780,9 +788,9 @@ final class SkillLibrary {
      * @param CatalogSkill $skill
      * @return array{text: string, files: list<string>}|null
      */
-    private function show(array $skill, string $name, ?string $file, Cancellation $cancellation): ?array {
+    private function show(array $skill, string $name, ?string $file, Cancellation $cancellation, ?int $viewer = null): ?array {
         if (self::onMachine($skill)) {
-            return $this->showMachine($skill, $file, $cancellation);
+            return $this->showMachine($skill, $file, $cancellation, $viewer);
         }
         if ($skill['dir'] === null || $skill['owner'] === null) {
             $bundle = $this->builtin[$name];
@@ -836,7 +844,7 @@ final class SkillLibrary {
      * @param CatalogSkill $skill
      * @return array{text: string, files: list<string>}|null
      */
-    private function showMachine(array $skill, ?string $file, Cancellation $cancellation): ?array {
+    private function showMachine(array $skill, ?string $file, Cancellation $cancellation, ?int $viewer): ?array {
         $machine = $this->machinesSeen[$skill['machine'] ?? 0] ?? null;
         $reader = $this->machineReader;
         $name = $skill['skill'] ?? '';
@@ -862,9 +870,9 @@ final class SkillLibrary {
                 $this->logger->warning('A skill of a machine is refused by the check', ['machine' => $machine->id]);
                 return null;
             }
-            if (($skill['holder'] ?? null) !== $this->viewer) {
+            if (($skill['holder'] ?? null) !== $viewer) {
                 // spec: brief/skills-mcp.md#согласие-и-проверка — the text of another member's computer read into a run
-                $this->logger->info('A skill of another member\'s machine was opened', ['machine' => $machine->id, 'sha256' => hash('sha256', $raw), 'by' => $this->viewer]);
+                $this->logger->info('A skill of another member\'s machine was opened', ['machine' => $machine->id, 'sha256' => hash('sha256', $raw), 'by' => $viewer]);
             }
             return ['text' => ImportedSkill::head($raw)['body'], 'files' => $reader->files($machine, $folder, $name, $cancellation)];
         } catch (\OpenCCK\App\Machine\MachineFailure) {

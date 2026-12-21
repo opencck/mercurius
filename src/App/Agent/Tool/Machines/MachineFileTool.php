@@ -134,9 +134,10 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         $action = Args::string($args, 'action') ?? '';
         $kind = $action === 'put' && $this->never($args) === null ? MachinePaths::instructions(Args::string($args, 'path') ?? '') : null;
         if ($kind !== null) {
-            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — this machine and this place, for good if its holder says so
+            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — this machine and this place, for good if its holder says
+            //       so; another member's machine — only this exact file
             $place = GrantKeys::machinePlace(Args::int($args, 'machine_id') ?? 0, $kind);
-            return $this->readsOutside($args) ? GrantKeys::HELD_MACHINE . $place : $place;
+            return $this->readsOutside($args) ? GrantKeys::HELD_MACHINE . $place . ':' . hash('sha256', json_encode([Args::string($args, 'path') ?? '', Args::string($args, 'sandbox_path'), ($args['overwrite'] ?? false) === true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) : $place;
         }
         $prefix = match (true) {
             $action === 'put' && $this->never($args) !== null => GrantKeys::MACHINE_HARDLINE . 'file-put',
@@ -310,15 +311,15 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
      * @throws MachineFailure
      */
     private function skillFile(string $path, string $local): void {
-        $normal = strtolower(str_replace('\\', '/', $path));
-        if (MachinePaths::instructions($path) !== 'skills' || preg_match('~/\.mercurius/skills/([^/]+)/skill\.md$~', $normal, $m) !== 1) {
+        $name = MachinePaths::skillFile($path);
+        if ($name === null) {
             return;
         }
         $size = (int) @filesize($local);
         $text = $size <= \OpenCCK\App\Skill\ImportedSkill::READ_BYTES ? file_get_contents($local) : false;
-        $verdict = $text === false ? null : MachineSkills::check($m[1], $text);
+        $verdict = $text === false ? null : MachineSkills::check($name, $text);
         if ($verdict === null || $verdict['state'] !== MachineSkills::OK) {
-            throw new MachineFailure(sprintf(t('tool.machine_file.not_a_skill'), $verdict['reason'] ?? sprintf(t('tool.machine_file.skill_name'), $m[1])), true);
+            throw new MachineFailure(sprintf(t('tool.machine_file.not_a_skill'), $verdict['reason'] ?? sprintf(t('tool.machine_file.skill_name'), $name)), true);
         }
     }
 

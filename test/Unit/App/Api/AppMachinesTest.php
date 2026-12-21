@@ -70,6 +70,11 @@ final class AppMachinesTest extends AsyncTestCase {
         self::assertFalse($byName['build']['online'] ?? true);
     }
 
+    public function testAReaderOfTheProjectSeesOnlyTheirOwnMachines(): void {
+        $panel = new AppMachines($this->machines, $this->skills, static fn(int $id): bool => false, static fn(Member $m, string $c): bool => true, static fn(int $id): string => '', static fn(Member $m, int $p): bool => false);
+        self::assertSame(['desk'], array_column($panel->list($this->roman, 'project:30'), 'name'));
+    }
+
     public function testAContextTheMemberDoesNotSeeIsRefused(): void {
         $this->expectException(AppChatError::class);
         $this->panel->list($this->roman, 'member:9');
