@@ -128,6 +128,16 @@ final class GrantKeys {
         return $old;
     }
 
+    /**
+     * A write into a place of instructions on a machine — its skills or the hooks of git — granted for this machine and
+     * this kind of place: one "for good" covers skill_save, machine_file and machine_run there, and nothing wider covers it.
+     *
+     * spec: brief/skills-mcp.md#запись-скиллов-на-машину
+     */
+    public static function machinePlace(int $machineId, string $kind): string {
+        return self::MACHINE_HARDLINE . 'place:' . $machineId . ':' . $kind;
+    }
+
     public static function strict(string $key): bool {
         foreach (self::STRICT as $prefix) {
             if (str_starts_with($key, $prefix)) {

@@ -166,7 +166,8 @@ $skillLibrary->useUsage($skillUsage);
 $skillLibrary->useMembers(static fn(\OpenCCK\Domain\Project\Project $project, \OpenCCK\Domain\Entity\Member $sender): ?string => $skillProjects->memberLevel($project->id, $sender->id));
 $skillLibrary->useEdits(new \OpenCCK\Infrastructure\Repository\PostgresSkillEditRepository($db));
 $tools->register(new SkillViewTool($skillLibrary, $skillProjectOf, static fn(\OpenCCK\Domain\Entity\Member $sender): array => $skillProjects->all(20, \OpenCCK\Domain\Project\Project::scopeOf($sender))));
-$tools->register(new \OpenCCK\App\Agent\Tool\Skills\SkillSaveTool($skillLibrary, $skillProjectOf));
+$skillSaveTool = new \OpenCCK\App\Agent\Tool\Skills\SkillSaveTool($skillLibrary, $skillProjectOf);
+$tools->register($skillSaveTool);
 // spec: brief/skills-mcp.md#принятые-скиллы-импорт — ordinary SKILL.md skills of other agents, through the SSRF guard
 $skillHttp = $webHttp();
 // spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — no limit on a skill by default; the owner may cap its number of files

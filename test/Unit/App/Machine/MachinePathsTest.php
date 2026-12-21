@@ -63,7 +63,6 @@ final class MachinePathsTest extends TestCase {
         yield 'c:/program files/app/app.exe' => ['c:/program files/app/app.exe'];
         yield 'C:\\Users\\u\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\x.lnk' => ['C:\\Users\\u\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\x.lnk'];
         yield 'C:\\Users\\u\\Documents\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1' => ['C:\\Users\\u\\Documents\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1'];
-        yield '/home/u/repo/.git/hooks/pre-commit' => ['/home/u/repo/.git/hooks/pre-commit'];
         yield '/home/u/.local/bin/ls' => ['/home/u/.local/bin/ls'];
         yield '/home/u/.config/./autostart/x.desktop' => ['/home/u/.config/./autostart/x.desktop'];
         yield '/home/u/.local/./bin/x' => ['/home/u/.local/./bin/x'];
@@ -75,5 +74,17 @@ final class MachinePathsTest extends TestCase {
     /** @dataProvider nevers */
     public function testPlacesAProgramStartsFrom(string $path): void {
         self::assertNotNull(MachinePaths::never($path), $path);
+    }
+
+    /** spec: brief/skills-mcp.md#запись-скиллов-на-машину — places of instructions have a grant of their own, not "never" */
+    public function testPlacesOfInstructions(): void {
+        self::assertSame('hooks', MachinePaths::instructions('/home/u/repo/.git/hooks/pre-commit'));
+        self::assertNull(MachinePaths::never('/home/u/repo/.git/hooks/pre-commit'), 'a hook is asked apart, not refused for good');
+        self::assertSame('skills', MachinePaths::instructions('C:\\Users\\u\\game\\.mercurius\\skills\\lint\\SKILL.md'));
+        self::assertSame('skills', MachinePaths::instructions('/w/.Mercurius/./skills/x'));
+        self::assertNull(MachinePaths::instructions('/w/.mercurius/notes.md'));
+        self::assertSame('skills', MachinePaths::instructionsIn('Set-Content .mercurius\\skills\\lint\\SKILL.md x'));
+        self::assertSame('hooks', MachinePaths::instructionsIn('cp x .git/hooks/pre-push'));
+        self::assertNull(MachinePaths::instructionsIn('npm run build'));
     }
 }

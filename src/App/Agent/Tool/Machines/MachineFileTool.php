@@ -29,6 +29,7 @@ use OpenCCK\App\Machine\MachineFailure;
 use OpenCCK\App\Machine\MachineFiles;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\App\Machine\MachinePaths;
+use OpenCCK\App\Machine\MachineSkills;
 use OpenCCK\App\Machine\MachineTarget;
 use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\Domain\Agent\DangerClass;
@@ -131,6 +132,12 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
             return null;
         }
         $action = Args::string($args, 'action') ?? '';
+        $kind = $action === 'put' && $this->never($args) === null ? MachinePaths::instructions(Args::string($args, 'path') ?? '') : null;
+        if ($kind !== null) {
+            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — this machine and this place, for good if its holder says so
+            $place = GrantKeys::machinePlace(Args::int($args, 'machine_id') ?? 0, $kind);
+            return $this->readsOutside($args) ? GrantKeys::HELD_MACHINE . $place : $place;
+        }
         $prefix = match (true) {
             $action === 'put' && $this->never($args) !== null => GrantKeys::MACHINE_HARDLINE . 'file-put',
             $action === 'get' && $this->secret($args) => GrantKeys::MACHINE_SECRET . 'get',
@@ -144,9 +151,11 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
     public function describe(array $args): string {
         $action = Args::string($args, 'action') ?? '';
         $never = $action === 'put' ? $this->never($args) : null;
+        $kind = $action === 'put' ? MachinePaths::instructions(Args::string($args, 'path') ?? '') : null;
         $warning = match (true) {
             $never !== null => sprintf(t('tool.ssh_run.never_warning'), sprintf(t('machine.files.never_place'), $never)) . "\n",
             $action === 'get' && $this->secret($args) => t('tool.machine_file.secret_warning') . "\n",
+            $kind !== null => sprintf(t('tool.machine_file.instructions_warning'), t('machine.place.' . $kind)) . "\n",
             default => '',
         };
         return $warning . sprintf(
@@ -281,6 +290,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
     private function put(Machine $machine, string $path, string $place, array $args, string $local, ToolContext $context, ?StepDetail &$step): string {
         $overwrite = ($args['overwrite'] ?? false) === true;
         $this->streams()->fetchTo(SandboxTool::holderOf($context), $this->limits($context), $place, PHP_INT_MAX, $local, $context->cancellation);
+        $this->skillFile($path, $local);
         // spec: brief/client-app.md#подробности-шага — what the file was, for the difference. A place of secrets and the
         //       machine of another member are not read: reading them waits for a card of its own
         $readable = $this->never($args) === null && !MachinePaths::secret($path) && !$this->readsOutside($args);
@@ -289,6 +299,27 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         $after = $size <= FileChange::READ_MAX ? file_get_contents($local) : false;
         $step = StepDetail::files('member:' . $machine->memberId, $after === false ? FileChange::of($path, null, '', false) : $before->changed($path, $after));
         return sprintf(t('tool.machine_file.put_done'), $place, $path, number_format($size, 0, '.', ' '));
+    }
+
+    /**
+     * A SKILL.md written into the skills of a machine stays a skill: its header names its folder and the check lets it
+     * through, as when skill_save writes it.
+     *
+     * spec: brief/skills-mcp.md#запись-скиллов-на-машину
+     *
+     * @throws MachineFailure
+     */
+    private function skillFile(string $path, string $local): void {
+        $normal = strtolower(str_replace('\\', '/', $path));
+        if (MachinePaths::instructions($path) !== 'skills' || preg_match('~/\.mercurius/skills/([^/]+)/skill\.md$~', $normal, $m) !== 1) {
+            return;
+        }
+        $size = (int) @filesize($local);
+        $text = $size <= \OpenCCK\App\Skill\ImportedSkill::READ_BYTES ? file_get_contents($local) : false;
+        $verdict = $text === false ? null : MachineSkills::check($m[1], $text);
+        if ($verdict === null || $verdict['state'] !== MachineSkills::OK) {
+            throw new MachineFailure(sprintf(t('tool.machine_file.not_a_skill'), $verdict['reason'] ?? sprintf(t('tool.machine_file.skill_name'), $m[1])), true);
+        }
     }
 
     private function before(Machine $machine, string $path, string $local, Cancellation $cancellation): FileBefore {

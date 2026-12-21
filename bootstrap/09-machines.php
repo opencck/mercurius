@@ -41,6 +41,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
  * @var OpenCCK\App\Vault\Vault $vault
  * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
+ * @var OpenCCK\App\Agent\Tool\Skills\SkillSaveTool $skillSaveTool
  */
 
 $machineRepository = new PostgresMachineRepository($db);
@@ -83,6 +84,8 @@ $machineSkillList = new \OpenCCK\Infrastructure\Repository\PostgresMachineSkillR
 $machineSkills = new \OpenCCK\App\Machine\MachineSkills($machineSkillList, $machineRepository, $machineHub, $machineFiles, $logger);
 $machineCards->useOnActive($machineSkills->soon(...));
 // spec: brief/skills-mcp.md#согласие-и-проверка — the holder of a machine says yes to the skills of a folder once
+// spec: brief/skills-mcp.md#запись-скиллов-на-машину — skill_save writes into the skills of a machine folder
+$skillSaveTool->useMachines(new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub), $machineSkills, $machineRepository, $members);
 $machineSkillCards = new \OpenCCK\App\Machine\MachineSkillCards($machineSkills, $machineRepository, $members, $messenger, $homeMessenger, $logger);
 $machineSkills->useConsent($machineSkillCards->ask(...), $machineSkillCards->changed(...));
 // spec: brief/skills-mcp.md#места-и-порядок — the skills of the machines a run reaches join its catalog

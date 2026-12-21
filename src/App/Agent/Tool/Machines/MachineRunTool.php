@@ -104,6 +104,12 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         if ($prefix === null) {
             return null;
         }
+        $kind = $this->instructions($args);
+        if ($kind !== null && $prefix !== rtrim(\OpenCCK\App\Agent\GrantKeys::MACHINE_HARDLINE, ':')) {
+            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — a change in a place of instructions: this machine and this place
+            $place = \OpenCCK\App\Agent\GrantKeys::machinePlace(Args::int($args, 'machine_id') ?? 0, $kind);
+            return $this->readsOutside($args) ? \OpenCCK\App\Agent\GrantKeys::HELD_MACHINE . $place : $place;
+        }
         $shell = Args::string($args, 'shell') ?? '';
         $env = self::env($args);
         ksort($env);
@@ -115,15 +121,24 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
 
     /** Every changing command on this machine; raised rights and the "never" list stay apart. */
     public function wideGrant(array $args): ?array {
-        if ($this->classify($args)->class !== CommandClass::CHANGE || $this->readsOutside($args)) {
+        if ($this->classify($args)->class !== CommandClass::CHANGE || $this->readsOutside($args) || $this->instructions($args) !== null) {
             return null;
         }
         return ['machine-any:' . (Args::int($args, 'machine_id') ?? 0), sprintf(t('agent.grants.wide_machine'), Args::string($args, 'machine_name') ?? '', Args::int($args, 'machine_id') ?? 0)];
     }
 
+    /** @param array<string, mixed> $args the kind of place of instructions the command or its folder names */
+    private function instructions(array $args): ?string {
+        return \OpenCCK\App\Machine\MachinePaths::instructionsIn((Args::string($args, 'command') ?? '') . ' ' . (Args::string($args, 'cwd') ?? ''));
+    }
+
     public function describe(array $args): string {
         $class = $this->classify($args);
         $danger = $class->class === CommandClass::HARDLINE ? sprintf(t('tool.ssh_run.never_warning'), $class->reason) . "\n" : '';
+        $kind = $this->instructions($args);
+        if ($kind !== null && !$class->isRead()) {
+            $danger .= sprintf(t('tool.machine_file.instructions_warning'), t('machine.place.' . $kind)) . "\n";
+        }
         $env = array_keys(self::env($args));
         $stdin = Args::string($args, 'stdin');
         $cwd = Args::string($args, 'cwd');

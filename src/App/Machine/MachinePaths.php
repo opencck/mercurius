@@ -26,11 +26,41 @@ final class MachinePaths {
     /** places a program starts from by itself, or where a file changes how the system or the shell works */
     private const NEVER_PARTS = [
         '/.ssh/', '/.config/autostart/', '/library/launchagents/', '/library/launchdaemons/', '/.config/systemd/',
-        '/start menu/programs/startup/', '/documents/windowspowershell/', '/documents/powershell/', '/.git/hooks/',
+        '/start menu/programs/startup/', '/documents/windowspowershell/', '/documents/powershell/',
         '/.local/bin/', '/var/spool/cron/', '/.config/fish/',
     ];
     private const NEVER_PREFIXES = ['/etc/', '/boot/', '/usr/', '/bin/', '/sbin/', '/lib/', '/lib64/', '/var/', '/system/', '/library/', '/private/etc/', '/private/var/'];
     private const NEVER_NAMES = ['.bashrc', '.bash_profile', '.bash_login', '.bash_logout', '.profile', '.zshrc', '.zprofile', '.zshenv', '.zlogin', '.gitconfig', '.npmrc', '.pam_environment', '.xprofile', '.xinitrc', 'crontab'];
+
+    /**
+     * places the agent takes its instructions from, or that run on their own when the member works: a write there has a
+     * grant of its own — this machine and this place — that no wider grant covers
+     *
+     * spec: brief/skills-mcp.md#запись-скиллов-на-машину
+     */
+    private const INSTRUCTION_PARTS = ['/.mercurius/skills/' => 'skills', '/.git/hooks/' => 'hooks'];
+
+    /** @return 'skills'|'hooks'|null the kind of place of instructions a path lies in */
+    public static function instructions(string $path): ?string {
+        $p = self::normal($path) . '/';
+        foreach (self::INSTRUCTION_PARTS as $part => $kind) {
+            if (str_contains($p, $part)) {
+                return $kind;
+            }
+        }
+        return null;
+    }
+
+    /** @return 'skills'|'hooks'|null the kind of place of instructions the words of a command name */
+    public static function instructionsIn(string $text): ?string {
+        $t = strtolower(str_replace('\\', '/', $text));
+        foreach (self::INSTRUCTION_PARTS as $part => $kind) {
+            if (str_contains($t, trim($part, '/'))) {
+                return $kind;
+            }
+        }
+        return null;
+    }
 
     public static function secret(string $path): bool {
         if (self::short($path)) {

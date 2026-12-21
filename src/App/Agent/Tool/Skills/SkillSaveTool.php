@@ -32,7 +32,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/skill_manager_tool.py@e96221fa:L1-L7 — the agent creates and edits its skills as
  *      SKILL.md directories; here in the folder of whoever the skill is for
  */
-final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\Tool\GrantKeyed {
+final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\Tool\GrantKeyed, \OpenCCK\App\Agent\Tool\PreparesCall, \OpenCCK\App\Agent\Tool\DecidedByMember, \OpenCCK\App\Agent\Tool\ReadsOutside {
     public const NAME = 'skill_save';
     public const FILES_MAX = 10;
     public const FILE_CHARS = 50_000;
@@ -45,6 +45,69 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         private readonly Closure $projectOf,
     ) {}
 
+    /** the places on a machine */
+    private const ON_MACHINE = ['machine', 'machine_project'];
+    /** the start of SKILL.md a card on a machine shows */
+    private const CARD_TEXT = 1500;
+
+    private ?\OpenCCK\App\Machine\MachineTarget $machineTarget = null;
+    private ?\OpenCCK\App\Machine\MachineSkills $machineSkills = null;
+    private ?\OpenCCK\Domain\Repository\MachineRepository $machines = null;
+    private ?\OpenCCK\Domain\Repository\MemberRepository $members = null;
+
+    /** spec: brief/skills-mcp.md#запись-скиллов-на-машину — a skill is written into the skills of a machine folder */
+    public function useMachines(\OpenCCK\App\Machine\MachineTarget $target, \OpenCCK\App\Machine\MachineSkills $skills, \OpenCCK\Domain\Repository\MachineRepository $machines, \OpenCCK\Domain\Repository\MemberRepository $members): void {
+        $this->machineTarget = $target;
+        $this->machineSkills = $skills;
+        $this->machines = $machines;
+        $this->members = $members;
+    }
+
+    /** @param array<string, mixed> $args */
+    private static function onMachine(array $args): bool {
+        return in_array(Args::string($args, 'where'), self::ON_MACHINE, true);
+    }
+
+    /**
+     * The machine and its folder fixed before the card: the card, the grant and the write are about the same place.
+     *
+     * spec: brief/skills-mcp.md#запись-скиллов-на-машину
+     */
+    public function prepare(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, \Amp\Cancellation $cancellation): array|string {
+        if (!self::onMachine($args)) {
+            return $args;
+        }
+        if ($this->machineTarget === null || $this->machines === null) {
+            return t('tool.skill_save.no_machines');
+        }
+        $asked = trim(Args::string($args, 'machine') ?? '');
+        if ($asked === '') {
+            return sprintf(t('tool.skill_save.no_machine'), Args::string($args, 'where') ?? '');
+        }
+        $fixed = $this->machineTarget->fix($args, $asked, $member, $policy);
+        if (is_string($fixed)) {
+            return $fixed;
+        }
+        $machine = $this->machines->byId(Args::int($fixed, 'machine_id') ?? 0);
+        $project = \OpenCCK\App\Machine\MachineRunContext::project($policy);
+        $folder = Args::string($args, 'where') === 'machine' ? \OpenCCK\App\Machine\MachineSkills::WORK : ($project === null ? null : \OpenCCK\App\Machine\MachineSkills::projectFolder($project));
+        $path = $machine === null || $folder === null ? null : (\OpenCCK\App\Machine\MachineSkills::folders($machine)[$folder] ?? null);
+        if ($machine === null || $path === null) {
+            return sprintf(t('tool.skill_save.no_machine_folder'), $asked, t(Args::string($args, 'where') === 'machine' ? 'tool.skill_view.machine_work' : 'tool.skill_view.machine_project'));
+        }
+        return ['machine_skill_folder' => $folder, 'machine_skill_path' => $path] + $fixed;
+    }
+
+    public function decider(array $args): ?\OpenCCK\Domain\Entity\Member {
+        $holder = self::onMachine($args) ? Args::int($args, 'holder') : null;
+        return $holder === null ? null : $this->members?->find($holder);
+    }
+
+    /** A skill written onto another member's machine is decided by them; the run is told what it wrote there. */
+    public function readsOutside(array $args): bool {
+        return self::onMachine($args) && Args::int($args, 'holder') !== Args::int($args, 'caller');
+    }
+
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.skill_save.about'), [
             'type' => 'object',
@@ -53,7 +116,8 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
                 'description' => ['type' => 'string', 'minLength' => 1, 'maxLength' => Skill::DESCRIPTION_MAX],
                 'body' => ['type' => 'string', 'minLength' => 1, 'maxLength' => Skill::BODY_MAX],
                 'files' => ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'maxLength' => self::FILE_CHARS], 'description' => t('tool.skill_propose.files')],
-                'where' => ['type' => 'string', 'enum' => ['mine', 'project', 'global'], 'description' => t('tool.skill_save.where')],
+                'where' => ['type' => 'string', 'enum' => ['mine', 'project', 'global', 'machine', 'machine_project'], 'description' => t('tool.skill_save.where')],
+                'machine' => ['type' => 'string', 'maxLength' => 64, 'description' => t('tool.skill_save.machine')],
                 'project' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.skill.project')],
                 'path' => ['type' => 'string', 'maxLength' => 4096, 'description' => t('tool.skill_save.path')],
             ],
@@ -64,15 +128,33 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
 
     public function danger(array $args): DangerClass {
         // spec: brief/agent-loop.md#раскладка-каталогов — a change of the owners' area waits for an owner's card
-        return Args::string($args, 'where') === 'global' ? DangerClass::Irreversible : DangerClass::Write;
+        return Args::string($args, 'where') === 'global' || self::onMachine($args) ? DangerClass::Irreversible : DangerClass::Write;
     }
 
     /** A global skill is granted only as such: no grant of the tool, a job or a project reaches the owners' area. */
     public function grantKey(array $args): ?string {
+        if (self::onMachine($args)) {
+            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — the skills of this machine, for good if its holder says so
+            $place = \OpenCCK\App\Agent\GrantKeys::machinePlace(Args::int($args, 'machine_id') ?? 0, 'skills');
+            return $this->readsOutside($args) ? \OpenCCK\App\Agent\GrantKeys::HELD_MACHINE . $place : $place;
+        }
         return Args::string($args, 'where') === 'global' ? \OpenCCK\App\Agent\GrantKeys::AGENT_OWNERS_SCOPE . 'skill_save' : null;
     }
 
     public function describe(array $args): string {
+        if (self::onMachine($args)) {
+            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — the card shows the text that lands in the place of instructions
+            $text = Args::string($args, 'body') ?? sprintf(t('tool.skill_save.machine_card_draft'), Args::string($args, 'path') ?? '');
+            return sprintf(
+                t('tool.skill_save.machine_card'),
+                Args::string($args, 'name') ?? '',
+                Args::string($args, 'machine_name') ?? '',
+                Args::int($args, 'machine_id') ?? 0,
+                Args::string($args, 'fingerprint') ?? '',
+                t(Args::string($args, 'machine_skill_folder') === \OpenCCK\App\Machine\MachineSkills::WORK ? 'tool.skill_view.machine_work' : 'tool.skill_view.machine_project'),
+                mb_strlen($text) > self::CARD_TEXT ? mb_substr($text, 0, self::CARD_TEXT) . '…' : $text,
+            );
+        }
         return Args::string($args, 'where') === 'global'
             ? sprintf(t('tool.skill_save.global_card'), Args::string($args, 'name') ?? Args::string($args, 'url') ?? Args::string($args, 'path') ?? '')
             : 'skill_save';
@@ -90,7 +172,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         // a project named without a place means the project: a skill does not silently land in the member's own folder
         $where = Args::string($args, 'where') ?? (trim(Args::string($args, 'project') ?? '') !== '' ? 'project' : 'mine');
         $project = ($this->projectOf)($context->conversationId, Args::string($args, 'project'), $context->member);
-        $target = $this->library->target($context->member, $project, $where);
+        $target = self::onMachine($args) ? ['owner' => 0, 'dir' => '', 'limits' => null] : $this->library->target($context->member, $project, $where);
         if ($target === null) {
             return ToolResult::error($this->library->refusal($context->member, $project, $where));
         }
@@ -98,7 +180,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         $path = trim(Args::string($args, 'path') ?? '');
         if ($path !== '') {
             $raw = $this->fromFolder($path, $name, $args, $context);
-            return $raw instanceof ToolResult ? $raw : $this->save($raw, $target, $context);
+            return $raw instanceof ToolResult ? $raw : $this->save($raw, $target, $context, $args);
         }
         $description = trim(Args::string($args, 'description') ?? '');
         $body = trim(Args::string($args, 'body') ?? '');
@@ -136,14 +218,15 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
             }
             $raw[$path] = $text;
         }
-        return $this->save($raw, $target, $context);
+        return $this->save($raw, $target, $context, $args);
     }
 
     /**
      * @param array<string, string> $raw path inside the skill => text, SKILL.md with its header
-     * @param array{owner: int, dir: string, limits: \OpenCCK\Domain\Agent\SandboxLimits} $target
+     * @param array{owner: int, dir: string, limits: ?\OpenCCK\Domain\Agent\SandboxLimits} $target
+     * @param array<string, mixed> $args
      */
-    private function save(array $raw, array $target, ToolContext $context): ToolResult {
+    private function save(array $raw, array $target, ToolContext $context, array $args = []): ToolResult {
         try {
             $bundle = ImportedSkill::fromFiles($raw, 'agent', '');
         } catch (InvalidArgumentException $e) {
@@ -159,8 +242,40 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         if (SkillGuard::blocks($findings)) {
             return ToolResult::error(sprintf(t('skill.import.blocked'), $bundle->name, implode("\n", array_map(static fn(array $f): string => sprintf('%s %s:%d — %s', $f['severity'], $f['file'], $f['line'], $f['description']), $findings))));
         }
-        $dir = $this->library->write($bundle, $target, $context->cancellation, 'skill_save');
+        if (self::onMachine($args)) {
+            return $this->saveOnMachine($bundle, $args, $context);
+        }
+        $limits = $target['limits'];
+        if ($limits === null) {
+            return ToolResult::error(t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'));
+        }
+        $dir = $this->library->write($bundle, ['owner' => $target['owner'], 'dir' => $target['dir'], 'limits' => $limits], $context->cancellation, 'skill_save');
         return ToolResult::ok(sprintf(t('tool.skill_save.done'), $bundle->name, $dir));
+    }
+
+    /**
+     * Writes the checked skill onto the machine fixed before the card.
+     *
+     * spec: brief/skills-mcp.md#запись-скиллов-на-машину
+     *
+     * @param array<string, mixed> $args
+     */
+    private function saveOnMachine(ImportedSkill $bundle, array $args, ToolContext $context): ToolResult {
+        $machine = $this->machines?->byId(Args::int($args, 'machine_id') ?? 0);
+        $folder = Args::string($args, 'machine_skill_folder') ?? '';
+        if ($machine === null || $this->machineSkills === null || $machine->status !== \OpenCCK\Domain\Machine\Machine::ACTIVE || $machine->memberId !== Args::int($args, 'holder')) {
+            return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
+        }
+        $path = \OpenCCK\App\Machine\MachineSkills::folders($machine)[$folder] ?? null;
+        if ($path === null || $path !== Args::string($args, 'machine_skill_path')) {
+            return ToolResult::error(sprintf(t('tool.skill_save.no_machine_folder'), $machine->name, t($folder === \OpenCCK\App\Machine\MachineSkills::WORK ? 'tool.skill_view.machine_work' : 'tool.skill_view.machine_project')));
+        }
+        try {
+            $this->machineSkills->write($machine, $path, $bundle, $context->cancellation);
+        } catch (\OpenCCK\App\Machine\MachineFailure $e) {
+            return ToolResult::error(SecretMasker::mask($e->getMessage()));
+        }
+        return ToolResult::ok(sprintf(t('tool.skill_save.machine_done'), $bundle->name, $machine->name, $machine->id, t($folder === \OpenCCK\App\Machine\MachineSkills::WORK ? 'tool.skill_view.machine_work' : 'tool.skill_view.machine_project')));
     }
 
     /**

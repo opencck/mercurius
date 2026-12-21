@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace OpenCCK\Infrastructure\Repository;
 
-use Amp\Postgres\PostgresConnectionPool;
+use Amp\Postgres\PostgresLink;
 use OpenCCK\Domain\Repository\MachineSkillRepository;
 
 /**
  * spec: brief/skills-mcp.md#раскрытие-по-проводу
  */
 final class PostgresMachineSkillRepository implements MachineSkillRepository {
-    public function __construct(private readonly PostgresConnectionPool $db) {}
+    public function __construct(private readonly PostgresLink $db) {}
 
     public function of(int $machineId): array {
         $out = [];

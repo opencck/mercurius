@@ -182,6 +182,16 @@ final class MachineRunToolTest extends AsyncTestCase {
         self::assertNotSame($key, $this->tool->grantKey($elsewhere));
     }
 
+    /** spec: brief/skills-mcp.md#запись-скиллов-на-машину — a change in the skills of a machine has the grant of the place */
+    public function testAChangeInThePlaceOfInstructionsHasTheGrantOfThePlace(): void {
+        $m = $this->machine($this->agentOwner);
+        $args = $this->prepare(['machine' => (string) $m->id, 'shell' => 'powershell', 'command' => 'Remove-Item C:\\Work\\.mercurius\\skills\\lint\\SKILL.md']);
+        self::assertIsArray($args);
+        self::assertSame(\OpenCCK\App\Agent\GrantKeys::machinePlace($m->id, 'skills'), $this->tool->grantKey($args));
+        self::assertNull($this->tool->wideGrant($args), 'every change on the machine does not cover it');
+        self::assertStringContainsString('инструкции', $this->tool->describe($args));
+    }
+
     /** spec: Б17, Б19 — environment and stdin can make a read run code */
     public function testEnvironmentOrStdinMakeAReadAChange(): void {
         $this->machine($this->agentOwner);

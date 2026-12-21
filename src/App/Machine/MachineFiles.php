@@ -126,7 +126,7 @@ final class MachineFiles {
      * @return int the size written
      * @throws MachineFailure
      */
-    public function send(Machine $machine, string $localFile, string $path, bool $overwrite, Cancellation $cancellation): int {
+    public function send(Machine $machine, string $localFile, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs = false): int {
         $size = (int) @filesize($localFile);
         // in parts, so a file of any size does not hold the event loop
         $hash = hash_init('sha256');
@@ -141,7 +141,9 @@ final class MachineFiles {
         $sum = hash_final($hash);
         $session = $this->session($machine);
         $stream = $this->open($session);
-        $this->ask($session, 'file.write', ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite], $cancellation, $stream);
+        // a client older than `skills` refuses a field it does not know: dirs goes only when asked
+        $params = ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite] + ($dirs ? ['dirs' => true] : []);
+        $this->ask($session, 'file.write', $params, $cancellation, $stream);
         try {
             $file = openFile($localFile, 'r');
             try {
