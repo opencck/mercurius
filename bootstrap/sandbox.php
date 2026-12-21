@@ -39,6 +39,22 @@ $runner = new CommandRunner($workspace, $users, $files);
 $files->attach($runner);
 $streams = new Streams($runner, $users, $workspace);
 $forwards = new \OpenCCK\Sandbox\Forwards($runner, $users, $workspace);
+// spec: brief/agent-loop.md#службы-песочницы — daemons of the contexts: no idle limit, the application restarts them
+// spec: brief/agent-loop.md#сеть-служб — the range of ports of daemons is closed by nftables of this container; where nft
+//       does not work, daemons get sockets only
+$daemonPorts = new \OpenCCK\Sandbox\DaemonPorts(static function (array $args): array {
+    $process = \Amp\Process\Process::start(['nft', ...$args]);
+    $out = \Amp\ByteStream\buffer($process->getStdout());
+    \Amp\ByteStream\buffer($process->getStderr());
+    return [$process->join(), $out];
+});
+try {
+    $portsWork = $daemonPorts->setUp();
+} catch (\Throwable) {
+    $portsWork = false;
+}
+$logger->info('Daemon ports', ['nftables' => $portsWork]);
+$daemons = new \OpenCCK\Sandbox\Daemons($runner, $users, $workspace, ports: $portsWork ? $daemonPorts : null);
 // spec: brief/agent-loop.md#потоковый-api-исполнителя — a long-lived process nobody touched for half an hour is killed
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(60, static function () use ($streams, $forwards, $logger): void {
     $forwards->reap();
@@ -51,10 +67,11 @@ $forwards = new \OpenCCK\Sandbox\Forwards($runner, $users, $workspace);
 // A few connections per address: members cannot crowd out the core.
 $server = SocketHttpServer::createForDirectAccess($logger, connectionLimit: 256, connectionLimitPerIp: 16);
 $server->expose(new InternetAddress('0.0.0.0', 9000));
-$server->start(new ExecutorServer($token, $workspace, $runner, $files, $logger, $streams, $forwards), new DefaultErrorHandler());
+$server->start(new ExecutorServer($token, $workspace, $runner, $files, $logger, $streams, $forwards, $daemons), new DefaultErrorHandler());
 $logger->info('Sandbox executor listening', ['port' => 9000]);
 
 trapSignal([2, 15]); // SIGINT, SIGTERM
 $streams->stopAll();
 $forwards->stopAll();
+$daemons->stopAll();
 $server->stop();

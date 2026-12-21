@@ -112,6 +112,21 @@ final class CommandRunner implements Runner {
     }
 
     /**
+     * The wrapper of a daemon: as a long-lived process, without a ceiling of CPU time (a daemon lives for days) and with
+     * its own ceiling of memory.
+     *
+     * spec: brief/agent-loop.md#службы-песочницы
+     * @return list<string>
+     */
+    public function daemonArgv(int $memberId, SandboxLimits $limits, string $cwd, int $memoryBytes): array {
+        return array_map(static fn(string $part): string => match (true) {
+            str_starts_with($part, '--cpu=') => '--cpu=unlimited',
+            str_starts_with($part, '--as=') => '--as=' . ($memoryBytes > 0 ? $memoryBytes : 'unlimited'),
+            default => $part,
+        }, $this->streamArgv($memberId, $limits, $cwd));
+    }
+
+    /**
      * What the shell of the wrapper reads first: the command up to a NUL, then the stdin of the command itself. The
      * command is not an argument: arguments of every process are seen by other users in /proc.
      *

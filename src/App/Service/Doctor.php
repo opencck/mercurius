@@ -45,11 +45,36 @@ final class Doctor {
         private readonly ?\Closure $slack = null,
         /** @var (\Closure(): array{off: ?string, online: int, live: int})|null the entrance of machines; null — not built */
         private readonly ?\Closure $machines = null,
+        /** @var (\Closure(): list<\OpenCCK\Domain\Daemon\Daemon>)|null the daemons of the sandbox; null — no sandbox */
+        private readonly ?\Closure $daemons = null,
     ) {}
 
     /** @return list<array{string, string, string}> status, what, details */
     public function run(): array {
-        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->audit(), ...$this->services(), ...$this->web(), ...$this->botApi(), ...$this->slack(), ...$this->mcp(), ...$this->machines()];
+        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->audit(), ...$this->services(), ...$this->web(), ...$this->botApi(), ...$this->slack(), ...$this->mcp(), ...$this->machines(), ...$this->daemons()];
+    }
+
+    /**
+     * spec: brief/agent-loop.md#службы-песочницы — how many daemons run; those stopped after their failures, by name
+     *
+     * @return list<array{string, string, string}>
+     */
+    private function daemons(): array {
+        try {
+            $all = $this->daemons === null ? [] : ($this->daemons)();
+        } catch (Throwable) {
+            return [];
+        }
+        if ($all === []) {
+            return [];
+        }
+        $running = count(array_filter($all, static fn(\OpenCCK\Domain\Daemon\Daemon $d): bool => $d->state === \OpenCCK\Domain\Daemon\Daemon::RUNNING));
+        $failed = array_values(array_filter($all, static fn(\OpenCCK\Domain\Daemon\Daemon $d): bool => $d->state === \OpenCCK\Domain\Daemon\Daemon::FAILED));
+        $line = sprintf(t('service.doctor.daemons'), $running, count($all));
+        if ($failed === []) {
+            return [[self::OK, 'daemons', $line]];
+        }
+        return [[self::WARN, 'daemons', $line . '; ' . implode('; ', array_map(static fn(\OpenCCK\Domain\Daemon\Daemon $d): string => sprintf('%s (%s): %s', $d->name, $d->context, $d->note), $failed))]];
     }
 
     /**

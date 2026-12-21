@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/agent-loop.md#исполнитель — executor behind a token
  */
-final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\ForwardsPorts {
+final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons {
     private const FILE_TIMEOUT = 60;
     private const EXTRA_SECONDS = 10;
     /** the archive of all working folders: an hour, up to 8 GB */
@@ -172,6 +172,56 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         } catch (SandboxFailure) {
             // already gone
         }
+    }
+
+    /** spec: brief/agent-loop.md#службы-песочницы */
+    public function daemonStart(int $holder, SandboxLimits $limits, string $name, string $command, string $cwd, #[SensitiveParameter] array $env, int $logBytes, int $memoryBytes, array $ports, Cancellation $cancellation): int {
+        $body = $this->call('daemon_start', $holder, $limits, ['name' => $name, 'command' => $command, 'cwd' => $cwd, 'env' => (object) $env, 'log_bytes' => $logBytes, 'memory_bytes' => $memoryBytes, 'ports' => implode(',', $ports)], self::FILE_TIMEOUT, $cancellation);
+        /** @var mixed $pid */
+        $pid = $body['pid'] ?? null;
+        return is_int($pid) ? $pid : throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_vernula_neponyatnyy_otvet'));
+    }
+
+    public function daemonStop(int $holder, SandboxLimits $limits, string $name, Cancellation $cancellation): bool {
+        return ($this->call('daemon_stop', $holder, $limits, ['name' => $name], self::EXTRA_SECONDS, $cancellation)['stopped'] ?? false) === true;
+    }
+
+    public function daemonList(?int $holder, SandboxLimits $limits, Cancellation $cancellation): array {
+        $body = $this->call('daemon_list', $holder ?? 0, $limits, ['all' => $holder === null ? 1 : 0], self::FILE_TIMEOUT, $cancellation);
+        $found = [];
+        /** @var mixed $rows */
+        $rows = $body['daemons'] ?? null;
+        /** @var mixed $row */
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            /** @var mixed $h */
+            $h = $row['holder'] ?? null;
+            /** @var mixed $name */
+            $name = $row['name'] ?? null;
+            /** @var mixed $pid */
+            $pid = $row['pid'] ?? null;
+            /** @var mixed $running */
+            $running = $row['running'] ?? null;
+            /** @var mixed $started */
+            $started = $row['started'] ?? null;
+            /** @var mixed $code */
+            $code = $row['exit_code'] ?? null;
+            /** @var mixed $state */
+            $state = $row['port_state'] ?? null;
+            if (!is_int($h) || !is_string($name) || !is_int($pid) || !is_bool($running) || !is_int($started)) {
+                continue;
+            }
+            $found[] = ['holder' => $h, 'name' => $name, 'pid' => $pid, 'running' => $running, 'exit_code' => is_int($code) ? $code : null, 'started' => $started, 'port_state' => is_string($state) ? $state : 'none'];
+        }
+        return $found;
+    }
+
+    public function daemonLog(int $holder, SandboxLimits $limits, string $name, int $bytes, Cancellation $cancellation): string {
+        /** @var mixed $text */
+        $text = $this->call('daemon_log', $holder, $limits, ['name' => $name, 'bytes' => $bytes], self::FILE_TIMEOUT, $cancellation)['text'] ?? '';
+        return is_string($text) ? $text : '';
     }
 
     public function forwardOpen(int $memberId, SandboxLimits $limits, string $name, string $host, int $port, int $ttlSeconds, #[SensitiveParameter] array $door, Cancellation $cancellation): array {

@@ -23,9 +23,10 @@ final class ProcessTree {
      * killed even after the root has exited and its background jobs were reparented. A few rounds catch processes
      * forked while we were scanning.
      */
-    public function killSession(int $rootPid): void {
+    public function killSession(int $rootPid, int $signal = self::SIGKILL): void {
         $own = posix_getsid(0);
-        for ($round = 0; $round < 3; $round++) {
+        // a gentler signal is sent once: the processes get their time to end
+        for ($round = 0; $round < ($signal === self::SIGKILL ? 3 : 1); $round++) {
             $table = $this->table();
             $sessions = $rootPid !== $own ? [$rootPid => true] : [];
             $queue = [$rootPid];
@@ -48,7 +49,7 @@ final class ProcessTree {
             $killed = 0;
             foreach ($table as $pid => $row) {
                 if ($pid !== getmypid() && (isset($sessions[$row['sid']]) || isset($seen[$pid]))) {
-                    @posix_kill($pid, self::SIGKILL);
+                    @posix_kill($pid, $signal);
                     $killed++;
                 }
             }

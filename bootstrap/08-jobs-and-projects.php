@@ -46,6 +46,7 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\Domain\Entity\Member $configAgentOwner
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\App\Service\PolicyService $policies
+ * @var OpenCCK\App\Mcp\McpSecrets $mcpSecrets
  * @var OpenCCK\Infrastructure\Repository\PostgresMcpServerRepository $mcpServers
  * @var OpenCCK\App\Mcp\McpManager $mcpManager
  * @var OpenCCK\Infrastructure\Repository\PostgresSecretInheritanceRepository $secretInheritance
@@ -257,6 +258,66 @@ $requestTool->useProjects($projectPolicy, $projectRepository);
 $sandboxHolders = new \OpenCCK\App\Service\SandboxHolders(static fn(): ?int => $agentOwnerDirectory->member()?->id);
 $runQueue->useSandboxHolders($sandboxHolders);
 $scheduler->useSandboxHolders($sandboxHolders);
+// spec: brief/agent-loop.md#службы-песочницы — the daemons of the contexts: records of the application, kept running by
+//       its tick against what the sandbox runs
+$daemonSupervisor = null;
+$daemonRepository = null;
+if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
+    $daemonRepository = new \OpenCCK\Infrastructure\Repository\PostgresDaemonRepository($db);
+    $daemonEnv = static fn(string $key, int $default): int => max(1, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, $key) ?? (string) $default));
+    $daemonOwner = static function (string $context) use ($projectRepository, $agentOwnerDirectory, $members): ?\OpenCCK\Domain\Entity\Member {
+        if (preg_match('/^member:(\d+)$/D', $context, $m) === 1) {
+            return $members->find((int) $m[1]);
+        }
+        if (preg_match('/^project:(\d+)$/D', $context, $m) === 1) {
+            $project = $projectRepository->find((int) $m[1]);
+            $owner = $project->ownerId ?? $agentOwnerDirectory->member()?->id;
+            return $owner === null ? null : $members->find($owner);
+        }
+        return $agentOwnerDirectory->member();
+    };
+    $daemonSupervisor = new \OpenCCK\App\Daemon\DaemonSupervisor(
+        $daemonRepository,
+        $sandbox,
+        static function (string $context) use ($projectRepository, $sandboxHolders): ?int {
+            if (preg_match('/^member:(\d+)$/D', $context, $m) === 1) {
+                return (int) $m[1];
+            }
+            if (preg_match('/^project:(\d+)$/D', $context, $m) === 1) {
+                $project = $projectRepository->find((int) $m[1]);
+                return $project === null ? null : $sandboxHolders->forProject($project);
+            }
+            return $context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL ? 0 : null;
+        },
+        static function (string $context) use ($daemonOwner, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
+            $owner = $daemonOwner($context);
+            return $owner === null ? null : $policies->forMember($owner)->sandbox;
+        },
+        static fn(string $name, string $context): ?string => $mcpSecrets->value($name, $context),
+        static function (\OpenCCK\Domain\Daemon\Daemon $daemon, string $text) use ($daemonOwner, $members, $personalPlace): void {
+            $told = [];
+            foreach ([$daemon->createdBy === null ? null : $members->find($daemon->createdBy), $daemonOwner($daemon->context)] as $who) {
+                if ($who !== null && !isset($told[$who->id])) {
+                    $told[$who->id] = true;
+                    $personalPlace->tell($who, $text);
+                }
+            }
+        },
+        static fn(): array => [
+            'perContext' => $daemonEnv('DAEMONS_PER_CONTEXT', 4),
+            'total' => $daemonEnv('DAEMONS_TOTAL', 16),
+            'memoryBytes' => $daemonEnv('DAEMON_MEMORY_MB', 512) * 1024 * 1024,
+            'logBytes' => $daemonEnv('DAEMON_LOG_KB', 1024) * 1024,
+            'failures' => $daemonEnv('DAEMON_FAILURES', 3),
+        ],
+        $logger,
+    );
+    $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\DaemonTool($daemonRepository, $daemonSupervisor, $projectRepository, $runs));
+    // after a restart of the application or of the sandbox the daemons with autostart come up on the first tick
+    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(20, static function () use ($daemonSupervisor): void {
+        \Amp\async($daemonSupervisor->tick(...))->ignore();
+    }));
+}
 // spec: brief/members.md#контекст-беседы-в-личном-чате — a private conversation works in its own, the shared or a project's context
 $conversationPlaces = new \OpenCCK\App\Service\ConversationContexts($conversations, $projectRepository);
 $runQueue->useConversationPlaces($conversationPlaces);

@@ -95,6 +95,8 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var array{dir: string, commit: string}|null $imported
  * @var OpenCCK\Infrastructure\Repository\PostgresImprovementRepository $improvementRepository
  * @var OpenCCK\App\Job\WatchedJobs $jobRepository
+ * @var OpenCCK\App\Daemon\DaemonSupervisor|null $daemonSupervisor
+ * @var OpenCCK\Infrastructure\Repository\PostgresDaemonRepository|null $daemonRepository
  * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var OpenCCK\Infrastructure\Repository\PostgresPlaceStreamRepository $placeStreams
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectPolicyRepository $projectPolicyStore
@@ -293,7 +295,7 @@ $chat = new ChatService(
     $mcpCommands = new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
     new JobCommands($jobRepository, $scheduler, $vault, $config->appUrl),
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation
-    new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...), static fn(): array => ['off' => $machinesOff, 'online' => count($machineHub->onlineMachineIds()), 'live' => count(array_filter($machineRepository->live(), static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->type === \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE))]),
+    new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...), static fn(): array => ['off' => $machinesOff, 'online' => count($machineHub->onlineMachineIds()), 'live' => count(array_filter($machineRepository->live(), static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->type === \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE))], $daemonRepository === null ? null : static fn(): array => $daemonRepository->list(null)),
     new \OpenCCK\App\Service\SettingsCommands($settingsService, $restarter),
     new \OpenCCK\App\Service\PeerCommands($peerNetwork, $peerRepository, $peerModelAdmin),
     $groupGate,
@@ -624,6 +626,10 @@ $chat->useStreams(new \OpenCCK\App\Peer\StreamCommands($placeStreams, $members, 
 // spec: brief/connections.md#регистрация-машины — /machine
 $chat->useMachines($machineCommands);
 // spec: brief/servers.md#ключи-ssh-в-песочнице — one's own key file goes into ~/.ssh past the model
+// spec: brief/agent-loop.md#службы-песочницы — /daemons: the daemons of the member's contexts
+if ($daemonSupervisor !== null && $daemonRepository !== null) {
+    $chat->useDaemons(new \OpenCCK\App\Service\DaemonCommands($daemonRepository, $daemonSupervisor, $projectRepository));
+}
 if ($sandbox !== null && $sshKeys !== null) {
     $chat->useSshKeys(new \OpenCCK\App\Service\SshKeyCommands($messenger, $sandbox, $sshKeys, static fn(\OpenCCK\Domain\Entity\Member $sender): ?\OpenCCK\Domain\Agent\SandboxLimits => $policies->forMember($sender)->sandbox));
 }

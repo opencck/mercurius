@@ -38,6 +38,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Mercurius\Messenger\Deduplicator $deduplicator
  * @var Mercurius\Messenger\ChatDispatcher $dispatcher
  * @var OpenCCK\App\Job\WatchedJobs $jobRepository
+ * @var OpenCCK\App\Daemon\DaemonSupervisor|null $daemonSupervisor
+ * @var OpenCCK\Infrastructure\Repository\PostgresDaemonRepository|null $daemonRepository
  * @var OpenCCK\App\Job\Scheduler $scheduler
  * @var OpenCCK\App\Agent\Tool\Projects\JobManageTool $jobManage
  * @var OpenCCK\App\Job\JobQuestions $jobQuestions
@@ -400,6 +402,15 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     'permissions' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.permissions'),
     // spec: brief/scheduler.md#место-итога-задания — how jobs are set, moved and where their reports go
     'jobs' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.jobs'),
+    // spec: brief/agent-loop.md#службы-песочницы — what a daemon is, and those of the context of the run as they are now
+    'daemons' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($daemonRepository, $daemonSupervisor): string {
+        if ($daemonSupervisor === null || $daemonRepository === null) {
+            return \Mercurius\I18n\t('self.daemons_off');
+        }
+        $context = \OpenCCK\App\Agent\Tool\Sandbox\DaemonTool::contextOf($c);
+        $list = array_map(\OpenCCK\App\Agent\Tool\Sandbox\DaemonTool::line(...), $daemonRepository->list($context));
+        return \Mercurius\I18n\t('self.daemons') . "\n" . ($list === [] ? sprintf(\Mercurius\I18n\t('tool.daemon.none'), $context) : implode("\n", $list));
+    },
     // spec: brief/orchestration.md#этапы-и-план — how long work is kept: the plan and the subagents
     'work' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.work'),
     // spec: brief/servers.md#ключи-ssh-в-песочнице — how keys are made, brought and used; the caller's keys are read at the call

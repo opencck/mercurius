@@ -51,6 +51,16 @@ final class McpSecrets {
      * A value from the layers wider than the project's own: the owner of the context and the agent, each only where
      * the context inherits it. For a request to a site, where a project's secret goes only to the site it is for.
      */
+    /**
+     * The value of a name in a context, every layer it reads: for a daemon, which runs outside any run.
+     *
+     * spec: brief/agent-loop.md#службы-песочницы
+     */
+    public function value(string $name, string $context): ?string {
+        [$project, $projectOwner, $withProjectOwner, $withAgent] = $this->layersOf($context);
+        return $this->vault->layered($name, $project, $projectOwner, $withProjectOwner, $withAgent)[0] ?? null;
+    }
+
     public function outside(string $name, string $context): ?string {
         [, $projectOwner, $withProjectOwner, $withAgent] = $this->layersOf($context);
         return $this->vault->layered($name, null, $projectOwner, $withProjectOwner, $withAgent)[0] ?? null;

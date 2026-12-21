@@ -27,6 +27,7 @@ final class CommandCatalog {
         'mirror' => [false, '[on|off|auto] [place]'],
         'projects' => [false, ''],
         'jobs' => [false, '[command]'],
+        'daemons' => [false, '[start|stop|restart|log|delete <number>]'],
         'runs' => [false, ''],
         'diff' => [false, '[number|file]'],
         'usage' => [false, '[period]'],

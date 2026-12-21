@@ -49,6 +49,8 @@ final class ExecutorServer implements RequestHandler {
         private readonly ?Streams $streams = null,
         /** forwards of machine ports; null — off */
         private readonly ?Forwards $forwards = null,
+        /** daemons of the contexts; null — off */
+        private readonly ?Daemons $daemons = null,
     ) {}
 
     public function handleRequest(HttpRequest $request): Response {
@@ -203,6 +205,11 @@ final class ExecutorServer implements RequestHandler {
             ]),
             'forward_close' => ['closed' => $this->forwards()->close($id, $request->string('forward'))],
             'forward_list' => ['forwards' => $this->forwards()->of($id)],
+            // spec: brief/agent-loop.md#службы-песочницы — long-lived processes the application keeps
+            'daemon_start' => $this->daemons()->start($id, $limits, $request->string('name'), $request->string('command'), $this->workspace->resolve($id, $request->string('cwd', '.')), $request->env(), $request->int('log_bytes', 1_048_576, 10_000, 100_000_000), $request->int('memory_bytes', 0, 0, PHP_INT_MAX), array_values(array_map('intval', array_filter(explode(',', $request->string('ports', '')), 'ctype_digit')))),
+            'daemon_stop' => ['stopped' => $this->daemons()->stop($id, $request->string('name'))],
+            'daemon_list' => ['daemons' => $this->daemons()->list($request->int('all', 0, 0, 1) === 1 ? null : $id), 'ports' => $this->daemons()->ports()],
+            'daemon_log' => ['text' => $this->daemons()->tail($id, $limits, $request->string('name'), $request->int('bytes', 20_000, 1, 200_000))],
             default => throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404),
         };
     }
@@ -235,6 +242,11 @@ final class ExecutorServer implements RequestHandler {
     /** @throws SandboxError */
     private function forwards(): Forwards {
         return $this->forwards ?? throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404);
+    }
+
+    /** @throws SandboxError */
+    private function daemons(): Daemons {
+        return $this->daemons ?? throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404);
     }
 
     private function streams(): Streams {

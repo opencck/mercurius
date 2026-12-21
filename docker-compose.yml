@@ -549,6 +549,9 @@ services:
       # spec: brief/agent-loop.md#mcp-в-песочнице-и-скрытые-процессы — /proc is remounted with hidepid at start: members do not
       # see each other's processes; commands run without capabilities (setpriv, no-new-privileges)
       - SYS_ADMIN
+      # spec: brief/agent-loop.md#сеть-служб — nftables in the network namespace of this container only: the ports of daemons
+      # are open to the user of their context alone; commands and daemons of members run without it
+      - NET_ADMIN
     security_opt:
       - no-new-privileges:true
       - apparmor=unconfined
@@ -619,6 +622,9 @@ services:
       # spec: brief/agent-loop.md#mcp-в-песочнице-и-скрытые-процессы — /proc is remounted with hidepid at start: members do not
       # see each other's processes; commands run without capabilities (setpriv, no-new-privileges)
       - SYS_ADMIN
+      # spec: brief/agent-loop.md#сеть-служб — nftables in the network namespace of this container only: the ports of daemons
+      # are open to the user of their context alone; commands and daemons of members run without it
+      - NET_ADMIN
     security_opt:
       - no-new-privileges:true
       - apparmor=unconfined

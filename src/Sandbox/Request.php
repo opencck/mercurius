@@ -15,7 +15,7 @@ use function Mercurius\I18n\t;
  * the core is trusted (it holds the token), so limits come from the request.
  */
 final class Request {
-    public const OPERATIONS = ['exec', 'read', 'write', 'replace', 'list', 'usage', 'cancel', 'spawn', 'send', 'receive', 'close', 'close_all', 'fetch', 'forward_open', 'forward_close', 'forward_list'];
+    public const OPERATIONS = ['exec', 'read', 'write', 'replace', 'list', 'usage', 'cancel', 'spawn', 'send', 'receive', 'close', 'close_all', 'fetch', 'forward_open', 'forward_close', 'forward_list', 'daemon_start', 'daemon_stop', 'daemon_list', 'daemon_log'];
 
     /** @param array<string, mixed> $body */
     private function __construct(

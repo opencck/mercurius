@@ -14,7 +14,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 /**
  * Files in memory per member; commands answer with $outcome. $failure makes every call fail.
  */
-final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\ForwardsPorts {
+final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons {
     /** @var array<string, string> the environment of the last command that had one */
     public array $env = [];
     /** @var array<int, array<string, string>> */
@@ -127,5 +127,51 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
 
     public function usage(int $memberId, SandboxLimits $limits, Cancellation $cancellation): int {
         return max(0, array_sum(array_map('strlen', $this->files[$memberId] ?? [])));
+    }
+
+    /** @var array<string, array{holder: int, name: string, pid: int, running: bool, exit_code: ?int, started: int, command: string, env: array<string, string>}> what the sandbox runs */
+    public array $daemons = [];
+    private int $pids = 100;
+
+    /** @var array<string, string> the state of the port of each daemon as the sandbox would tell it */
+    public array $portStates = [];
+
+    public function daemonStart(int $holder, SandboxLimits $limits, string $name, string $command, string $cwd, array $env, int $logBytes, int $memoryBytes, array $ports, Cancellation $cancellation): int {
+        $this->record(sprintf('daemon_start %d %s %s @%s', $holder, $name, $command, $cwd));
+        if ($this->failure !== null) {
+            throw new SandboxFailure($this->failure);
+        }
+        $pid = ++$this->pids;
+        $this->daemons[$holder . ':' . $name] = ['holder' => $holder, 'name' => $name, 'pid' => $pid, 'running' => true, 'exit_code' => null, 'started' => time(), 'command' => $command, 'env' => $env + ($ports === [] ? [] : ['MERCURIUS_DAEMON_PORT' => (string) $ports[0], 'MERCURIUS_DAEMON_PORTS' => implode(',', $ports)])];
+        return $pid;
+    }
+
+    public function daemonStop(int $holder, SandboxLimits $limits, string $name, Cancellation $cancellation): bool {
+        $this->record(sprintf('daemon_stop %d %s', $holder, $name));
+        $was = isset($this->daemons[$holder . ':' . $name]) && $this->daemons[$holder . ':' . $name]['running'];
+        unset($this->daemons[$holder . ':' . $name]);
+        return $was;
+    }
+
+    public function daemonList(?int $holder, SandboxLimits $limits, Cancellation $cancellation): array {
+        $found = [];
+        foreach ($this->daemons as $d) {
+            if ($holder === null || $d['holder'] === $holder) {
+                $found[] = ['holder' => $d['holder'], 'name' => $d['name'], 'pid' => $d['pid'], 'running' => $d['running'], 'exit_code' => $d['exit_code'], 'started' => $d['started'], 'port_state' => $this->portStates[$d['holder'] . ':' . $d['name']] ?? 'none'];
+            }
+        }
+        return $found;
+    }
+
+    public function daemonLog(int $holder, SandboxLimits $limits, string $name, int $bytes, Cancellation $cancellation): string {
+        return $this->files[$holder]['.mercurius/daemons/' . $name . '.log'] ?? '';
+    }
+
+    /** The daemon ended by itself, as the sandbox would see it. */
+    public function daemonExits(int $holder, string $name, int $code): void {
+        if (isset($this->daemons[$holder . ':' . $name])) {
+            $this->daemons[$holder . ':' . $name]['running'] = false;
+            $this->daemons[$holder . ':' . $name]['exit_code'] = $code;
+        }
     }
 }

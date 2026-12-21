@@ -425,6 +425,13 @@ final class ChatService implements MessageHandler {
     private ?\OpenCCK\App\Job\MessageJobs $messageJobs = null;
 
     /** spec: brief/scheduler.md#задание-по-сообщению — a message in a place starts the jobs set to run on it */
+    private ?DaemonCommands $daemonCommands = null;
+
+    /** spec: brief/agent-loop.md#службы-песочницы */
+    public function useDaemons(DaemonCommands $daemons): void {
+        $this->daemonCommands = $daemons;
+    }
+
     public function useMessageJobs(\OpenCCK\App\Job\MessageJobs $jobs): void {
         $this->messageJobs = $jobs;
     }
@@ -949,6 +956,11 @@ final class ChatService implements MessageHandler {
         }
         if ($command === '/doctor' && $this->doctor !== null) {
             $this->reply($message, $member->isAgentOwner() ? Doctor::render($this->doctor->run()) : t(self::AGENT_OWNER_ONLY));
+            return;
+        }
+        if ($command === '/daemons' && $this->daemonCommands !== null) {
+            // spec: brief/agent-loop.md#службы-песочницы — each sees and manages the daemons of their contexts
+            $this->reply($message, $this->daemonCommands->handle($member, substr($text, strlen($command))));
             return;
         }
         if (in_array($command, ['/jobs', '/hook'], true) && $this->jobs !== null) {
