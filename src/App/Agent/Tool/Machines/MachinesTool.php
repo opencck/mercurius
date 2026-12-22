@@ -51,6 +51,26 @@ final class MachinesTool implements Tool {
 
     /** @var (\Closure(\OpenCCK\Domain\Entity\Member, \OpenCCK\Domain\Machine\Machine, ?int): array{skills: int, skillsWaiting: int})|null */
     private ?\Closure $skills = null;
+    /** @var (\Closure(\OpenCCK\Domain\Machine\Machine, \OpenCCK\Domain\Entity\Member, ?int): list<string>)|null */
+    private ?\Closure $mcp = null;
+
+    /**
+     * spec: brief/skills-mcp.md#запись-агентом — each machine names its MCP entries here
+     *
+     * @param \Closure(\OpenCCK\Domain\Machine\Machine, \OpenCCK\Domain\Entity\Member, ?int): list<string> $mcp
+     */
+    public function useMcp(\Closure $mcp): void {
+        $this->mcp = $mcp;
+    }
+
+    /** The line of the MCP entries of a machine. */
+    private function mcpLine(\OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Machine\Machine $m, ?int $projectId): string {
+        if ($this->mcp === null || $m->type !== \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE) {
+            return '';
+        }
+        $lines = ($this->mcp)($m, $member, $projectId);
+        return $lines === [] ? '' : "\n   " . sprintf(t('tool.machines.mcp'), implode('; ', $lines));
+    }
 
     /**
      * spec: brief/skills-mcp.md#раскрытие-по-проводу — each machine says what of its skills a run here gets: the agent
@@ -100,7 +120,7 @@ final class MachinesTool implements Tool {
         $list = $this->machines->inContext($context->member->id, $projectId);
         $out = $list === []
             ? t('tool.machines.none')
-            : implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . "\n   " . MachineRunContext::folders($m, $projectId) . $this->skillsLine($context->member, $m, $projectId), $list));
+            : implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . "\n   " . MachineRunContext::folders($m, $projectId) . $this->skillsLine($context->member, $m, $projectId) . $this->mcpLine($context->member, $m, $projectId), $list));
         $holder = $this->holder;
         if ($holder !== null && $context->member->isAgentOwner()) {
             $here = array_map(static fn($m): int => $m->id, $list);

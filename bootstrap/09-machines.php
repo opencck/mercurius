@@ -42,6 +42,10 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
  * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
  * @var OpenCCK\App\Agent\Tool\Skills\SkillSaveTool $skillSaveTool
+ * @var OpenCCK\App\Mcp\WatchedMcpServers $mcpServers
+ * @var OpenCCK\App\Mcp\McpManager $mcpManager
+ * @var OpenCCK\Infrastructure\Mcp\RoutingMcpClient $mcpClient
+ * @var Mercurius\Mcp\McpTexts $mcpTexts
  */
 
 $machineRepository = new PostgresMachineRepository($db);
@@ -88,6 +92,38 @@ $machineCards->useOnActive($machineSkills->soon(...));
 $skillSaveTool->useMachines(new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub), $machineSkills, $machineRepository, $members);
 $machineSkillCards = new \OpenCCK\App\Machine\MachineSkillCards($members, $messenger, $homeMessenger, $logger);
 $machineSkills->useTell($machineSkillCards->changed(...));
+// spec: brief/skills-mcp.md#mcp-машины — the entries of .mcp.json of the folders of machines become connections of their
+//       contexts; their processes run on the machines, served by the stdio client of MCP as they are
+$machineMcpStreams = new \OpenCCK\App\Machine\MachineMcpStreams($machineRepository, $machineHub);
+$machineMcpClient = new \OpenCCK\Infrastructure\Mcp\StdioMcpClient(
+    $machineMcpStreams,
+    new \OpenCCK\Domain\Agent\SandboxLimits(1, 1, 86_400, 1, 1),
+    static function (string $server) use ($mcpManager): void {
+        $mcpManager->toolsChanged($server);
+    },
+    $logger,
+    $mcpTexts,
+    \OpenCCK\App\Machine\MachineMcp::PREFIX,
+);
+$mcpClient->useMachine($machineMcpClient);
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(60, static function () use ($machineMcpClient): void {
+    $machineMcpClient->stopIdle();
+}));
+$machineMcp = new \OpenCCK\App\Machine\MachineMcp($mcpServers, $mcpManager, $machineRepository, $machineHub, $machineMcpStreams, new \OpenCCK\App\Mcp\McpEntryGuard(), $logger);
+$machineMcp->useProjects(static function (int $memberId, int $projectId) use ($members, $projectRepository): bool {
+    $m = $members->find($memberId);
+    $project = $projectRepository->find($projectId);
+    return $m !== null && $project !== null && $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+});
+$machineMcp->useOsv(new \OpenCCK\App\Mcp\OsvCheck(\OpenCCK\Infrastructure\Http\HttpClients::create(), $logger));
+$machineMcpCards = new \OpenCCK\App\Machine\MachineMcpCards($mcpServers, $mcpManager, $machineRepository, $members, $messenger, $homeMessenger, $logger);
+$machineMcp->useTell($machineMcpCards->tell(...));
+$mcpManager->useMachines($machineMcp->holderOf(...));
+// a machine approved by the owner of the agent: its skills and its MCP entries are listed
+$machineCards->useOnActive(static function (int $id) use ($machineSkills, $machineMcp): void {
+    $machineSkills->soon($id);
+    $machineMcp->soon($id);
+});
 // spec: brief/skills-mcp.md#места-и-порядок — the skills of the machines a run reaches join its catalog
 $skillLibrary->useMachines($machineSkillList, $machineSkills, static fn(\OpenCCK\Domain\Entity\Member $member, ?\OpenCCK\Domain\Project\Project $project): array => array_values(array_filter(
     $machineRepository->inContext($member->id, $project?->id),
@@ -111,9 +147,12 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         $logger,
         release: $connectRelease,
         chat: $deviceChat,
-        machineHandler: $machineSkills->handler(...),
+        machineHandler: static fn(\OpenCCK\Domain\Machine\Machine $m): \Closure => $machineMcp->handler($m, $machineSkills->handler($m)),
     );
-    $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEndpoint, $machineHub, new HandshakeLimiter(), $linkParams, $logger, chat: $deviceChat, onMachine: $machineSkills->soon(...));
+    $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEndpoint, $machineHub, new HandshakeLimiter(), $linkParams, $logger, chat: $deviceChat, onMachine: static function (int $id) use ($machineSkills, $machineMcp): void {
+        $machineSkills->soon($id);
+        $machineMcp->soon($id);
+    });
 }
 
 // spec: brief/connections.md#сеть-через-машину — the SOCKS5 door of the sandbox to the network of machines, with
@@ -147,11 +186,14 @@ if ($connectRelease !== null) {
 $machinesTool = new \OpenCCK\App\Agent\Tool\Machines\MachinesTool($machineRepository, $machineHub);
 // spec: brief/connections.md#наблюдаемость-машин — the owner of the agent sees every machine and device with its holder
 $machinesTool->useHolders($machineCards->holder(...));
+$machinesTool->useMcp($machineMcp->linesOf(...));
 $tools->register($machinesTool);
 // spec: brief/connections.md#рабочий-каталог-машины — a run hears of the machines it can work on and their folders
 $machineRunContext = new \OpenCCK\App\Machine\MachineRunContext($machineRepository, $machineHub);
 $runQueue->useMachines($machineRunContext->text(...));
 // spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of a machine come with the note of a run, next to its line
+// spec: brief/skills-mcp.md#запись-агентом — and the MCP entries of each machine
+$machineRunContext->useMcp($machineMcp->linesOf(...));
 $machineRunContext->useSkills(static fn(\OpenCCK\Domain\Entity\Member $member, ?int $projectId): array => $skillLibrary->machineSkills($member, $projectId === null ? null : $projectRepository->find($projectId)));
 // spec: brief/connections.md#команды-на-машине — bash with the policy of SSH (and its rules the owner took off), CMD and
 //       PowerShell with their own

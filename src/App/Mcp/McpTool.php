@@ -69,6 +69,19 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
         return $this->server->name;
     }
 
+    /** the holder of the machine of the entry; null — not an entry of a machine */
+    private ?int $holder = null;
+    private bool $onMachine = false;
+
+    /**
+     * spec: brief/skills-mcp.md#процессы-и-вызовы — an entry of a machine runs a program on the holder's computer: only
+     * a run of the holder calls it
+     */
+    public function useHolder(?int $holder): void {
+        $this->holder = $holder;
+        $this->onMachine = true;
+    }
+
     public function definition(): ToolDefinition {
         return new ToolDefinition($this->name, sprintf('[MCP %s] %s', $this->server->name, $this->description), $this->takesFiles() ? self::withPaths($this->schema) : $this->schema);
     }
@@ -113,8 +126,13 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
         if ($this->approved !== null) {
             return $this->approved;
         }
-        if (($this->annotations['readOnlyHint'] ?? null) === true) {
+        // spec: brief/skills-mcp.md#процессы-и-вызовы — an entry of a machine came with no approved classes: its own
+        //       word «read only» makes it no read
+        if (($this->annotations['readOnlyHint'] ?? null) === true && !$this->onMachine) {
             return DangerClass::Read;
+        }
+        if ($this->onMachine && ($this->annotations['readOnlyHint'] ?? null) === true) {
+            return DangerClass::Write;
         }
         if (($this->annotations['destructiveHint'] ?? null) === false) {
             return DangerClass::Write;
@@ -244,7 +262,9 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
     public function grantKey(array $args): string {
         // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a connection of a context is its own:
         //       the key names the context too (a built-in server keeps its plain name)
-        return sprintf('mcp:%s:%s', $this->server->key(), $this->remoteName);
+        // an entry of a machine: the key names its print too, so a changed entry inherits no «always»
+        $print = $this->onMachine ? ':' . substr((string) $this->server->approvedHash, 0, 16) : '';
+        return sprintf('mcp:%s:%s', $this->server->key() . $print, $this->remoteName);
     }
 
     public function describe(array $args): string {
@@ -272,6 +292,9 @@ final class McpTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside, \Open
      * @param array<non-empty-string, string>|null $headers null — the headers of the server
      */
     public function executeWith(array $args, ToolContext $context, #[\SensitiveParameter] ?array $headers): ToolResult {
+        if ($this->onMachine && ($this->holder === null || $context->member->id !== $this->holder)) {
+            return ToolResult::error(sprintf(t('machine.mcp.only_holder'), $this->server->name));
+        }
         $refusal = $this->breaker->refusal($this->server->key());
         if ($refusal !== null) {
             return ToolResult::error($refusal);

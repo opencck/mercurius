@@ -141,7 +141,13 @@ final class McpFiles {
         }
         $file = $this->load($context);
         $connections = [];
+        $machines = [];
         foreach ($this->servers->inContext($context) as $server) {
+            // spec: brief/skills-mcp.md#mcp-машины — the entries of machines are not of this file
+            if (str_starts_with($server->url, 'machine:')) {
+                $machines[$server->name] = true;
+                continue;
+            }
             $connections[$server->name] = $server;
         }
         if ($file === null) {
@@ -160,6 +166,11 @@ final class McpFiles {
         }
         $waiting = [];
         foreach ($file->entries as $name => $entry) {
+            if (isset($machines[$name])) {
+                // an entry of the file takes its name back from an entry of a machine: that one comes again with its
+                // machine in the name
+                $this->manager->remove($context, $name);
+            }
             $server = $connections[$name] ?? null;
             unset($connections[$name]);
             try {
@@ -441,6 +452,10 @@ final class McpFiles {
      * @return array{bool, string} whether it was taken out, and what happened, for the model
      */
     public function dismiss(string $context, string $name, Member $sender): array {
+        // spec: brief/skills-mcp.md#mcp-машины — an entry of a machine is taken out of .mcp.json on the machine
+        if (str_starts_with($this->servers->find($context, $name)->url ?? '', 'machine:')) {
+            return [false, sprintf(t('machine.mcp.on_machine'), $name)];
+        }
         if (!$this->mayWrite($context, $sender)) {
             return [false, t('service.mcp_commands.not_yours')];
         }

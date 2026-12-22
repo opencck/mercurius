@@ -33,6 +33,17 @@ final class MachineRunContext {
 
     /** @var (\Closure(Member, ?int): array<int, list<array{name: string, description: string}>>)|null */
     private ?\Closure $skillsOf = null;
+    /** @var (\Closure(Machine, Member, ?int): list<string>)|null the MCP entries of a machine a run reaches */
+    private ?\Closure $mcpOf = null;
+
+    /**
+     * spec: brief/skills-mcp.md#запись-агентом — the MCP entries of a machine come next to its line, as its skills
+     *
+     * @param \Closure(Machine, Member, ?int): list<string> $mcpOf
+     */
+    public function useMcp(\Closure $mcpOf): void {
+        $this->mcpOf = $mcpOf;
+    }
 
     public function __construct(
         private readonly MachineRepository $machines,
@@ -89,6 +100,10 @@ final class MachineRunContext {
                 $named = array_map(static fn(array $s): string => $s['name'] . ' — ' . (mb_strlen($s['description']) > self::SKILL_DESCRIPTION ? mb_substr($s['description'], 0, self::SKILL_DESCRIPTION - 1) . '…' : $s['description']), array_slice($own, 0, self::SKILLS_SHOWN));
                 $more = count($own) - count($named);
                 $lines[] = sprintf(t('machine.context.skills'), implode('; ', $named)) . ($more > 0 ? sprintf(t('machine.context.skills_more'), $more) : '');
+            }
+            $mcp = $this->mcpOf === null ? [] : ($this->mcpOf)($m, $member, $project);
+            if ($mcp !== []) {
+                $lines[] = sprintf(t('machine.context.mcp'), implode('; ', $mcp));
             }
         }
         return $lines === [] ? '' : t('machine.context.head') . "\n" . UntrustedWrapper::wrap('machines', implode("\n", $lines));

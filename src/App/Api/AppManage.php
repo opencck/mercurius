@@ -522,6 +522,7 @@ final class AppManage {
         foreach (array_slice($servers->inContext($context), 0, self::ROWS_MAX) as $s) {
             $connected[$s->name] = true;
             $state = self::state($s->status);
+            $machine = \OpenCCK\App\Machine\MachineMcp::addressOf($s);
             $pending = in_array($s->status, [McpConnection::PENDING, McpConnection::CHANGED, McpConnection::NAMES], true);
             $name = self::word($s->name);
             $actions = [];
@@ -533,18 +534,22 @@ final class AppManage {
                     $actions[] = self::action('mcp_off', $in . 'off ' . $name);
                 }
                 $actions[] = self::action('mcp_tools', $in . 'tools ' . $name . ' ' . self::VALUE, 'text');
-                $actions[] = self::action('mcp_remove', $in . 'remove ' . $name, danger: true);
+                // an entry of a machine is taken out of .mcp.json on the machine, not here
+                if ($machine === null) {
+                    $actions[] = self::action('mcp_remove', $in . 'remove ' . $name, danger: true);
+                }
             }
             $items[] = [
                 'name' => $s->name,
-                'about' => mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($s->url), 0, self::ABOUT_MAX),
+                // spec: brief/skills-mcp.md#mcp-машины — an entry of a machine is named by its machine and folder
+                'about' => mb_substr($machine === null ? \OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($s->url) : sprintf(t('machine.mcp.where'), $machine['machine'], $machine['folder'] === \OpenCCK\App\Machine\MachineSkills::WORK ? t('machine.skills.work') : sprintf(t('machine.skills.project'), (int) substr($machine['folder'], strlen('project:'))), $machine['kind']), 0, self::ABOUT_MAX),
                 'state' => $state,
                 'error' => $state === 'failed' || $s->note !== '' ? ($s->note === '' ? null : mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($s->note), 0, self::ABOUT_MAX)) : null,
                 'tools' => array_slice($tools($s->key()), 0, self::ROWS_MAX),
                 'secrets' => self::secretNames($s),
                 'pending' => $pending,
                 // spec: brief/client-app.md#задания-и-службы-в-приложении — the context of the entry
-                'source' => self::contextKind($context),
+                'source' => $machine === null ? self::contextKind($context) : ($machine['folder'] === \OpenCCK\App\Machine\MachineSkills::WORK ? 'machine' : 'machine_project'),
                 'actions' => $actions,
             ];
         }
@@ -821,8 +826,9 @@ final class AppManage {
             };
             $about = isset($skill['machine']) ? $skill['description'] . ' · ' . $skill['where'] : $skill['description'];
             $item = ['name' => (string) $name, 'about' => $about, 'source' => $source, 'where' => $skill['where'], 'enabled' => !($stats[$name]['off'] ?? false)];
-            if (($skill['shadows'] ?? []) !== []) {
-                $item['shadows'] = $skill['shadows'];
+            $shadows = $skill['shadows'] ?? [];
+            if ($shadows !== []) {
+                $item['shadows'] = $shadows;
             }
             $items[] = $item;
         }

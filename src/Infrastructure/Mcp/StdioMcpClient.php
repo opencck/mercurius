@@ -64,6 +64,8 @@ final class StdioMcpClient extends McpRpcClient implements McpSessions {
         private readonly ?Closure $onToolsChanged = null,
         private readonly LoggerInterface $logger = new NullLogger(),
         \Mercurius\Mcp\McpTexts $texts = new \Mercurius\Mcp\McpTexts(),
+        /** the prefix of the address of the servers it serves: `stdio:` in the sandbox, `machine:` on machines */
+        private readonly string $prefix = self::PREFIX,
     ) {
         parent::__construct($texts);
     }
@@ -209,7 +211,7 @@ final class StdioMcpClient extends McpRpcClient implements McpSessions {
     /** @throws RuntimeException */
     private function open(McpConnection $server, ?string $token): StdioSession {
         $this->forget($server->key());
-        $command = trim(substr($server->url, strlen(self::PREFIX)));
+        $command = trim(substr($server->url, strlen($this->prefix)));
         $env = $server->renderedHash !== null ? $server->env : ($token === null ? [] : [self::envName($server->secret) => $token]);
         $member = $this->as[$server->key()] ?? self::MEMBER_BASE + $server->id;
         // what a restarted application left running for this server goes first

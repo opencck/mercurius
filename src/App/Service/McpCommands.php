@@ -67,7 +67,17 @@ final class McpCommands {
         $parts = preg_split('~\s+~', trim((string) $head)) ?: [];
         $action = $parts[0] ?? '';
         $name = $parts[1] ?? '';
+        // spec: brief/skills-mcp.md#mcp-машины — an entry of a machine lives in .mcp.json on the machine: it is turned on
+        //       and off here, taken out there
+        $onMachine = $name !== '' && str_starts_with(($this->servers->find($context, $name)->url ?? ''), \OpenCCK\App\Machine\MachineMcp::PREFIX);
         try {
+            if ($onMachine && in_array($action, ['on', 'off', 'remove'], true)) {
+                return match ($action) {
+                    'on' => $this->manager->approve($context, $name, new TimeoutCancellation(60)),
+                    'off' => $this->manager->disable($context, $name) ? sprintf(t('service.mcp_commands.mcp_server_vyklyuchen'), $name) : sprintf(t('service.mcp_commands.mcp_servera_net'), $name),
+                    default => sprintf(t('machine.mcp.on_machine'), $name),
+                };
+            }
             return match ($action) {
                 '' => $this->list($context),
                 'add' => $this->add($context, $name, $parts[2] ?? '', $parts[3] ?? null),
@@ -161,6 +171,16 @@ final class McpCommands {
         return (new McpEntryGuard())->problem($entry) ?? sprintf(t('service.mcp_commands.mcp_server_dobavlen_i_zhdet'), $name, $name);
     }
 
+    /** Where a connection runs: its address, or the machine and the folder of an entry of a machine. */
+    private static function where(McpConnection $s): string {
+        $a = \OpenCCK\App\Machine\MachineMcp::addressOf($s);
+        if ($a === null) {
+            return $s->url;
+        }
+        $folder = $a['folder'] === \OpenCCK\App\Machine\MachineSkills::WORK ? t('machine.skills.work') : sprintf(t('machine.skills.project'), (int) substr($a['folder'], strlen('project:')));
+        return sprintf(t('machine.mcp.where'), $a['machine'], $folder, $a['kind']);
+    }
+
     private function list(string $context): string {
         $all = $this->servers->inContext($context);
         if ($all === []) {
@@ -169,7 +189,8 @@ final class McpCommands {
         return t('service.mcp_commands.mcp_servery') . implode("\n", array_map(fn(McpConnection $s): string => sprintf(
             '%s — %s, %s%s%s',
             $s->name,
-            $s->url,
+            // an entry of a machine is named by its machine and folder, never by what it runs
+            self::where($s),
             // spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — the state of each connection
             t('service.mcp_commands.state.' . $s->status),
             $s->note === '' ? '' : ' (' . $s->note . ')',

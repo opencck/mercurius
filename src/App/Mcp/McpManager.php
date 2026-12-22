@@ -79,6 +79,18 @@ final class McpManager {
      *
      * spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp
      */
+    /** @var (Closure(McpConnection): ?int)|null the holder of the machine of an entry */
+    private ?Closure $holderOf = null;
+
+    /**
+     * spec: brief/skills-mcp.md#процессы-и-вызовы — the tools of an entry of a machine serve the runs of its holder
+     *
+     * @param Closure(McpConnection): ?int $holderOf
+     */
+    public function useMachines(Closure $holderOf): void {
+        $this->holderOf = $holderOf;
+    }
+
     public function useModelProviders(McpModelProviders $models): void {
         $this->models = $models;
         $models->useManager($this);
@@ -732,6 +744,10 @@ final class McpManager {
             }
             try {
                 $mcpTool = new McpTool($server, $tool['name'], $name, $tool['description'], $tool['schema'], $tool['annotations'], $this->client, fn(): array => $this->endpointOnCall($server), $this->breaker);
+                // spec: brief/skills-mcp.md#процессы-и-вызовы — an entry of a machine is called by its holder
+                if ($this->holderOf !== null && str_starts_with($server->url, 'machine:')) {
+                    $mcpTool->useHolder(($this->holderOf)($server));
+                }
                 if ($this->sandbox !== null && $this->zone !== null) {
                     $mcpTool->useSandbox($this->sandbox, $this->zone);
                 }
@@ -836,7 +852,8 @@ final class McpManager {
 
     /** A stdio connection whose process is not running: listing its tools only to see them would start it. */
     private function stopped(McpConnection $server): bool {
-        return str_starts_with($server->url, 'stdio:') && $this->client instanceof McpSessions && $this->client->idle($server->key());
+        // an entry of a machine too: listing its tools only to see them would start a process on the machine
+        return (str_starts_with($server->url, 'stdio:') || str_starts_with($server->url, 'machine:')) && $this->client instanceof McpSessions && $this->client->idle($server->key());
     }
 
     /**

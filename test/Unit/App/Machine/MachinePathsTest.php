@@ -86,5 +86,11 @@ final class MachinePathsTest extends TestCase {
         self::assertSame('skills', MachinePaths::instructionsIn('Set-Content .mercurius\\skills\\lint\\SKILL.md x'));
         self::assertSame('hooks', MachinePaths::instructionsIn('cp x .git/hooks/pre-push'));
         self::assertNull(MachinePaths::instructionsIn('npm run build'));
+        // spec: brief/skills-mcp.md#запись-агентом — .mcp.json of a folder names programs that run on the machine
+        self::assertSame('mcp', MachinePaths::instructions('C:\\Users\\u\\game\\.mcp.json'));
+        self::assertSame('mcp', MachinePaths::instructions('/w/.MCP.json'));
+        self::assertNull(MachinePaths::instructions('/w/mcp.json'));
+        self::assertSame('mcp', MachinePaths::instructionsIn('echo {} > .mcp.json'));
+        self::assertSame('mcp', MachinePaths::instructionsIn('Move-Item x ".mcp" + ".json"'), 'a name put together counts');
     }
 }

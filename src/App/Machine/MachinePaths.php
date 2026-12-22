@@ -38,9 +38,16 @@ final class MachinePaths {
      *
      * spec: brief/skills-mcp.md#запись-скиллов-на-машину
      */
-    private const INSTRUCTION_PARTS = ['/.mercurius/skills/' => 'skills', '/.git/hooks/' => 'hooks'];
+    private const INSTRUCTION_PARTS = ['/.mercurius/skills/' => 'skills', '/.git/hooks/' => 'hooks', '/.mcp.json/' => 'mcp'];
 
-    /** @return 'skills'|'hooks'|null the kind of place of instructions a path lies in */
+    /**
+     * The kind of place of instructions a path lies in. `.mcp.json` is one too: its entries are programs the client of
+     * the machine starts with no card.
+     *
+     * spec: brief/skills-mcp.md#запись-агентом
+     *
+     * @return 'skills'|'hooks'|'mcp'|null
+     */
     public static function instructions(string $path): ?string {
         $p = self::normal($path) . '/';
         foreach (self::INSTRUCTION_PARTS as $part => $kind) {
@@ -55,13 +62,14 @@ final class MachinePaths {
      * The kind of place of instructions the words of a command name. A command can build a name the check does not
      * see whole (`"$D/sk""ills"`), so any mention of `.mercurius`, or of `.git` and `hooks` together, counts.
      *
-     * @return 'skills'|'hooks'|null
+     * @return 'skills'|'hooks'|'mcp'|null
      */
     public static function instructionsIn(string $text): ?string {
         $t = strtolower(str_replace('\\', '/', $text));
         return match (true) {
             str_contains($t, '.mercurius') || str_contains($t, 'mercur~') => 'skills',
             str_contains($t, '.git') && str_contains($t, 'hooks') => 'hooks',
+            str_contains($t, '.mcp') || (str_contains($t, 'mcp') && str_contains($t, '.json')) => 'mcp',
             default => null,
         };
     }
