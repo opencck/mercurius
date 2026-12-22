@@ -242,7 +242,7 @@ final class AppPlacesTest extends TestCase {
         $places = fn(Member $m): array => array_values(array_filter(self::items($this->result($m, 'chats.list')), static fn(array $i): bool => ($i['kind'] ?? null) === 'place'));
         $writes = static fn(array $items): mixed => is_array($items[0] ?? null) ? ($items[0]['canWrite'] ?? null) : null;
 
-        self::assertSame([['id' => self::PLACE, 'kind' => 'place', 'messenger' => 'telegram', 'project' => $this->project->id, 'title' => 'Дом #7', 'archived' => false, 'canWrite' => true, 'canManage' => false, 'canShare' => false]], $places($this->vera));
+        self::assertSame([['id' => self::PLACE, 'kind' => 'place', 'messenger' => 'telegram', 'project' => $this->project->id, 'title' => 'Дом #7', 'archived' => false, 'canWrite' => true, 'canManage' => false, 'canShare' => false, 'mentionOnly' => true, 'canMode' => false]], $places($this->vera));
         self::assertFalse($writes($places($this->rita)), 'the level read reads only');
         self::assertTrue($writes($places($this->agentOwner)));
         self::assertSame([], $places($this->oleg));
@@ -329,6 +329,38 @@ final class AppPlacesTest extends TestCase {
         $older = self::items($this->result($this->vera, 'chat.history', ['chat' => self::PLACE, 'before' => $page['next']]));
         self::assertSame([['1', 'person', $this->vera->id]], array_map(static fn(array $i): array => [$i['id'], $i['author'], $i['member']], $older), 'a person of the messenger who is a member is named');
         self::assertNull($this->result($this->vera, 'chat.history', ['chat' => self::PLACE, 'before' => $page['next']])['next']);
+    }
+
+    public function testOnlyTheAgentOwnerSwitchesTheModeOfAPlaceAndEveryReaderSeesIt(): void {
+        // spec: brief/channels.md#режим-агента-в-месте
+        /** @var \ArrayObject<int, array{string, bool}> $asked */
+        $asked = new \ArrayObject();
+        $this->protocol->useGroupMode(function (\OpenCCK\Domain\Messenger\Place $place, bool $free) use ($asked): bool {
+            $asked->append([(string) $place, $free]);
+            return $this->groups->setMode($place->messenger, $place->chatId, $free ? Group::FREE : Group::MENTION) !== null;
+        });
+        $item = function (Member $m): array {
+            foreach (self::items($this->result($m, 'chats.list')) as $chat) {
+                if (($chat['id'] ?? null) === self::PLACE) {
+                    return [$chat['mentionOnly'] ?? null, $chat['canMode'] ?? null];
+                }
+            }
+            self::fail('no place in the list');
+        };
+        self::assertSame([true, true], $item($this->agentOwner));
+        self::assertSame([true, false], $item($this->roman), 'the owner of the project sees the mode and does not change it');
+
+        self::assertSame(-32003, $this->refusal($this->roman, 'chats.mentionOnly', ['chat' => self::PLACE, 'on' => false]));
+        self::assertSame(-32004, $this->refusal($this->oleg, 'chats.mentionOnly', ['chat' => self::PLACE, 'on' => false]), 'who does not read the place learns nothing');
+        self::assertCount(0, $asked);
+
+        self::assertSame(['ok' => true], $this->result($this->agentOwner, 'chats.mentionOnly', ['chat' => self::PLACE, 'on' => false]));
+        self::assertSame([[self::PLACE, true]], $asked->getArrayCopy());
+        self::assertSame([false, false], $item($this->vera));
+
+        $this->groups->reset('telegram', self::GROUP);
+        self::assertSame([null, null], $item($this->agentOwner), 'a group that waits for its card has no mode to switch');
+        self::assertSame(-32004, $this->refusal($this->agentOwner, 'chats.mentionOnly', ['chat' => self::PLACE, 'on' => true]));
     }
 
     public function testANewerPageOfAPlaceFollowsARow(): void {

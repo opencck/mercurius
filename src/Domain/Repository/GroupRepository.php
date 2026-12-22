@@ -17,6 +17,12 @@ interface GroupRepository {
 
     public function decide(string $messenger, string $chatId, string $status, string $mode): ?Group;
 
+    /**
+     * Another mode of a group the owner approved. Null — no such group, or it waits for its card or was refused: that
+     * is decided by the card only.
+     */
+    public function setMode(string $messenger, string $chatId, string $mode): ?Group;
+
     /** @return list<Group> */
     public function all(): array;
 

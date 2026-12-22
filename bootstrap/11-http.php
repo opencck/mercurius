@@ -600,6 +600,8 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appPlaces,
 );
 $appProtocol->useSettings($settingsService->list(...));
+// spec: brief/channels.md#режим-агента-в-месте — the agent owner switches a group from the app
+$appProtocol->useGroupMode(static fn(\OpenCCK\Domain\Messenger\Place $place, bool $free): bool => $groupGate->setMode($place->messenger, $place->chatId, $place->threadId, $free) !== null);
 // spec: brief/client-app.md#окна-приложения — the windows of the client app of a member, the same on every device
 $appWindows = new \OpenCCK\App\Api\AppWindows(new \OpenCCK\Infrastructure\Repository\PostgresAppWindowRepository($db), $appChats);
 $appProtocol->useWindows($appWindows);

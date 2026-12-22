@@ -494,6 +494,31 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     }
 
     /**
+     * The agent owner switches the mode of an approved group without a new card (the client app). The mode is of the
+     * whole group, whatever topic it was switched from; the people there are told, once per change, in that topic.
+     * Null — no such group, or its card is not decided yet.
+     *
+     * spec: brief/channels.md#режим-агента-в-месте
+     */
+    public function setMode(string $messenger, string $chatId, string $threadId, bool $free): ?Group {
+        $before = $this->groups->find($messenger, $chatId);
+        $mode = $free ? Group::FREE : Group::MENTION;
+        $group = $before === null ? null : $this->groups->setMode($messenger, $chatId, $mode);
+        if ($before === null || $group === null || $before->mode === $mode) {
+            return $group;
+        }
+        $told = t($free ? 'service.group_gate.rabotayu_v_gruppe_svobodno_sam' : 'service.group_gate.rabotayu_v_gruppe_otvechayu_na');
+        if ($free && $this->rights($chatId)?->seesAll() === false) {
+            $told .= ' ' . t('service.group_gate.free_but_hidden');
+        }
+        if (!$this->messenger->send(new OutgoingMessage($chatId, $told, threadId: $threadId === '' ? null : $threadId))->success) {
+            $this->logger->warning('Group was not told of its mode', ['chat' => $chatId]);
+        }
+        $this->logger->notice('Group mode set', ['chat' => $chatId, 'mode' => $mode]);
+        return $group;
+    }
+
+    /**
      * The owner asks about a group again: the decision is forgotten, the bot keeps silent there until the new card is
      * pressed. A card still waiting goes: one group, one card.
      *

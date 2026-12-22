@@ -119,6 +119,28 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertCount(0, $this->stack->llm->requests, 'opening a topic is not a question to the agent');
     }
 
+    public function testTheModeOfAnApprovedGroupIsChangedWithoutACardAndToldInTheGroup(): void {
+        // spec: brief/channels.md#режим-агента-в-месте
+        $this->stack(new ScriptedLlm([]));
+        $this->groups->create('telegram', self::GROUP, 'Дом');
+        self::assertNull($this->gate->setMode('telegram', self::GROUP, '12', true), 'a group that waits for its card is not approved this way');
+        self::assertSame(Group::PENDING, $this->groups->find('telegram', self::GROUP)?->status);
+        self::assertNull($this->gate->setMode('telegram', '-999', '', true));
+
+        $this->groups->decide('telegram', self::GROUP, Group::APPROVED, Group::MENTION);
+        $before = count($this->stack->messenger->log);
+        self::assertSame(Group::FREE, $this->gate->setMode('telegram', self::GROUP, '12', true)?->mode);
+        self::assertSame(Group::FREE, $this->groups->find('telegram', self::GROUP)?->mode);
+        self::assertCount($before + 1, $this->stack->messenger->log);
+        self::assertSame(['send', self::GROUP], array_slice($this->stack->messenger->log[$before] ?? [], 0, 2));
+        self::assertStringContainsString('свободно', $this->stack->messenger->log[$before][2] ?? '');
+        self::assertSame('12', array_slice($this->stack->messenger->threads, -1)[0] ?? null, 'told in the topic it was switched from');
+
+        self::assertSame(Group::FREE, $this->gate->setMode('telegram', self::GROUP, '12', true)?->mode);
+        self::assertCount($before + 1, $this->stack->messenger->log, 'the same mode again is not told');
+        self::assertSame(Group::MENTION, $this->gate->setMode('telegram', self::GROUP, '', false)?->mode);
+    }
+
     private function message(string $text, string $userId, bool $bot = false, string $userName = ''): IncomingMessage {
         $id = (string) ++$this->id;
         return new IncomingMessage('telegram', self::GROUP, $userId, $userName === '' ? 'u' . $userId : $userName, 'User ' . $userId, $text, $id, null, false, new DateTimeImmutable(), $id, ...\OpenCCK\Test\Support\TelegramFields::of(['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']]), fromBot: $bot);

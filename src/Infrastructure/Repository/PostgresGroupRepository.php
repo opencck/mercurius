@@ -31,6 +31,14 @@ final class PostgresGroupRepository implements GroupRepository {
         return $row === null ? null : self::group($row);
     }
 
+    public function setMode(string $messenger, string $chatId, string $mode): ?Group {
+        $row = $this->db->execute(
+            'UPDATE chat_groups SET mode = ? WHERE messenger = ? AND chat_id = ? AND status = ? RETURNING messenger, chat_id, title, status, mode, forum, daily_tokens, card',
+            [$mode, $messenger, $chatId, Group::APPROVED],
+        )->fetchRow();
+        return $row === null ? null : self::group($row);
+    }
+
     public function move(string $messenger, string $fromChatId, string $toChatId): ?Group {
         // a decision taken on the new number already stays; the old one fills a group that still waits
         $row = $this->db->execute(

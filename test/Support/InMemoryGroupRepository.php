@@ -37,6 +37,10 @@ final class InMemoryGroupRepository implements GroupRepository {
         return $this->with($messenger, $chatId, static fn(Group $g): Group => new Group($g->messenger, $g->chatId, $g->title, $status, $mode, $g->forum, $g->dailyTokens, $g->card));
     }
 
+    public function setMode(string $messenger, string $chatId, string $mode): ?Group {
+        return $this->find($messenger, $chatId)?->status === Group::APPROVED ? $this->decide($messenger, $chatId, Group::APPROVED, $mode) : null;
+    }
+
     public function setDailyTokens(string $messenger, string $chatId, ?int $tokens): ?Group {
         return $this->with($messenger, $chatId, static fn(Group $g): Group => new Group($g->messenger, $g->chatId, $g->title, $g->status, $g->mode, $g->forum, $tokens, $g->card));
     }

@@ -123,6 +123,7 @@ final class AppChats {
                     'canWrite' => $level->atLeast(ProjectLevel::Write),
                     'canManage' => false,
                     'canShare' => false,
+                    ...$this->placeMode($m, $place),
                 ];
             }
         }
@@ -585,6 +586,19 @@ final class AppChats {
             return $this->chats->find($id)->title ?? $place->chatId;
         }
         return $this->placeTitle($place);
+    }
+
+    /**
+     * How the agent answers in a group the owner approved, and whether the member may change it: the agent owner only.
+     * A private chat of a messenger and a group that waits for its card have no mode.
+     *
+     * spec: brief/channels.md#режим-агента-в-месте
+     *
+     * @return array{mentionOnly?: bool, canMode?: bool}
+     */
+    private function placeMode(Member $m, Place $place): array {
+        $group = $this->groups->find($place->messenger, $place->chatId);
+        return $group === null || $group->status !== Group::APPROVED ? [] : ['mentionOnly' => $group->mode === Group::MENTION, 'canMode' => $m->isAgentOwner()];
     }
 
     private function placeTitle(Place $place): string {

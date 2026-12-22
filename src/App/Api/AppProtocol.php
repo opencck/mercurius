@@ -115,6 +115,20 @@ final class AppProtocol {
     private ?AppProjects $projectPages = null;
     private ?AppChatInfo $info = null;
 
+    /** @var (Closure(\OpenCCK\Domain\Messenger\Place, bool): bool)|null */
+    private ?Closure $groupMode = null;
+
+    /**
+     * How a group of a messenger is switched: the place it is switched from, true — free; false — there is no approved group.
+     *
+     * spec: brief/channels.md#режим-агента-в-месте
+     *
+     * @param Closure(\OpenCCK\Domain\Messenger\Place, bool): bool $groupMode
+     */
+    public function useGroupMode(Closure $groupMode): void {
+        $this->groupMode = $groupMode;
+    }
+
     /** spec: brief/client-app.md#отметки-чатов — read and pinned chats, unread counts in the list */
     public function useMarks(AppChatMarks $marks): void {
         $this->marks = $marks;
@@ -439,7 +453,7 @@ final class AppProtocol {
                     $this->chats->leave($m, $id);
                     $this->marks?->left($m, AppChat::PREFIX . $id);
                 }),
-                'chats.mentionOnly' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->setMentionOnly($m, $id, self::bool($p, 'on', true))),
+                'chats.mentionOnly' => $this->mentionOnly($m, $deviceId, $p),
                 // spec: brief/channels.md#зеркало-места
                 'chats.mirror' => $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->setMirror($m, $id, self::bool($p, 'on', true))),
                 'chats.read' => $this->markRead($m, $deviceId, $p),
@@ -999,6 +1013,33 @@ final class AppProtocol {
         }
         $this->changed($audience);
         return ['deleted' => $deleted, 'refused' => $refused];
+    }
+
+    /**
+     * Whether the agent answers in a chat only when mentioned: a shared chat of the app — by who manages it; a place of
+     * a messenger — by the agent owner, for the whole group.
+     *
+     * spec: brief/channels.md#режим-агента-в-месте
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{ok: true}
+     */
+    private function mentionOnly(Member $m, int $deviceId, array $p): array {
+        $place = $this->place(self::string($p, 'chat', 80));
+        if ($place === null) {
+            return $this->manage($m, $deviceId, $p, fn(int $id) => $this->chats->setMentionOnly($m, $id, self::bool($p, 'on', true)));
+        }
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
+        $chat = $this->readable($m, $p, 'mention');
+        if (!$m->isAgentOwner()) {
+            $this->logger->notice('App chat refused', ['member' => $m->id, 'chat' => $chat, 'action' => 'mention', 'reason' => AppChatError::FORBIDDEN]);
+            throw new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN);
+        }
+        if ($this->groupMode === null || !($this->groupMode)($place, !self::bool($p, 'on', true))) {
+            throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+        }
+        $this->changed($this->chats->listedTo($chat));
+        return ['ok' => true];
     }
 
     /**
