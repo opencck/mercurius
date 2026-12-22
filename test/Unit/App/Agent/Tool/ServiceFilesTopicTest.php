@@ -40,6 +40,7 @@ final class ServiceFilesTopicTest extends TestCase {
                 self::assertStringContainsString($named, $text, $lang . ': ' . $named);
             }
             self::assertStringContainsString('.mcp.json', $catalog['self.topic.files'] ?? '', $lang . ': the index names the file');
+            self::assertMatchesRegularExpression('/status line|строки состояния|状态行/u', $catalog['self.topic.files'] ?? '', $lang . ': the index says what settings.json is for');
         }
         self::assertStringContainsString("'files' =>", (string) file_get_contents(dirname(__DIR__, 5) . '/bootstrap/11-http.php'));
     }
