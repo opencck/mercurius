@@ -280,6 +280,7 @@
 | Э-18 скиллы машины | machine skills | 机器技能 |
 | Э-19 скиллы проекта на машине | project skills on a machine | 机器上的项目技能 |
 | Э-20 список скиллов машины | machine skill list | 机器技能列表 |
+| Э-21 запись MCP машины | machine MCP entry | 机器 MCP 条目 |
 | Д-1 модель | model | 模型 |
 | Д-2 провайдер | provider | 提供方 |
 | Д-3 свой провайдер | own provider | 自有提供方 |
@@ -655,6 +656,7 @@
 | Э-18 | скиллы машины | machine skills (`MachineSkills`) | Скиллы из `.mercurius/skills` в рабочем каталоге машины | [Раскрытие по проводу](skills-mcp.md#раскрытие-по-проводу) | `MachineSkills` |
 | Э-19 | скиллы проекта на машине | project skills on a machine | Скиллы из `.mercurius/skills` в каталоге проекта на машине | [Скиллы машины](skills-mcp.md#скиллы-машины) | нет: проект |
 | Э-20 | список скиллов машины | machine skill list | Сохранённые на сервере имя, описание и отпечаток каждого скилла папки машины | [Раскрытие по проводу](skills-mcp.md#раскрытие-по-проводу) | `machine_skills`, `MachineSkillRepository` |
+| Э-21 | запись MCP машины | machine MCP entry | Запись `.mcp.json` в рабочем каталоге машины или в каталоге проекта на машине | [MCP машины](skills-mcp.md#mcp-машины) | нет: проект |
 
 ### Модели и провайдеры (В10)
 
