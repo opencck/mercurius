@@ -138,10 +138,13 @@ final class MachineWatch {
      * @throws RpcError
      */
     public function displays(Member $m, int $machineId, ?int $project): array {
-        $machine = $this->machine($m, $machineId, $project)[0];
+        [$machine, $way] = $this->machine($m, $machineId, $project);
         $offers = self::offers($machine);
         $displays = [];
-        if (in_array(self::SCREEN, $offers, true)) {
+        // the monitors are told only to who may see them now
+        $may = $way === 'direct' || $this->watchers->decision($machineId, $m->id, self::SCREEN) === 'always'
+            || array_filter($this->views, static fn(MachineView $v): bool => $v->machine === $machineId && $v->member === $m->id && $v->kind === self::SCREEN && $v->ended === null) !== [];
+        if ($may && in_array(self::SCREEN, $offers, true)) {
             /** @var mixed $answer */
             $answer = $this->session($machine)->request('watch.displays', (object) [], 15.0);
             /** @var mixed $list */
@@ -179,7 +182,8 @@ final class MachineWatch {
         if (!in_array($kind === self::SCREEN ? self::SCREEN : $target, self::offers($machine), true) || !in_array($kind, [self::SCREEN, self::AUDIO], true)) {
             throw new AppChatError(AppChatError::NOT_FOUND);
         }
-        if ($way === 'ask' && !$this->allowed($machine, $m, $kind, $project)) {
+        $word = $way === 'ask' ? $this->allowed($machine, $m, $kind, $project) : 'always';
+        if ($word === 'asked') {
             return ['state' => 'asked'];
         }
         $busy = 0;
@@ -203,7 +207,7 @@ final class MachineWatch {
         try {
             $session->request(
                 $kind === self::SCREEN ? 'watch.screen' : 'watch.audio',
-                ['stream' => $stream->id, 'viewer' => mb_substr($m->displayName ?? '#' . $m->id, 0, 64)] + ($kind === self::SCREEN ? ['display' => $display, 'side' => self::SIDE, 'fps' => self::FPS] : ['source' => $target]),
+                ['stream' => $stream->id, 'viewer' => mb_substr($m->displayName ?? '', 0, 48) . ' (#' . $m->id . ')'] + ($kind === self::SCREEN ? ['display' => $display, 'side' => self::SIDE, 'fps' => self::FPS] : ['source' => $target]),
                 20.0,
             );
         } catch (Throwable $e) {
@@ -213,7 +217,13 @@ final class MachineWatch {
         }
         $now = ($this->clock)();
         $id = bin2hex(random_bytes(16));
-        $view = $this->views[$id] = new MachineView($id, $m->id, $device, $machineId, $project, $kind, $stream, $now, $record, $now, $now);
+        $view = $this->views[$id] = new MachineView($id, $m->id, $device, $machineId, $project, $kind, $stream, $now, $record, $now, $now, $word === 'once');
+        // the word may be taken back while the journal and the machine answered
+        if (!$this->still($view)) {
+            $this->end($view, 'right');
+            unset($this->views[$id]);
+            throw new AppChatError(AppChatError::FORBIDDEN);
+        }
         async(fn() => $this->read($view))->ignore();
         $this->logger->info('Machine watched live', ['machine' => $machineId, 'member' => $m->id, 'kind' => $kind]);
         $key = $machineId . ':' . $m->id . ':' . $kind;
@@ -395,11 +405,16 @@ final class MachineWatch {
         return $this->hub->session($machine->id) ?? throw new AppChatError(AppChatError::NOT_FOUND);
     }
 
-    /** Whether the holder said yes; asks with a card when nothing was said. */
-    private function allowed(Machine $machine, Member $m, string $kind, ?int $project): bool {
+    /**
+     * The word of the holder; asks with a card when nothing was said.
+     *
+     * @return 'always'|'once'|'asked'
+     * @throws AppChatError forbidden
+     */
+    private function allowed(Machine $machine, Member $m, string $kind, ?int $project): string {
         $saved = $this->watchers->decision($machine->id, $m->id, $kind);
         if ($saved !== null) {
-            return $saved === 'always' ?: throw new AppChatError(AppChatError::FORBIDDEN);
+            return $saved === 'always' ? 'always' : throw new AppChatError(AppChatError::FORBIDDEN);
         }
         $key = $machine->id . ':' . $m->id . ':' . $kind;
         $now = ($this->clock)();
@@ -408,15 +423,17 @@ final class MachineWatch {
             if ($asked['state'] === 'yes') {
                 // one «yes» is one start
                 unset($this->asks[$key]);
-                return true;
+                return 'once';
             }
-            return $asked['state'] === 'asked' ? false : throw new AppChatError(AppChatError::FORBIDDEN);
+            return $asked['state'] === 'asked' ? 'asked' : throw new AppChatError(AppChatError::FORBIDDEN);
         }
+        // before the card goes: a second start meanwhile sends no second card
+        $this->asks[$key] = ['at' => $now, 'state' => 'asked'];
         if ($this->ask === null || !($this->ask)($machine, $m, $kind, $project)) {
+            unset($this->asks[$key]);
             throw new AppChatError(AppChatError::FORBIDDEN);
         }
-        $this->asks[$key] = ['at' => $now, 'state' => 'asked'];
-        return false;
+        return 'asked';
     }
 
     /** Whether a view that goes on may go on: the person, the machine, the project and the holder's «never». */
@@ -427,7 +444,11 @@ final class MachineWatch {
             return false;
         }
         $way = $this->way($member, $machine, $v->project);
-        return $way === 'direct' || ($way === 'ask' && $this->watchers->decision($v->machine, $v->member, $v->kind) !== 'never');
+        if ($way !== 'ask') {
+            return $way === 'direct';
+        }
+        $word = $this->watchers->decision($v->machine, $v->member, $v->kind);
+        return $word === 'always' || ($v->once && $word === null);
     }
 
     /** @throws AppChatError not_found — not a view of this device */
@@ -457,26 +478,32 @@ final class MachineWatch {
                     continue;
                 }
                 $buffer .= $chunk;
-                while (strlen($buffer) >= 4) {
+                // the place in the buffer moves; it is cut once a chunk, however many pictures the chunk has
+                for ($at = 0; strlen($buffer) - $at >= 4;) {
                     /** @var array{1: int} $n */
-                    $n = unpack('N', $buffer);
+                    $n = unpack('N', $buffer, $at);
                     if ($n[1] < 8 || $n[1] > self::FRAME_MAX) {
                         $this->end($v, 'broken');
                         return;
                     }
-                    if (strlen($buffer) < 4 + $n[1]) {
+                    if (strlen($buffer) - $at < 4 + $n[1]) {
                         break;
                     }
-                    $frame = substr($buffer, 4, $n[1]);
-                    $buffer = substr($buffer, 4 + $n[1]);
                     /** @var array{1: int, 2: int} $wh */
-                    $wh = unpack('n2', $frame);
-                    $jpeg = substr($frame, 4);
-                    if (strlen($jpeg) <= self::JPEG_MAX && str_starts_with($jpeg, "\xff\xd8") && $wh[1] > 0 && $wh[2] > 0) {
-                        $v->frame = ['w' => $wh[1], 'h' => $wh[2], 'jpeg' => $jpeg];
-                        $v->seq++;
-                        $v->wake();
+                    $wh = unpack('n2', $buffer, $at + 4);
+                    if (substr($buffer, $at + 8, 2) !== "\xff\xd8" || $wh[1] < 1 || $wh[2] < 1) {
+                        $this->end($v, 'broken');
+                        return;
                     }
+                    if ($n[1] - 4 <= self::JPEG_MAX) {
+                        $v->frame = ['w' => $wh[1], 'h' => $wh[2], 'jpeg' => substr($buffer, $at + 8, $n[1] - 4)];
+                        $v->seq++;
+                    }
+                    $at += 4 + $n[1];
+                }
+                if ($at > 0) {
+                    $buffer = substr($buffer, $at);
+                    $v->wake();
                 }
             }
         } catch (Throwable) {

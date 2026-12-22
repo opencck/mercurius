@@ -52,6 +52,8 @@ final class MachineWatchTest extends AsyncTestCase {
     /** @var list<Stream> the ends of the machine */
     private array $streams = [];
     private ?Session $device = null;
+    /** @var (\Closure(): void)|null what happens while the machine answers */
+    private ?\Closure $onAsked = null;
 
     protected function setUp(): void {
         parent::setUp();
@@ -90,6 +92,9 @@ final class MachineWatchTest extends AsyncTestCase {
                 throw new MethodNotFound();
             }
             $this->streams[] = $s->openStream($stream);
+            if ($this->onAsked !== null) {
+                ($this->onAsked)();
+            }
             return [];
         });
         async($session->run(...))->ignore();
@@ -118,7 +123,7 @@ final class MachineWatchTest extends AsyncTestCase {
     public function testTheHolderSeesTheChosenScreenAndTheLastPicture(): void {
         self::assertSame([1, 2], array_column($this->watch->displays($this->holder, $this->desk->id, null)['displays'], 'n'));
         $id = $this->live($this->holder, target: '2');
-        self::assertSame(['Roman', 2], [$this->asked[1]['viewer'] ?? null, $this->asked[1]['display'] ?? null]);
+        self::assertSame(['Roman (#5)', 2], [$this->asked[1]['viewer'] ?? null, $this->asked[1]['display'] ?? null]);
         // two pictures in odd pieces: the device gets the last one
         $bytes = self::frame("\xff\xd8old") . self::frame();
         $this->streams[0]->write(substr($bytes, 0, 5));
@@ -162,6 +167,19 @@ final class MachineWatchTest extends AsyncTestCase {
         $this->watch->decide($this->desk, 7, MachineWatch::AUDIO, 'never');
         $this->refused(fn() => $this->watch->open($this->writer, 200, $this->desk->id, 30, MachineWatch::AUDIO, 'mic'), AppChatError::FORBIDDEN);
         self::assertSame([['member' => 7, 'kind' => 'screen', 'decision' => 'always'], ['member' => 7, 'kind' => 'audio', 'decision' => 'never']], $this->watch->watchers($this->desk));
+    }
+
+    public function testAWordTakenBackWhileTheMachineAnswersEndsTheStart(): void {
+        $open = fn(): array => $this->watch->open($this->writer, 200, $this->desk->id, 30, MachineWatch::SCREEN, '1');
+        $open();
+        $this->watch->decide($this->desk, 7, MachineWatch::SCREEN, 'always');
+        self::assertCount(2, $this->watch->displays($this->writer, $this->desk->id, 30)['displays']);
+        $this->onAsked = function (): void {
+            $this->watch->forget($this->holder, $this->desk->id, 7, MachineWatch::SCREEN);
+        };
+        $this->refused($open, AppChatError::FORBIDDEN);
+        self::assertSame(0, $this->watch->count());
+        self::assertSame([], $this->watch->displays($this->writer, $this->desk->id, 30)['displays'], 'the monitors are not told without a word');
     }
 
     public function testNobodyElseLooks(): void {

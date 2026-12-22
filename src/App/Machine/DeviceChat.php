@@ -141,7 +141,25 @@ final class DeviceChat {
             $outbox = new DeviceOutbox($session, logger: $this->logger);
             $this->app[$session] = [$outbox, $protocol->attach($member->id, $outbox->notify(...))];
         }
-        return $protocol->call($member, $device->id, $method, $params);
+        $this->reads($device, $session);
+        /** @var mixed $answer */
+        $answer = $protocol->call($member, $device->id, $method, $params);
+        // the answer may be a picture: one that does not read its answers is closed before they fill the memory
+        $this->reads($device, $session);
+        return $answer;
+    }
+
+    /** the most bytes of answers a device may leave unread, as the outbox of its events */
+    private const UNREAD_MAX = 4 << 20;
+
+    /** Closes a device that asks and does not read what it is answered. */
+    private function reads(Machine $device, Session $session): void {
+        if ($session->backlog() <= self::UNREAD_MAX) {
+            return;
+        }
+        $this->logger->notice('Device of the client app closed: it does not read its answers', ['machine' => $device->id, 'bytes' => $session->backlog()]);
+        $session->close();
+        throw new RpcError('this device does not read its answers', RpcError::SERVER);
     }
 
     /** The outbox of a device that said hello; null — the device speaks only the frames of the WebSocket API. */

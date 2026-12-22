@@ -41,6 +41,8 @@ final class MachineView {
         public float $asked,
         /** when the right was checked last */
         public float $checked,
+        /** the holder said «yes» to this one start only; else a word for good must stand while it goes on */
+        public readonly bool $once = false,
     ) {}
 
     /** Lets the waiting ask go on. */
