@@ -183,6 +183,21 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertSame(ToolCallStatus::AwaitingApproval, $this->transcript->pendingCalls($id)[0]->status);
     }
 
+    public function testACallThroughTheBridgeComesBackAsTheModelMadeIt(): void {
+        // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — a call of tool_call keeps the arguments of its
+        //       tool in the row and the call as the model made it in the history: a resume needs the name it carries
+        $id = $this->startRun();
+        $this->transcript->appendAssistant($this->conversationId, $id, '', [
+            new StoredToolCall('b1', 0, 'tool_call', ['text' => 'x'], '{"name":"mcp_notes_add","arguments":{"text":"x"}}', DangerClass::Write, ToolCallStatus::Pending),
+        ]);
+        $this->transcript->setCallStatus($id, 'b1', ToolCallStatus::AwaitingApproval);
+
+        $pending = $this->transcript->pendingCalls($id)[0];
+        self::assertSame('tool_call', $pending->name);
+        self::assertSame(['text' => 'x'], $pending->args);
+        self::assertSame(['name' => 'mcp_notes_add', 'arguments' => ['text' => 'x']], json_decode($pending->argumentsJson, true));
+    }
+
     public function testTheSignatureOfACallComesBackWithTheHistory(): void {
         // spec: packages/llm/BRIEF.md#gemini-и-vertex — the signature of a call is kept with the history and goes back with it
         $id = $this->startRun();

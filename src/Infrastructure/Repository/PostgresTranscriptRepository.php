@@ -255,11 +255,17 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
     public function pendingCalls(int $runId): array {
         $calls = [];
         foreach ($this->db->execute(
-            "SELECT call_id, position, name, arguments::text AS arguments, danger, status FROM tool_calls
-             WHERE run_id = ? AND status IN ('pending', 'running', 'awaiting_approval') ORDER BY position",
+            // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — the row of a call through tool_call keeps the
+            //       arguments of its tool; the call as the model made it, with the name of the tool, is in the history
+            "SELECT t.call_id, t.position, t.name, t.arguments::text AS arguments, t.danger, t.status,
+                    (SELECT c->>'arguments' FROM messages m, jsonb_array_elements(m.tool_calls) c
+                      WHERE m.run_id = t.run_id AND m.role = 'assistant' AND c->>'id' = t.call_id LIMIT 1) AS wire
+               FROM tool_calls t
+              WHERE t.run_id = ? AND t.status IN ('pending', 'running', 'awaiting_approval') ORDER BY t.position",
             [$runId],
         ) as $row) {
             $arguments = self::nullableString($row, 'arguments');
+            $wire = self::nullableString($row, 'wire');
             /** @var mixed $decoded */
             $decoded = $arguments === null ? null : json_decode($arguments, true, 512, JSON_THROW_ON_ERROR);
             $args = is_array($decoded) ? self::stringKeys($decoded) : null;
@@ -268,7 +274,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
                 self::int($row, 'position'),
                 self::string($row, 'name'),
                 $args,
-                $arguments ?? '{}',
+                $wire ?? $arguments ?? '{}',
                 DangerClass::from(self::string($row, 'danger')),
                 ToolCallStatus::from(self::string($row, 'status')),
             );

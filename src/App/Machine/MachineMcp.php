@@ -208,6 +208,28 @@ final class MachineMcp {
         })->ignore();
     }
 
+    /**
+     * Lists again the machines on the line whose entries failed: the program an entry names may come after the file
+     * (the agent writes .mcp.json first, the script next), and the client tells only of a change of the file.
+     *
+     * spec: brief/skills-mcp.md#mcp-машины
+     *
+     * @return list<int> the machines listed again
+     */
+    public function retryFailed(): array {
+        $ids = [];
+        foreach ($this->servers->all() as $server) {
+            $machine = $server->status === McpConnection::ERROR ? self::addressOf($server)['machine'] ?? null : null;
+            if ($machine !== null && !in_array($machine, $ids, true) && $this->hub->online($machine)) {
+                $ids[] = $machine;
+            }
+        }
+        foreach ($ids as $id) {
+            $this->soon($id);
+        }
+        return $ids;
+    }
+
     /** @return list<McpConnection> the connections of the entries of a machine, in every context */
     private function connectionsOf(int $machineId): array {
         return array_values(array_filter($this->servers->all(), static fn(McpConnection $s): bool => (self::addressOf($s)['machine'] ?? null) === $machineId));

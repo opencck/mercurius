@@ -54,6 +54,8 @@ final class MachineMcpTest extends AsyncTestCase {
     private array $entries = [];
     /** @var list<array<array-key, mixed>> what mcp.open was asked */
     private array $opened = [];
+    /** the program of an entry is not there yet: its process ends at once */
+    private bool $missing = false;
 
     protected function setUp(): void {
         parent::setUp();
@@ -99,6 +101,10 @@ final class MachineMcpTest extends AsyncTestCase {
         if ($params['sha256'] !== self::PRINT) {
             $stream->reset('refused');
             throw new RpcError('the entry changed: list the folder again', -32010);
+        }
+        if ($this->missing) {
+            $stream->closeWrite();
+            return [];
         }
         async(fn() => $this->serve($stream))->ignore();
         return [];
@@ -189,6 +195,20 @@ final class MachineMcpTest extends AsyncTestCase {
         $this->machines->seen($this->machine->id, 'mercurius-connect/v0.6.0', $this->machine->info, ['files'], '/home/u/work', []);
         $this->mcp->refresh($this->machines->byId($this->machine->id) ?? self::fail(), new NullCancellation());
         self::assertSame([], $this->servers->all(), 'turned off: its entries go');
+    }
+
+    public function testAnEntryThatFailedIsTriedAgainWithoutAChangeOfTheFile(): void {
+        // spec: brief/skills-mcp.md#mcp-машины — the file names a program put there after it: the entry comes to life
+        //       without anyone touching .mcp.json
+        $this->missing = true;
+        $this->entries['/home/u/work'] = [self::entry('notes', 'node', ['tools/notes.js'])];
+        $this->mcp->refresh($this->machine, new NullCancellation());
+        self::assertSame(McpConnection::ERROR, $this->servers->find('member:' . $this->holder->id, 'notes')?->status);
+        $this->missing = false;
+        self::assertSame([$this->machine->id], $this->mcp->retryFailed(), 'a machine on the line with a failed entry is listed again');
+        \Amp\delay(0.3);
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:' . $this->holder->id, 'notes')?->status);
+        self::assertSame([], $this->mcp->retryFailed(), 'nothing failed: nothing is listed');
     }
 
     public function testTheAddressOfAnEntryReadsBack(): void {

@@ -1103,6 +1103,22 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame(LlmRole::Tool, $llm->requests[0]->messages[3]->role);
     }
 
+    public function testACallThroughTheBridgeRunsItsToolOnResume(): void {
+        // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — a call of tool_call that waited for a card runs
+        //       the tool it names, with that tool's own arguments
+        $tool = new FakeTool('mcp_notes-m28_add_note');
+        $this->registry->register($tool);
+        $run = $this->start();
+        $this->transcript->appendAssistant($this->conversationId, $run->id, '', [
+            new \OpenCCK\Domain\Agent\StoredToolCall('c1', 0, 'tool_call', ['text' => 'x'], '{"name":"mcp_notes-m28_add_note","arguments":{"text":"x"}}', DangerClass::Write, \OpenCCK\Domain\Agent\ToolCallStatus::AwaitingApproval),
+        ]);
+        $llm = new ScriptedLlm([ScriptedLlm::text('ок')]);
+
+        $this->execute($llm, $run);
+
+        self::assertSame([['text' => 'x']], $tool->calls);
+    }
+
     public function testEightBigReadsOfOneTurnFitAThirdOfTheWindow(): void {
         $calls = [];
         for ($i = 1; $i <= 8; $i++) {

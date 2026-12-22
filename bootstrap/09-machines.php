@@ -110,6 +110,10 @@ $mcpClient->useMachine($machineMcpClient);
     $machineMcpClient->stopIdle();
 }));
 $machineMcp = new \OpenCCK\App\Machine\MachineMcp($mcpServers, $mcpManager, $machineRepository, $machineHub, $machineMcpStreams, new \OpenCCK\App\Mcp\McpEntryGuard(), $logger);
+// spec: brief/skills-mcp.md#mcp-машины — an entry whose program came after the file comes to life by itself
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(60, static function () use ($machineMcp): void {
+    $machineMcp->retryFailed();
+}));
 $machineMcp->useProjects(static function (int $memberId, int $projectId) use ($members, $projectRepository): bool {
     $m = $members->find($memberId);
     $project = $projectRepository->find($projectId);
