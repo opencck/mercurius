@@ -259,6 +259,8 @@ final class AppManageTest extends TestCase {
 
         $machines = $this->result($this->operator, 'manage.agent', ['section' => 'machines']);
         self::assertSame(['laptop'], array_column(self::rows(self::rows($machines['blocks'])[0]['rows'] ?? null), 'title'), 'a member sees their own machines');
+        // spec: brief/client-app.md#задания-и-службы-в-приложении — the app lists the machines itself, the devices are left
+        self::assertSame([], self::rows($this->result($this->operator, 'manage.agent', ['section' => 'machines', 'devices' => true])['blocks'])[0]['rows'] ?? null);
 
         $keys = $this->result($this->vera, 'manage.agent', ['section' => 'keys']);
         self::assertCount(2, (array) $keys['blocks'], 'the keys of the API are the agent owner\'s');

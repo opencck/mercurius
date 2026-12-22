@@ -284,7 +284,7 @@ final class AppProtocol {
      * @return array<string, mixed>
      */
     private function manageAgent(Member $m, int $deviceId, array $p): array {
-        return $this->manageReads($deviceId)->agent($m, self::string($p, 'section', 32));
+        return $this->manageReads($deviceId)->agent($m, self::string($p, 'section', 32), ($p['devices'] ?? false) === true);
     }
 
     private ?\OpenCCK\App\Agent\Model\ModelCatalogView $modelCatalog = null;

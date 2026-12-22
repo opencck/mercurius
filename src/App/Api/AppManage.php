@@ -585,7 +585,7 @@ final class AppManage {
      * @throws AppChatError
      * @throws RpcError a section this server does not know
      */
-    public function agent(Member $m, string $section): array {
+    public function agent(Member $m, string $section, bool $devicesOnly = false): array {
         if (!in_array($section, self::AGENT, true)) {
             throw new RpcError('section: one of ' . implode(', ', self::AGENT), AppProtocol::INVALID_PARAMS);
         }
@@ -594,7 +594,7 @@ final class AppManage {
         }
         $blocks = match ($section) {
             'members' => $this->peopleBlocks(),
-            'machines' => $this->machineBlocks($m),
+            'machines' => $this->machineBlocks($m, $devicesOnly),
             'jobs' => $this->jobBlocks(),
             'models' => $this->modelBlocks(),
             'spend' => $this->spendBlocks(),
@@ -632,8 +632,11 @@ final class AppManage {
         return $blocks;
     }
 
-    /** @return list<array<string, mixed>> */
-    private function machineBlocks(Member $m): array {
+    /**
+     * @param bool $devicesOnly the client shows the machines by `machines.list` itself: only the devices of the app are left
+     * @return list<array<string, mixed>>
+     */
+    private function machineBlocks(Member $m, bool $devicesOnly): array {
         $machines = $this->machines ?? throw new AppChatError(AppChatError::NOT_FOUND);
         $online = $this->online ?? static fn(int $id): bool => false;
         $rows = [];
@@ -642,7 +645,7 @@ final class AppManage {
                 break;
             }
             // as /machines: the owner of the agent sees every machine, a member their own
-            if ($machine->status === Machine::REVOKED || (!$m->isAgentOwner() && $machine->memberId !== $m->id)) {
+            if ($machine->status === Machine::REVOKED || (!$m->isAgentOwner() && $machine->memberId !== $m->id) || ($devicesOnly && $machine->type === Machine::TYPE_MACHINE)) {
                 continue;
             }
             $rows[] = self::row($machine->name, '#' . $machine->id . ' · ' . $machine->type, $online($machine->id) ? 'online' : $machine->status, [
@@ -650,7 +653,7 @@ final class AppManage {
                 self::action('machine_off', '/machine - ' . $machine->id, danger: true),
             ]);
         }
-        return [self::block('machines', $rows)];
+        return [self::block($devicesOnly ? 'devices' : 'machines', $rows)];
     }
 
     /** @return list<array<string, mixed>> */
