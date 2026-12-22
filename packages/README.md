@@ -14,7 +14,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `e451ebd` | 2026-12-16 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `76598b0` | 2026-12-16 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `a2c9413` | 2026-12-09 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `2a2396a` | 2026-12-22 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `44f757b` | 2026-12-22 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `73fa8a2` | 2026-12-09 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `f6145dc` | 2026-12-09 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `ba9971a` | 2026-12-09 | Список дел беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
@@ -74,6 +74,9 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ## Журнал
 
+- 2026-12-22 — после проверки вживую: `mercurius-ui` `cebe2bc` → `07b698d` (вид «Чат» не показывает панели консоли
+  вкладками), `mercurius-web` `e1d63b7` → `d3f8bb2`, клиент для рабочего стола `v0.16.2`; `mercurius-i18n` `2a2396a` →
+  `44f757b` (как называются записи MCP машины в проекте).
 - 2026-12-22 — выпуски: клиент машины `v0.6.0` (`20db140`; закреплён в `clients/connect.json`), клиент для рабочего
   стола `v0.16.0` и `v0.16.1`; `mercurius-ui` `ca9b66b` → `cebe2bc` (меню «Панели», контекст внизу, панели не теряются
   между устройствами, скиллы по местам, слот `device`, пересчёт раскладки), `mercurius-web` `e5f6157` → `e1d63b7`,
