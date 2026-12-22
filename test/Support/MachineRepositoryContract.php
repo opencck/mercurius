@@ -181,6 +181,32 @@ abstract class MachineRepositoryContract extends AsyncTestCase {
         self::assertContains($own->id, self::ids($this->machines->inContext($this->first, null)), 'it stays in the private context');
     }
 
+    public function testADisconnectedMachineIsRememberedUntilForgotten(): void {
+        // spec: brief/connections.md#список-машин-и-отзыв
+        $m = $this->add($this->first, null, 'gone');
+        self::assertFalse($this->machines->delete($m->id), 'a working machine is not forgotten');
+        $this->machines->setStatus($m->id, Machine::REVOKED);
+        self::assertContains($m->id, array_map(static fn(Machine $x): int => $x->id, $this->machines->remembered()));
+        self::assertTrue($this->machines->delete($m->id));
+        self::assertNull($this->machines->byId($m->id));
+    }
+
+    public function testAFolderTakenFromAProjectStaysTakenAfterAHandshake(): void {
+        // spec: brief/connections.md#список-машин-и-отзыв
+        $m = $this->add($this->first, null, 'desk');
+        $folders = [$this->project => '/game', $this->project + 1 => '/other'];
+        $this->machines->seen($m->id, 'c', $m->info, [], '/work', $folders);
+        self::assertTrue($this->machines->blockProject($m->id, $this->project, true));
+        self::assertFalse($this->machines->blockProject($m->id, $this->project, true), 'taken already');
+        $this->machines->seen($m->id, 'c', $m->info, [], '/work', $folders);
+        $now = $this->machines->byId($m->id) ?? self::fail('no machine');
+        self::assertSame([$this->project + 1 => '/other'], $now->projectFolders);
+        self::assertSame([$this->project], $now->blockedProjects);
+        self::assertNotContains($m->id, array_map(static fn(Machine $x): int => $x->id, $this->machines->inContext($this->first, $this->project)));
+        self::assertTrue($this->machines->blockProject($m->id, $this->project, false));
+        self::assertContains($m->id, array_map(static fn(Machine $x): int => $x->id, $this->machines->inContext($this->first, $this->project)));
+    }
+
     public function testACodeIsSpentOnce(): void {
         $hash = hash('sha256', 'code-a' . $this->salt);
         $this->machines->addCode($hash, $this->first, $this->project, 'chat-9', '7', 900);

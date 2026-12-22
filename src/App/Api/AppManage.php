@@ -542,7 +542,7 @@ final class AppManage {
             $items[] = [
                 'name' => $s->name,
                 // spec: brief/skills-mcp.md#mcp-машины — an entry of a machine is named by its machine and folder
-                'about' => mb_substr($machine === null ? \OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($s->url) : sprintf(t('machine.mcp.where'), $machine['machine'], $machine['folder'] === \OpenCCK\App\Machine\MachineSkills::WORK ? t('machine.skills.work') : sprintf(t('machine.skills.project'), (int) substr($machine['folder'], strlen('project:'))), $machine['kind']), 0, self::ABOUT_MAX),
+                'about' => mb_substr($machine === null ? \OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($s->url) : $this->machineName($machine['machine']) . sprintf(t('machine.mcp.where'), $machine['machine'], $machine['folder'] === \OpenCCK\App\Machine\MachineSkills::WORK ? t('machine.skills.work') : sprintf(t('machine.skills.project'), (int) substr($machine['folder'], strlen('project:'))), $machine['kind']), 0, self::ABOUT_MAX),
                 'state' => $state,
                 'error' => $state === 'failed' || $s->note !== '' ? ($s->note === '' ? null : mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($s->note), 0, self::ABOUT_MAX)) : null,
                 'tools' => array_slice($tools($s->key()), 0, self::ROWS_MAX),
@@ -565,6 +565,12 @@ final class AppManage {
             $available[] = ['name' => $install->name, 'about' => mb_substr($install->source . ' · ' . ($install->revision ?? '—'), 0, self::ABOUT_MAX), 'actions' => []];
         }
         return ['context' => $context, 'items' => $items, 'available' => $available, 'actions' => [self::action('mcp_add', $in . 'add ' . self::VALUE, 'text')]];
+    }
+
+    /** The name of a machine before the words of its place; '' — not known. */
+    private function machineName(int $id): string {
+        $machine = $this->machines?->byId($id);
+        return $machine === null ? '' : mb_substr($machine->name, 0, 64) . ' · ';
     }
 
     /** The kind of a context of MCP for the client app: `project`, `member` or `global`. */

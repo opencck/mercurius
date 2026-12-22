@@ -468,7 +468,9 @@ final class AppProtocol {
                 'jobs.contexts', 'jobs.list', 'jobs.runs', 'job.act' => $this->jobsCall($m, $deviceId, $method, $p),
                 'daemons.list', 'daemon.act', 'daemon.log' => $this->daemonsCall($m, $deviceId, $method, $p),
                 'subagents.list', 'subagent.act' => $this->subagentsCall($m, $deviceId, $method, $p),
-                'machines.list' => $this->machinesCall($m, $deviceId, $p),
+                'machines.list', 'machine.act' => $this->machinesCall($m, $deviceId, $method, $p),
+                // spec: brief/connections.md#живой-экран-и-звук
+                'machine.displays', 'machine.watch.open', 'machine.watch.next', 'machine.watch.close', 'machine.watcher.forget' => $this->machineWatchCall($m, $deviceId, $method, $p),
                 'browser.tabs', 'browser.tab' => $this->browserTabsCall($m, $deviceId, $method, $p),
                 'sidebar.get' => $this->sidebarGet($m, $deviceId),
                 'sidebar.put' => $this->sidebarPut($m, $deviceId, $p),
@@ -1836,11 +1838,39 @@ final class AppProtocol {
      * @param array<array-key, mixed> $p
      * @return array<string, mixed>
      */
-    private function machinesCall(Member $m, int $deviceId, array $p): array {
+    private function machinesCall(Member $m, int $deviceId, string $method, array $p): array {
         $machines = $this->machinesPanel ?? throw new MethodNotFound();
-        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $context = self::string($p, 'context', 40);
+        if ($method === 'machine.act') {
+            $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
+            return $machines->act($m, $context, self::int($p, 'id', 1), self::string($p, 'action', 20));
+        }
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         return ['context' => $context, 'items' => $machines->list($m, $context)];
+    }
+
+    /** asks of the next picture and sound a device makes a minute: several a second for both */
+    private const WATCH_PER_MINUTE = 1800;
+
+    /**
+     * spec: brief/connections.md#живой-экран-и-звук
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function machineWatchCall(Member $m, int $deviceId, string $method, array $p): array {
+        $machines = $this->machinesPanel ?? throw new MethodNotFound();
+        if ($method === 'machine.watch.next') {
+            $this->bound($deviceId, 'watch', self::WATCH_PER_MINUTE);
+            return $machines->next($m, $deviceId, self::string($p, 'watch', 32), self::int($p, 'after', 0));
+        }
+        $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
+        return match ($method) {
+            'machine.watch.close' => $machines->close($m, $deviceId, self::string($p, 'watch', 32)),
+            'machine.watcher.forget' => $machines->forgetWatcher($m, self::int($p, 'id', 1), self::int($p, 'member', 1), self::string($p, 'kind', 10)),
+            'machine.displays' => $machines->displays($m, self::string($p, 'context', 40), self::int($p, 'id', 1)),
+            default => $machines->open($m, $deviceId, self::string($p, 'context', 40), self::int($p, 'id', 1), self::string($p, 'kind', 10), self::string($p, 'target', 10)),
+        };
     }
 
     private ?AppSubagents $subagents = null;

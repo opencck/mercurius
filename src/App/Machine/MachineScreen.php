@@ -30,7 +30,7 @@ final class MachineScreen {
      * @return array{png: string, width: int, height: int, space: array{w: int, h: int, region: list<int>}}
      * @throws MachineFailure
      */
-    public function shot(Machine $machine, int $maxSide, ?array $zoom, Cancellation $cancellation): array {
+    public function shot(Machine $machine, int $maxSide, ?array $zoom, Cancellation $cancellation, int $display = 0): array {
         $session = $this->hub->session($machine->id) ?? throw new MachineFailure(sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
         try {
             $stream = $this->hub->openStream($session);
@@ -39,7 +39,7 @@ final class MachineScreen {
         }
         try {
             /** @var mixed $answer */
-            $answer = $session->request('screen.shot', ['stream' => $stream->id, 'max_side' => $maxSide] + ($zoom === null ? [] : ['zoom' => $zoom]), self::ANSWER_TIMEOUT, $cancellation);
+            $answer = $session->request('screen.shot', ['stream' => $stream->id, 'max_side' => $maxSide] + ($zoom === null ? [] : ['zoom' => $zoom]) + ($display > 0 ? ['display' => $display] : []), self::ANSWER_TIMEOUT, $cancellation);
         } catch (RpcError $e) {
             $stream->reset('refused');
             throw new MachineFailure(sprintf(t('machine.console.refused'), mb_substr($e->getMessage(), 0, 300)), true);

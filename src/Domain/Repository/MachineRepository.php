@@ -39,6 +39,21 @@ interface MachineRepository {
     public function rename(int $id, string $name): bool;
 
     /**
+     * Every machine the agent remembers, the disconnected for good too; without the devices of the client app.
+     *
+     * spec: brief/connections.md#список-машин-и-отзыв
+     *
+     * @return list<Machine>
+     */
+    public function remembered(): array;
+
+    /** Forgets a machine disconnected for good, with its skills and routes; false — there is none, or it is not. */
+    public function delete(int $id): bool;
+
+    /** The owner of a project takes the folder of a machine away from the project, or gives it back. */
+    public function blockProject(int $id, int $projectId, bool $block): bool;
+
+    /**
      * A connection: the client, what the machine says about itself, what it has switched on, the folders it names
      * (they replace the last ones: a folder the client no longer names is gone).
      *

@@ -128,6 +128,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Service\ProjectPolicy $projectPolicy
  * @var OpenCCK\App\Skill\SkillLibrary $skillLibrary
  * @var OpenCCK\App\Machine\MachineSkills $machineSkills
+ * @var OpenCCK\App\Machine\MachineControl $machineControl
+ * @var OpenCCK\App\Machine\MachineWatch $machineWatch
  * @var OpenCCK\App\Agent\Tool\Machines\MachinesTool $machinesTool
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\App\Machine\MachineHub $machineHub
@@ -636,7 +638,7 @@ $daemonRepository?->watch(static fn(string $context) => $appProtocol->contextCha
 $mcpServers->watch(static fn(string $context) => $appProtocol->contextChanged('mcp', $context));
 $skillLibrary->onChange(static fn(?int $project) => $appProtocol->contextChanged('skills', $project === null ? 'global' : 'project:' . $project));
 // spec: brief/skills-mcp.md#раскрытие-по-проводу — the panels of skills hear when the list or the consent of a machine changed
-$machineSkills->onChange(static function (\OpenCCK\Domain\Machine\Machine $m) use ($appProtocol): void {
+$machineChanged = static function (\OpenCCK\Domain\Machine\Machine $m) use ($appProtocol): void {
     $appProtocol->contextChanged('skills', 'global');
     foreach (array_keys($m->projectFolders) as $project) {
         $appProtocol->contextChanged('skills', 'project:' . $project);
@@ -646,15 +648,17 @@ $machineSkills->onChange(static function (\OpenCCK\Domain\Machine\Machine $m) us
     if ($m->projectId === null) {
         $appProtocol->contextChanged('machines', 'global');
     }
-    foreach (array_keys($m->projectFolders) as $project) {
+    foreach ([...array_keys($m->projectFolders), ...$m->blockedProjects] as $project) {
         $appProtocol->contextChanged('machines', 'project:' . $project);
     }
-});
+};
+$machineSkills->onChange($machineChanged);
+$machineControl->onChange($machineChanged);
 // spec: brief/client-app.md#задания-и-службы-в-приложении — the machines of a context in a panel and on the page of a project
 $appProtocol->useMachinesPanel($appMachines = new \OpenCCK\App\Api\AppMachines($machineRepository, $machineSkillList, $machineHub->online(...), $appJobs->sees(...), $machineCards->holder(...), static function (\OpenCCK\Domain\Entity\Member $m, int $id) use ($projectRepository): bool {
     $project = $projectRepository->find($id);
     return $project !== null && $project->levelOf($m, $projectRepository->memberLevel($id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
-}));
+}, $machineControl, static fn(int $id): ?\OpenCCK\Domain\Entity\Member => $members->find($id), $machineWatch));
 // spec: brief/skills-mcp.md#раскрытие-по-проводу — the tool machines names what of the skills of each machine a run gets
 $machinesTool->useSkills(static fn(\OpenCCK\Domain\Entity\Member $m, \OpenCCK\Domain\Machine\Machine $machine, ?int $project): array => $appMachines->skillCounts($machine, $project));
 $delegationRepository->watch(static function (int $conversation, int $member) use ($appProtocol, $conversations): void {

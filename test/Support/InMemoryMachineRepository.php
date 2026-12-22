@@ -13,6 +13,8 @@ final class InMemoryMachineRepository implements MachineRepository {
     /** @var array<string, array{memberId: int, projectId: ?int, chatId: string, threadId: ?string, expires: int, used: bool, role: string, fingerprint: ?string, source: string}> */
     private array $codes = [];
     private int $next = 0;
+    /** @var array<int, array{raw: array<int, string>, blocked: list<int>}> */
+    private array $folders = [];
 
     public function add(int $memberId, ?int $projectId, string $name, string $type, string $fingerprint, string $publicKey, array $info, string $status, string $chatId, ?string $threadId): Machine {
         foreach ($this->machines as $m) {
@@ -43,6 +45,30 @@ final class InMemoryMachineRepository implements MachineRepository {
             : $m->projectId === $projectId || ($m->projectId === null && $m->memberId === $memberId && isset($m->projectFolders[$projectId])))));
     }
 
+    public function remembered(): array {
+        return array_values(array_filter($this->machines, static fn(Machine $m): bool => $m->type === Machine::TYPE_MACHINE));
+    }
+
+    public function delete(int $id): bool {
+        if (($this->machines[$id]->status ?? null) !== Machine::REVOKED) {
+            return false;
+        }
+        unset($this->machines[$id], $this->folders[$id]);
+        return true;
+    }
+
+    public function blockProject(int $id, int $projectId, bool $block): bool {
+        $m = $this->machines[$id] ?? null;
+        $f = $this->folders[$id] ?? ['raw' => [], 'blocked' => []];
+        if ($m === null || in_array($projectId, $f['blocked'], true) === $block) {
+            return false;
+        }
+        $f['blocked'] = $block ? [...$f['blocked'], $projectId] : array_values(array_diff($f['blocked'], [$projectId]));
+        $this->folders[$id] = $f;
+        $this->machines[$id] = $this->with($m, ['folders' => [$m->workingFolder, $f['raw']]]);
+        return true;
+    }
+
     public function live(): array {
         return array_values(array_filter($this->machines, static fn(Machine $m): bool => $m->status !== Machine::REVOKED));
     }
@@ -51,8 +77,10 @@ final class InMemoryMachineRepository implements MachineRepository {
      * @param array{name?: string, status?: string, client?: string, info?: array{os: string, arch: string, host: string, user: string}, capabilities?: list<string>, lastSeenAt?: int, folders?: array{?string, array<int, string>}} $c
      */
     private function with(Machine $m, array $c): Machine {
-        [$dir, $projects] = $c['folders'] ?? [$m->workingFolder, $m->projectFolders];
-        return new Machine($m->id, $m->memberId, $m->projectId, $c['name'] ?? $m->name, $m->type, $m->fingerprint, $m->publicKey, $c['info'] ?? $m->info, $c['capabilities'] ?? $m->capabilities, $c['status'] ?? $m->status, $m->chatId, $m->threadId, $c['client'] ?? $m->client, $c['lastSeenAt'] ?? $m->lastSeenAt, $dir, $projects);
+        [$dir, $projects] = $c['folders'] ?? [$m->workingFolder, $this->folders[$m->id]['raw'] ?? $m->projectFolders];
+        $blocked = array_values(array_filter($this->folders[$m->id]['blocked'] ?? [], static fn(int $p): bool => isset($projects[$p])));
+        $projects = array_diff_key($projects, array_flip($blocked));
+        return new Machine($m->id, $m->memberId, $m->projectId, $c['name'] ?? $m->name, $m->type, $m->fingerprint, $m->publicKey, $c['info'] ?? $m->info, $c['capabilities'] ?? $m->capabilities, $c['status'] ?? $m->status, $m->chatId, $m->threadId, $c['client'] ?? $m->client, $c['lastSeenAt'] ?? $m->lastSeenAt, $dir, $projects, $blocked);
     }
 
     public function setStatus(int $id, string $status, ?int $by = null): bool {
@@ -79,6 +107,7 @@ final class InMemoryMachineRepository implements MachineRepository {
         if ($m === null) {
             return;
         }
+        $this->folders[$id] = ['raw' => $projectFolders, 'blocked' => $this->folders[$id]['blocked'] ?? []];
         $this->machines[$id] = $this->with($m, ['client' => $client, 'info' => $info, 'capabilities' => $capabilities, 'lastSeenAt' => time(), 'folders' => [$workingFolder, $projectFolders]]);
     }
 

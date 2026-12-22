@@ -36,7 +36,18 @@ final class MachineCommandsTest extends TestCase {
         $this->agentOwner = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $members->createVisitor('telegram', '77', 'Roman');
         $this->roman = $members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
-        $this->commands = new MachineCommands($this->machines, $this->hub);
+        $this->commands = new MachineCommands($this->machines, $this->hub, new \OpenCCK\App\Machine\MachineControl($this->machines, $this->hub, static fn(Member $m, int $p): bool => false));
+    }
+
+    public function testADisconnectedMachineIsForgottenByItsNumber(): void {
+        // spec: brief/connections.md#список-машин-и-отзыв
+        $m = $this->add($this->roman, 'desk');
+        self::assertSame(\Mercurius\I18n\t('machine.usage'), $this->commands->handle($this->roman, 'delete ' . $m->id), 'a working one is disconnected first');
+        $this->commands->handle($this->roman, '- ' . $m->id);
+        $this->add($this->roman, 'other');
+        self::assertStringContainsString('desk (' . $m->id . ')', $this->commands->handle($this->roman, ''));
+        self::assertStringContainsString('desk', $this->commands->handle($this->roman, 'delete ' . $m->id));
+        self::assertNull($this->machines->byId($m->id));
     }
 
     private function add(Member $holder, string $name): Machine {

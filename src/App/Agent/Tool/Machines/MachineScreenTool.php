@@ -92,6 +92,8 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
                 'dx' => ['type' => 'integer', 'minimum' => -50, 'maximum' => 50],
                 'dy' => ['type' => 'integer', 'minimum' => -50, 'maximum' => 50],
                 'space' => $space,
+                // spec: brief/connections.md#экран-и-ввод — several monitors
+                'display' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 16, 'description' => t('tool.machine_screen.display')],
                 'question' => ['type' => 'string', 'maxLength' => 500, 'description' => t('tool.machine_screen.question')],
                 'seconds' => ['type' => 'integer', 'minimum' => 1, 'maximum' => self::WAIT_MAX],
             ],
@@ -213,7 +215,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
         if (Args::string($args, 'action') === 'zoom') {
             $zoom = ['space' => self::space($args) ?? ['w' => 1, 'h' => 1], 'box' => [Args::int($args, 'x') ?? 0, Args::int($args, 'y') ?? 0, Args::int($args, 'x2') ?? 0, Args::int($args, 'y2') ?? 0]];
         }
-        $shot = $this->screen->shot($machine, MachineScreen::SIDE_DEFAULT, $zoom, $context->cancellation);
+        $shot = $this->screen->shot($machine, MachineScreen::SIDE_DEFAULT, $zoom, $context->cancellation, Args::int($args, 'display') ?? 0);
         $space = json_encode($shot['space'], JSON_THROW_ON_ERROR);
         // a copy only in a private chat of the holder, asked by the holder: a screen is not put where others see it (Б39);
         // the private chat of an agent owner may run in the shared context of the owners — the copy goes to the folder
@@ -243,7 +245,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
     private function act(Machine $machine, array $args, ToolContext $context): string {
         $action = Args::string($args, 'action') ?? '';
         $params = ['action' => $action, 'space' => self::space($args) ?? ['w' => 1, 'h' => 1]];
-        foreach (['x', 'y', 'x2', 'y2', 'dx', 'dy'] as $k) {
+        foreach (['x', 'y', 'x2', 'y2', 'dx', 'dy', 'display'] as $k) {
             if (Args::int($args, $k) !== null) {
                 $params[$k] = Args::int($args, $k);
             }

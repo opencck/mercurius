@@ -23,7 +23,9 @@ final class Machine {
     /**
      * @param array{os: string, arch: string, host: string, user: string} $info what the machine said about itself — text of the machine
      * @param list<string> $capabilities what is switched on locally
-     * @param array<int, string> $projectFolders project id → the project folder on the machine, as the client named it
+     * @param array<int, string> $projectFolders project id → the project folder on the machine, as the client named it,
+     *        without those the owner of the project took away
+     * @param list<int> $blockedProjects projects the client has a folder for and whose owner took it away
      */
     public function __construct(
         public readonly int $id,
@@ -51,6 +53,8 @@ final class Machine {
          */
         public readonly ?string $workingFolder = null,
         public readonly array $projectFolders = [],
+        // spec: brief/connections.md#список-машин-и-отзыв
+        public readonly array $blockedProjects = [],
     ) {}
 
     /**

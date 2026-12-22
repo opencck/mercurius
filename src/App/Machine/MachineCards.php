@@ -175,6 +175,16 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         return $m->type === Machine::TYPE_CHAT ? t('machine.desktop') . ', ' . $about : $about;
     }
 
+    /**
+     * The holder hears in private what another person did with their machine.
+     *
+     * spec: brief/connections.md#список-машин-и-отзыв
+     */
+    public function told(Machine $m, string $text): void {
+        $chat = $this->home === null ? null : HomeMessenger::personChat($this->members, $m->memberId, $this->home)[1] ?? null;
+        $this->news($m, $text, false, $chat ?? 'ws:p' . $m->memberId);
+    }
+
     /** The name of the holder of a machine, as lists show it. */
     public function holder(int $memberId): string {
         return sprintf('%s (#%d)', $this->who($memberId), $memberId);

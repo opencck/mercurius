@@ -12,7 +12,7 @@ use OpenCCK\Domain\Repository\MachineRepository;
  * spec: brief/connections.md#регистрация-машины
  */
 final class PostgresMachineRepository implements MachineRepository {
-    private const COLUMNS = 'id, member_id, project_id, name, type, fingerprint, public_key, info::text AS info, capabilities::text AS capabilities, status, chat_id, thread_id, client, extract(epoch FROM last_seen_at)::bigint AS seen, dir, project_dirs::text AS project_dirs';
+    private const COLUMNS = 'id, member_id, project_id, name, type, fingerprint, public_key, info::text AS info, capabilities::text AS capabilities, status, chat_id, thread_id, client, extract(epoch FROM last_seen_at)::bigint AS seen, dir, project_dirs::text AS project_dirs, blocked_projects::text AS blocked';
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -36,12 +36,29 @@ final class PostgresMachineRepository implements MachineRepository {
         $result = $projectId === null
             ? $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE member_id = ? AND project_id IS NULL AND status <> 'revoked' AND type = 'machine' ORDER BY id", [$memberId])
             // spec: brief/connections.md#рабочий-каталог-машины — and the member's own where a folder of this project was chosen
-            : $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE (project_id = ? OR (project_id IS NULL AND member_id = ? AND (project_dirs ->> ?::text) IS NOT NULL)) AND status <> 'revoked' AND type = 'machine' ORDER BY id", [$projectId, $memberId, (string) $projectId]);
+            : $this->db->execute('SELECT ' . self::COLUMNS . " FROM machines WHERE (project_id = ? OR (project_id IS NULL AND member_id = ? AND (project_dirs ->> ?::text) IS NOT NULL AND NOT blocked_projects @> to_jsonb(?::int))) AND status <> 'revoked' AND type = 'machine' ORDER BY id", [$projectId, $memberId, (string) $projectId, $projectId]);
         return self::list($result);
     }
 
     public function live(): array {
         return self::list($this->db->query('SELECT ' . self::COLUMNS . " FROM machines WHERE status <> 'revoked' ORDER BY id"));
+    }
+
+    public function remembered(): array {
+        return self::list($this->db->query('SELECT ' . self::COLUMNS . " FROM machines WHERE type = 'machine' ORDER BY id"));
+    }
+
+    public function delete(int $id): bool {
+        return $this->db->execute("DELETE FROM machines WHERE id = ? AND status = 'revoked' RETURNING id", [$id])->fetchRow() !== null;
+    }
+
+    public function blockProject(int $id, int $projectId, bool $block): bool {
+        return $this->db->execute(
+            $block
+                ? 'UPDATE machines SET blocked_projects = blocked_projects || to_jsonb(?::int) WHERE id = ? AND NOT blocked_projects @> to_jsonb(?::int) RETURNING id'
+                : 'UPDATE machines SET blocked_projects = coalesce((SELECT jsonb_agg(p) FROM jsonb_array_elements(blocked_projects) p WHERE p <> to_jsonb(?::int)), \'[]\'::jsonb) WHERE id = ? AND blocked_projects @> to_jsonb(?::int) RETURNING id',
+            [$projectId, $id, $projectId],
+        )->fetchRow() !== null;
     }
 
     public function setStatus(int $id, string $status, ?int $by = null): bool {
@@ -133,6 +150,10 @@ final class PostgresMachineRepository implements MachineRepository {
         if ($id === null || $member === null) {
             return null;
         }
+        $folders = self::folders($str('project_dirs'));
+        /** @var mixed $blocked */
+        $blocked = json_decode($str('blocked'), true);
+        $blocked = array_values(array_filter(is_array($blocked) ? $blocked : [], static fn(mixed $p): bool => is_int($p) && isset($folders[$p])));
         return new Machine(
             $id,
             $member,
@@ -149,7 +170,8 @@ final class PostgresMachineRepository implements MachineRepository {
             $str('client'),
             $int('seen'),
             isset($row['dir']) && is_string($row['dir']) ? $row['dir'] : null,
-            self::folders($str('project_dirs')),
+            array_diff_key($folders, array_flip($blocked)),
+            $blocked,
         );
     }
 

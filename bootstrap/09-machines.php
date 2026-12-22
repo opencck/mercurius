@@ -53,7 +53,14 @@ $machineHub = new MachineHub();
 $machineCards = new MachineCards($machineRepository, $machineHub, $members, $messenger, $agentOwnerDirectory, $logger);
 // spec: brief/client-app.md#вход-в-клиентское-приложение — a new device of the client app is told in the messenger too
 $machineCards->useHome($homeMessenger);
-$machineCommands = new MachineCommands($machineRepository, $machineHub);
+// spec: brief/connections.md#список-машин-и-отзыв — what a person does with a remembered machine: the panel and /machine
+$machineControl = new \OpenCCK\App\Machine\MachineControl($machineRepository, $machineHub, static function (\OpenCCK\Domain\Entity\Member $m, int $project) use ($projectRepository): bool {
+    return $projectRepository->find($project)?->ownerId === $m->id;
+}, $logger);
+$machineControl->useTell(static function (\OpenCCK\Domain\Machine\Machine $m, \OpenCCK\Domain\Entity\Member $by, string $action) use ($machineCards): void {
+    $machineCards->told($m, sprintf(\Mercurius\I18n\t('machine.told.' . $action), $m->name, $m->id, $by->displayName ?? '#' . $by->id));
+});
+$machineCommands = new MachineCommands($machineRepository, $machineHub, $machineControl);
 $enrollCode = new EnrollCode($machineRepository);
 $linkParams = new \Mercurius\Device\LinkParams();
 
@@ -128,6 +135,30 @@ $machineCards->useOnActive(static function (int $id) use ($machineSkills, $machi
     $machineSkills->soon($id);
     $machineMcp->soon($id);
 });
+// spec: brief/connections.md#живой-экран-и-звук — people see the screen and hear the sound of a machine live in the client app
+$machineWatch = new \OpenCCK\App\Machine\MachineWatch(
+    $machineRepository,
+    $machineHub,
+    new \OpenCCK\Infrastructure\Repository\PostgresMachineWatcherRepository($db),
+    $commandAudit,
+    static function (int $memberId, int $projectId) use ($members, $projectRepository): bool {
+        $m = $members->find($memberId);
+        $project = $projectRepository->find($projectId);
+        return $m !== null && $project !== null && $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+    },
+    static fn(int $id): ?\OpenCCK\Domain\Entity\Member => $members->find($id),
+    static fn(): float => microtime(true),
+    $logger,
+);
+$machineWatchCards = new \OpenCCK\App\Machine\MachineWatchCards($machineWatch, $machineRepository, $members, $messenger, $homeMessenger, $logger);
+$machineWatch->useHolder($machineWatchCards->ask(...), $machineWatchCards->tell(...));
+$machineControl->onChange($machineWatch->changed(...));
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(5, $machineWatch->sweep(...)));
+// a machine disconnected, forgotten or taken from a project: its skills and MCP entries go or are listed anew
+$machineControl->onChange(static function (\OpenCCK\Domain\Machine\Machine $m) use ($machineSkills, $machineMcp): void {
+    $machineSkills->soon($m->id);
+    $machineMcp->soon($m->id);
+});
 // spec: brief/skills-mcp.md#места-и-порядок — the skills of the machines a run reaches join its catalog
 $skillLibrary->useMachines($machineSkillList, $machineSkills, static fn(\OpenCCK\Domain\Entity\Member $member, ?\OpenCCK\Domain\Project\Project $project): array => array_values(array_filter(
     $machineRepository->inContext($member->id, $project?->id),
@@ -151,7 +182,7 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         $logger,
         release: $connectRelease,
         chat: $deviceChat,
-        machineHandler: static fn(\OpenCCK\Domain\Machine\Machine $m): \Closure => $machineMcp->handler($m, $machineSkills->handler($m)),
+        machineHandler: static fn(\OpenCCK\Domain\Machine\Machine $m): \Closure => $machineWatch->handler($m, $machineMcp->handler($m, $machineSkills->handler($m))),
     );
     $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEndpoint, $machineHub, new HandshakeLimiter(), $linkParams, $logger, chat: $deviceChat, onMachine: static function (int $id) use ($machineSkills, $machineMcp): void {
         $machineSkills->soon($id);
