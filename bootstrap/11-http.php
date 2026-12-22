@@ -895,7 +895,7 @@ $appManage->usePlaceTitles($appChats->titleOf(...));
 $appManage->useSkills(
     static function (\OpenCCK\Domain\Entity\Member $m, ?\OpenCCK\Domain\Project\Project $project) use ($skillLibrary): array {
         $catalog = $skillLibrary->catalog($m, $project, new \Amp\TimeoutCancellation(30));
-        return \OpenCCK\App\Api\AppManage::skillItems($catalog, $skillLibrary->stats($m, $project, $catalog), $project === null ? null : \OpenCCK\App\Skill\SkillLibrary::projectDir($project), $skillLibrary->machineWaiting($m, $project));
+        return \OpenCCK\App\Api\AppManage::skillItems($catalog, $skillLibrary->stats($m, $project, $catalog), $skillLibrary->machineWaiting($m, $project));
     },
     $skillLibrary->counts(...),
 );

@@ -33,8 +33,8 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files: built-in ones plus the folders of the member and the project
  *
- * @phpstan-type CatalogSkill array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int}
- * @psalm-type CatalogSkill = array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int}
+ * @phpstan-type CatalogSkill array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int, shadows?: list<string>}
+ * @psalm-type CatalogSkill = array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int, shadows?: list<string>}
  */
 final class SkillLibrary {
     /** spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — the layout of skills */
@@ -476,7 +476,7 @@ final class SkillLibrary {
         $machines = $withMachines && $places !== [] ? $this->machineEntries($sender, $project) : ['work' => [], 'project' => []];
         foreach (array_reverse($places) as $place) {
             foreach ($this->read($place['owner'], $place['dir'], $cancellation ?? new NullCancellation()) as $name => $description) {
-                $found[$name] = ['description' => $description, 'where' => $place['label'], 'dir' => $place['dir'] . '/' . $name, 'owner' => $place['owner']];
+                self::put($found, $name, ['description' => $description, 'where' => $place['label'], 'dir' => $place['dir'] . '/' . $name, 'owner' => $place['owner']]);
             }
             if ($place['dir'] === self::MINE && $place['owner'] !== self::AGENT_OWNERS) {
                 $this->addMachine($found, $machines['work'], $sender);
@@ -486,6 +486,23 @@ final class SkillLibrary {
         }
         ksort($found);
         return $found;
+    }
+
+    /**
+     * Puts a skill into the catalog over one of a farther place, which it names in `shadows`: the list says what a
+     * nearer place hides.
+     *
+     * spec: brief/client-app.md#задания-и-службы-в-приложении — откуда скилл; затенённый помечен
+     *
+     * @param array<string, CatalogSkill> $found
+     * @param CatalogSkill $skill
+     */
+    private static function put(array &$found, string $name, array $skill): void {
+        $before = $found[$name] ?? null;
+        if ($before !== null) {
+            $skill['shadows'] = [...($before['shadows'] ?? []), $before['where']];
+        }
+        $found[$name] = $skill;
     }
 
     /**
@@ -670,7 +687,7 @@ final class SkillLibrary {
                 $own = $machine->memberId === $sender->id;
                 $plain = count($group) === 1 && $own && !isset($this->builtin[$name]);
                 $key = $plain ? $name : $name . '@m' . $machine->id;
-                $found[$key] = [
+                self::put($found, $key, [
                     'description' => $e['description'],
                     'where' => sprintf(t($e['folder'] === \OpenCCK\App\Machine\MachineSkills::WORK ? 'skill.library.machine' : 'skill.library.machine_project'), $machine->name),
                     'dir' => null,
@@ -680,7 +697,7 @@ final class SkillLibrary {
                     'path' => $e['path'],
                     'skill' => $name,
                     'holder' => $machine->memberId,
-                ];
+                ]);
             }
         }
     }

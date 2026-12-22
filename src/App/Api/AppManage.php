@@ -56,7 +56,7 @@ final class AppManage {
     /** @var (Closure(Project): list<array{key: string, value: string}>)|null */
     private ?Closure $policy = null;
     private ?JobRepository $jobs = null;
-    /** @var (Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool, waiting?: bool}>)|null */
+    /** @var (Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool, where?: string, shadows?: list<string>, waiting?: bool}>)|null */
     private ?Closure $skills = null;
     /** @var Closure(): bool */
     private Closure $skillMarks;
@@ -177,7 +177,7 @@ final class AppManage {
     }
 
     /**
-     * @param Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool, waiting?: bool}> $skills
+     * @param Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool, where?: string, shadows?: list<string>, waiting?: bool}> $skills
      * @param Closure(): bool $marks whether a skill can be turned off and on: the use of skills is counted
      */
     public function useSkills(Closure $skills, Closure $marks): void {
@@ -478,7 +478,15 @@ final class AppManage {
                     $actions[] = self::action('skill_remove', $in . '/skill ' . $name . ' remove', danger: true);
                 }
             }
-            $items[] = ['name' => $skill['name'], 'about' => mb_substr($skill['about'], 0, self::ABOUT_MAX), 'source' => $skill['source'], 'enabled' => $skill['enabled'], 'actions' => $actions];
+            $item = ['name' => $skill['name'], 'about' => mb_substr($skill['about'], 0, self::ABOUT_MAX), 'source' => $skill['source'], 'enabled' => $skill['enabled'], 'actions' => $actions];
+            // spec: brief/client-app.md#задания-и-службы-в-приложении — the place of the skill and what it hides
+            if (isset($skill['where'])) {
+                $item['where'] = mb_substr($skill['where'], 0, self::ABOUT_MAX);
+            }
+            if (isset($skill['shadows']) && $skill['shadows'] !== []) {
+                $item['shadows'] = array_map(static fn(string $w): string => mb_substr($w, 0, self::ABOUT_MAX), array_slice($skill['shadows'], 0, 8));
+            }
+            $items[] = $item;
         }
         return ['items' => $items, 'actions' => [self::action('skill_import', $in . '/skill import ' . self::VALUE . ($project === null ? '' : ' project'), 'text')]];
     }
@@ -535,6 +543,8 @@ final class AppManage {
                 'tools' => array_slice($tools($s->key()), 0, self::ROWS_MAX),
                 'secrets' => self::secretNames($s),
                 'pending' => $pending,
+                // spec: brief/client-app.md#задания-и-службы-в-приложении — the context of the entry
+                'source' => self::contextKind($context),
                 'actions' => $actions,
             ];
         }
@@ -550,6 +560,11 @@ final class AppManage {
             $available[] = ['name' => $install->name, 'about' => mb_substr($install->source . ' · ' . ($install->revision ?? '—'), 0, self::ABOUT_MAX), 'actions' => []];
         }
         return ['context' => $context, 'items' => $items, 'available' => $available, 'actions' => [self::action('mcp_add', $in . 'add ' . self::VALUE, 'text')]];
+    }
+
+    /** The kind of a context of MCP for the client app: `project`, `member` or `global`. */
+    private static function contextKind(string $context): string {
+        return str_starts_with($context, 'project:') ? 'project' : (str_starts_with($context, 'member:') ? 'member' : 'global');
     }
 
     /**
@@ -782,29 +797,37 @@ final class AppManage {
     }
 
     /**
-     * The skills of a catalog of the library as the section lists them: where each is from and whether it is on.
+     * The rows of skills for the client app: each with its place — the project on a machine, the project, a machine,
+     * the member (in a project — its owner), the global ones, built in —, the label of that place and the places a
+     * nearer one hides; then the skills of machines that wait, with why.
      *
-     * @param array<array-key, array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int}> $catalog
+     * spec: brief/client-app.md#задания-и-службы-в-приложении — откуда скилл
+     *
+     * @param array<array-key, array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int, shadows?: list<string>}> $catalog
      * @param array<array-key, array{views: int, last: ?int, created: int, pinned: bool, off: bool}> $stats
-     * @param string|null $projectDir the folder of the skills of the project; null — no project
      * @param list<array{name: string, where: string, state: string}> $waiting skills of machines not given now, with why
-     * @return list<array{name: string, about: string, source: string, enabled: bool, waiting?: bool}>
+     * @return list<array{name: string, about: string, source: string, where: string, enabled: bool, shadows?: list<string>, waiting?: bool}>
      */
-    public static function skillItems(array $catalog, array $stats, ?string $projectDir, array $waiting = []): array {
+    public static function skillItems(array $catalog, array $stats, array $waiting = []): array {
         $items = [];
         foreach ($catalog as $name => $skill) {
             $source = match (true) {
                 // spec: brief/skills-mcp.md#места-и-порядок — a skill of a machine, with its machine
-                isset($skill['machine']) => 'machine',
+                isset($skill['machine']) => ($skill['folder'] ?? '') === \OpenCCK\App\Machine\MachineSkills::WORK ? 'machine' : 'machine_project',
                 $skill['dir'] === null => 'builtin',
-                $projectDir !== null && str_starts_with($skill['dir'], $projectDir . '/') => 'project',
-                default => 'agent',
+                str_starts_with($skill['dir'], 'projects/') => 'project',
+                $skill['owner'] === \OpenCCK\App\Skill\SkillLibrary::AGENT_OWNERS => 'global',
+                default => 'member',
             };
-            $about = $source === 'machine' ? $skill['description'] . ' · ' . $skill['where'] : $skill['description'];
-            $items[] = ['name' => (string) $name, 'about' => $about, 'source' => $source, 'enabled' => !($stats[$name]['off'] ?? false)];
+            $about = isset($skill['machine']) ? $skill['description'] . ' · ' . $skill['where'] : $skill['description'];
+            $item = ['name' => (string) $name, 'about' => $about, 'source' => $source, 'where' => $skill['where'], 'enabled' => !($stats[$name]['off'] ?? false)];
+            if (($skill['shadows'] ?? []) !== []) {
+                $item['shadows'] = $skill['shadows'];
+            }
+            $items[] = $item;
         }
         foreach ($waiting as $w) {
-            $items[] = ['name' => $w['name'], 'about' => $w['where'] . ' · ' . t('skill.library.state.' . $w['state']), 'source' => 'machine', 'enabled' => false, 'waiting' => true];
+            $items[] = ['name' => $w['name'], 'about' => $w['where'] . ' · ' . t('skill.library.state.' . $w['state']), 'source' => 'machine', 'where' => $w['where'], 'enabled' => false, 'waiting' => true];
         }
         return $items;
     }

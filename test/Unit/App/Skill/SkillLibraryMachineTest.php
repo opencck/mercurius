@@ -179,7 +179,7 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
             ['name' => 'build', 'where' => 'проект на машине «desk»', 'state' => MachineSkills::ASKED],
             ['name' => 'evil', 'where' => 'машина «desk»', 'state' => MachineSkills::QUARANTINE],
         ], $waiting, 'by folder: the project folder sorts before the working one');
-        $items = \OpenCCK\App\Api\AppManage::skillItems($library->catalog($this->user, $this->project), [], null, $waiting);
+        $items = \OpenCCK\App\Api\AppManage::skillItems($library->catalog($this->user, $this->project), [], $waiting);
         $byName = array_column($items, null, 'name');
         self::assertArrayHasKey('lint', $byName);
         self::assertArrayHasKey('evil', $byName);
@@ -187,6 +187,28 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
         self::assertStringContainsString('машина «desk»', $byName['lint']['about']);
         self::assertTrue($byName['evil']['waiting'] ?? false);
         self::assertStringContainsString('карантин', $byName['evil']['about']);
+    }
+
+    /** spec: brief/client-app.md#задания-и-службы-в-приложении — each skill names its place, a nearer one what it hides */
+    public function testEachSkillNamesItsPlaceAndWhatItShadows(): void {
+        $this->sandbox->files[0]['.mercurius/skills/notes/SKILL.md'] = self::skill('notes', 'Общие заметки');
+        $this->sandbox->files[7]['.mercurius/skills/style/SKILL.md'] = self::skill('style', 'Стиль владельца проекта');
+        $this->sandbox->files[7]['projects/30/.mercurius/skills/build/SKILL.md'] = self::skill('build', 'Сборка проекта');
+        $this->machineHas($this->mine, 'work', [['lint', 'Линтер с машины'], ['build', 'Сборка с машины']]);
+        $this->machineHas($this->mine, 'project:30', [['test', 'Тесты проекта на машине'], ['build', 'Сборка в папке проекта']]);
+        $this->levels[5] = 'write';
+        $library = $this->library();
+        $items = \OpenCCK\App\Api\AppManage::skillItems($library->catalog($this->user, $this->project), []);
+        $byName = array_column($items, null, 'name');
+        self::assertSame('machine_project', $byName['build']['source']);
+        self::assertSame('проект на машине «desk»', $byName['build']['where']);
+        self::assertSame(['машина «desk»', 'проект «Игра»'], $byName['build']['shadows'], 'nearest last: what it hides, from the nearer one');
+        self::assertSame('machine_project', $byName['test']['source']);
+        self::assertSame('machine', $byName['lint']['source']);
+        self::assertSame('member', $byName['style']['source'], 'the folder of the owner of the project');
+        self::assertSame('global', $byName['notes']['source']);
+        self::assertSame('builtin', $byName['deploy']['source']);
+        self::assertArrayNotHasKey('shadows', $byName['lint']);
     }
 
     /** spec: brief/skills-mcp.md#места-и-порядок — a skill its holder turned off is not named to a run and does not open */
