@@ -37,7 +37,7 @@ use function Mercurius\I18n\t;
  * outside the protected tail are cut to 200 characters. If that is not enough, the middle is summarised by the cheap
  * model. Nothing is deleted: shortened texts and the summary live next to the originals.
  *
- * spec: brief/agent-loop.md#контекст-модели
+ * spec: brief/agent-loop.md#сжатие-контекста
  * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3277 (_prune_old_tool_results) — prune long tool
  *      results outside the tail first, without a model; hermes drops the text, we keep 200 characters and the path
  *      of a spilled result
@@ -61,6 +61,12 @@ final class ContextCompactor {
      */
     private const SUMMARY_SECONDS = 120.0;
 
+    /** how long a cheap model that gave no summary is not asked for another: each time the person waits for it */
+    private const REST = '+15 minutes';
+
+    /** @var array<string, DateTimeImmutable> cheap model => not asked before */
+    private array $resting = [];
+
     /** @var Closure(): DateTimeImmutable */
     private readonly Closure $clock;
 
@@ -74,6 +80,8 @@ final class ContextCompactor {
      *        compaction (its project's, its member's or the agent's); null in either — the default
      * @param string|null $instructions instructions of the summary from the built-in skill `context-compact`; null —
      *        the built-in text
+     * @param (Closure(): ?string)|null $effortOf the thinking effort of the cheap role as of now: left to the model, a
+     *        thinking one spent most of its time on it
      * @param float $summarySeconds seconds one model may take for a summary with all its repeats
      */
     public function __construct(
@@ -92,6 +100,7 @@ final class ContextCompactor {
         private readonly ?Closure $limitsOf = null,
         private readonly ?string $instructions = null,
         private readonly float $summarySeconds = self::SUMMARY_SECONDS,
+        private readonly ?Closure $effortOf = null,
     ) {
         $this->clock = $clock ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
     }
@@ -210,7 +219,7 @@ final class ContextCompactor {
      * none; null when neither did or the budget is out.
      *
      * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3609-L3632 (_fallback_to_main_for_compression) —
-     *      hermes leaves the auxiliary model for the rest of the session, here it is asked again at the next compaction
+     *      hermes leaves the auxiliary model for the rest of the session, here for a quarter of an hour
      *
      * @param list<TranscriptEntry> $middle
      */
@@ -221,12 +230,17 @@ final class ContextCompactor {
         // spec: brief/agent-loop.md#шаблон-пересказа-скилл-context-compact — the template lives in the skill
         $system = $this->instructions ?? \Mercurius\I18n\t(CompactionSummary::SYSTEM);
         $cheap = $this->cheapModelOf !== null ? ($this->cheapModelOf)() : $this->cheapModel;
-        foreach (array_unique([$cheap, $run->model]) as $model) {
+        $now = ($this->clock)();
+        $rests = isset($this->resting[$cheap]) && $now < $this->resting[$cheap];
+        foreach ($rests ? [$run->model] : array_unique([$cheap, $run->model]) as $model) {
             $summary = $this->ask($run, $model, $system, $text, $maxTokens, $cancellation);
             if ($summary !== null) {
-                // spec: brief/agent-loop.md#контекст-модели — the identifiers of the compacted part stay word for word
+                // spec: brief/agent-loop.md#сжатие-контекста — the identifiers of the compacted part stay word for word
                 $anchors = AnchorIndex::build($text);
                 return $anchors === '' ? $summary : $summary . "\n\n" . $anchors;
+            }
+            if ($model !== $run->model) {
+                $this->resting[$model] = ($this->clock)()->modify(self::REST);
             }
             $this->logger->warning('No context summary from the model', ['run' => $run->id, 'model' => $model]);
         }
@@ -240,7 +254,7 @@ final class ContextCompactor {
             $this->logger->warning('No budget for a context summary', ['run' => $run->id]);
             return null;
         }
-        $request = new ChatRequest($model, [Message::system($system), Message::user($text)], [], $maxTokens);
+        $request = new ChatRequest($model, [Message::system($system), Message::user($text)], [], $maxTokens, reasoningEffort: $this->effortOf === null ? null : ($this->effortOf)());
         $started = microtime(true);
         $usage = new Usage();
         $error = null;

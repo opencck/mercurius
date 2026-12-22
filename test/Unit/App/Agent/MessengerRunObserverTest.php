@@ -235,7 +235,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame([['stop', null, null], ['status', 'idle']], array_slice($messenger->stream, -2), 'the stream of the pause ends');
     }
 
-    /** spec: brief/agent-loop.md#контекст-модели — a summary of the context may take minutes */
+    /** spec: brief/agent-loop.md#сжатие-контекста — a summary of the context may take minutes */
     public function testWhatKeepsTheRunBusyIsAStepThatEndsWithTheAnswer(): void {
         $messenger = new FakeMessenger();
         $messenger->streaming = true;

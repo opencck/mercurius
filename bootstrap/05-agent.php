@@ -461,6 +461,18 @@ if ($sandbox !== null) {
         }));
     }));
 }
+// spec: brief/models.md#усилие-мышления — the effort of a request by its run: the settings are read live, kept five seconds
+$reasoningEffortStore = new \OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository($db);
+/** @var array<string, array{float, ?string}> $effortSettingsRead */
+$effortSettingsRead = [];
+$reasoningEfforts = new \OpenCCK\App\Agent\Model\ReasoningEfforts(static function (string $key) use ($settingsService, &$effortSettingsRead): ?string {
+    $now = microtime(true);
+    $read = $effortSettingsRead[$key] ?? null;
+    if ($read === null || $now - $read[0] > 5.0) {
+        $read = $effortSettingsRead[$key] = [$now, $settingsService->current($key)];
+    }
+    return $read[1];
+}, $reasoningEffortStore);
 $loop = new AgentLoop(
     $llm,
     $runs,
@@ -493,6 +505,7 @@ $loop = new AgentLoop(
         events: $tracer,
         limitsOf: $contextLimits->of(...),
         instructions: \OpenCCK\App\Agent\Context\CompactionSummary::fromSkills(PATH_ROOT . '/skills'),
+        effortOf: static fn(): ?string => $reasoningEfforts->explain(\OpenCCK\Domain\Agent\ModelRole::CHEAP, null)['effort'],
     ),
     events: $tracer,
     fallback: new FallbackModels($modelRoles, $modelCatalog, $routingDecisions, $logger, $providerPauses),
@@ -510,18 +523,6 @@ if ($repoFolders !== null) {
     $browserTool?->useFolders($repoFolders);
 }
 $loop->useToolUseGuidance(new \OpenCCK\App\Agent\ToolUseGuidance(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_TOOL_USE_GUIDANCE') ?? 'auto'));
-// spec: brief/models.md#усилие-мышления — the effort of a request by its run: the settings are read live, kept five seconds
-$reasoningEffortStore = new \OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository($db);
-/** @var array<string, array{float, ?string}> $effortSettingsRead */
-$effortSettingsRead = [];
-$reasoningEfforts = new \OpenCCK\App\Agent\Model\ReasoningEfforts(static function (string $key) use ($settingsService, &$effortSettingsRead): ?string {
-    $now = microtime(true);
-    $read = $effortSettingsRead[$key] ?? null;
-    if ($read === null || $now - $read[0] > 5.0) {
-        $read = $effortSettingsRead[$key] = [$now, $settingsService->current($key)];
-    }
-    return $read[1];
-}, $reasoningEffortStore);
 $loop->useEfforts($reasoningEfforts);
 // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — over 5% of the window the tools of MCP servers go behind tool_search
 $tools->register(new \OpenCCK\App\Agent\Tool\ToolSearchTool(\OpenCCK\App\Agent\Tool\ToolSearchTool::SEARCH, $tools));

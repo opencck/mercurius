@@ -378,7 +378,7 @@ final class AgentLoop {
                 $state->streamRetried = true;
                 return PhaseVerdict::next();
             }
-            // spec: brief/agent-loop.md#контекст-модели — the provider proved the context too long: compact once and ask again
+            // spec: brief/agent-loop.md#сжатие-контекста — the provider proved the context too long: compact once and ask again
             if ($state->lastError === ErrorKind::ContextLength && !$state->overflowRetried && $this->compactor !== null) {
                 $state->overflowRetried = true;
                 $this->compactor->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state));

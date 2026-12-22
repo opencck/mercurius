@@ -344,7 +344,7 @@ final class MessengerRunObserver implements RunObserver {
         }
     }
 
-    /** spec: brief/agent-loop.md#контекст-модели — a step of its own; what is already written stays */
+    /** spec: brief/agent-loop.md#сжатие-контекста — a step of its own; what is already written stays */
     public function busy(Run $run, string $text): void {
         $this->working();
         if ($this->stream !== null) {

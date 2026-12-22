@@ -130,7 +130,7 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(0, $this->runs->find($this->run->id)?->promptAnchor);
     }
 
-    /** spec: brief/agent-loop.md#контекст-модели — the tools the model is offered are in the estimate of the call, not in the texts */
+    /** spec: brief/agent-loop.md#сжатие-контекста — the tools the model is offered are in the estimate of the call, not in the texts */
     public function testPruningThatLeavesTheRequestOverTheThresholdGoesOnToASummary(): void {
         $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
         $this->user(str_repeat('з', 2000));
@@ -167,7 +167,36 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(0, $compaction->failures);
     }
 
-    /** spec: brief/agent-loop.md#контекст-модели — a long answer cut for the summary was told as an answer that broke off */
+    public function testTheSummaryThinksAsMuchAsTheCheapRole(): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([new LlmException(ErrorKind::Network, 'down'), ScriptedLlm::text('Резюме')]);
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, effortOf: static fn(): string => 'low');
+
+        $compactor->ensure($this->run, 'system', 40, 4000);
+
+        self::assertSame(['low', 'low'], array_map(static fn(\Mercurius\Llm\ChatRequest $r): ?string => $r->reasoningEffort, $this->llm->requests));
+    }
+
+    public function testACheapModelThatDidNotAnswerIsLeftAloneForAWhile(): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([new LlmException(ErrorKind::Network, 'down'), ScriptedLlm::text('Первое'), ScriptedLlm::text('Второе'), ScriptedLlm::text('Третье')]);
+        $compactor = $this->compactor();
+        $asked = fn(): array => array_map(static fn(\Mercurius\Llm\ChatRequest $r): string => $r->model, $this->llm->requests);
+        $compactor->ensure($this->run, 'system', 40, 3200);
+
+        $this->say(str_repeat('думаю ', 2000));
+        $this->tool(str_repeat('z', 4400));
+        $compactor->ensure($this->run, 'system', 40, 6000);
+        self::assertSame(['cheap/model', 'main/model', 'main/model'], $asked(), 'the person does not wait for it again');
+
+        $this->now = $this->now->modify('+16 minutes');
+        $this->say(str_repeat('думаю ', 2000));
+        $this->tool(str_repeat('z', 4400));
+        $compactor->ensure($this->run, 'system', 40, 6000);
+        self::assertSame(['cheap/model', 'main/model', 'main/model', 'cheap/model'], $asked());
+    }
+
+    /** spec: brief/agent-loop.md#сжатие-контекста — a long answer cut for the summary was told as an answer that broke off */
     public function testALongMessageIsShownToTheSummaryWithItsEndAndSaidToBeWhole(): void {
         $this->user('исходная задача');
         $this->say('НАЧАЛО ' . str_repeat('думаю ', 2000) . ' КОНЕЦ');
@@ -332,7 +361,7 @@ final class ContextCompactorTest extends AsyncTestCase {
     public function testFailuresBackOffThenFallBackToAStub(): void {
         $this->longRun();
         $down = new LlmException(ErrorKind::Server, 'down');
-        $this->llm = new ScriptedLlm([$down, $down, $down, $down, $down, $down]);
+        $this->llm = new ScriptedLlm([$down, $down, $down, $down]);
         $compactor = $this->compactor();
 
         $compactor->ensure($this->run, 'system', 40, 3200);
@@ -344,13 +373,13 @@ final class ContextCompactorTest extends AsyncTestCase {
         $compactor->ensure($this->run, 'system', 40, 3200);
         $this->now = $this->now->modify('+299 seconds');
         $compactor->ensure($this->run, 'system', 40, 3200);
-        self::assertCount(4, $this->llm->requests, 'waits out 300 s');
+        self::assertCount(3, $this->llm->requests, 'only the model of the run was asked again; waits out 300 s');
         $this->now = $this->now->modify('+2 seconds');
         $compactor->ensure($this->run, 'system', 40, 3200);
         $this->now = $this->now->modify('+901 seconds');
         $compactor->ensure($this->run, 'system', 40, 3200);
 
-        self::assertCount(6, $this->llm->requests);
+        self::assertCount(4, $this->llm->requests);
         $compaction = $this->conversations->compaction(1);
         self::assertSame(0, $compaction->failures);
         self::assertStringContainsString(\Mercurius\I18n\t(CompactionSummary::STUB), (string) $compaction->summary);
