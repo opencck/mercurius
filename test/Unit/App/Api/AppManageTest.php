@@ -227,7 +227,7 @@ final class AppManageTest extends TestCase {
         self::assertSame([], $items[2]['actions'] ?? null, 'a name a command cannot carry gets no action');
 
         $project = $this->result($this->agentOwner, 'manage.skills', ['project' => $this->project->id]);
-        self::assertSame("/context {$this->project->id}\n/skill import {value} project", self::commands($project['actions'])[0] ?? null);
+        self::assertSame("/skill project:{$this->project->id}: import {value} project", self::commands($project['actions'])[0] ?? null);
     }
 
     public function testMcpOfAContextNamesSecretsAndNeverTheirValues(): void {

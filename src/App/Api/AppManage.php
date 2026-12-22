@@ -462,20 +462,20 @@ final class AppManage {
             throw $this->forbidden($m, 'skills');
         }
         $project = $projectId === null ? null : $this->readable($m, $projectId, 'manage.skills')[0];
-        // the commands of skills work in the project of the chat: the project's are sent with it chosen first
-        $in = $project === null ? '' : '/context ' . $project->id . "\n";
+        // the command names the project: the chat it goes through stays in its own context, and one answer comes back
+        $in = '/skill ' . ($project === null ? '' : 'project:' . $project->id . ': ');
         $marks = ($this->skillMarks)();
         $items = [];
         foreach (array_slice($skills($m, $project), 0, self::ROWS_MAX) as $skill) {
             $name = self::word($skill['name']);
             $actions = [];
             if ($name !== null && ($skill['waiting'] ?? false) !== true) {
-                $actions[] = self::action('skill_show', $in . '/skill ' . $name);
+                $actions[] = self::action('skill_show', $in . $name);
                 if ($marks) {
-                    $actions[] = $skill['enabled'] ? self::action('skill_off', $in . '/skill ' . $name . ' off') : self::action('skill_on', $in . '/skill ' . $name . ' on');
+                    $actions[] = $skill['enabled'] ? self::action('skill_off', $in . $name . ' off') : self::action('skill_on', $in . $name . ' on');
                 }
                 if ($skill['source'] !== 'builtin' && $skill['source'] !== 'machine') {
-                    $actions[] = self::action('skill_remove', $in . '/skill ' . $name . ' remove', danger: true);
+                    $actions[] = self::action('skill_remove', $in . $name . ' remove', danger: true);
                 }
             }
             $item = ['name' => $skill['name'], 'about' => mb_substr($skill['about'], 0, self::ABOUT_MAX), 'source' => $skill['source'], 'enabled' => $skill['enabled'], 'actions' => $actions];
@@ -488,7 +488,7 @@ final class AppManage {
             }
             $items[] = $item;
         }
-        return ['items' => $items, 'actions' => [self::action('skill_import', $in . '/skill import ' . self::VALUE . ($project === null ? '' : ' project'), 'text')]];
+        return ['items' => $items, 'actions' => [self::action('skill_import', $in . 'import ' . self::VALUE . ($project === null ? '' : ' project'), 'text')]];
     }
 
     /**

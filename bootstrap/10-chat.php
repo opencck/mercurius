@@ -295,7 +295,7 @@ $chat = new ChatService(
     new MemoryCommands($memoryStore, $memoryProposals, $memoryContext, $consolidation, $memoryAliases, $lossGuard, $sleeps, $memoryProbes),
     new ProjectCommands($projectRepository),
     $serverCommands = new ServerCommands($vault, $sshEntries, $commandAudit, $sshHostKeys),
-    new SkillCommands($skillLibrary, static fn(string $messenger, string $chatId, string $thread): ?\OpenCCK\Domain\Project\Project => $skillProjects->active($messenger, $chatId, $thread), $skillImporter, $checkpoints),
+    new SkillCommands($skillLibrary, static fn(string $messenger, string $chatId, string $thread): ?\OpenCCK\Domain\Project\Project => $skillProjects->active($messenger, $chatId, $thread), $skillImporter, $checkpoints, $skillProjects->find(...)),
     $mcpCommands = new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
     new JobCommands($jobRepository, $scheduler, $vault, $config->appUrl),
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation

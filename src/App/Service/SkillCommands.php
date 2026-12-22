@@ -18,17 +18,22 @@ use function Mercurius\I18n\t;
 /**
  * The owner's `/skills` and `/skill`: the skills of this chat — built-in, the owner's folder and the active project's —
  * with how often each was opened; `/skill <name>` shows one, `pin`/`unpin` keep it off the list of stale ones,
- * `/skill import <url> [project]` brings one into the owner's or the project's folder.
+ * `/skill import <url> [project]` brings one into the owner's or the project's folder. `/skill project:<number>: …` works in
+ * that project, whatever the chat is about, as `/mcp` does: the buttons of the client app send it.
  *
  * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — skills are files: built-in ones plus the folders of the member and the project
  */
 final class SkillCommands {
-    /** @param Closure(string, string, string): ?Project $projectOf the active project of a chat and topic */
+    /**
+     * @param Closure(string, string, string): ?Project $projectOf the active project of a chat and topic
+     * @param (Closure(int): ?Project)|null $projectById
+     */
     public function __construct(
         private readonly SkillLibrary $library,
         private readonly Closure $projectOf,
         private readonly ?SkillImporter $importer = null,
         private readonly ?\OpenCCK\App\Agent\Sandbox\Checkpoints $checkpoints = null,
+        private readonly ?Closure $projectById = null,
     ) {}
 
     public function list(Member $sender, IncomingMessage $message): string {
@@ -53,10 +58,19 @@ final class SkillCommands {
     }
 
     public function skill(Member $sender, IncomingMessage $message, string $argument): string {
+        $named = null;
+        // spec: brief/client-app.md#чтения-разделов-управления — a project named in the command
+        if (preg_match('~^\s*project:(\d{1,18}):\s*(.*)$~s', $argument, $m) === 1) {
+            $named = $this->projectById === null ? null : ($this->projectById)((int) $m[1]);
+            if ($named === null) {
+                return sprintf(t('place.no_project'), 'project:' . $m[1], '—');
+            }
+            $argument = $m[2];
+        }
         $parts = preg_split('~\s+~', trim($argument)) ?: [];
         $name = $parts[0] ?? '';
         $action = $parts[1] ?? 'show';
-        $project = $this->project($message);
+        $project = $named ?? $this->project($message);
         if ($name === 'import' && $this->importer !== null) {
             $where = ($parts[2] ?? '') === 'project' ? 'project' : 'mine';
             $target = $this->library->target($sender, $project, $where);

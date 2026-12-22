@@ -469,6 +469,17 @@ final class SkillLibraryTest extends AsyncTestCase {
         self::assertStringContainsString('Заметки', $commands->list($this->agentOwner, $message));
     }
 
+    /** spec: brief/client-app.md#чтения-разделов-управления — a button of the skills of a project names the project itself */
+    public function testACommandNamesTheProjectWhateverTheChatIsAbout(): void {
+        $this->sandbox->files[1]['projects/12/.mercurius/skills/release/SKILL.md'] = self::skill('release', 'Выпуск', 'Шаги выпуска сайта.');
+        $commands = new SkillCommands($this->library(), fn(string $c, string $chat, string $t): ?Project => null, projectById: fn(int $id): ?Project => $id === 12 ? $this->projects['Сайт'] : null);
+        $message = new IncomingMessage('telegram', '42', '42', null, 'Owner', '/skill', '1', null, true, new DateTimeImmutable(), 'u1');
+
+        self::assertStringNotContainsString('Шаги выпуска', $commands->skill($this->agentOwner, $message, ' release'), 'the chat is not about the project');
+        self::assertStringContainsString('Шаги выпуска', $commands->skill($this->agentOwner, $message, ' project:12: release'));
+        self::assertStringContainsString('project:99', $commands->skill($this->agentOwner, $message, ' project:99: release'));
+    }
+
     public function testTheUseOfASkillIsCountedByPlaceAndName(): void {
         // spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — the key of the use is the place and the name; a row from when a skill is made
         $usage = new InMemorySkillUsageRepository();
