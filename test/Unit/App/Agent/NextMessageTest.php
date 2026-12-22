@@ -85,6 +85,17 @@ final class NextMessageTest extends AsyncTestCase {
         self::assertLessThan(13_000, mb_strlen($talk));
     }
 
+    public function testTheNotesOfTheAgentAreNotWordsOfThePerson(): void {
+        $request = new ChatRequest('test/model', [
+            Message::system('s'),
+            Message::user("[Модель беседы сменилась]"),
+            Message::user("Назови три реки\n\n[Скиллы изменились, теперь так:]\n" . str_repeat('скилл ', 500)),
+        ], maxTokens: 4000);
+        $this->next->answered($this->run, $request, 'Волга, Нил, Амазонка', 0.0);
+        $this->suggest();
+        self::assertStringStartsWith("<person>\nНазови три реки\n</person>\n<agent>\nВолга, Нил, Амазонка\n</agent>\n\n", $this->llm->requests[0]->messages[1]->content);
+    }
+
     public function testItIsNotAskedForAnotherMemberOrALateAnswer(): void {
         $this->answered();
         self::assertNull($this->next->suggest(8, self::CONVERSATION));

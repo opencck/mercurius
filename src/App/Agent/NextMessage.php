@@ -132,7 +132,8 @@ final class NextMessage {
         $said = '';
         $count = 0;
         foreach (array_reverse($messages) as $message) {
-            $text = trim($message->content);
+            // the notes of the agent and its frames of data follow the words of the person: they are not theirs
+            $text = trim($message->role === MessageRole::User ? preg_split('/(?:^|\n\n)[\[<]/', $message->content, 2)[0] ?? '' : $message->content);
             if ($text === '' || !in_array($message->role, [MessageRole::User, MessageRole::Assistant], true)) {
                 continue;
             }
