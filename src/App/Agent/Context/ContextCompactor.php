@@ -7,15 +7,18 @@ namespace OpenCCK\App\Agent\Context;
 use Amp\Cancellation;
 use Amp\CancelledException;
 use Amp\CompositeCancellation;
+use Amp\DeferredCancellation;
 use Amp\TimeoutCancellation;
 use Closure;
 use DateTimeImmutable;
 use Mercurius\Llm\ChatRequest;
+use Mercurius\Llm\ChatResponse;
 use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\ErrorKind;
 use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\MessageRole;
+use Mercurius\Llm\StreamEnd;
 use Mercurius\Llm\Usage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Trace\RunEvents;
@@ -28,6 +31,7 @@ use OpenCCK\Domain\Repository\LlmCallRepository;
 use OpenCCK\Domain\Repository\RunRepository;
 use OpenCCK\Domain\Repository\TranscriptRepository;
 use Psr\Log\LoggerInterface;
+use Revolt\EventLoop;
 use Throwable;
 
 use function Mercurius\I18n\t;
@@ -55,11 +59,16 @@ final class ContextCompactor {
     /** Seconds to wait after the 1st, 2nd and 3rd failed summary in a row; after the 3rd the stub is used. */
     private const BACKOFF = [60, 300, 900];
     /**
-     * Seconds one model may take for a summary with all its repeats: the person waits for the turn meanwhile.
+     * The summary is read as a stream: seconds without a word of it after which the model is taken for a dead one, and
+     * seconds a model that does write may take. An answer asked for whole looked like silence to the connection, which
+     * broke off a long summary at its ninety seconds and began it anew.
      *
-     * ref: references/hermes-agent/hermes_cli/config_defaults.py@e96221fa:L751 (auxiliary.compression) — the same 120 s
+     * ref: references/hermes-agent/agent/auxiliary_client.py@e96221fa:L403-L405 (_AUX_STREAM_NO_PROGRESS_TIMEOUT_SECONDS),
+     *      L1115-L1153 (_CodexStreamGuard) — the same 60 s between the words; the ceiling there is ten minutes, here half
+     *      of it, since the person waits for the turn meanwhile
      */
-    private const SUMMARY_SECONDS = 120.0;
+    private const SILENCE_SECONDS = 60.0;
+    private const TOTAL_SECONDS = 300.0;
 
     /** how long a cheap model that gave no summary is not asked for another: each time the person waits for it */
     private const REST = '+15 minutes';
@@ -82,7 +91,8 @@ final class ContextCompactor {
      *        the built-in text
      * @param (Closure(): ?string)|null $effortOf the thinking effort of the cheap role as of now: left to the model, a
      *        thinking one spent most of its time on it
-     * @param float $summarySeconds seconds one model may take for a summary with all its repeats
+     * @param float $silenceSeconds seconds without a word of the summary after which its model is given up
+     * @param float $totalSeconds seconds one model may take for a summary with all its repeats
      */
     public function __construct(
         private readonly LlmClient $llm,
@@ -99,7 +109,8 @@ final class ContextCompactor {
         private readonly RunEvents $events = new NullRunEvents(),
         private readonly ?Closure $limitsOf = null,
         private readonly ?string $instructions = null,
-        private readonly float $summarySeconds = self::SUMMARY_SECONDS,
+        private readonly float $silenceSeconds = self::SILENCE_SECONDS,
+        private readonly float $totalSeconds = self::TOTAL_SECONDS,
         private readonly ?Closure $effortOf = null,
     ) {
         $this->clock = $clock ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
@@ -260,8 +271,7 @@ final class ContextCompactor {
         $error = null;
         $response = null;
         try {
-            $deadline = new TimeoutCancellation($this->summarySeconds);
-            $response = $this->llm->complete($request, $cancellation === null ? $deadline : new CompositeCancellation($cancellation, $deadline));
+            $response = $this->written($request, $cancellation);
             $usage = $response->usage;
             $summary = AnchorIndex::strip($response->text);
             return $summary === '' ? null : $summary;
@@ -283,6 +293,27 @@ final class ContextCompactor {
             $this->runs->settleAuxiliary($run->id, $reserved, \OpenCCK\App\Agent\AgentLoop::budgetTokens($usage));
             $this->record($run, $model, $error, $started, $usage);
             $this->events->modelCalled($run->id, 'compaction', $request, $response, $error, microtime(true) - $started);
+        }
+    }
+
+    /** The answer read word by word: silence or the time of the whole cancels it, a model that thinks is not silent. */
+    private function written(ChatRequest $request, ?Cancellation $cancellation): ChatResponse {
+        $silence = new DeferredCancellation();
+        $watch = fn(): string => EventLoop::delay($this->silenceSeconds, static fn() => $silence->cancel());
+        $timer = $watch();
+        $deadline = new CompositeCancellation($silence->getCancellation(), new TimeoutCancellation($this->totalSeconds), ...($cancellation === null ? [] : [$cancellation]));
+        try {
+            $response = null;
+            foreach ($this->llm->stream($request, $deadline) as $event) {
+                EventLoop::cancel($timer);
+                $timer = $watch();
+                if ($event instanceof StreamEnd) {
+                    $response = $event->response;
+                }
+            }
+            return $response ?? throw new LlmException(ErrorKind::Network, 'Stream ended without a final event');
+        } finally {
+            EventLoop::cancel($timer);
         }
     }
 

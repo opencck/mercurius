@@ -233,7 +233,7 @@ final class ContextCompactorTest extends AsyncTestCase {
         $llm = new ScriptedLlm([ScriptedLlm::text('поздно')]);
         $llm->delay = 5.0;
         $calls = new InMemoryLlmCallRepository();
-        $compactor = new ContextCompactor($llm, $this->transcript, $this->conversations, $this->runs, $calls, self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, summarySeconds: 0.1);
+        $compactor = new ContextCompactor($llm, $this->transcript, $this->conversations, $this->runs, $calls, self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, silenceSeconds: 0.1);
         $this->user(str_repeat('з', 2000));
         $this->say(str_repeat('о', 4000));
         $this->tool(str_repeat('z', 4400));
@@ -241,6 +241,54 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertTrue($compactor->ensure($this->run, 'system', 40, 4000), 'nearly full: the stub stands in');
         self::assertStringContainsString(\Mercurius\I18n\t(CompactionSummary::STUB), (string) $this->conversations->compaction(1)->summary);
         self::assertSame('timeout', $calls->calls[0]->errorKind ?? null);
+    }
+
+    /** spec: brief/agent-loop.md#сжатие-контекста — a model that writes is waited for, a silent one is not */
+    public function testALongSummaryIsWaitedForWhileItIsWritten(): void {
+        [$compactor, $calls] = $this->writing(12, 0.05, silence: 0.3, total: 10.0);
+
+        self::assertTrue($compactor->ensure($this->run, 'system', 40, 4000));
+
+        self::assertStringContainsString(str_repeat('слово ', 12), (string) $this->conversations->compaction(1)->summary);
+        self::assertCount(1, $calls->calls);
+        self::assertNull($calls->calls[0]->errorKind);
+    }
+
+    public function testASummaryWithoutEndIsCutOff(): void {
+        [$compactor, $calls] = $this->writing(1000, 0.05, silence: 0.3, total: 0.4);
+
+        $compactor->ensure($this->run, 'system', 40, 4000);
+
+        self::assertSame('timeout', $calls->calls[0]->errorKind ?? null);
+    }
+
+    /**
+     * A compactor whose model writes a summary word by word.
+     *
+     * @return array{ContextCompactor, InMemoryLlmCallRepository}
+     */
+    private function writing(int $words, float $pause, float $silence, float $total): array {
+        $llm = new class ($words, $pause) implements \Mercurius\Llm\LlmClient {
+            public function __construct(private readonly int $words, private readonly float $pause) {}
+
+            public function complete(\Mercurius\Llm\ChatRequest $request, ?\Amp\Cancellation $cancellation = null): \Mercurius\Llm\ChatResponse {
+                throw new LlmException(ErrorKind::Network, 'an answer that comes whole looks like silence');
+            }
+
+            public function stream(\Mercurius\Llm\ChatRequest $request, ?\Amp\Cancellation $cancellation = null): iterable {
+                for ($i = 0; $i < $this->words; $i++) {
+                    \Amp\delay($this->pause, cancellation: $cancellation);
+                    yield new \Mercurius\Llm\TextDelta('слово ');
+                }
+                yield new \Mercurius\Llm\StreamEnd(ScriptedLlm::text(str_repeat('слово ', $this->words) . '.'));
+            }
+        };
+        $calls = new InMemoryLlmCallRepository();
+        $this->user(str_repeat('з', 2000));
+        $this->say(str_repeat('о', 4000));
+        $this->tool(str_repeat('z', 4400));
+        $compactor = new ContextCompactor($llm, $this->transcript, $this->conversations, $this->runs, $calls, self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, silenceSeconds: $silence, totalSeconds: $total);
+        return [$compactor, $calls];
     }
 
     public function testTailNeverStartsWithAToolResult(): void {
