@@ -44,7 +44,7 @@ final class PostgresMachineSkillRepositoryTest extends AsyncTestCase {
     public function testAFolderIsReplacedWholeAndFoldersAreKept(): void {
         $this->skills->replace($this->machine, 'work', [self::row('work', 'lint'), self::row('work', 'build')]);
         $this->skills->replace($this->machine, 'project:7', [self::row('project:7', 'test')]);
-        self::assertSame(['build', 'lint', 'test'], array_column($this->skills->of($this->machine), 'name'));
+        self::assertSame(['test', 'build', 'lint'], array_column($this->skills->of($this->machine), 'name'));
         $this->skills->replace($this->machine, 'work', [self::row('work', 'lint')]);
         self::assertSame(['test', 'lint'], array_column($this->skills->of($this->machine), 'name'), 'ordered by folder, then name');
         $this->skills->keep($this->machine, ['work']);
