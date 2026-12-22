@@ -535,7 +535,7 @@ services:
     environment:
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
     cpus: ${SANDBOX_CPUS:-2}
-    mem_limit: ${SANDBOX_MEMORY:-4g}
+    mem_limit: ${SANDBOX_MEMORY:-6400m}
     pids_limit: ${SANDBOX_PIDS:-2048}
     cap_drop:
       - ALL

@@ -37,7 +37,8 @@ final class SandboxSettings {
             $url,
             Env::raw($env, 'SANDBOX_TOKEN'),
             new SandboxLimits(
-                diskBytes: Env::bytes($env, 'SANDBOX_WORKSPACE_LIMIT', 5 * 1024 ** 3),
+                // spec: brief/agent-loop.md#значения-по-умолчанию — the folder of the reference and a quarter more
+                diskBytes: Env::bytes($env, 'SANDBOX_WORKSPACE_LIMIT', 64000 * 1024 ** 2),
                 // Well below the container's pids limit, so one member cannot take every process slot.
                 processes: Env::positiveInt($env, 'SANDBOX_COMMAND_PROCESSES', 1024, 100_000),
                 cpuSeconds: Env::positiveInt($env, 'SANDBOX_COMMAND_CPU_SECONDS', 600, 86_400),

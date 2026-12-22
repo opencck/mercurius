@@ -310,7 +310,7 @@ final class ServiceSettingsTest extends TestCase {
         $set = \OpenCCK\Infrastructure\Config\AgentSettings::fromEnv(['AGENT_DAILY_SPEND_CAP' => '5', 'AGENT_MONTHLY_SPEND_CAP' => '50.5', 'AGENT_MAX_SUBAGENTS_PER_RUN' => '4']);
 
         self::assertSame(0.0, $off->dailySpendCap, 'no cap until the owner sets one');
-        self::assertSame(10, $off->maxSubagentsPerRun);
+        self::assertSame(13, $off->maxSubagentsPerRun);
         self::assertSame(5.0, $set->dailySpendCap);
         self::assertSame(50.5, $set->monthlySpendCap);
         self::assertSame(4, $set->maxSubagentsPerRun);
@@ -377,7 +377,7 @@ final class ServiceSettingsTest extends TestCase {
         self::assertSame(750, $settings->maxTurns);
         self::assertSame(5_000_000, $settings->tokenBudget);
         self::assertSame(28_800, $settings->runTimeout);
-        self::assertSame(120, $settings->toolTimeout);
+        self::assertSame(225, $settings->toolTimeout);
         self::assertSame(1800, $settings->approvalTimeout);
         self::assertSame(375, $settings->subagentMaxTurns);
         self::assertSame(500_000, $settings->subagentTokenBudget);
@@ -401,7 +401,7 @@ final class ServiceSettingsTest extends TestCase {
 
         self::assertSame('http://sandbox:9000', $settings->url);
         self::assertNull($settings->token());
-        self::assertSame(5 * 1024 ** 3, $limits->diskBytes);
+        self::assertSame(64000 * 1024 ** 2, $limits->diskBytes);
         self::assertSame(1024, $limits->processes, 'Chromium counts its threads against the limit');
         self::assertSame(600, $limits->cpuSeconds);
         self::assertSame(0, $limits->memoryBytes, 'no address-space limit by default');

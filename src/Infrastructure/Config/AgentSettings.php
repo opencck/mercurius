@@ -49,11 +49,11 @@ final class AgentSettings {
             maxTurns: Env::positiveInt($env, 'AGENT_MAX_TURNS', 750, 10_000),
             tokenBudget: Env::positiveInt($env, 'AGENT_TOKEN_BUDGET', 5_000_000, 50_000_000),
             runTimeout: Env::positiveInt($env, 'AGENT_RUN_TIMEOUT', 28_800, 86_400),
-            toolTimeout: Env::positiveInt($env, 'AGENT_TOOL_TIMEOUT', 120, 600),
+            toolTimeout: Env::positiveInt($env, 'AGENT_TOOL_TIMEOUT', 225, 600),
             approvalTimeout: Env::positiveInt($env, 'AGENT_APPROVAL_TIMEOUT', 1800, 86_400),
             subagentMaxTurns: Env::positiveInt($env, 'AGENT_SUBAGENT_MAX_TURNS', 375, 5_000),
             subagentTokenBudget: Env::positiveInt($env, 'AGENT_SUBAGENT_TOKEN_BUDGET', 500_000, 10_000_000),
-            maxSubagentsPerRun: Env::positiveInt($env, 'AGENT_MAX_SUBAGENTS_PER_RUN', 10, 100),
+            maxSubagentsPerRun: Env::positiveInt($env, 'AGENT_MAX_SUBAGENTS_PER_RUN', 13, 100),
             dailySpendCap: self::usd($env, 'AGENT_DAILY_SPEND_CAP'),
             monthlySpendCap: self::usd($env, 'AGENT_MONTHLY_SPEND_CAP'),
             // spec: brief/agent-loop.md#вопрос-с-вариантами — decided by the owner 2026-12-15: briefly, 90 seconds
