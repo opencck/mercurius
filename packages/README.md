@@ -50,7 +50,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 | [mercurius-skill-memory-file](https://github.com/opencck/mercurius-skill-memory-file) | [../skills/memory-file/](../skills/memory-file/) | `79c1a72` | 2026-12-09 | — | Встроенный скилл: сжатие и порядок в `MEMORY.md` участника |
 | [mercurius-skill-context-compact](https://github.com/opencck/mercurius-skill-context-compact) | [../skills/context-compact/](../skills/context-compact/) | `abc9f33` | 2026-12-09 | — | Встроенный скилл: шаблон резюме при сжатии беседы ([шаблон пересказа](../brief/agent-loop.md#шаблон-пересказа-скилл-context-compact)) |
 | [mercurius-telegram-bot-api](https://github.com/opencck/mercurius-telegram-bot-api) | [../services/telegram-bot-api/](../services/telegram-bot-api/) | `1d548d7` | 2026-12-09 | `telegram-api` | Локальный сервер Bot API из исходников tdlib (файлы до 2000 МБ) |
-| [mercurius-claude-code](https://github.com/opencck/mercurius-claude-code) | [../services/claude-code/](../services/claude-code/) | `20a2783` | 2026-12-16 | `claude-code` | Claude по подписке владельца агента: официальный Claude Code как клиент одного вызова модели; пока каркас — здоровье, вход, окружение CLI |
+| [mercurius-claude-code](https://github.com/opencck/mercurius-claude-code) | [../services/claude-code/](../services/claude-code/) | `ddf2d01` | 2026-12-16 | `claude-code` | Claude по подписке владельца агента: официальный Claude Code как клиент одного вызова модели; пока каркас — здоровье, вход, окружение CLI |
 | [mercurius-antigravity](https://github.com/opencck/mercurius-antigravity) | [../services/antigravity/](../services/antigravity/) | `74b3289` | 2026-12-16 | `antigravity` | Модели плана Google Antigravity владельца агента: официальный `agy` как клиент одного вызова модели за Chat Completions. Условия Google такое использование запрещают — выключен по умолчанию; проверен на подставном `agy` |
 | [mercurius-whisper](https://github.com/opencck/mercurius-whisper) | [../services/whisper/](../services/whisper/) | `b5cb750` | 2026-12-09 | `whisper` | Распознавание речи faster-whisper с API, совместимым с OpenAI (Python, стандартная библиотека HTTP) |
 | [mercurius-nemotron](https://github.com/opencck/mercurius-nemotron) | [../services/nemotron/](../services/nemotron/) | `51d1fd4` | 2026-12-15 | `nemotron` | Распознавание речи по ходу речи: NVIDIA Nemotron 3.5 ASR Streaming на sherpa-onnx, поток по WebSocket и файл по API, совместимому с OpenAI (Python, стандартная библиотека HTTP) |
@@ -73,6 +73,8 @@ compose, по умолчанию выключен ([Модули: сервисы
 - У каждого пакета свой `composer check` и свой CI.
 
 ## Журнал
+
+- **2026-12-22** — `mercurius-claude-code` `ddf2d01`: время шагов каждого вызова в журнале сервиса.
 
 - **2026-12-22** — `mercurius-connect` `b527bac` (v0.8.0): чтение файла настроек машины (`settings.read`). `mercurius-i18n`
   `b815de1`, `mercurius-ui` `011e795`, `mercurius-web` `86204aa`, `mercurius-desktop`
