@@ -503,7 +503,7 @@ Windows не мог совсем.
 
 Как сделано (2026-12-22):
 
-- **Клиент машины** `v0.7.0`: `watch.displays`, `watch.screen` (JPEG до 5 кадров в секунду, неизменившийся кадр не
+- **Клиент машины** с `v0.7.0` (снимок экрана Windows — с `v0.7.2` через память системы, `CreateDIBSection`): `watch.displays`, `watch.screen` (JPEG до 5 кадров в секунду, неизменившийся кадр не
   шлётся), `watch.audio` (PCM 16 кГц моно; звук системы на Windows — WASAPI, на Linux — монитор вывода, на macOS его
   нет) — [бриф клиента](../clients/connect/BRIEF.md#методы-живого-просмотра). Экран на macOS и Wayland не передаётся.
 - **Сервер:** `MachineWatch` держит просмотры, `MachineWatchCards` — карточку (`mw:`), `machine_watchers` — решения
