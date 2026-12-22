@@ -65,6 +65,14 @@ final class ToolRound {
     private ?RunScopes $scopes = null;
 
     /** spec: brief/agent-loop.md#разрешения-навсегда — grants of a scope (a job, a project) and runs with nobody to ask */
+    /** @var (\Closure(int, ?string=): ?string)|null the place of the card of a call in words */
+    private ?\Closure $cardWhere = null;
+
+    /** @param \Closure(int, ?string=): ?string $where */
+    public function useCardPlace(\Closure $where): void {
+        $this->cardWhere = $where;
+    }
+
     public function useScopes(RunScopes $scopes): void {
         $this->scopes = $scopes;
     }
@@ -268,7 +276,7 @@ final class ToolRound {
                 ApprovalStatus::Approved => 'approved',
                 ApprovalStatus::Pending => false,
                 ApprovalStatus::Denied => ToolResult::error(t('agent.agent_loop.otkazano_vladeltsem') . ($approval->reason !== null ? ': ' . $approval->reason : '.') . t('agent.agent_loop.deystvie_ne_vypolneno')),
-                ApprovalStatus::Expired => ToolResult::error(t('agent.agent_loop.vladelets_ne_otvetil_vovremya_molchanie')),
+                ApprovalStatus::Expired => ToolResult::error(t('agent.agent_loop.vladelets_ne_otvetil_vovremya_molchanie') . $this->cardWas($state->run->id, $call->call->id)),
             };
         }
         if ($call->tool instanceof Tool\ChecksBeforeApproval) {
@@ -318,6 +326,12 @@ final class ToolRound {
     private ?\OpenCCK\App\Agent\Grants\RepoFolders $folders = null;
 
     /** spec: brief/agent-loop.md#разрешение-на-папку-скриптов */
+    /** Where the card nobody answered was: the model tells the person where to look next time. */
+    private function cardWas(int $runId, string $callId): string {
+        $where = $this->cardWhere === null ? null : ($this->cardWhere)($runId, $callId);
+        return $where === null ? '' : sprintf(t('agent.agent_loop.kartochka_byla'), $where);
+    }
+
     public function useFolders(\OpenCCK\App\Agent\Grants\RepoFolders $folders): void {
         $this->folders = $folders;
     }

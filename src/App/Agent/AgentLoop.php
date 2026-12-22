@@ -121,6 +121,8 @@ final class AgentLoop {
     private readonly ToolCallValidator $validator;
     /** @var (Closure(int): ?MemberPolicy)|null a ceiling for a run's policy, read before every model call */
     private ?Closure $cap = null;
+    /** @var (Closure(int, ?string=): ?string)|null the place of the card of a run in words */
+    private ?Closure $cardWhere = null;
     /** which models get the rule to act through tools (AGENT_TOOL_USE_GUIDANCE) */
     private ToolUseGuidance $toolUse;
     private ?\OpenCCK\App\Agent\Tool\ToolSearch $toolSearch = null;
@@ -270,6 +272,16 @@ final class AgentLoop {
 
     public function useEfforts(\OpenCCK\App\Agent\Model\ReasoningEfforts $efforts): void {
         $this->efforts = $efforts;
+    }
+
+    /**
+     * spec: brief/agent-loop.md#место-карточки — the person who waits and the model are told where the card is
+     *
+     * @param Closure(int, ?string=): ?string $where the place of the card of a run (and of one call) in words
+     */
+    public function useCardPlace(Closure $where): void {
+        $this->cardWhere = $where;
+        $this->round->useCardPlace($where);
     }
 
     /**
@@ -818,7 +830,8 @@ final class AgentLoop {
         $this->flushTime($state);
         $this->runs->setStatus($state->run->id, RunStatus::WaitingApproval);
         $paused = $this->runs->find($state->run->id) ?? $state->run;
-        $state->observer->waiting($paused, t('agent.agent_loop.zhdu_podtverzhdeniya_vladeltsa'));
+        $where = $this->cardWhere === null ? null : ($this->cardWhere)($paused->id);
+        $state->observer->waiting($paused, $where === null ? t('agent.agent_loop.zhdu_podtverzhdeniya_vladeltsa') : sprintf(t('agent.agent_loop.zhdu_podtverzhdeniya_mesto'), $where));
         $this->logger->info('Run waits for approval', ['run' => $state->run->id]);
         return $paused;
     }

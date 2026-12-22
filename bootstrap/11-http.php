@@ -37,6 +37,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Peer\A2aServer|null $a2aServer
  * @var OpenCCK\App\Api\WsApiKeys $wsApiKeys
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
+ * @var OpenCCK\App\Agent\ApprovalService $approvals
+ * @var OpenCCK\App\Agent\AgentLoop $loop
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\App\Service\EffortCommands $effortCommands
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
@@ -994,6 +996,32 @@ foreach (['GET', 'PUT'] as $appFilesMethod) {
 }
 // spec: brief/connections.md#вход-клиента-без-мессенджеров — a card for an owner whose client is closed goes to a messenger
 $agentOwnerDirectory->useReach(static fn(string $messenger, int $memberId): bool => $messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME || $wsApiGateway->online($memberId));
+// spec: brief/agent-loop.md#место-карточки — a card its person decides is shown in the chat of the app where the turn goes
+$approvals->usePlace(
+    new \OpenCCK\App\Agent\CardPlace(
+        static function (string $messenger, string $chat, int $memberId) use ($members, $appChatRepository): bool {
+            if ($messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME) {
+                return false;
+            }
+            $account = $members->externalId($memberId, $messenger);
+            if ($account !== null && \OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($messenger, $chat, $account)) {
+                return true;
+            }
+            $id = \OpenCCK\Domain\Messenger\AppChat::idOf($chat);
+            $found = $id === null ? null : $appChatRepository->find($id);
+            // a private chat of the app has one reader; one made shared since is read by others
+            return $found !== null && $found->kind === \OpenCCK\Domain\Messenger\AppChat::PRIVATE && $appChatRepository->members($found->id) === [$memberId];
+        },
+        $wsApiGateway->online(...),
+        \OpenCCK\App\Service\HomeMessenger::messengerOfChat(...),
+        \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME,
+    ),
+    static function (\OpenCCK\Domain\Agent\Run $run) use ($conversations): ?array {
+        $meta = $conversations->meta($run->conversationId);
+        return $meta === null ? null : [$meta->messenger, $meta->chatId, $meta->threadId];
+    },
+);
+$loop->useCardPlace($approvals->where(...));
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
 $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
     $http,

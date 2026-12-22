@@ -65,6 +65,29 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     ) {}
 
     private ?string $memberMessenger = null;
+    private ?CardPlace $place = null;
+    /** @var (Closure(Run): ?array{0: string, 1: string, 2: string})|null the messenger, the chat and the thread of a run */
+    private ?Closure $runChat = null;
+
+    /**
+     * spec: brief/agent-loop.md#место-карточки — a card the person of the run decides stays next to the turn
+     *
+     * @param Closure(Run): ?array{0: string, 1: string, 2: string} $runChat the messenger, the chat and the thread of a run
+     */
+    public function usePlace(CardPlace $place, Closure $runChat): void {
+        $this->place = $place;
+        $this->runChat = $runChat;
+    }
+
+    /** Where the card of a run is or was, in words; null — no card, or the places are not told. */
+    public function where(int $runId, ?string $callId = null): ?string {
+        $approval = $callId === null ? $this->approvals->pendingForRun($runId) : $this->approvals->forCall($runId, $callId);
+        $run = $this->runs?->find($runId);
+        if ($this->place === null || $this->runChat === null || $approval === null || $approval->cardChatId === null || $run === null) {
+            return null;
+        }
+        return $this->place->words($approval->cardChatId, (($this->runChat)($run) ?? [1 => ''])[1]);
+    }
     private ?\OpenCCK\Domain\Repository\RunRepository $runs = null;
 
     /** The runs, to know the conversation a grant "for this conversation" lasts for and whether the run read outside data. */
@@ -80,6 +103,9 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     public function request(Run $run, ValidatedCall $call, Member $member, ?Member $decider = null): void {
         // spec: brief/skills-mcp.md#ящики-участников-и-проектов — the card of a member's own thing goes to that member
         $chat = $decider === null ? AgentOwnerDirectory::chat($this->agentOwnerChatId) : $this->privateChat($decider);
+        // spec: brief/agent-loop.md#место-карточки — the one who decides is the one who talks: the card is shown where they look
+        $at = ($decider === null ? $member->isAgentOwner() : $decider->id === $member->id) && $this->runChat !== null ? ($this->runChat)($run) : null;
+        $chat = ($at === null ? null : $this->place?->here($at[0], $at[1], $at[2], $member->id)) ?? $chat;
         $args = $call->args ?? [];
         // spec: brief/agent-loop.md#разрешения-навсегда — every action has a key: its own, else "any call of this tool"
         $keys = GrantKeys::of($call->tool, $args, $call->call->name);
@@ -214,8 +240,15 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
      * spec: brief/skills-mcp.md#ящики-участников-и-проектов — the owner of a mailbox confirms what is sent from it
      */
     public function ownPress(IncomingCallback $callback): bool {
-        if (preg_match('/^ap:(\d+):[asgwdnm]$/', $callback->data, $match) !== 1 || !\OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($callback->messenger, $callback->chatId, $callback->userId)) {
+        if (preg_match('/^ap:(\d+):[asgwdnm]$/', $callback->data, $match) !== 1) {
             return false;
+        }
+        if (!\OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($callback->messenger, $callback->chatId, $callback->userId)) {
+            // spec: brief/agent-loop.md#место-карточки — a chat of the app its person reads alone is theirs as well
+            $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
+            if ($presser === null || $this->place?->alone($callback->messenger, $callback->chatId, $presser->id) !== true) {
+                return false;
+            }
         }
         $approval = $this->approvals->find((int) $match[1]);
         return $approval !== null && $approval->cardChatId !== null && $approval->cardChatId === $callback->chatId;

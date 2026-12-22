@@ -415,6 +415,53 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertTrue((new \OpenCCK\Domain\Agent\Ban(2, null, 'project:4', 'tool:push'))->reaches(1, ['project:4']));
     }
 
+    /** @param list<int> $online */
+    private function inTheApp(array $online = [1]): void {
+        $place = new \OpenCCK\App\Agent\CardPlace(
+            static fn(string $messenger, string $chat, int $member): bool => $chat === 'ws:c5' && $member === 1,
+            static fn(int $member): bool => in_array($member, $online, true),
+            static fn(string $chat): string => str_starts_with($chat, 'ws:') ? 'ws' : 'telegram',
+        );
+        $this->stack->approvalService->usePlace($place, static fn(): array => ['ws', 'ws:c5', '']);
+        $this->stack->loop->useCardPlace($this->stack->approvalService->where(...));
+    }
+
+    public function testTheCardOfAnOwnersRunGoesIntoTheChatOfTheAppWhereTheRunGoes(): void {
+        $this->inTheApp();
+        $this->waitingRun();
+
+        self::assertSame('ws:c5', $this->stack->approvals->find(1)?->cardChatId);
+        self::assertContains('Жду подтверждения: карточка в этом чате…', $this->stack->messenger->texts('edit'), 'the person is told where to look');
+    }
+
+    public function testWithTheClientClosedTheCardGoesWhereCardsWent(): void {
+        $this->inTheApp(online: []);
+        $this->waitingRun();
+
+        self::assertSame('42', $this->stack->approvals->find(1)?->cardChatId);
+        self::assertContains('Жду подтверждения: карточка в личном чате Telegram…', $this->stack->messenger->texts('edit'));
+    }
+
+    public function testTheModelIsToldWhereTheCardNobodyAnsweredWas(): void {
+        $this->inTheApp(online: []);
+        $this->waitingRun();
+
+        $this->stack->approvals->expireNow(1);
+        $this->stack->approvalService->expireDue();
+        $this->stack->scheduler->awaitIdle();
+
+        self::assertStringContainsString('Карточка была в личном чате Telegram.', (string) json_encode($this->stack->transcript->runMessages(1), JSON_UNESCAPED_UNICODE));
+    }
+
+    public function testAPressInAChatTheCardWasNotSentToIsNotTheMembersOwn(): void {
+        $this->inTheApp();
+        $this->waitingRun();
+        $press = static fn(string $chat): \Mercurius\Messenger\IncomingCallback => new \Mercurius\Messenger\IncomingCallback('telegram', 'cb', $chat, '42', null, '1', 'ap:1:a', 'u1');
+
+        self::assertFalse($this->stack->approvalService->ownPress($press('ws:c6')));
+        self::assertTrue($this->stack->approvalService->ownPress($press('ws:c5')), 'the chat the member reads alone, and the card is there');
+    }
+
     public function testVisitorPressIsRefused(): void {
         $this->waitingRun();
 
