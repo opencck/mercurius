@@ -21,7 +21,7 @@ use Psr\Log\NullLogger;
  */
 final class BuiltinSkills {
     /** files of the repository, not of the skill */
-    private const NOT_SKILL = ['README.md', 'README.ru.md', 'BRIEF.md', 'LICENSE', 'composer.json', 'composer.lock', 'package.json'];
+    private const NOT_SKILL = ['README.md', 'README.ru.md', 'README.cn.md', 'BRIEF.md', 'LICENSE', 'composer.json', 'composer.lock', 'package.json'];
 
     /** @return array<string, ImportedSkill> name => skill */
     public static function load(string $directory, LoggerInterface $logger = new NullLogger()): array {

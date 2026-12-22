@@ -37,6 +37,10 @@ final class SkillViewTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
 
     /** files of a skill named after its text; more are counted */
     private const FILES_SHOWN = 50;
+    /** over that many the files are named by folder, a line each */
+    private const FILES_GROUPED = 400;
+    /** characters of the fields of the header given with the text */
+    private const HEADER_SHOWN = 2000;
     /** @var array<string, string> run:name:file => the sum of the text given in that run */
     private array $given = [];
 
@@ -62,7 +66,7 @@ final class SkillViewTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
      */
     private function elsewhere(string $name, ?Project $here, ToolContext $context): ?string {
         foreach (array_slice($this->projectsOf === null ? [] : ($this->projectsOf)($context->member), 0, 10) as $project) {
-            if ($project->id !== $here?->id && $this->library->view($context->member, $project, $name, null, $context->cancellation) !== null) {
+            if ($project->id !== $here?->id && $this->library->view($context->member, $project, $name, null, $context->cancellation, false) !== null) {
                 return $project->name;
             }
         }
@@ -88,7 +92,7 @@ final class SkillViewTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
     }
 
     public function timeout(): int {
-        return 30;
+        return 60;
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
@@ -110,25 +114,51 @@ final class SkillViewTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
             }
         }
         $path = Args::string($args, 'file_path');
-        $path = $path === null ? null : ltrim(trim($path), './');
-        $skill = $this->library->view($context->member, $project, $name, $path === '' ? null : $path, $context->cancellation);
+        $path = $path === null ? null : preg_replace('~^(?:\./|/)+~', '', str_replace('\\', '/', trim($path)));
+        $path = $path === '' || $path === 'SKILL.md' ? null : $path;
+        $skill = $this->library->view($context->member, $project, $name, $path, $context->cancellation);
         if ($skill === null) {
             $elsewhere = $path === null ? $this->elsewhere($name, $project, $context) : null;
             if ($elsewhere !== null) {
                 return ToolResult::error(sprintf(t('tool.skill_view.in_project'), $name, $elsewhere, $elsewhere));
             }
-            return ToolResult::error($path === null ? sprintf(t('tool.skill_view.aktivnogo_skilla_net'), $name) : sprintf(t('tool.skill_view.no_file'), $name, $path));
+            return ToolResult::error($path === null ? sprintf(t('tool.skill_view.aktivnogo_skilla_net'), $name) : $this->missing($name, $path, $project, $context));
         }
-        $files = array_slice($skill['files'], 0, self::FILES_SHOWN);
-        $more = count($skill['files']) - count($files);
-        $text = $files === [] ? $skill['text'] : $skill['text'] . sprintf(t('tool.skill_view.files_list'), implode("\n", array_map(static fn(string $p): string => '- ' . $p, $files)) . ($more > 0 ? "\n" . sprintf(t('tool.skill_view.files_more'), $more) : ''));
+        if (isset($skill['binary'])) {
+            // ref: references/hermes-agent/tools/skills_tool_plugin.py@e96221fa:L88-L93 (_serve_skill_file) — a binary file
+            //      is named with its size, its bytes are not a text for the model
+            return ToolResult::ok(sprintf(t('tool.skill_view.binary'), $path ?? '', $name, $skill['binary']));
+        }
+        $header = $skill['header'] ?? '';
+        $text = $skill['text'] . ($header === '' ? '' : sprintf(t('tool.skill_view.header'), mb_strlen($header) > self::HEADER_SHOWN ? mb_substr($header, 0, self::HEADER_SHOWN) . '…' : $header))
+            . ($skill['files'] === [] ? '' : sprintf(t('tool.skill_view.files_list'), self::named($skill['files'])));
+        $folder = null;
         if ($path === null && $skill['machine'] !== null) {
             // spec: brief/skills-mcp.md#раскрытие-по-проводу — where the skill lies on the machine, by its folder, never the full path
             $m = $skill['machine'];
             $text .= sprintf(t('tool.skill_view.on_machine'), $m['name'], $m['id'], t($m['folder'] === \OpenCCK\App\Machine\MachineSkills::WORK ? 'tool.skill_view.machine_work' : 'tool.skill_view.machine_project'), $m['skill']);
+            // the full path on a member's computer is not told: the folder is named from the working folder of machine_run
+            $folder = '.mercurius/skills/' . $m['skill'];
         } elseif ($path === null && $skill['dir'] !== null && $skill['owner'] !== null) {
             $here = self::inContextFolder($skill['dir'], $skill['owner'], \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context));
             $text .= $here === null ? t('tool.skill_view.change_elsewhere') : sprintf(t('tool.skill_view.change_here'), $here . '/SKILL.md', $here . '/SKILL.md');
+            $folder = $here === null ? null : self::whole($here, $context);
+            $text .= $folder === null || $skill['files'] === [] ? '' : sprintf(t('tool.skill_view.folder'), $folder);
+        }
+        // a skill of texts alone is read with file_path: nothing of it is run or taken
+        $works = array_filter($skill['files'], static fn(string $f): bool => preg_match('~\.(?:md|txt)$~i', $f) !== 1);
+        $limits = $context->policy?->sandbox;
+        if ($path === null && $folder === null && $works !== [] && $limits !== null) {
+            // spec: brief/skills-mcp.md#папка-скилла-и-его-файлы-в-работе — a skill outside the folder of the run comes to it as a copy
+            $copy = $this->library->copyFor($name, $skill['dir'], $skill['owner'], \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $context->cancellation);
+            $folder = $copy === null ? null : self::whole($copy, $context);
+            $text .= $folder === null ? t('tool.skill_view.no_copy') : sprintf(t('tool.skill_view.copy'), $folder);
+        }
+        if ($path === null && $folder !== null) {
+            // ref: references/hermes-agent/agent/skill_preprocessing.py@e96221fa:L15-L41 (substitute_template_vars) — the
+            //      folder of the skill in its text; the name Claude Code gives it is taken too. Commands in the text
+            //      (!`...`) are not run when a skill is opened: hermes has it off by default
+            $text = str_replace(['${CLAUDE_SKILL_DIR}', '${HERMES_SKILL_DIR}'], $folder, $text);
         }
         // spec: brief/skills-mcp.md#постепенное-раскрытие-у-всех-скиллов — the same text again in one run is not given twice
         // ref: references/hermes-agent/tools/skills_tool.py@e96221fa:L779-L800 (_skill_view_with_bump) — a view
@@ -143,6 +173,46 @@ final class SkillViewTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
             $this->given = array_slice($this->given, -500, null, true);
         }
         return ToolResult::ok($text);
+    }
+
+    /**
+     * Why a file is not given, with the files there are: the model picks one instead of guessing.
+     *
+     * ref: references/hermes-agent/tools/skills_tool_plugin.py@e96221fa:L83-L87 (_serve_skill_file) — available_files
+     */
+    private function missing(string $name, string $path, ?Project $project, ToolContext $context): string {
+        $files = $this->library->view($context->member, $project, $name, null, $context->cancellation, false)['files'] ?? null;
+        return match (true) {
+            $files === null => sprintf(t('tool.skill_view.aktivnogo_skilla_net'), $name),
+            in_array($path, $files, true) => sprintf(t('tool.skill_view.not_given'), $path, $name),
+            default => sprintf(t('tool.skill_view.no_file'), $name, $path) . ($files === [] ? '' : ' ' . sprintf(t('tool.skill_view.available'), "\n" . self::named($files))),
+        };
+    }
+
+    /**
+     * The files of a skill for the model: a line each; a lot of them — a line for each folder.
+     *
+     * @param list<string> $files
+     */
+    private static function named(array $files): string {
+        if (count($files) <= self::FILES_SHOWN) {
+            return implode("\n", array_map(static fn(string $p): string => '- ' . $p, $files));
+        }
+        $folders = [];
+        foreach (array_slice($files, 0, self::FILES_GROUPED) as $file) {
+            $folders[str_contains($file, '/') ? dirname($file) . '/' : './'][] = basename($file);
+        }
+        $lines = [];
+        foreach ($folders as $folder => $names) {
+            $lines[] = '- ' . $folder . ' (' . count($names) . '): ' . implode(', ', $names);
+        }
+        $more = count($files) - self::FILES_GROUPED;
+        return implode("\n", $lines) . ($more > 0 ? "\n" . sprintf(t('tool.skill_view.files_more'), $more) : '');
+    }
+
+    /** A folder of the run as a whole path: a command may run from another folder. */
+    private static function whole(string $folder, ToolContext $context): string {
+        return (new \OpenCCK\Sandbox\Workspace())->home(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context)) . '/' . $folder;
     }
 
     /**

@@ -83,14 +83,14 @@ final class SkillCommands {
             } catch (InvalidArgumentException $e) {
                 return $e->getMessage();
             }
-            return sprintf(t('tool.skill_import.done'), $bundle->name, $dir, $bundle->files === [] ? '—' : implode(', ', array_keys($bundle->files)), $findings === [] ? t('skill.import.clean') : implode("\n", array_slice($findings, 0, 10)));
+            return sprintf(t('tool.skill_import.done'), $bundle->name, $dir, $bundle->all() === [] ? '—' : implode(', ', array_keys($bundle->all())), $findings === [] ? t('skill.import.clean') : implode("\n", array_slice($findings, 0, 10))) . \OpenCCK\App\Skill\SkillImporter::unread($bundle);
         }
         // spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — off hides a skill from the index, remove deletes its folder after a snapshot
         if ($action === 'off' || $action === 'on') {
             if (!$this->library->counts()) {
                 return t('service.skill_commands.skill_imya_show_on_off_2');
             }
-            if (!$this->library->mark($sender, $project, $name, 'off', $action === 'off')) {
+            if (!$this->library->turn($sender, $project, $name, $action === 'on')) {
                 return sprintf(t('service.skill_commands.skilla_net_skills_spisok'), $name);
             }
             return sprintf($action === 'off' ? t('service.skill_commands.off_now') : t('service.skill_commands.on_now'), $name);
@@ -142,7 +142,7 @@ final class SkillCommands {
             if (!$this->library->counts()) {
                 return t('service.skill_commands.skill_imya_show_on_off_2');
             }
-            if (!$this->library->mark($sender, $project, $name, 'pin', $action === 'pin')) {
+            if (!$this->library->pin($sender, $project, $name, $action === 'pin')) {
                 return sprintf(t('service.skill_commands.skilla_net_skills_spisok'), $name);
             }
             return sprintf($action === 'pin' ? t('service.skill_commands.pinned_now') : t('service.skill_commands.unpinned_now'), $name);

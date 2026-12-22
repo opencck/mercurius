@@ -37,7 +37,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
     public const FILES_MAX = 10;
     public const FILE_CHARS = 50_000;
     /** files of a draft folder: they are not in the arguments, so more of them than FILES_MAX */
-    public const FOLDER_FILES_MAX = 40;
+    public const FOLDER_FILES_MAX = 200;
 
     /** @param Closure(int, ?string, \OpenCCK\Domain\Entity\Member): ?Project $projectOf the project of a conversation: one named, else the active one */
     public function __construct(
@@ -241,7 +241,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
             return ToolResult::error($e->getMessage());
         }
         // what lands in a skill is read in later conversations: no secrets, no hidden text, no dangerous patterns
-        foreach ([$bundle->body, ...array_values($bundle->files)] as $text) {
+        foreach ([implode("\n", $bundle->header), $bundle->body, ...array_values($bundle->files)] as $text) {
             if (SecretMasker::mask($text) !== $text) {
                 return ToolResult::error(self::secretLine($raw) ?? self::secretFile($raw) ?? sprintf(t('tool.skill_propose.files_bad'), self::FILES_MAX));
             }
@@ -305,7 +305,11 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         if ($limits === null) {
             return ToolResult::error(t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika'));
         }
-        $files = $this->library->draft(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, $context->cancellation);
+        try {
+            $files = $this->library->draft(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $path, $context->cancellation);
+        } catch (\RuntimeException $e) {
+            return ToolResult::error($e->getMessage());
+        }
         if ($files === null || !isset($files['SKILL.md'])) {
             return ToolResult::error(sprintf(t('tool.skill_save.no_draft'), $path));
         }
@@ -313,7 +317,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
             return ToolResult::error(sprintf(t('tool.skill_save.too_many'), count($files), self::FOLDER_FILES_MAX));
         }
         foreach ($files as $file => $text) {
-            if (mb_strlen($text) > self::FILE_CHARS) {
+            if (!ImportedSkill::binary($text) && mb_strlen($text) > self::FILE_CHARS) {
                 return ToolResult::error(sprintf(t('tool.skill_save.too_long'), $file, mb_strlen($text), self::FILE_CHARS));
             }
         }
@@ -348,7 +352,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
      */
     private static function secretFile(array $files): ?string {
         foreach ($files as $path => $text) {
-            if (SecretMasker::mask($text) !== $text) {
+            if (!ImportedSkill::binary($text) && SecretMasker::mask($text) !== $text) {
                 return sprintf(t('tool.skill_save.secret_file'), $path);
             }
         }
@@ -363,7 +367,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
      */
     private static function secretLine(array $files): ?string {
         foreach ($files as $path => $text) {
-            foreach (preg_split('~\R~u', $text) ?: [] as $index => $line) {
+            foreach (ImportedSkill::binary($text) ? [] : (preg_split('~\R~u', $text) ?: []) as $index => $line) {
                 $masked = SecretMasker::mask($line);
                 if ($masked !== $line) {
                     return sprintf(t('tool.skill_save.secret_line'), $path, $index + 1, mb_substr($masked, 0, 200));

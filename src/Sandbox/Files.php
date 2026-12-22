@@ -17,6 +17,8 @@ use function Mercurius\I18n\t;
  */
 final class Files implements FileStore {
     private const LIST_LIMIT = 500;
+    /** how deep a folder is listed at once: a skill keeps its files in folders of folders */
+    public const DEPTH_MAX = 6;
     /** the largest file a read gives (send_file, a download sent on): its base64 must fit the read window whole */
     public const FETCH_MAX = 25_000_000;
     /**
@@ -123,7 +125,7 @@ final class Files implements FileStore {
         $result = $this->asUser($memberId, $limits, sprintf(
             'find %s -mindepth 1 -maxdepth %d -printf %s | head -n %d',
             escapeshellarg($dir),
-            max(1, min(3, $depth)),
+            max(1, min(self::DEPTH_MAX, $depth)),
             escapeshellarg('%y\t%s\t%T@\t%P\n'),
             self::LIST_LIMIT,
         ));

@@ -65,7 +65,8 @@ final class PostgresSkillUsageRepository implements SkillUsageRepository {
 
     /** A row of the time before places becomes the row of this place, once. */
     private function claim(string $place, string $name): void {
-        if ($place === '') {
+        // a switch of a project is not the use of the skill: the old row waits for the place of the skill itself
+        if ($place === '' || str_starts_with($place, 'project:')) {
             return;
         }
         $this->db->execute(

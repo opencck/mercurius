@@ -899,9 +899,11 @@ $appManage->usePlaceTitles($appChats->titleOf(...));
 $appManage->useSkills(
     static function (\OpenCCK\Domain\Entity\Member $m, ?\OpenCCK\Domain\Project\Project $project) use ($skillLibrary): array {
         $catalog = $skillLibrary->catalog($m, $project, new \Amp\TimeoutCancellation(30));
-        return \OpenCCK\App\Api\AppManage::skillItems($catalog, $skillLibrary->stats($m, $project, $catalog), $skillLibrary->machineWaiting($m, $project));
+        return \OpenCCK\App\Api\AppManage::skillItems($catalog, $skillLibrary->stats($m, $project, $catalog), $skillLibrary->machineWaiting($m, $project), static fn(array $skill): bool => $skillLibrary->switchable($m, $project, $skill), $project !== null);
     },
     $skillLibrary->counts(...),
+    static fn(\OpenCCK\Domain\Entity\Member $m, ?\OpenCCK\Domain\Project\Project $project, string $name, ?string $file): ?array => $skillLibrary->view($m, $project, $name, $file, new \Amp\TimeoutCancellation(30), false),
+    $skillLibrary->turn(...),
 );
 $appManage->useMcp(
     $mcpServers,

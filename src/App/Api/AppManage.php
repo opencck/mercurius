@@ -56,10 +56,14 @@ final class AppManage {
     /** @var (Closure(Project): list<array{key: string, value: string}>)|null */
     private ?Closure $policy = null;
     private ?JobRepository $jobs = null;
-    /** @var (Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool, where?: string, shadows?: list<string>, waiting?: bool}>)|null */
+    /** @var (Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool, where?: string, shadows?: list<string>, waiting?: bool, here?: bool, fixed?: bool}>)|null */
     private ?Closure $skills = null;
     /** @var Closure(): bool */
     private Closure $skillMarks;
+    /** @var ?Closure(Member, ?Project, string, ?string): ?array{text: string, files: list<string>, header?: string, binary?: int, ...} */
+    private ?Closure $skillOpen = null;
+    /** @var ?Closure(Member, ?Project, string, bool): bool */
+    private ?Closure $skillTurn = null;
     private ?McpServerRepository $mcp = null;
     /** @var (Closure(string): list<string>)|null */
     private ?Closure $mcpTools = null;
@@ -177,11 +181,15 @@ final class AppManage {
     }
 
     /**
-     * @param Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool, where?: string, shadows?: list<string>, waiting?: bool}> $skills
+     * @param Closure(Member, ?Project): list<array{name: string, about: string, source: string, enabled: bool, where?: string, shadows?: list<string>, waiting?: bool, here?: bool, fixed?: bool}> $skills
      * @param Closure(): bool $marks whether a skill can be turned off and on: the use of skills is counted
+     * @param ?Closure(Member, ?Project, string, ?string): ?array{text: string, files: list<string>, header?: string, binary?: int, ...} $open the text of a skill or a file of it
+     * @param ?Closure(Member, ?Project, string, bool): bool $turn switches a skill on or off
      */
-    public function useSkills(Closure $skills, Closure $marks): void {
+    public function useSkills(Closure $skills, Closure $marks, ?Closure $open = null, ?Closure $turn = null): void {
+        $this->skillTurn = $turn;
         $this->skills = $skills;
+        $this->skillOpen = $open;
         $this->skillMarks = $marks;
     }
 
@@ -450,6 +458,57 @@ final class AppManage {
         return array_map(static fn(string $key): array => ['key' => $key, 'label' => self::policyLabel($key), 'value' => $set[$key] ?? null], \OpenCCK\App\Service\ProjectPolicy::LIMITS);
     }
 
+    /** Whether a skill can be read for the viewer (`manage.skill`). */
+    public function opensSkills(): bool {
+        return $this->skillOpen !== null;
+    }
+
+    /**
+     * A skill for the viewer of the client: its text with the names of its files, or one file. The same read, places and
+     * check as the agent's `skill_view`; it is not counted as an opening.
+     *
+     * spec: brief/client-app.md#просмотр-скилла
+     *
+     * @return array<string, mixed>
+     */
+    public function skill(Member $m, ?int $projectId, string $name, ?string $file): array {
+        $open = $this->skillOpen;
+        if ($open === null || !$m->isAgentOwner() || $m->status !== MemberStatus::Active) {
+            throw $this->forbidden($m, 'skill');
+        }
+        $project = $projectId === null ? null : $this->readable($m, $projectId, 'manage.skill')[0];
+        $got = $open($m, $project, $name, $file);
+        if ($got === null) {
+            throw new RpcError(t($file === null ? 'manage.skill.none' : 'manage.skill.no_file'), AppProtocol::NOT_FOUND);
+        }
+        return ['name' => $name, 'file' => $file, 'text' => $got['text'], 'header' => $got['header'] ?? '', 'files' => array_slice($got['files'], 0, 1000), 'size' => $got['binary'] ?? strlen($got['text']), 'binary' => isset($got['binary'])];
+    }
+
+    /** Whether a skill can be switched without a command in a chat (`manage.skill.turn`). */
+    public function turnsSkills(): bool {
+        return $this->skillTurn !== null && ($this->skillMarks)();
+    }
+
+    /**
+     * Switches a skill on or off; in a project a skill of another place — for this project alone.
+     *
+     * spec: brief/skills-mcp.md#включение-и-выключение-скилла
+     *
+     * @return array{name: string, on: bool}
+     */
+    public function turnSkill(Member $m, ?int $projectId, string $name, bool $on): array {
+        $turn = $this->skillTurn;
+        if ($turn === null || !$m->isAgentOwner() || $m->status !== MemberStatus::Active) {
+            throw $this->forbidden($m, 'skill');
+        }
+        $project = $projectId === null ? null : $this->readable($m, $projectId, 'manage.skill.turn')[0];
+        if (!$turn($m, $project, $name, $on)) {
+            throw new RpcError(t('manage.skill.no_turn'), AppProtocol::NOT_FOUND);
+        }
+        $this->logger->info('A skill is switched', ['member' => $m->id, 'project' => $projectId, 'skill' => $name, 'on' => $on]);
+        return ['name' => $name, 'on' => $on];
+    }
+
     /**
      * The skills of the agent or of a project, as `/skills` lists them — for the owner of the agent, as the command.
      *
@@ -471,7 +530,7 @@ final class AppManage {
             $actions = [];
             if ($name !== null && ($skill['waiting'] ?? false) !== true) {
                 $actions[] = self::action('skill_show', $in . $name);
-                if ($marks) {
+                if ($marks && ($skill['fixed'] ?? false) !== true) {
                     $actions[] = $skill['enabled'] ? self::action('skill_off', $in . $name . ' off') : self::action('skill_on', $in . $name . ' on');
                 }
                 if ($skill['source'] !== 'builtin' && $skill['source'] !== 'machine') {
@@ -479,6 +538,10 @@ final class AppManage {
                 }
             }
             $item = ['name' => $skill['name'], 'about' => mb_substr($skill['about'], 0, self::ABOUT_MAX), 'source' => $skill['source'], 'enabled' => $skill['enabled'], 'actions' => $actions];
+            // spec: brief/skills-mcp.md#включение-и-выключение-скилла — the switch of a skill of another place is this project's
+            if (($skill['here'] ?? false) === true) {
+                $item['here'] = true;
+            }
             // spec: brief/client-app.md#задания-и-службы-в-приложении — the place of the skill and what it hides
             if (isset($skill['where'])) {
                 $item['where'] = mb_substr($skill['where'], 0, self::ABOUT_MAX);
@@ -820,9 +883,10 @@ final class AppManage {
      * @param array<array-key, array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int, shadows?: list<string>}> $catalog
      * @param array<array-key, array{views: int, last: ?int, created: int, pinned: bool, off: bool}> $stats
      * @param list<array{name: string, where: string, state: string}> $waiting skills of machines not given now, with why
-     * @return list<array{name: string, about: string, source: string, where: string, enabled: bool, shadows?: list<string>, waiting?: bool}>
+     * @param ?Closure(array{description: string, where: string, dir: ?string, owner: ?int, machine?: int, folder?: string, path?: string, skill?: string, holder?: int, shadows?: list<string>}): bool $switchable whether the member can switch a skill here
+     * @return list<array{name: string, about: string, source: string, where: string, enabled: bool, shadows?: list<string>, waiting?: bool, here?: bool, fixed?: bool}>
      */
-    public static function skillItems(array $catalog, array $stats, array $waiting = []): array {
+    public static function skillItems(array $catalog, array $stats, array $waiting = [], ?Closure $switchable = null, bool $inProject = false): array {
         $items = [];
         foreach ($catalog as $name => $skill) {
             $source = match (true) {
@@ -835,6 +899,11 @@ final class AppManage {
             };
             $about = isset($skill['machine']) ? $skill['description'] . ' · ' . $skill['where'] : $skill['description'];
             $item = ['name' => (string) $name, 'about' => $about, 'source' => $source, 'where' => $skill['where'], 'enabled' => !($stats[$name]['off'] ?? false)];
+            if ($switchable !== null && !$switchable($skill)) {
+                $item['fixed'] = true;
+            } elseif ($inProject && $source !== 'project') {
+                $item['here'] = true;
+            }
             $shadows = $skill['shadows'] ?? [];
             if ($shadows !== []) {
                 $item['shadows'] = $shadows;

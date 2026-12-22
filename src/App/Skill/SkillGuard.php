@@ -67,7 +67,21 @@ final class SkillGuard {
     /** @return list<array{id: string, severity: string, file: string, line: int, description: string}> worst first */
     public static function scan(ImportedSkill $bundle): array {
         $findings = [];
-        foreach (['SKILL.md' => $bundle->description . "\n" . $bundle->body] + $bundle->files as $file => $text) {
+        // the other fields of the header go to the model with the text: they are read by the same rules
+        foreach ($bundle->header as $number => $line) {
+            foreach (self::PATTERNS as [$regex, $id, $severity, $description]) {
+                if (preg_match($regex, $line) === 1) {
+                    $findings[] = ['id' => $id, 'severity' => $severity, 'file' => 'SKILL.md', 'line' => $number, 'description' => self::describe($id, $description)];
+                }
+            }
+            if (preg_match(self::HIDDEN, $line) === 1) {
+                $findings[] = ['id' => 'invisible_unicode', 'severity' => 'critical', 'file' => 'SKILL.md', 'line' => $number, 'description' => self::describe('invisible_unicode', 'invisible characters that can hide text from the owner')];
+            }
+            if (SecretMasker::carriesSecret($line)) {
+                $findings[] = ['id' => 'secret_in_file', 'severity' => 'high', 'file' => 'SKILL.md', 'line' => $number, 'description' => self::describe('secret_in_file', 'looks like a secret written into the skill')];
+            }
+        }
+        foreach (['SKILL.md' => $bundle->fullDescription . "\n" . $bundle->body] + $bundle->files as $file => $text) {
             foreach (explode("\n", $text) as $i => $line) {
                 // SKILL.md is scanned as its description and body: its lines are counted back to the file
                 foreach (self::PATTERNS as [$regex, $id, $severity, $description]) {

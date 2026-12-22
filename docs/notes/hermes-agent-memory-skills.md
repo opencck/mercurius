@@ -366,6 +366,9 @@ Pitfalls → Verification`; ~100–200 строк; логику не писат�
   короткую заглушку. Просмотр считается использованием (счётчики `view_count`/`use_count`).
   `references/hermes-agent/tools/skills_tool.py@e96221fa:L634-L650 (skill_view)`,
   `references/hermes-agent/tools/skills_tool.py@e96221fa:L779-L800 (_skill_view_with_bump)`.
+  `${HERMES_SKILL_DIR}` в тексте заменяется папкой скилла
+  (`references/hermes-agent/agent/skill_preprocessing.py@e96221fa:L15-L41`); двоичный файл назван с размером, у файла,
+  которого нет, перечислены имеющиеся (`references/hermes-agent/tools/skills_tool_plugin.py@e96221fa:L85-L93`).
 - **Явно** — слэш-команда `/имя-скилла` вставляет тело скилла в сообщение пользователя; скиллы можно закрепить на
   агенте (auto-load, стабильная часть промпта).
 - **Изменения посреди разговора.** Индекс в системном промпте не перестраивается (кэш). Вместо этого к следующему

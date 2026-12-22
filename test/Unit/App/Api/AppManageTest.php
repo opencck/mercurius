@@ -89,7 +89,11 @@ final class AppManageTest extends TestCase {
             ['name' => 'deploy', 'about' => 'How to deploy', 'source' => $p === null ? 'agent' : 'project', 'enabled' => true],
             ['name' => 'web', 'about' => 'Built in', 'source' => 'builtin', 'enabled' => false],
             ['name' => "bad name\n/set X 1", 'about' => 'A name a command cannot carry', 'source' => 'agent', 'enabled' => true],
-        ], static fn(): bool => true);
+        ], static fn(): bool => true, static fn(Member $m, ?Project $p, string $name, ?string $file): ?array => $name !== 'deploy' ? null
+            : ($file === null ? ['text' => '# Deploy', 'files' => ['scripts/a/run.sh'], 'header' => 'license: MIT'] : ['text' => '', 'files' => [], 'binary' => 9]), function (Member $m, ?Project $p, string $name, bool $on): bool {
+                $this->turned[] = [$p?->id, $name, $on];
+                return $name === 'deploy';
+            });
         $this->mcp = new InMemoryMcpServerRepository();
         $installs = new InMemoryMcpInstallRepository();
         $installs->add('mail', 'https://github.com/example/mail', $this->agentOwner->id);
@@ -228,6 +232,31 @@ final class AppManageTest extends TestCase {
 
         $project = $this->result($this->agentOwner, 'manage.skills', ['project' => $this->project->id]);
         self::assertSame("/skill project:{$this->project->id}: import {value} project", self::commands($project['actions'])[0] ?? null);
+    }
+
+    /** spec: brief/client-app.md#просмотр-скилла */
+    public function testASkillOpensForTheAgentOwnerOnly(): void {
+        self::assertSame(-32003, $this->refusal($this->vera, 'manage.skill', ['name' => 'deploy'])[0]);
+        self::assertContains('manage.skill', (array) ($this->result($this->agentOwner, 'app.hello')['features'] ?? []));
+        self::assertNotContains('manage.skill', (array) ($this->result($this->vera, 'app.hello')['features'] ?? []));
+        $skill = $this->result($this->agentOwner, 'manage.skill', ['project' => $this->project->id, 'name' => 'deploy']);
+        self::assertSame(['name' => 'deploy', 'file' => null, 'text' => '# Deploy', 'header' => 'license: MIT', 'files' => ['scripts/a/run.sh'], 'size' => 8, 'binary' => false], $skill);
+        $file = $this->result($this->agentOwner, 'manage.skill', ['name' => 'deploy', 'file' => 'assets/a.png']);
+        self::assertSame([true, 9], [$file['binary'], $file['size']]);
+        self::assertSame(-32004, $this->refusal($this->agentOwner, 'manage.skill', ['name' => 'gone'])[0]);
+        self::assertSame(-32004, $this->refusal($this->agentOwner, 'manage.skill', ['name' => 'deploy', 'project' => 9999])[0]);
+    }
+
+    /** @var list<array{?int, string, bool}> */
+    private array $turned = [];
+
+    // spec: brief/skills-mcp.md#включение-и-выключение-скилла
+    public function testASkillIsSwitchedByTheAgentOwner(): void {
+        self::assertSame(-32003, $this->refusal($this->vera, 'manage.skill.turn', ['name' => 'deploy', 'on' => false])[0]);
+        self::assertContains('manage.skill.turn', (array) ($this->result($this->agentOwner, 'app.hello')['features'] ?? []));
+        self::assertSame(['name' => 'deploy', 'on' => false], $this->result($this->agentOwner, 'manage.skill.turn', ['project' => $this->project->id, 'name' => 'deploy', 'on' => false]));
+        self::assertSame([[$this->project->id, 'deploy', false]], $this->turned);
+        self::assertSame(-32004, $this->refusal($this->agentOwner, 'manage.skill.turn', ['name' => 'gone', 'on' => true])[0]);
     }
 
     public function testMcpOfAContextNamesSecretsAndNeverTheirValues(): void {

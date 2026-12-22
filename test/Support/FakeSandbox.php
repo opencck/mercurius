@@ -100,22 +100,30 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
 
     public function list(int $memberId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {
         $this->record(sprintf('list %d %s %d', $memberId, $path, $depth));
-        // as the executor: a depth out of 1–3 is refused (src/Sandbox/ExecutorServer.php, operation list)
-        if ($depth < 1 || $depth > 3) {
-            throw new SandboxFailure(sprintf('depth %d is out of 1-3', $depth));
+        // as the executor: a depth out of its range is refused (src/Sandbox/ExecutorServer.php, operation list)
+        if ($depth < 1 || $depth > \OpenCCK\Sandbox\Files::DEPTH_MAX) {
+            throw new SandboxFailure(sprintf('depth %d is out of 1-%d', $depth, \OpenCCK\Sandbox\Files::DEPTH_MAX));
         }
         // paths relative to the listed directory, as the executor's find -printf %P gives them
         $prefix = trim($path, '/') === '.' || trim($path, '/') === '' ? '' : trim($path, '/') . '/';
         $entries = [];
         foreach ($this->files[$memberId] ?? [] as $name => $content) {
-            if ($prefix === '' || str_starts_with($name, $prefix)) {
-                $entries[] = ['path' => substr($name, strlen($prefix)), 'type' => 'file', 'size' => strlen($content)];
+            if ($prefix !== '' && !str_starts_with($name, $prefix)) {
+                continue;
+            }
+            $parts = explode('/', substr($name, strlen($prefix)));
+            if (count($parts) <= $depth) {
+                $entries[] = ['path' => implode('/', $parts), 'type' => 'file', 'size' => strlen($content)];
+            } else {
+                // what lies deeper shows as its folder at the edge of the depth
+                $folder = implode('/', array_slice($parts, 0, $depth));
+                $entries['/' . $folder] = ['path' => $folder, 'type' => 'dir', 'size' => 0];
             }
         }
         if ($prefix !== '' && $entries === []) {
             throw new SandboxFailure('Не удалось прочитать каталог ' . $path);
         }
-        return $entries;
+        return array_values($entries);
     }
 
     private function record(string $call): void {

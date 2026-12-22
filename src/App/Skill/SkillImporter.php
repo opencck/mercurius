@@ -65,6 +65,17 @@ final class SkillImporter {
         return [$bundle, self::check($bundle, $agentOwnerSaidYes)];
     }
 
+    /** What the check did not read: the binary files taken as they are, the programs left out; empty — none. */
+    public static function unread(ImportedSkill $bundle): string {
+        return ($bundle->assets === [] ? '' : sprintf(t('skill.import.assets'), self::some(array_keys($bundle->assets))))
+            . ($bundle->skipped === [] ? '' : sprintf(t('skill.import.skipped'), self::some($bundle->skipped)));
+    }
+
+    /** @param list<string> $names */
+    private static function some(array $names): string {
+        return implode(', ', array_slice($names, 0, 20)) . (count($names) > 20 ? ', …' : '');
+    }
+
     /**
      * @return list<string> the findings, worst first
      * @throws InvalidArgumentException when a finding refuses the skill

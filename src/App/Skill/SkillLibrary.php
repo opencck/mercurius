@@ -16,6 +16,8 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
 
+use function Amp\async;
+use function Amp\Future\await;
 use function Mercurius\I18n\t;
 
 /**
@@ -65,6 +67,8 @@ final class SkillLibrary {
     private ?\OpenCCK\Domain\Repository\SkillEditRepository $edits = null;
     /** a file of a skill kept in the journal of edits at most this big */
     private const EDIT_FILE_BYTES = 1_000_000;
+    /** a file of a draft folder a skill is saved from */
+    private const DRAFT_FILE_BYTES = 5_000_000;
 
     /**
      * Where a skill of this conversation came from and where it lies: null when it is built in or has no source.
@@ -134,7 +138,11 @@ final class SkillLibrary {
             return sprintf(t('skill.library.builtin_off_only'), $name);
         }
         $now = $this->folder($skill['owner'], $limits, $skill['dir'], $cancellation);
-        $this->sandbox->exec($skill['owner'], $limits, 'skill-rollback-' . $skill['owner'], "rm -rf -- '" . str_replace("'", '', $skill['dir']) . "'", '.', 30, $cancellation);
+        // the journal keeps text: binary files are not in it and stay as they are
+        $gone = $edit['before'] === null ? [$skill['dir']] : array_map(static fn(int|string $p): string => $skill['dir'] . '/' . $p, array_keys(array_diff_key($now ?? [], $edit['before'])));
+        if ($gone !== []) {
+            $this->sandbox->exec($skill['owner'], $limits, 'skill-rollback-' . $skill['owner'], 'rm -rf -- ' . implode(' ', array_map(self::quoted(...), $gone)), '.', 30, $cancellation);
+        }
         foreach ($edit['before'] ?? [] as $path => $text) {
             $this->sandbox->write($skill['owner'], $limits, $skill['dir'] . '/' . $path, $text, $cancellation);
         }
@@ -144,49 +152,167 @@ final class SkillLibrary {
     }
 
     /**
-     * The text files of a skill's folder now, path => text; null — there is no such folder.
+     * The files of a skill's folder now, path => text; null — there is no such folder. With $whole — the binary ones too,
+     * and a file too big to take is a refusal, not a silent loss.
      *
      * @return array<string, string>|null
+     * @throws \RuntimeException a file over the limit, with $whole
      */
-    private function folder(int $folderHolder, SandboxLimits $limits, string $dir, Cancellation $cancellation): ?array {
+    private function folder(int $folderHolder, SandboxLimits $limits, string $dir, Cancellation $cancellation, bool $whole = false): ?array {
         if ($this->sandbox === null) {
             return null;
         }
         try {
-            // the executor lists at most three levels down (ExecutorServer: depth 1–3); a deeper request is refused
-            // whole, and a skill folder would read as empty
-            $entries = $this->sandbox->list($folderHolder, $limits, $dir, 3, $cancellation);
+            // a request deeper than the executor lists is refused whole, and a skill folder would read as empty
+            $entries = $this->sandbox->list($folderHolder, $limits, $dir, \OpenCCK\Sandbox\Files::DEPTH_MAX, $cancellation);
         } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure) {
             return null;
         }
         $files = [];
         foreach ($entries as $entry) {
-            if ($entry['type'] !== 'file' || $entry['size'] > self::EDIT_FILE_BYTES) {
+            $max = $whole ? self::DRAFT_FILE_BYTES : self::EDIT_FILE_BYTES;
+            if ($entry['type'] !== 'file' || !self::ships($entry['path'])) {
+                continue;
+            }
+            if ($entry['size'] > $max) {
+                if ($whole) {
+                    throw new \RuntimeException(sprintf(t('skill.library.file_too_big'), $entry['path'], intdiv($max, 1_000_000)));
+                }
                 continue;
             }
             try {
-                $text = $this->sandbox->fetch($folderHolder, $limits, $dir . '/' . $entry['path'], self::EDIT_FILE_BYTES, $cancellation);
+                $text = $this->sandbox->fetch($folderHolder, $limits, $dir . '/' . $entry['path'], $max, $cancellation);
             } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure) {
                 continue;
             }
-            if (mb_check_encoding($text, 'UTF-8') && !str_contains($text, "\0")) {
+            if ($whole || !ImportedSkill::binary($text)) {
                 $files[$entry['path']] = $text;
             }
         }
         return $files === [] ? null : $files;
     }
 
+    /** Whether a file of a folder is a part of the skill: hidden names, bytecode and installed packages are not. */
+    private static function ships(string $path): bool {
+        return preg_match('~(^|/)(\.[^/]*|__pycache__|node_modules)(/|$)|\.pyc$~', $path) !== 1;
+    }
+
+    /** A path as one word of a shell command. */
+    private static function quoted(string $path): string {
+        return "'" . str_replace("'", "'\\''", $path) . "'";
+    }
+
+    /** a copy of a skill holds at most this many files and bytes */
+    private const COPY_FILES = 300;
+    private const COPY_BYTES = 20_000_000;
+    private const COPIES = '.mercurius/cache/skills';
+
     /**
-     * The text files of a draft folder in the working folder of a run, path => text: skill_save takes a skill from there
+     * A copy of a skill in the folder a run works in, for a skill that lies outside it (built in, global, of the project's
+     * owner): its scripts are run and its templates taken from there. The copy is made once for the content of the
+     * skill and does not change it; copies not made anew for two weeks go. Null — no copy: too big, refused by the check, no room.
+     *
+     * spec: brief/skills-mcp.md#папка-скилла-и-его-файлы-в-работе
+     * ref: references/hermes-agent/agent/skill_commands.py@e96221fa:L377-L450 (_build_skill_message) — hermes gives the
+     *      absolute folder of the skill, one disk for all; here the folders of members are closed to each other, so the
+     *      files come to the run
+     *
+     * @return string|null the folder of the copy, from the folder of the run
+     */
+    public function copyFor(string $name, ?string $dir, ?int $owner, int $holder, SandboxLimits $limits, Cancellation $cancellation): ?string {
+        if ($this->sandbox === null) {
+            return null;
+        }
+        $sandbox = $this->sandbox;
+        try {
+            $builtin = $dir === null || $owner === null ? ($this->builtin[$name] ?? null) : null;
+            $from = $owner === null ? null : ($this->limitsOf)($owner);
+            $entries = [];
+            if ($builtin !== null) {
+                $entries['SKILL.md'] = hash('sha256', $builtin->skillMd());
+                foreach ($builtin->all() as $path => $bytes) {
+                    $entries[$path] = hash('sha256', $bytes);
+                }
+            } elseif ($dir !== null && $owner !== null && $from !== null) {
+                $size = 0;
+                foreach ($sandbox->list($owner, $from, $dir, \OpenCCK\Sandbox\Files::DEPTH_MAX, $cancellation) as $entry) {
+                    if ($entry['type'] === 'file' && self::ships($entry['path'])) {
+                        $entries[$entry['path']] = $entry['size'] . ':' . ($entry['modified'] ?? 0);
+                        $size += $entry['size'];
+                    }
+                }
+                if ($size > self::COPY_BYTES) {
+                    return null;
+                }
+            }
+            if (!isset($entries['SKILL.md']) || count($entries) > self::COPY_FILES) {
+                return null;
+            }
+            ksort($entries);
+            $print = substr(hash('sha256', serialize([$dir, $owner, $entries])), 0, 12);
+            $copy = self::COPIES . '/' . $name . '-' . $print;
+            try {
+                if (trim($sandbox->fetch($holder, $limits, $copy . '/.print', 100, $cancellation)) === $print) {
+                    return $copy;
+                }
+            } catch (\OpenCCK\App\Agent\Sandbox\SandboxFailure) {
+                // no copy yet
+            }
+            /** @var \ArrayObject<string, string> $got */
+            $got = new \ArrayObject();
+            if ($builtin === null && $dir !== null && $owner !== null && $from !== null) {
+                $read = static function (string $path) use ($sandbox, $owner, $from, $dir, $cancellation, $got): void {
+                    $got[$path] = $sandbox->fetch($owner, $from, $dir . '/' . $path, self::COPY_BYTES, $cancellation);
+                };
+                foreach (array_chunk(array_keys($entries), 4) as $some) {
+                    await(array_map(static fn(string $path): \Amp\Future => async($read, $path), $some));
+                }
+            }
+            $bundle = $builtin ?? ImportedSkill::fromFiles($got->getArrayCopy(), 'folder', '');
+            if (SkillGuard::blocks(SkillGuard::scan($bundle))) {
+                $this->logger->warning('A skill is not copied for a run: refused by the check', ['dir' => $dir]);
+                return null;
+            }
+            $sandbox->put($holder, $limits, $copy . '/SKILL.md', $bundle->skillMd(), $cancellation);
+            foreach (array_chunk($bundle->all(), 4, true) as $some) {
+                $writes = [];
+                foreach ($some as $path => $bytes) {
+                    $writes[] = async($sandbox->put(...), $holder, $limits, $copy . '/' . $path, $bytes, $cancellation);
+                }
+                await($writes);
+            }
+            $sandbox->exec($holder, $limits, 'skill-copy-' . $holder, implode('; ', array_filter([
+                self::runnable($bundle, $copy),
+                'find ' . self::COPIES . ' -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +',
+            ])), '.', 30, $cancellation);
+            $sandbox->put($holder, $limits, $copy . '/.print', $print . "\n", $cancellation);
+            return $copy;
+        } catch (\Amp\CancelledException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            $this->logger->notice('A skill was not copied for a run', ['error' => $e::class]);
+            return null;
+        }
+    }
+
+    /** The command that lets the scripts of a skill run by themselves (`#!` in the first line); empty — no such files. */
+    private static function runnable(ImportedSkill $bundle, string $dir): string {
+        $scripts = array_keys(array_filter($bundle->files, static fn(string $text): bool => str_starts_with($text, '#!')));
+        return $scripts === [] ? '' : 'chmod u+x -- ' . implode(' ', array_map(static fn(int|string $p): string => self::quoted($dir . '/' . $p), $scripts));
+    }
+
+    /**
+     * The files of a draft folder in the working folder of a run, path => bytes: skill_save takes a skill from there
      * instead of the files sent again in its arguments. null — no such folder or nothing readable in it.
      *
      * spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта
      *
      * @return array<string, string>|null
+     * @throws \RuntimeException a file too big for a skill
      */
     public function draft(int $holder, SandboxLimits $limits, string $dir, Cancellation $cancellation): ?array {
         $dir = trim(str_replace('\\', '/', $dir), '/');
-        return $dir === '' || $dir === '.' ? null : $this->folder($holder, $limits, $dir, $cancellation);
+        return $dir === '' || $dir === '.' ? null : $this->folder($holder, $limits, $dir, $cancellation, true);
     }
 
     /** spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — a skill turned off is left out of the index */
@@ -236,6 +362,12 @@ final class SkillLibrary {
                 }
                 $use = ['views' => 0, 'last' => null, 'created' => time(), 'pinned' => false, 'off' => false];
             }
+            $here = self::ownSwitch($project, $skill) ? null : $all[self::placeIn($project, $place)][$own]['off'] ?? null;
+            if ($here !== null) {
+                $use ??= ['views' => 0, 'last' => null, 'created' => time(), 'pinned' => false, 'off' => false];
+                // what the holder of a machine turned off stays off everywhere
+                $use['off'] = $here || (self::onMachine($skill) && $use['off']);
+            }
             if ($use !== null) {
                 $out[$name] = $use;
             }
@@ -261,15 +393,70 @@ final class SkillLibrary {
         return array_keys(array_filter($this->stats($sender, $project), static fn(array $use): bool => self::stale($use)));
     }
 
-    /** Pins a skill (never marked stale) or turns it off (out of the index); false — no such skill or no count. */
-    public function mark(Member $sender, ?Project $project, string $name, string $mark, bool $on): bool {
+    /** the place of a switch of a project: the skill is off there alone */
+    private static function placeIn(?Project $project, string $place): string {
+        return 'project:' . ($project->id ?? 0) . '|' . $place;
+    }
+
+    /**
+     * Whether the switch of a skill is its own, for every place it is seen from: outside a project and for the skills of
+     * the project itself. A skill that came to a project from elsewhere is switched for this project alone.
+     *
+     * spec: brief/skills-mcp.md#включение-и-выключение-скилла
+     *
+     * @param CatalogSkill $skill
+     */
+    private static function ownSwitch(?Project $project, array $skill): bool {
+        return $project === null || (!self::onMachine($skill) && $skill['dir'] !== null && str_starts_with($skill['dir'], 'projects/'));
+    }
+
+    /**
+     * Whether the member can switch a skill here.
+     *
+     * @param CatalogSkill $skill
+     */
+    public function switchable(Member $sender, ?Project $project, array $skill): bool {
+        if ($project === null || self::ownSwitch($project, $skill)) {
+            return $this->changeable($sender, $project, $skill);
+        }
+        return $sender->isAgentOwner() || $this->levelOf($project, $sender)?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+    }
+
+    /**
+     * Turns a skill off (out of the index) or on: in a project a skill of another place — for this project alone. false —
+     * no such skill, no count or not the member's to switch.
+     *
+     * spec: brief/skills-mcp.md#включение-и-выключение-скилла
+     */
+    public function turn(Member $sender, ?Project $project, string $name, bool $on): bool {
         $skill = $this->catalog($sender, $project)[$name] ?? null;
-        if ($skill === null || $this->usage === null || !$this->changeable($sender, $project, $skill)) {
+        if ($skill === null || $this->usage === null || !$this->switchable($sender, $project, $skill)) {
             return false;
         }
         $place = self::placeOf($skill);
         $own = $skill['skill'] ?? $name;
-        $mark === 'pin' ? $this->usage->pin($place, $own, $on) : $this->usage->turnOff($place, $own, $on);
+        if (self::ownSwitch($project, $skill)) {
+            $this->usage->turnOff($place, $own, !$on);
+        } else {
+            if ($on && self::onMachine($skill) && ($this->usage->stats()[$place][$own]['off'] ?? false)) {
+                if (!$this->changeable($sender, $project, $skill)) {
+                    return false;
+                }
+                $this->usage->turnOff($place, $own, false);
+            }
+            $this->usage->turnOff(self::placeIn($project, $place), $own, !$on);
+        }
+        $this->changed($project?->id);
+        return true;
+    }
+
+    /** Pins a skill (never marked stale) or lets it go; false — no such skill, no count or not the member's to change. */
+    public function pin(Member $sender, ?Project $project, string $name, bool $on): bool {
+        $skill = $this->catalog($sender, $project)[$name] ?? null;
+        if ($skill === null || $this->usage === null || !$this->changeable($sender, $project, $skill)) {
+            return false;
+        }
+        $this->usage->pin(self::placeOf($skill), $skill['skill'] ?? $name, $on);
         $this->changed($project?->id);
         return true;
     }
@@ -771,11 +958,13 @@ final class SkillLibrary {
 
     /**
      * The text of a skill, or one of its files; null when the conversation has no such skill or file. With it — where
-     * the skill lies: the sandbox folder (owner) and the path in it (dir); null for a built-in one.
+     * the skill lies: the sandbox folder (owner) and the path in it (dir); null for a built-in one. `header` — the fields
+     * of SKILL.md beside the name and the description; `binary` — the size of a file that is not text.
      *
-     * @return array{text: string, files: list<string>, dir: ?string, owner: ?int, machine: array{id: int, name: string, folder: string, skill: string}|null}|null
+     * @param bool $counts whether it is an opening of the skill by the agent: a look of a person is not counted
+     * @return array{text: string, files: list<string>, header?: string, binary?: int, dir: ?string, owner: ?int, machine: array{id: int, name: string, folder: string, skill: string}|null}|null
      */
-    public function view(Member $sender, ?Project $project, string $name, ?string $file, Cancellation $cancellation): ?array {
+    public function view(Member $sender, ?Project $project, string $name, ?string $file, Cancellation $cancellation, bool $counts = true): ?array {
         $catalog = $this->catalog($sender, $project, $cancellation);
         $skill = $catalog[$name] ?? null;
         if ($skill === null) {
@@ -789,7 +978,7 @@ final class SkillLibrary {
         if ($shown === null) {
             return null;
         }
-        if ($file === null) {
+        if ($file === null && $counts) {
             // ref: references/hermes-agent/tools/skill_usage.py@e96221fa:L1-L6 — a counter bump is best effort
             try {
                 $this->usage?->touch(self::placeOf($skill), $skill['skill'] ?? $name);
@@ -802,7 +991,7 @@ final class SkillLibrary {
 
     /**
      * @param CatalogSkill $skill
-     * @return array{text: string, files: list<string>}|null
+     * @return array{text: string, files: list<string>, header?: string, binary?: int}|null
      */
     private function show(array $skill, string $name, ?string $file, Cancellation $cancellation, ?int $viewer = null): ?array {
         if (self::onMachine($skill)) {
@@ -811,9 +1000,10 @@ final class SkillLibrary {
         if ($skill['dir'] === null || $skill['owner'] === null) {
             $bundle = $this->builtin[$name];
             if ($file !== null) {
-                return isset($bundle->files[$file]) ? ['text' => $bundle->files[$file], 'files' => []] : null;
+                return isset($bundle->files[$file]) ? ['text' => $bundle->files[$file], 'files' => []]
+                    : (isset($bundle->assets[$file]) ? ['text' => '', 'files' => [], 'binary' => strlen($bundle->assets[$file])] : null);
             }
-            return ['text' => $bundle->body, 'files' => array_keys($bundle->files)];
+            return ['text' => $bundle->body, 'files' => array_map(strval(...), array_keys($bundle->all())), 'header' => ImportedSkill::head($bundle->skillMd())['header']];
         }
         $limits = ($this->limitsOf)($skill['owner']);
         if ($this->sandbox === null || $limits === null) {
@@ -822,7 +1012,24 @@ final class SkillLibrary {
         try {
             if ($file !== null) {
                 // spec: brief/skills-mcp.md#скиллы--файлы-встроенные-участника-и-проекта — each file of a folder skill passes the check when read
+                // only a file the folder itself holds: the read is by the rights of the holder of the skill, and a path with
+                // `..` or a link planted in a skill of a project would lead to their other files
+                $size = null;
+                foreach (self::ships($file) ? $this->sandbox->list($skill['owner'], $limits, $skill['dir'], \OpenCCK\Sandbox\Files::DEPTH_MAX, $cancellation) : [] as $entry) {
+                    if ($entry['path'] === $file && $entry['type'] === 'file') {
+                        $size = $entry['size'];
+                    }
+                }
+                if ($size === null) {
+                    return null;
+                }
+                if ($size > ImportedSkill::READ_BYTES) {
+                    return ['text' => '', 'files' => [], 'binary' => $size];
+                }
                 $text = $this->sandbox->fetch($skill['owner'], $limits, $skill['dir'] . '/' . $file, ImportedSkill::READ_BYTES, $cancellation);
+                if (ImportedSkill::binary($text)) {
+                    return ['text' => '', 'files' => [], 'binary' => strlen($text)];
+                }
                 if (SkillGuard::blocks(SkillGuard::scan(ImportedSkill::fromFiles(['SKILL.md' => "---\nname: x\n---\n", $file => $text], 'folder', '')))) {
                     $this->logger->warning('A file of a folder skill is refused by the check', ['dir' => $skill['dir'], 'file' => $file]);
                     return null;
@@ -837,15 +1044,16 @@ final class SkillLibrary {
                 $this->logger->warning('A folder skill is refused by the check', ['dir' => $skill['dir']]);
                 return null;
             }
-            $text = ImportedSkill::head($raw)['body'];
+            $head = ImportedSkill::head($raw);
             $files = [];
-            foreach ($this->sandbox->list($skill['owner'], $limits, $skill['dir'], 3, $cancellation) as $entry) {
+            foreach ($this->sandbox->list($skill['owner'], $limits, $skill['dir'], \OpenCCK\Sandbox\Files::DEPTH_MAX, $cancellation) as $entry) {
                 $path = $entry['path'];
-                if ($entry['type'] === 'file' && $path !== 'SKILL.md' && $path !== '' && !str_starts_with($path, '.')) {
+                if ($entry['type'] === 'file' && $path !== 'SKILL.md' && $path !== '' && self::ships($path)) {
                     $files[] = $path;
                 }
             }
-            return ['text' => $text, 'files' => $files];
+            sort($files);
+            return ['text' => $head['body'], 'files' => $files, 'header' => $head['header']];
         } catch (Throwable) {
             return null;
         }
@@ -858,7 +1066,7 @@ final class SkillLibrary {
      * spec: brief/skills-mcp.md#раскрытие-по-проводу — the bytes given to the model are the bytes checked
      *
      * @param CatalogSkill $skill
-     * @return array{text: string, files: list<string>}|null
+     * @return array{text: string, files: list<string>, header?: string, binary?: int}|null
      */
     private function showMachine(array $skill, ?string $file, Cancellation $cancellation, ?int $viewer): ?array {
         $machine = $this->machinesSeen[$skill['machine'] ?? 0] ?? null;
@@ -870,11 +1078,14 @@ final class SkillLibrary {
         }
         try {
             if ($file !== null) {
-                if (preg_match('~^(?!\\.)[A-Za-z0-9_-][A-Za-z0-9._-]*(/(?!\\.)[A-Za-z0-9_-][A-Za-z0-9._-]*){0,3}$~', $file) !== 1) {
+                if (preg_match('~^(?!\\.)[A-Za-z0-9_-][A-Za-z0-9._-]*(/(?!\\.)[A-Za-z0-9_-][A-Za-z0-9._-]*){0,5}$~', $file) !== 1) {
                     return null;
                 }
                 $text = $reader->fetch($machine, \OpenCCK\App\Machine\MachineSkills::path($machine, $folder, $name, $file), $cancellation);
-                if (!mb_check_encoding($text, 'UTF-8') || SkillGuard::blocks(SkillGuard::scan(ImportedSkill::fromFiles(['SKILL.md' => "---\nname: x\n---\n", $file => $text], 'machine', '')))) {
+                if (ImportedSkill::binary($text)) {
+                    return ['text' => '', 'files' => [], 'binary' => strlen($text)];
+                }
+                if (SkillGuard::blocks(SkillGuard::scan(ImportedSkill::fromFiles(['SKILL.md' => "---\nname: x\n---\n", $file => $text], 'machine', '')))) {
                     $this->logger->warning('A file of a skill of a machine is refused by the check', ['machine' => $machine->id]);
                     return null;
                 }
@@ -890,7 +1101,8 @@ final class SkillLibrary {
                 // spec: brief/skills-mcp.md#согласие-и-проверка — the text of another member's computer read into a run
                 $this->logger->info('A skill of another member\'s machine was opened', ['machine' => $machine->id, 'sha256' => hash('sha256', $raw), 'by' => $viewer]);
             }
-            return ['text' => ImportedSkill::head($raw)['body'], 'files' => $reader->files($machine, $folder, $name, $cancellation)];
+            $head = ImportedSkill::head($raw);
+            return ['text' => $head['body'], 'files' => $reader->files($machine, $folder, $name, $cancellation), 'header' => $head['header']];
         } catch (\OpenCCK\App\Machine\MachineFailure) {
             return null;
         }
@@ -959,11 +1171,16 @@ final class SkillLibrary {
         $root = $target['dir'] . '/' . $bundle->name;
         $before = $this->edits === null ? null : $this->folder($target['owner'], $target['limits'], $root, $cancellation);
         // spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — an imported skill keeps where it came from and which revision it is
-        $origin = $from === null || preg_match('~[\r\n]~', $from . $bundle->revision) === 1 ? '' : "source: " . $from . "\nrevision: " . $bundle->revision . "\n";
-        $skillMd = "---\nname: " . $bundle->name . "\ndescription: " . str_replace("\n", ' ', $bundle->description) . "\n" . $origin . "---\n\n" . $bundle->body . "\n";
-        $this->sandbox->write($target['owner'], $target['limits'], $root . '/SKILL.md', $skillMd, $cancellation);
+        $this->sandbox->write($target['owner'], $target['limits'], $root . '/SKILL.md', $bundle->skillMd($from ?? '', $bundle->revision), $cancellation);
         foreach ($bundle->files as $path => $text) {
             $this->sandbox->write($target['owner'], $target['limits'], $root . '/' . $path, $text, $cancellation);
+        }
+        foreach ($bundle->assets as $path => $bytes) {
+            $this->sandbox->put($target['owner'], $target['limits'], $root . '/' . $path, $bytes, $cancellation);
+        }
+        $runnable = self::runnable($bundle, $root);
+        if ($runnable !== '') {
+            $this->sandbox->exec($target['owner'], $target['limits'], 'skill-write-' . $target['owner'], $runnable, '.', 30, $cancellation);
         }
         $this->edits?->record($target['owner'], $root, $bundle->name, $before, $source);
         // spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — a skill has a row of its use from when it is made
@@ -989,7 +1206,7 @@ final class SkillLibrary {
         }
         $files = [];
         foreach ($this->builtin as $name => $bundle) {
-            $files[$name . '/SKILL.md'] = "---\nname: " . $bundle->name . "\ndescription: " . str_replace("\n", ' ', $bundle->description) . "\n---\n\n" . $bundle->body . "\n";
+            $files[$name . '/SKILL.md'] = $bundle->skillMd();
             foreach ($bundle->files as $path => $text) {
                 $files[$name . '/' . $path] = $text;
             }

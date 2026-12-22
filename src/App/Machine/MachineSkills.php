@@ -428,7 +428,7 @@ final class MachineSkills {
         if (!self::shares($machine)) {
             throw new MachineFailure(sprintf(\Mercurius\I18n\t(self::switching($machine) ? 'machine.skills.off_client' : 'machine.skills.old_client'), $machine->name, $machine->id), true);
         }
-        $files = ['SKILL.md' => "---\nname: " . $bundle->name . "\ndescription: " . str_replace("\n", ' ', $bundle->description) . "\n---\n\n" . $bundle->body . "\n"] + $bundle->files;
+        $files = ['SKILL.md' => $bundle->skillMd()] + $bundle->all();
         foreach ($files as $path => $text) {
             $local = tempnam(sys_get_temp_dir(), 'mskill');
             if ($local === false) {
@@ -450,10 +450,13 @@ final class MachineSkills {
     }
 
     /** files of a skill named to the model */
-    private const FILES = 50;
+    private const FILES = 300;
+    /** folders of a skill asked of the machine, and how deep: a request for each */
+    private const DIRS = 60;
+    private const DEPTH = 6;
 
     /**
-     * The files of a skill folder on the machine, two levels down, without hidden names and links: what skill_view
+     * The files of a skill folder on the machine with its folders of folders, without hidden names and links: what skill_view
      * names after the text. Empty when the machine does not answer.
      *
      * @return list<string>
@@ -461,7 +464,8 @@ final class MachineSkills {
     public function files(Machine $machine, string $folder, string $name, Cancellation $cancellation): array {
         $out = [];
         $queue = [''];
-        while ($queue !== [] && count($out) < self::FILES) {
+        $asked = 0;
+        while ($queue !== [] && count($out) < self::FILES && $asked++ < self::DIRS) {
             $sub = array_shift($queue);
             try {
                 $listed = $this->files->list($machine, self::path($machine, $folder, $name, $sub === '' ? '.' : $sub), $cancellation);
@@ -473,7 +477,7 @@ final class MachineSkills {
                     continue;
                 }
                 $path = $sub === '' ? $e['name'] : $sub . '/' . $e['name'];
-                if ($e['type'] === 'd' && substr_count($path, '/') < 1 && !in_array($e['name'], ['node_modules', '__pycache__'], true)) {
+                if ($e['type'] === 'd' && substr_count($path, '/') < self::DEPTH - 1 && !in_array($e['name'], ['node_modules', '__pycache__'], true)) {
                     $queue[] = $path;
                 } elseif ($e['type'] === 'f' && $path !== 'SKILL.md' && count($out) < self::FILES) {
                     $out[] = $path;

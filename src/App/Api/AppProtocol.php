@@ -483,6 +483,10 @@ final class AppProtocol {
                 'manage.settings' => $this->settings($m, $deviceId),
                 'manage.project' => $this->manageReads($deviceId)->project($m, self::int($p, 'project', 1)),
                 'manage.skills' => $this->manageReads($deviceId)->skills($m, self::projectOrNull($p)),
+                // spec: brief/client-app.md#просмотр-скилла
+                'manage.skill' => $this->manageReads($deviceId)->skill($m, self::projectOrNull($p), self::string($p, 'name', 80), isset($p['file']) ? self::string($p, 'file', 300) : null),
+                // spec: brief/skills-mcp.md#включение-и-выключение-скилла
+                'manage.skill.turn' => $this->manageReads($deviceId)->turnSkill($m, self::projectOrNull($p), self::string($p, 'name', 80), ($p['on'] ?? false) === true),
                 'manage.mcp' => $this->manageReads($deviceId)->mcp($m, self::projectOrNull($p), ($p['own'] ?? false) === true),
                 'manage.agent' => $this->manageAgent($m, $deviceId, $p),
                 'manage.catalog' => $this->manageCatalog($m, $deviceId, $p),
@@ -599,6 +603,9 @@ final class AppProtocol {
                 'mirror',
                 // spec: brief/client-app.md#раздел-модели — the models of the agent for its owner, in tabs
                 $this->manageReads !== null && $m->isAgentOwner() ? 'manage.models' : null,
+                // spec: brief/client-app.md#просмотр-скилла — a skill opens beside the section, not as an answer of the agent
+                $this->manageReads?->opensSkills() === true && $m->isAgentOwner() ? 'manage.skill' : null,
+                $this->manageReads?->turnsSkills() === true && $m->isAgentOwner() ? 'manage.skill.turn' : null,
                 // spec: brief/client-app.md#вид-чат — the open projects of the list kept on the server
                 $this->sidebarNodes !== null ? 'sidebar' : null,
                 // spec: brief/client-app.md#голос-в-клиентском-приложении — without recognition there is no record button
