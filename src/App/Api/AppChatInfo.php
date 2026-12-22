@@ -66,8 +66,20 @@ final class AppChatInfo {
         return $this->told($m, $chat) + ($this->chatContext === null ? [] : ['conversationContext' => $this->chatContext->current($m, $chat)]) + $this->turn($m, $chat);
     }
 
-    /** The project whose context a chat of the member works in; null — none. */
+    /**
+     * The project the turns of a chat work in; null — none. A private chat goes by its open conversation, as its turns
+     * do: the context the member switched to, or the project chosen in the chat by the agent or by /project.
+     *
+     * spec: brief/client-app.md#файл-настроек
+     */
     public function projectOf(Member $m, string $chat): ?int {
+        if (AppPlaces::parse($chat) === null && ConversationContexts::isPrivate($chat)) {
+            $id = $this->conversations->openId(WebsocketMessenger::NAME, $chat);
+            $meta = $id === null ? null : $this->conversations->meta($id);
+            if ($meta !== null) {
+                return ($this->contexts->current($meta, $m)[0]->project ?? $this->projects->active(WebsocketMessenger::NAME, $chat))?->id;
+            }
+        }
         return $this->told($m, $chat)['project'];
     }
 

@@ -179,6 +179,25 @@ final class AppProtocolChatViewTest extends TestCase {
         self::assertNotSame(0, $this->refusal($this->vera, 'chat.settings', ['chat' => $private]), 'the chat of another member is not read');
     }
 
+    /** spec: brief/client-app.md#файл-настроек */
+    public function testTheSettingsOfAPrivateChatFollowTheProjectItsTurnsWorkIn(): void {
+        $this->protocol->useLevelSettings(
+            static fn(Member $m, ?Project $project): array => ['prefersReducedMotion' => $project !== null],
+            $this->projects->find(...),
+        );
+        $chat = $this->create($this->roman, 'private', null);
+        $inProject = fn(): mixed => ((array) ($this->result($this->roman, 'chat.settings', ['chat' => $chat])['settings'] ?? []))['prefersReducedMotion'] ?? null;
+        self::assertFalse($inProject());
+        $this->conversations->openConversation($this->roman->id, WebsocketMessenger::NAME, $chat);
+        $this->projects->activate(WebsocketMessenger::NAME, $chat, $this->project->id);
+        self::assertTrue($inProject(), 'the agent or /project chose the project in the chat');
+        $contexts = new ConversationContexts($this->conversations, $this->projects);
+        $contexts->switchTo($this->roman, WebsocketMessenger::NAME, $chat, 'personal');
+        self::assertFalse($inProject(), 'the member went back to their own context');
+        $contexts->switchTo($this->roman, WebsocketMessenger::NAME, $chat, 'Work');
+        self::assertTrue($inProject(), 'the context of the conversation is the project');
+    }
+
     /** spec: brief/client-app.md#подсказка-следующего-сообщения */
     public function testTheNextMessageIsSuggestedOnlyInOnesPrivateChat(): void {
         /** @var \ArrayObject<int, array{int, string, ?int}> $asked */
