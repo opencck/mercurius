@@ -12,7 +12,9 @@ use Amp\Future;
 use Amp\TimeoutCancellation;
 use Closure;
 use Mercurius\Llm\ChatRequest;
+use Mercurius\Llm\ErrorKind;
 use Mercurius\Llm\LlmClient;
+use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\MessageRole;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -146,9 +148,18 @@ final class NextMessage {
 
     private function ask(Run $run, string $model, string $talk, Cancellation $stop): ?string {
         $started = ($this->clock)();
-        $request = new ChatRequest($model, [Message::system(t('agent.next_message.system')), Message::user($talk . "\n\n" . t('agent.next_message.ask'))], [], self::MAX_TOKENS, reasoningEffort: 'low');
+        $request = new ChatRequest($model, [Message::system(t('agent.next_message.system')), Message::user($talk . "\n\n" . t('agent.next_message.ask'))], [], self::MAX_TOKENS, reasoningEffort: 'none');
+        $limit = new CompositeCancellation($stop, new TimeoutCancellation(self::TIMEOUT));
         try {
-            $response = $this->llm->complete($request, new CompositeCancellation($stop, new TimeoutCancellation(self::TIMEOUT)));
+            try {
+                $response = $this->llm->complete($request, $limit);
+            } catch (LlmException $e) {
+                if ($e->kind !== ErrorKind::BadRequest) {
+                    throw $e;
+                }
+                // a model that cannot answer without thinking refuses such a request
+                $response = $this->llm->complete($request->withReasoningEffort('low'), $limit);
+            }
         } catch (Throwable $e) {
             $this->logger->info('No suggestion of the next message', ['run' => $run->id, 'error' => $e::class]);
             return null;

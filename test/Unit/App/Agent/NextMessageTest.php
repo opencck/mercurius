@@ -6,6 +6,8 @@ namespace OpenCCK\Test\Unit\App\Agent;
 
 use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Llm\ChatRequest;
+use Mercurius\Llm\ErrorKind;
+use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\App\Agent\NextMessage;
@@ -59,6 +61,7 @@ final class NextMessageTest extends AsyncTestCase {
         $request = $this->llm->requests[0];
         self::assertSame('test/model', $request->model);
         self::assertSame([], $request->tools);
+        self::assertSame('none', $request->reasoningEffort, 'a guess of one line is wanted at once');
         self::assertCount(2, $request->messages);
         self::assertStringStartsWith("<person>\nСобери отчёт\n</person>\n<agent>\nСобрал. Отправить его команде?\n</agent>\n", $request->messages[1]->content);
         self::assertSame(NextMessage::PURPOSE, $this->calls->calls[0]->purpose ?? null);
@@ -107,6 +110,19 @@ final class NextMessageTest extends AsyncTestCase {
         $this->next->began(self::CONVERSATION);
         self::assertNull($asked->await());
         self::assertNull($this->suggest());
+    }
+
+    public function testAModelThatCannotStopThinkingIsAskedToThinkLittle(): void {
+        $llm = new ScriptedLlm([new LlmException(ErrorKind::BadRequest, 'Reasoning is mandatory'), ScriptedLlm::text('Да, отправь')]);
+        $this->next = new NextMessage($llm, $this->calls, null, new NullLogger(), fn(): float => $this->now);
+        $this->answered();
+        self::assertSame('Да, отправь', $this->suggest());
+        self::assertSame(['none', 'low'], array_map(static fn(ChatRequest $r): ?string => $r->reasoningEffort, $llm->requests));
+        $llm = new ScriptedLlm([new LlmException(ErrorKind::RateLimited, 'later')]);
+        $this->next = new NextMessage($llm, $this->calls, null, new NullLogger(), fn(): float => $this->now);
+        $this->answered();
+        self::assertNull($this->suggest());
+        self::assertCount(1, $llm->requests, 'another failure is not asked again');
     }
 
     public function testAnAnswerThatIsNoLineOfAPersonIsDropped(): void {
