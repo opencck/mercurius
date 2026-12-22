@@ -126,6 +126,18 @@ final class AgentLoop {
     /** which models get the rule to act through tools (AGENT_TOOL_USE_GUIDANCE) */
     private ToolUseGuidance $toolUse;
     private ?\OpenCCK\App\Agent\Tool\ToolSearch $toolSearch = null;
+    private ?TurnTokens $turnTokens = null;
+    private ?NextMessage $nextMessage = null;
+
+    /** spec: brief/client-app.md#подсказка-следующего-сообщения — it is told of answers and of turns that begin */
+    public function useNextMessage(NextMessage $next): void {
+        $this->nextMessage = $next;
+    }
+
+    /** spec: brief/client-app.md#токены-хода — what the model is writing is counted before its call ends */
+    public function useTurnTokens(TurnTokens $tokens): void {
+        $this->turnTokens = $tokens;
+    }
 
     /** spec: brief/agent-loop.md#список-дел-беседы — the plan next to the summary after compaction */
     public function usePlan(ConversationTodoList $plan): void {
@@ -227,6 +239,7 @@ final class AgentLoop {
         $state->switched = $run->fallbackModel !== null;
         $this->loadContext($state);
         $this->events->runStarted($run->id, (string) ModelRef::parse($run->model));
+        $this->nextMessage?->began($run->conversationId);
 
         try {
             // finish() is inside: /stop during the closing summary call must stop the run, not escape.
@@ -463,6 +476,10 @@ final class AgentLoop {
         $state->partial = '';
         $state->finalText = $text;
         $this->saveAnswer($state, $text);
+        // an answer stitched from parts is not what the last request led to
+        if ($state->lastRequest !== null && $state->lastUsage !== null && $text === $response->text && !$alone && !$silent) {
+            $this->nextMessage?->answered($state->run, $state->lastRequest, $text, $state->lastUsage, $state->policy->dailySpendUsd);
+        }
         return PhaseVerdict::stop(StopReason::Answered);
     }
 
@@ -766,6 +783,7 @@ final class AgentLoop {
             foreach ($this->llm->stream($request, $cancellation) as $event) {
                 $state->streamBegan = true;
                 if ($event instanceof TextDelta) {
+                    $this->turnTokens?->wrote($state->run->id, $event->text);
                     $state->observer->textDelta($state->run, $event->text);
                 } elseif ($event instanceof StreamEnd) {
                     $response = $event->response;
@@ -800,8 +818,12 @@ final class AgentLoop {
             $this->settle($state, $reserved, new Usage());
             $this->record($state, $request->model, null, 'unknown', $started, new Usage());
             return null;
+        } finally {
+            $this->turnTokens?->called($state->run->id);
         }
         $state->lastError = null;
+        $state->lastRequest = $request;
+        $state->lastUsage = $response->usage;
         $this->events->modelCalled($state->run->id, 'agent', $request, $response, null, ($this->clock)() - $started);
         $this->settle($state, $reserved, $response->usage);
         $this->record($state, $response->model !== '' ? $response->model : $request->model, $response->finishReason->value, null, $started, $response->usage);

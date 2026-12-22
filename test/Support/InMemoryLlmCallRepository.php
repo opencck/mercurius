@@ -25,6 +25,14 @@ final class InMemoryLlmCallRepository implements LlmCallRepository, \OpenCCK\Dom
         return null;
     }
 
+    public function tokensUnder(int $runId): int {
+        $sum = 0;
+        foreach ($this->calls as $c) {
+            $sum += $c->runId === $runId ? $c->inputTokens + $c->cacheWriteTokens + $c->outputTokens + intdiv($c->cacheReadTokens + 9, 10) : 0;
+        }
+        return $sum;
+    }
+
     /** @var array<int, float> what each member spent today, set by a test */
     public array $spentBy = [];
 

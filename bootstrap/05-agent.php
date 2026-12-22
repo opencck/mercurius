@@ -498,6 +498,12 @@ $loop = new AgentLoop(
     fallback: new FallbackModels($modelRoles, $modelCatalog, $routingDecisions, $logger, $providerPauses),
     spend: new SpendGuard($llmCalls, $agentSettings->dailySpendCap, $agentSettings->monthlySpendCap, $logger),
 );
+// spec: brief/client-app.md#токены-хода — the status line counts a turn while it goes on
+$turnTokens = new \OpenCCK\App\Agent\TurnTokens($llmCalls->tokensUnder(...));
+$loop->useTurnTokens($turnTokens);
+// spec: brief/client-app.md#подсказка-следующего-сообщения
+$nextMessage = new \OpenCCK\App\Agent\NextMessage($llm, $llmCalls, new SpendGuard($llmCalls, $agentSettings->dailySpendCap, $agentSettings->monthlySpendCap, $logger), $logger, static fn(): float => microtime(true));
+$loop->useNextMessage($nextMessage);
 // spec: brief/agent-loop.md#инструменты — models that answer in prose are told to act through tools
 if ($repoFolders !== null) {
     $loop->useFolders($repoFolders);

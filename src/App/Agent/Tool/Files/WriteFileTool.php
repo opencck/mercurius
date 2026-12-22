@@ -93,6 +93,11 @@ final class WriteFileTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
                     return ToolResult::error(sprintf(t('tool.write_file.not_a_skill'), sprintf(t('tool.write_file.skill_name'), $name, $m[1])));
                 }
             }
+            // spec: brief/client-app.md#файл-настроек — a broken file or a key nobody reads would be passed over silently
+            $problem = \OpenCCK\App\Service\SettingsFile::names($path) ? \OpenCCK\App\Service\SettingsFile::problem($content) : null;
+            if ($problem !== null) {
+                return ToolResult::error(sprintf(t($problem['key']), $problem['value']));
+            }
             if (self::isMcpFile($path)) {
                 $problem = self::mcpProblem($content);
                 if ($problem !== null) {

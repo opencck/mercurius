@@ -144,6 +144,35 @@ final class AppProtocol {
         $this->info = $info;
     }
 
+    /** @var (Closure(Member, ?\OpenCCK\Domain\Project\Project): array<string, mixed>)|null */
+    private ?Closure $levelSettings = null;
+
+    /**
+     * spec: brief/client-app.md#файл-настроек — how the app looks in a chat by the settings files of its context
+     *
+     * @param Closure(Member, ?\OpenCCK\Domain\Project\Project): array<string, mixed> $settings
+     * @param Closure(int): ?\OpenCCK\Domain\Project\Project $project
+     */
+    public function useLevelSettings(Closure $settings, Closure $project): void {
+        $this->levelSettings = $settings;
+        $this->settingsProject = $project;
+    }
+
+    /** @var (Closure(int): ?\OpenCCK\Domain\Project\Project)|null */
+    private ?Closure $settingsProject = null;
+
+    /** @var (Closure(Member, string, ?int): ?string)|null */
+    private ?Closure $nextMessage = null;
+
+    /**
+     * spec: brief/client-app.md#подсказка-следующего-сообщения — what the member would likely write next in a chat
+     *
+     * @param Closure(Member, string, ?int): ?string $next the member, the chat and its project
+     */
+    public function useNextMessage(Closure $next): void {
+        $this->nextMessage = $next;
+    }
+
     private ?AppSteps $steps = null;
 
     /** spec: brief/client-app.md#подробности-шага */
@@ -463,6 +492,8 @@ final class AppProtocol {
                 'projects.get' => $this->projectGet($m, $deviceId, $p),
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
+                'chat.settings' => $this->chatSettings($m, $deviceId, $p),
+                'chat.suggest' => $this->chatSuggest($m, $deviceId, $p),
                 'chat.step' => $this->stepDetail($m, $deviceId, $p),
                 'run.steps' => $this->runSteps($m, $deviceId, $p),
                 'run.step' => $this->runStep($m, $deviceId, $p),
@@ -592,6 +623,10 @@ final class AppProtocol {
                 'share',
                 $this->projectPages !== null ? 'project' : null,
                 $this->info !== null ? 'info' : null,
+                // spec: brief/client-app.md#файл-настроек — `chat.settings`: the view of a chat by the settings files
+                $this->levelSettings !== null ? 'settings' : null,
+                // spec: brief/client-app.md#подсказка-следующего-сообщения
+                $this->nextMessage !== null ? 'suggest' : null,
                 // spec: brief/client-app.md#подробности-шага — steps in the history and what is behind them
                 $this->steps !== null ? 'steps' : null,
                 // a run read by its number, wherever it went: a link of another messenger leads to it
@@ -902,6 +937,44 @@ final class AppProtocol {
             $told['choice'] = null;
         }
         return $told;
+    }
+
+    /**
+     * The settings files of the context of a chat, merged for this member: words and switches of the view.
+     *
+     * spec: brief/client-app.md#файл-настроек
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{settings: object}
+     */
+    private function chatSettings(Member $m, int $deviceId, array $p): array {
+        $settings = $this->levelSettings;
+        $project = $this->settingsProject;
+        $info = $this->info;
+        if ($settings === null || $project === null || $info === null) {
+            throw new MethodNotFound();
+        }
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $id = $info->projectOf($m, $this->readable($m, $p, 'settings'));
+        return ['settings' => (object) $settings($m, $id === null ? null : $project($id))];
+    }
+
+    /**
+     * The next message of the member, as the model of the conversation sees it; only in their own private chat.
+     *
+     * spec: brief/client-app.md#подсказка-следующего-сообщения
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{text: ?string}
+     */
+    private function chatSuggest(Member $m, int $deviceId, array $p): array {
+        $next = $this->nextMessage ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        $chat = $this->readable($m, $p, 'suggest');
+        if (AppPlaces::parse($chat) !== null || $this->chats->kind($chat) !== \Mercurius\Messenger\ChatType::Private || !$this->chats->canWrite($m, $chat)) {
+            return ['text' => null];
+        }
+        return ['text' => $next($m, $chat, $this->info?->projectOf($m, $chat))];
     }
 
     /** Whether the member chooses the model of the chat: the permission models and writing in the chat. */

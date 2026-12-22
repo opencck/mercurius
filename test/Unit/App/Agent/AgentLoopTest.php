@@ -84,6 +84,22 @@ final class AgentLoopTest extends AsyncTestCase {
         return $request->messages;
     }
 
+    /** spec: brief/client-app.md#токены-хода — the number moves while the model writes and does not fall when it ends */
+    public function testTheTokensOfATurnGrowWhileTheModelWrites(): void {
+        $run = $this->start();
+        $tokens = new \OpenCCK\App\Agent\TurnTokens($this->calls->tokensUnder(...));
+        self::assertSame(0, $tokens->of($run));
+        $tokens->wrote($run->id, str_repeat('a', 400));
+        $tokens->wrote($run->id, str_repeat('b', 400));
+        self::assertSame(200, $tokens->of($run));
+        $loop = $this->loop(new ScriptedLlm([ScriptedLlm::text('Готово.')]));
+        $loop->useTurnTokens($tokens);
+        $final = $loop->run($run, new MemberPolicy(null, $run->limits, null, true, false), $this->agentOwner, $this->observer, new NullCancellation());
+        self::assertSame($final->tokensUsed, $tokens->of($final), 'the estimate goes when the call is recorded');
+        self::assertSame($final->tokensUsed, $this->calls->tokensUnder($run->id));
+        self::assertGreaterThan(0, $final->tokensUsed);
+    }
+
     public function testTextWrittenWithToolCallsReachesTheChat(): void {
         $this->registry->register(new FakeTool('spending'));
         $withText = ScriptedLlm::calls(new ToolCall('c1', 'spending', '{}'));

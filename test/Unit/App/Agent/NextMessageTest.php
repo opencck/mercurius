@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Agent;
+
+use Amp\PHPUnit\AsyncTestCase;
+use Mercurius\Llm\ChatRequest;
+use Mercurius\Llm\Message;
+use Mercurius\Llm\ToolCall;
+use Mercurius\Llm\Usage;
+use OpenCCK\App\Agent\NextMessage;
+use OpenCCK\App\Agent\SpendGuard;
+use OpenCCK\Domain\Agent\Run;
+use OpenCCK\Domain\Agent\RunLimits;
+use OpenCCK\Test\Support\InMemoryLlmCallRepository;
+use OpenCCK\Test\Support\InMemoryRunRepository;
+use OpenCCK\Test\Support\ScriptedLlm;
+use Psr\Log\NullLogger;
+
+use function Amp\async;
+use function Amp\delay;
+
+/** spec: brief/client-app.md#подсказка-следующего-сообщения */
+final class NextMessageTest extends AsyncTestCase {
+    private const MEMBER = 7;
+    private const CONVERSATION = 3;
+    private InMemoryLlmCallRepository $calls;
+    private ScriptedLlm $llm;
+    private NextMessage $next;
+    private Run $run;
+    private float $now = 1000.0;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->calls = new InMemoryLlmCallRepository();
+        $this->llm = new ScriptedLlm();
+        $this->next = new NextMessage($this->llm, $this->calls, new SpendGuard($this->calls, 0.0, 0.0, new NullLogger()), new NullLogger(), fn(): float => $this->now);
+        $run = (new InMemoryRunRepository())->start(self::CONVERSATION, self::MEMBER, 'test/model', new RunLimits(30, 100_000, 900, 120));
+        self::assertNotNull($run);
+        $this->run = $run;
+    }
+
+    private function answered(?Usage $usage = null, float $cap = 0.0): void {
+        $this->next->answered($this->run, new ChatRequest('test/model', [Message::system('s'), Message::user('Собери отчёт')], maxTokens: 4000), 'Собрал. Отправить его команде?', $usage ?? new Usage(100, 10), $cap);
+    }
+
+    private function suggest(): ?string {
+        return $this->next->suggest(self::MEMBER, self::CONVERSATION);
+    }
+
+    public function testItIsAskedOnTheSameMessagesOnceForAnAnswer(): void {
+        self::assertNull($this->suggest(), 'no answer yet');
+        $this->llm = new ScriptedLlm([ScriptedLlm::text("«Да, отправь»\n")]);
+        $this->next = new NextMessage($this->llm, $this->calls, null, new NullLogger(), fn(): float => $this->now);
+        $this->answered();
+        self::assertSame('Да, отправь', $this->suggest());
+        self::assertSame('Да, отправь', $this->suggest(), 'another window takes the same');
+        self::assertCount(1, $this->llm->requests);
+        self::assertSame(['s', 'Собери отчёт', 'Собрал. Отправить его команде?'], array_map(static fn(Message $m): string => $m->content, array_slice($this->llm->requests[0]->messages, 0, 3)));
+        self::assertSame(NextMessage::PURPOSE, $this->calls->calls[0]->purpose ?? null);
+        self::assertSame(self::CONVERSATION, $this->calls->calls[0]->conversationId ?? null, 'the spend of the member');
+    }
+
+    public function testItIsNotAskedForAnotherMemberALateAnswerOrAColdCache(): void {
+        $this->answered();
+        self::assertNull($this->next->suggest(8, self::CONVERSATION));
+        $this->now += 241.0;
+        self::assertNull($this->suggest());
+        $this->answered(new Usage(50_000, 10));
+        self::assertNull($this->suggest(), 'nothing of a long prompt is in the cache');
+        $this->answered(new Usage(1000, 10, cacheReadTokens: 49_000));
+        self::assertSame('готово', $this->suggest());
+        self::assertCount(1, $this->llm->requests);
+    }
+
+    public function testACapOfTheMemberStopsIt(): void {
+        $this->calls->spentBy = [self::MEMBER => 2.0];
+        $this->answered(cap: 1.0);
+        self::assertNull($this->suggest());
+        self::assertSame([], $this->llm->requests);
+    }
+
+    public function testANewTurnCancelsItAndForgetsTheAnswer(): void {
+        $this->llm->delay = 5.0;
+        $this->answered();
+        $asked = async($this->suggest(...));
+        delay(0.01);
+        $this->next->began(self::CONVERSATION);
+        self::assertNull($asked->await());
+        self::assertNull($this->suggest());
+    }
+
+    public function testAnAnswerThatIsNoLineOfAPersonIsDropped(): void {
+        self::assertNull(NextMessage::clean('NONE'));
+        self::assertNull(NextMessage::clean(" \n"));
+        self::assertNull(NextMessage::clean(str_repeat('a', NextMessage::LENGTH + 1)), 'a tail a person would not see');
+        self::assertSame('ab c', NextMessage::clean("a\u{202E}b\nc"));
+        $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c', 'run_command', '{}'))]);
+        $this->next = new NextMessage($llm, $this->calls, null, new NullLogger(), fn(): float => $this->now);
+        $this->answered();
+        self::assertNull($this->suggest(), 'a call of a tool is not run');
+    }
+
+    public function testAnHourGivesNoMoreThanSixty(): void {
+        for ($i = 0; $i < 60; $i++) {
+            $this->answered();
+            self::assertNotNull($this->suggest());
+        }
+        $this->answered();
+        self::assertNull($this->suggest());
+    }
+}

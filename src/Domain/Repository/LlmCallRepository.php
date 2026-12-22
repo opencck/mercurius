@@ -21,4 +21,12 @@ interface LlmCallRepository {
      * @return array{model: string, tokens: int}|null
      */
     public function lastPrompt(int $conversationId): ?array;
+
+    /**
+     * The tokens the recorded calls of a run and of every run below it took, as the budget weighs them
+     * (AgentLoop::budgetTokens): a subagent that goes on counts too.
+     *
+     * spec: brief/client-app.md#токены-хода
+     */
+    public function tokensUnder(int $runId): int;
 }

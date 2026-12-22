@@ -28,4 +28,27 @@ final class PostgresLlmCallLastPromptTest extends AsyncTestCase {
         self::assertSame(['model' => 'a/one', 'tokens' => 1050], $calls->lastPrompt($conversation));
         $db->close();
     }
+
+    /** spec: brief/client-app.md#токены-хода — a subagent that goes on is counted, another run is not */
+    public function testTheTokensOfARunAndOfTheRunsBelowIt(): void {
+        $db = TestDatabase::connect();
+        [$member, $conversation] = TestDatabase::conversation($db, 'under-' . bin2hex(random_bytes(4)));
+        [, $inner] = TestDatabase::conversation($db, 'inner-' . bin2hex(random_bytes(4)));
+        [, $other] = TestDatabase::conversation($db, 'other-' . bin2hex(random_bytes(4)));
+        $runs = new \OpenCCK\Infrastructure\Repository\PostgresRunRepository($db);
+        $limits = new \OpenCCK\Domain\Agent\RunLimits(30, 100_000, 900, 120);
+        $top = $runs->start($conversation, $member, 'a/one', $limits);
+        self::assertNotNull($top);
+        $child = $runs->start($inner, $member, 'a/one', $limits, $top->id);
+        $stranger = $runs->start($other, $member, 'a/one', $limits);
+        self::assertNotNull($child);
+        self::assertNotNull($stranger);
+        $calls = new PostgresLlmCallRepository($db);
+        self::assertSame(0, $calls->tokensUnder($top->id));
+        $calls->record(new LlmCall($conversation, 'agent', 'a/one', null, null, 100, 10, 905, 50, 0, null, 5, $top->id));
+        $calls->record(new LlmCall($inner, 'agent', 'a/one', null, null, 1000, 20, 0, 0, 0, null, 5, $child->id));
+        $calls->record(new LlmCall($other, 'agent', 'a/one', null, null, 7000, 20, 0, 0, 0, null, 5, $stranger->id));
+        self::assertSame(100 + 10 + 50 + 91 + 1020, $calls->tokensUnder($top->id));
+        $db->close();
+    }
 }

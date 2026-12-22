@@ -87,7 +87,7 @@
    агент будет ошибаться в обычной работе, и это решение записывается в `BRIEF.md`.
 2. **Опиши возможность разделом справки о себе** (`self_info`). Есть подходящий раздел (`network`, `channels`, `commands`, `tools`,
    `modules`, `limits`, `skills`, `projects`, `browser`, `models`, `mail`, `memory`, `permissions`, `jobs`, `work`, `proxy`,
-   `mcp`, `secrets`, `ssh_keys`, `daemons`, `machines`, `resources`, `self_improvement`, `version`) — дополни его текст в `packages/i18n` (`self.<раздел>`); нет —
+   `mcp`, `settings_file`, `secrets`, `ssh_keys`, `daemons`, `machines`, `resources`, `self_improvement`, `version`) — дополни его текст в `packages/i18n` (`self.<раздел>`); нет —
    добавь раздел в `bootstrap/11-http.php` (список разделов `self_info`; замыкание, считающее сведения в момент вызова) и его строку `self.topic.<раздел>`.
 3. **Изменчивое — из кода, постоянное — из текстов.** Адреса, состояние сервисов, права собеседника, версии
    вычисляются при вызове; секреты (токены, ключи) в ответ не попадают — только где они лежат.

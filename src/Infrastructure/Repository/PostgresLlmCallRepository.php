@@ -41,6 +41,20 @@ final class PostgresLlmCallRepository implements LlmCallRepository, SpendReposit
         return is_string($model) && is_int($tokens) ? ['model' => $model, 'tokens' => $tokens] : null;
     }
 
+    public function tokensUnder(int $runId): int {
+        $row = $this->db->execute(
+            'WITH RECURSIVE tree AS (
+                 SELECT id FROM runs WHERE id = ?
+                 UNION SELECT r.id FROM runs r JOIN tree t ON r.parent_run_id = t.id
+             )
+             SELECT coalesce(sum(c.input_tokens + c.cache_write_tokens + c.output_tokens + (c.cache_read_tokens + 9) / 10), 0)::bigint AS tokens
+             FROM llm_calls c JOIN tree t ON c.run_id = t.id',
+            [$runId],
+        )->fetchRow();
+        $tokens = $row['tokens'] ?? 0;
+        return is_int($tokens) ? $tokens : 0;
+    }
+
     public function spentBy(int $memberId, DateTimeImmutable $since): float {
         $row = $this->db->execute(
             'SELECT coalesce(sum(c.cost_usd), 0)::float8 AS spent FROM llm_calls c JOIN conversations v ON v.id = c.conversation_id

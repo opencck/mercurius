@@ -39,6 +39,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\App\Agent\ApprovalService $approvals
  * @var OpenCCK\App\Agent\AgentLoop $loop
+ * @var OpenCCK\App\Agent\TurnTokens $turnTokens
+ * @var OpenCCK\App\Agent\NextMessage $nextMessage
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
  * @var OpenCCK\App\Service\EffortCommands $effortCommands
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
@@ -358,6 +360,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/members.md#свои-роли — the role and its permissions of the one the agent talks to
     'limits' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.limits') . "\n" . \OpenCCK\App\Service\RoleCatalog::ofMember($c->member->role) . "\n" . ($c->policy === null ? '—' : json_encode($c->policy->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
     'skills' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.skills'),
+    // spec: brief/client-app.md#файл-настроек — the levels and the keys, on demand
+    'settings_file' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.settings_file'),
     'self_improvement' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.self_improvement'),
     // spec: brief/members.md#доступ-к-проектам-и-передача — how projects are shared and handed over, on demand
     // spec: brief/channels.md#поток-проекта-в-нескольких-местах — what a project with several places gets in each
@@ -876,8 +880,43 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
     $modelRouter->window(...),
     $appChatModel = new \OpenCCK\App\Api\AppChatModel($chatModels, $chatChoices),
     $appChatContext = new \OpenCCK\App\Api\AppChatContext($conversationPlaces, $conversations, $appChatRepository, $projectRepository),
-    static fn(int $conversation): ?int => $runs->active($conversation)?->tokensUsed,
+    // spec: brief/client-app.md#токены-хода
+    static function (int $conversation) use ($runs, $turnTokens, $logger): ?int {
+        $run = $runs->active($conversation);
+        if ($run === null) {
+            return null;
+        }
+        try {
+            return $turnTokens->of($run);
+        } catch (\Throwable $e) {
+            $logger->warning('The tokens of a turn are not known', ['error' => $e::class]);
+            return $run->tokensUsed;
+        }
+    },
 ));
+// spec: brief/client-app.md#файл-настроек — the settings files of the context of a chat
+$levelSettings = new \OpenCCK\App\Service\LevelSettings(
+    $sandbox,
+    static function (int $id) use ($members, $policies, $agentOwnerDirectory): ?\OpenCCK\Domain\Agent\SandboxLimits {
+        $member = $id === \OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::AGENT_OWNERS_AREA ? $agentOwnerDirectory->member() : $members->find($id);
+        return $member === null ? null : $policies->forMember($member)->sandbox;
+    },
+    static fn(): ?int => $agentOwnerDirectory->member()?->id,
+    static fn(\OpenCCK\Domain\Entity\Member $m, ?\OpenCCK\Domain\Project\Project $project): array => $machineRepository->inContext($m->id, $project?->id),
+    $machineHub,
+    static fn(\OpenCCK\Domain\Project\Project $project, \OpenCCK\Domain\Entity\Member $m): bool => $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id)) !== null,
+    $logger,
+    static fn(): float => microtime(true),
+);
+$appProtocol->useLevelSettings($levelSettings->of(...), $projectRepository->find(...));
+// spec: brief/client-app.md#подсказка-следующего-сообщения
+$appProtocol->useNextMessage(static function (\OpenCCK\Domain\Entity\Member $m, string $chat, ?int $project) use ($levelSettings, $projectRepository, $conversations, $nextMessage): ?string {
+    if (($levelSettings->of($m, $project === null ? null : $projectRepository->find($project))['promptSuggestionEnabled'] ?? true) === false) {
+        return null;
+    }
+    $conversation = $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat);
+    return $conversation === null ? null : $nextMessage->suggest($m->id, $conversation);
+});
 $appProtocol->useSteps($appSteps);
 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — chat.contexts and chat.context: what /context does
 $appProtocol->useChatContext($appChatContext);

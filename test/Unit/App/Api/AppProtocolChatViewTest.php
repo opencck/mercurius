@@ -164,6 +164,38 @@ final class AppProtocolChatViewTest extends TestCase {
         self::assertSame('project:' . $site->id, $this->result($this->roman, 'chat.contexts', ['chat' => $own])['current'] ?? null);
     }
 
+    /** spec: brief/client-app.md#файл-настроек */
+    public function testTheSettingsOfAChatComeFromItsContext(): void {
+        $private = 'ws:p' . $this->roman->id;
+        self::assertNotContains('settings', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
+        $this->protocol->useLevelSettings(
+            static fn(Member $m, ?Project $project): array => ['prefersReducedMotion' => $project !== null],
+            fn(int $id): ?Project => $this->projects->find($id),
+        );
+        self::assertContains('settings', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
+        self::assertEquals((object) ['prefersReducedMotion' => false], $this->result($this->roman, 'chat.settings', ['chat' => $private])['settings'] ?? null);
+        $shared = $this->create($this->roman, 'shared', $this->project->id);
+        self::assertEquals((object) ['prefersReducedMotion' => true], $this->result($this->vera, 'chat.settings', ['chat' => $shared])['settings'] ?? null);
+        self::assertNotSame(0, $this->refusal($this->vera, 'chat.settings', ['chat' => $private]), 'the chat of another member is not read');
+    }
+
+    /** spec: brief/client-app.md#подсказка-следующего-сообщения */
+    public function testTheNextMessageIsSuggestedOnlyInOnesPrivateChat(): void {
+        /** @var \ArrayObject<int, array{int, string, ?int}> $asked */
+        $asked = new \ArrayObject();
+        $this->protocol->useNextMessage(static function (Member $m, string $chat, ?int $project) use ($asked): string {
+            $asked->append([$m->id, $chat, $project]);
+            return 'Да, продолжай';
+        });
+        self::assertContains('suggest', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
+        $private = 'ws:p' . $this->roman->id;
+        self::assertSame(['text' => 'Да, продолжай'], $this->result($this->roman, 'chat.suggest', ['chat' => $private]));
+        $shared = $this->create($this->roman, 'shared', $this->project->id);
+        self::assertSame(['text' => null], $this->result($this->roman, 'chat.suggest', ['chat' => $shared]));
+        self::assertNotSame(0, $this->refusal($this->vera, 'chat.suggest', ['chat' => $private]));
+        self::assertSame([[$this->roman->id, $private, null]], $asked->getArrayCopy());
+    }
+
     /** @return array<array-key, mixed> */
     private function result(Member $m, string $method, mixed $params = [], int $device = 1): array {
         $result = $this->protocol->call($m, $device, $method, $params);

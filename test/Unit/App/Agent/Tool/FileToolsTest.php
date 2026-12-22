@@ -85,6 +85,17 @@ final class FileToolsTest extends TestCase {
         self::assertSame([[7, '.mcp.json']], $changed->getArrayCopy(), 'its context reads it at once');
     }
 
+    /** spec: brief/client-app.md#файл-настроек — what nobody would read is refused with the keys there are */
+    public function testAWrittenSettingsFileIsChecked(): void {
+        $write = new WriteFileTool($this->sandbox);
+        $wrong = $write->execute(['path' => '.mercurius/settings.json', 'content' => '{"spinner": ["A"]}'], self::context());
+        self::assertTrue($wrong->isError);
+        self::assertStringContainsString('spinnerVerbs', $wrong->content);
+        self::assertTrue($write->execute(['path' => 'projects/3/.mercurius/settings.json', 'content' => '{'], self::context())->isError);
+        self::assertFalse($write->execute(['path' => '.mercurius/settings.json', 'content' => '{"prefersReducedMotion": true}'], self::context())->isError);
+        self::assertFalse($write->execute(['path' => 'app/settings.json', 'content' => 'any'], self::context())->isError, 'a settings.json of another program is not ours');
+    }
+
     /** spec: brief/agent-loop.md#раскладка-каталогов — the root is the owners' area: for owners only */
     public function testAnAgentOwnerWorksInTheAgentOwnersAreaAndAMemberMayNot(): void {
         /** @var \ArrayObject<int, array{int, string}> $changed */

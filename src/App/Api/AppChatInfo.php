@@ -66,6 +66,11 @@ final class AppChatInfo {
         return $this->told($m, $chat) + ($this->chatContext === null ? [] : ['conversationContext' => $this->chatContext->current($m, $chat)]) + $this->turn($m, $chat);
     }
 
+    /** The project whose context a chat of the member works in; null — none. */
+    public function projectOf(Member $m, string $chat): ?int {
+        return $this->told($m, $chat)['project'];
+    }
+
     /**
      * The tokens of the turn that goes on: the spend, so told to who sees the spend.
      *
