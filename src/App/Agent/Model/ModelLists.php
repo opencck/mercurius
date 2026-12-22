@@ -37,7 +37,10 @@ final class ModelLists {
         'video' => 'MEDIA_VIDEO_MODELS',
         'film' => 'MEDIA_VIDEO_GEN_MODELS',
         'sleep' => 'MEMORY_SLEEP_MODELS',
+        self::SUGGEST => 'LLM_SUGGEST_MODELS',
     ];
+    /** the text models of the next message suggestion, spec: brief/models.md#модели-подсказки */
+    public const SUGGEST = 'suggest';
 
     /** the setting of the fallback text models */
     public const FALLBACK = 'LLM_FALLBACK_MODELS';

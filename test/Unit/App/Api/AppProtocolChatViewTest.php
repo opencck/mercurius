@@ -164,6 +164,26 @@ final class AppProtocolChatViewTest extends TestCase {
         self::assertSame('project:' . $site->id, $this->result($this->roman, 'chat.contexts', ['chat' => $own])['current'] ?? null);
     }
 
+    /** spec: brief/agent-loop.md#место-карточки */
+    public function testACardIsPressedInThePrivateChatItCameTo(): void {
+        /** @var list<\Mercurius\Messenger\IncomingCallback> $presses */
+        $presses = [];
+        self::assertNotContains('press', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
+        $this->protocol->usePresses(static function (\Mercurius\Messenger\IncomingCallback $c) use (&$presses): void {
+            $presses[] = $c;
+        });
+        self::assertContains('press', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
+        $mine = $this->create($this->roman, 'private', null);
+        $press = ['chat' => $mine, 'message' => 'm1', 'data' => 'ap:7:a'];
+        self::assertSame(['pressed' => true], $this->result($this->roman, 'chat.press', $press));
+        self::assertSame([$mine, 'p' . $this->roman->id, 'm1', 'ap:7:a'], [$presses[0]->chatId, $presses[0]->userId, $presses[0]->messageId, $presses[0]->data]);
+        self::assertNotSame(0, $this->refusal($this->vera, 'chat.press', $press), 'the chat of another member');
+        $shared = $this->create($this->roman, 'shared', $this->project->id);
+        self::assertNotSame(0, $this->refusal($this->roman, 'chat.press', ['chat' => $shared] + $press), 'others read a shared chat: no card is there');
+        self::assertNotSame(0, $this->refusal($this->roman, 'chat.press', ['data' => str_repeat('x', 300)] + $press));
+        self::assertCount(1, $presses);
+    }
+
     /** spec: brief/client-app.md#файл-настроек */
     public function testTheSettingsOfAChatComeFromItsContext(): void {
         $private = 'ws:p' . $this->roman->id;
@@ -200,19 +220,21 @@ final class AppProtocolChatViewTest extends TestCase {
 
     /** spec: brief/client-app.md#подсказка-следующего-сообщения */
     public function testTheNextMessageIsSuggestedOnlyInOnesPrivateChat(): void {
-        /** @var \ArrayObject<int, array{int, string, ?int}> $asked */
+        /** @var \ArrayObject<int, array{int, string, ?int, ?string}> $asked */
         $asked = new \ArrayObject();
-        $this->protocol->useNextMessage(static function (Member $m, string $chat, ?int $project) use ($asked): string {
-            $asked->append([$m->id, $chat, $project]);
+        $this->protocol->useNextMessage(static function (Member $m, string $chat, ?int $project, ?string $model) use ($asked): string {
+            $asked->append([$m->id, $chat, $project, $model]);
             return 'Да, продолжай';
-        });
+        }, static fn(Member $m): array => ['author/a']);
         self::assertContains('suggest', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
         $private = 'ws:p' . $this->roman->id;
+        self::assertSame(['models' => ['author/a']], $this->result($this->roman, 'suggest.models'));
         self::assertSame(['text' => 'Да, продолжай'], $this->result($this->roman, 'chat.suggest', ['chat' => $private]));
+        $this->result($this->roman, 'chat.suggest', ['chat' => $private, 'model' => 'author/a']);
         $shared = $this->create($this->roman, 'shared', $this->project->id);
         self::assertSame(['text' => null], $this->result($this->roman, 'chat.suggest', ['chat' => $shared]));
         self::assertNotSame(0, $this->refusal($this->vera, 'chat.suggest', ['chat' => $private]));
-        self::assertSame([[$this->roman->id, $private, null]], $asked->getArrayCopy());
+        self::assertSame([[$this->roman->id, $private, null, null], [$this->roman->id, $private, null, 'author/a']], $asked->getArrayCopy());
     }
 
     /** @return array<array-key, mixed> */

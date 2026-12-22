@@ -478,7 +478,7 @@ final class AgentLoop {
         $this->saveAnswer($state, $text);
         // an answer stitched from parts is not what the last request led to
         if ($state->lastRequest !== null && $state->lastUsage !== null && $text === $response->text && !$alone && !$silent) {
-            $this->nextMessage?->answered($state->run, $state->lastRequest, $text, $state->lastUsage, $state->policy->dailySpendUsd);
+            $this->nextMessage?->answered($state->run, $state->lastRequest, $text, $state->policy->dailySpendUsd);
         }
         return PhaseVerdict::stop(StopReason::Answered);
     }

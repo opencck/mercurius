@@ -263,6 +263,29 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame([], $this->lists->fallback(), 'the fallback category may be emptied');
     }
 
+    /** spec: brief/models.md#модели-подсказки */
+    public function testTheOwnerNamesTheModelsOfSuggestionsAndAMemberChoosesAmongThem(): void {
+        $texts = new \OpenCCK\App\Agent\Model\ChatModels(new \OpenCCK\Test\Support\InMemoryChatModelRepository(), $this->lists, new \OpenCCK\Test\Support\InMemoryConversationRepository(), static fn(): string => 'openrouter:author/a');
+        $models = new \OpenCCK\App\Agent\Model\SuggestModels($this->lists, $texts, static fn(\OpenCCK\Domain\Agent\ModelRef $m): bool => $m->provider === 'openrouter');
+        $guest = new Member(9, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::reader(), 'Гость');
+        self::assertSame(['openrouter:author/a'], $models->of($this->agentOwner), 'the text models while the list is empty');
+        self::assertSame([], $models->of($guest), 'no right to models');
+
+        $said = $this->editor->change($this->agentOwner, 'suggest', 'set', ['author/notools', 'author/b']);
+
+        self::assertSame(sprintf(t('settings.saved_live'), 'LLM_SUGGEST_MODELS'), $said);
+        self::assertSame(['openrouter:author/notools', 'openrouter:author/b'], $models->of($guest), 'the list is for everyone, and tools are not needed');
+        self::assertSame('openrouter:author/b', $models->chosen($guest, 'openrouter:author/b'));
+        self::assertNull($models->chosen($guest, 'openrouter:author/a'));
+        try {
+            $this->editor->change($this->agentOwner, 'suggest', 'add', ['author/nosuch']);
+            self::fail('a model the catalog has not');
+        } catch (DomainException) {
+        }
+        $this->editor->change($this->agentOwner, 'suggest', 'set', []);
+        self::assertSame([], $this->lists->other('suggest'));
+    }
+
     /** spec: brief/models.md#списки-категорий-в-клиентском-приложении — a model moves one place up; the lists as data */
     public function testAModelMovesUpAndTheListsAreGivenAsData(): void {
         $this->editor->change($this->agentOwner, 'main', 'set', ['author/a', 'author/b', 'author/c']);

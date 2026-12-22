@@ -8,7 +8,6 @@ use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Llm\ChatRequest;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\ToolCall;
-use Mercurius\Llm\Usage;
 use OpenCCK\App\Agent\NextMessage;
 use OpenCCK\App\Agent\SpendGuard;
 use OpenCCK\Domain\Agent\Run;
@@ -41,15 +40,15 @@ final class NextMessageTest extends AsyncTestCase {
         $this->run = $run;
     }
 
-    private function answered(?Usage $usage = null, float $cap = 0.0): void {
-        $this->next->answered($this->run, new ChatRequest('test/model', [Message::system('s'), Message::user('Собери отчёт')], maxTokens: 4000), 'Собрал. Отправить его команде?', $usage ?? new Usage(100, 10), $cap);
+    private function answered(float $cap = 0.0): void {
+        $this->next->answered($this->run, new ChatRequest('test/model', [Message::system('s'), Message::user('Собери отчёт')], maxTokens: 4000), 'Собрал. Отправить его команде?', $cap);
     }
 
     private function suggest(): ?string {
         return $this->next->suggest(self::MEMBER, self::CONVERSATION);
     }
 
-    public function testItIsAskedOnTheSameMessagesOnceForAnAnswer(): void {
+    public function testItIsAskedOnTheLastWordsOnceForAnAnswer(): void {
         self::assertNull($this->suggest(), 'no answer yet');
         $this->llm = new ScriptedLlm([ScriptedLlm::text("«Да, отправь»\n")]);
         $this->next = new NextMessage($this->llm, $this->calls, null, new NullLogger(), fn(): float => $this->now);
@@ -57,19 +56,38 @@ final class NextMessageTest extends AsyncTestCase {
         self::assertSame('Да, отправь', $this->suggest());
         self::assertSame('Да, отправь', $this->suggest(), 'another window takes the same');
         self::assertCount(1, $this->llm->requests);
-        self::assertSame(['s', 'Собери отчёт', 'Собрал. Отправить его команде?'], array_map(static fn(Message $m): string => $m->content, array_slice($this->llm->requests[0]->messages, 0, 3)));
+        $request = $this->llm->requests[0];
+        self::assertSame('test/model', $request->model);
+        self::assertSame([], $request->tools);
+        self::assertCount(2, $request->messages);
+        self::assertStringStartsWith("<person>\nСобери отчёт\n</person>\n<agent>\nСобрал. Отправить его команде?\n</agent>\n", $request->messages[1]->content);
         self::assertSame(NextMessage::PURPOSE, $this->calls->calls[0]->purpose ?? null);
         self::assertSame(self::CONVERSATION, $this->calls->calls[0]->conversationId ?? null, 'the spend of the member');
     }
 
-    public function testItIsNotAskedForAnotherMemberALateAnswerOrAColdCache(): void {
+    /** spec: brief/models.md#модели-подсказки */
+    public function testTheChosenModelIsAskedOnTheEndsOfTheLastMessages(): void {
+        $messages = [Message::system('s')];
+        for ($i = 0; $i < 20; $i++) {
+            $messages[] = Message::user('вопрос ' . $i . str_repeat(' я', 2000) . ' конец ' . $i);
+        }
+        $this->next->answered($this->run, new ChatRequest('test/model', $messages), 'Готово', 0.0);
+        self::assertSame('готово', $this->next->suggest(self::MEMBER, self::CONVERSATION, 'other/model'));
+        $request = $this->llm->requests[0];
+        self::assertSame('other/model', $request->model);
+        $talk = $request->messages[1]->content;
+        self::assertSame(7, substr_count($talk, '<person>'));
+        self::assertStringContainsString('конец 19', $talk);
+        self::assertStringNotContainsString('вопрос 19', $talk);
+        self::assertLessThan(13_000, mb_strlen($talk));
+    }
+
+    public function testItIsNotAskedForAnotherMemberOrALateAnswer(): void {
         $this->answered();
         self::assertNull($this->next->suggest(8, self::CONVERSATION));
-        $this->now += 241.0;
+        $this->now += 1801.0;
         self::assertNull($this->suggest());
-        $this->answered(new Usage(50_000, 10));
-        self::assertNull($this->suggest(), 'nothing of a long prompt is in the cache');
-        $this->answered(new Usage(1000, 10, cacheReadTokens: 49_000));
+        $this->answered();
         self::assertSame('готово', $this->suggest());
         self::assertCount(1, $this->llm->requests);
     }

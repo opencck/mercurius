@@ -14,7 +14,7 @@ use Closure;
 use Mercurius\Llm\ChatRequest;
 use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\Message;
-use Mercurius\Llm\Usage;
+use Mercurius\Llm\MessageRole;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Agent\Run;
@@ -26,9 +26,9 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * What the person would likely write next: a short call of the model of the conversation right after its answer, on
- * the same messages, so the provider reads them from its prompt cache. Asked for by the client app when its input is
- * empty and in sight; never sent by itself. The last request of a turn is kept in memory for a few minutes only.
+ * What the person would likely write next: a short request on the last words of the conversation, by the model of the
+ * chat or the one the person chose for it. Asked for by the client app when its input is empty and in sight; never
+ * sent by itself. The last words of a turn are kept in memory for a while only.
  *
  * Hermes has nothing of the kind; the conditions are those Claude Code documents for its prompt suggestions.
  *
@@ -38,17 +38,18 @@ final class NextMessage {
     public const PURPOSE = 'suggestion';
     /** characters of a suggestion; a longer one is no message a person would accept unread */
     public const LENGTH = 200;
-    /** conversations whose last request is kept, and for how long: the prompt cache of a provider lives five minutes */
-    private const KEEP = 20;
-    private const TTL = 240.0;
-    /** a prompt up to so many tokens is asked again even when nothing of it was in the cache */
-    private const COLD_TOKENS = 8000;
+    /** conversations whose last words are kept, and for how long */
+    private const KEEP = 50;
+    private const TTL = 1800.0;
+    /** how much of a conversation is shown: its last messages, the end of each */
+    private const MESSAGES = 8;
+    private const MESSAGE_CHARS = 1500;
     /** room for a model that thinks before a line */
-    private const MAX_TOKENS = 600;
+    private const MAX_TOKENS = 2000;
     private const TIMEOUT = 30.0;
     private const PER_HOUR = 60;
 
-    /** @var array<int, array{run: Run, request: ChatRequest, usage: Usage, at: float, cap: float, asked: ?Future<?string>, stop: DeferredCancellation}> conversation => its last answer */
+    /** @var array<int, array{run: Run, model: string, talk: string, at: float, cap: float, asked: ?Future<?string>, stop: DeferredCancellation}> conversation => its last answer */
     private array $last = [];
     /** @var array<int, list<float>> member => when they were given one */
     private array $given = [];
@@ -72,7 +73,7 @@ final class NextMessage {
     }
 
     /** A turn ended with an answer. @param float $cap USD a day of the member may cost */
-    public function answered(Run $run, ChatRequest $request, string $answer, Usage $usage, float $cap): void {
+    public function answered(Run $run, ChatRequest $request, string $answer, float $cap): void {
         if ($run->parentRunId !== null || trim($answer) === '') {
             return;
         }
@@ -83,8 +84,8 @@ final class NextMessage {
         }
         $this->last[$run->conversationId] = [
             'run' => $run,
-            'request' => $request->withAddedMessages(Message::assistant($answer)),
-            'usage' => $usage,
+            'model' => $request->model,
+            'talk' => self::talk([...$request->messages, Message::assistant($answer)]),
             'at' => ($this->clock)(),
             'cap' => $cap,
             'asked' => null,
@@ -92,8 +93,12 @@ final class NextMessage {
         ];
     }
 
-    /** The suggestion for a conversation of a member; null — there is none to give now. */
-    public function suggest(int $member, int $conversation): ?string {
+    /**
+     * The suggestion for a conversation of a member; null — there is none to give now.
+     *
+     * @param ?string $model the model the member chose for suggestions; null — the one that answered
+     */
+    public function suggest(int $member, int $conversation, ?string $model = null): ?string {
         $last = $this->last[$conversation] ?? null;
         if ($last === null || $last['run']->memberId !== $member) {
             return null;
@@ -104,28 +109,44 @@ final class NextMessage {
         }
         $now = ($this->clock)();
         $given = array_values(array_filter($this->given[$member] ?? [], static fn(float $at): bool => $now - $at < 3600.0));
-        if ($now - $last['at'] > self::TTL || !self::warm($last['usage']) || count($given) >= self::PER_HOUR || $this->spend?->exceeded($member, $last['cap']) !== null) {
+        if ($now - $last['at'] > self::TTL || count($given) >= self::PER_HOUR || $this->spend?->exceeded($member, $last['cap']) !== null) {
             return null;
         }
         /** @var DeferredFuture<?string> $done */
         $done = new DeferredFuture();
         $this->last[$conversation]['asked'] = $done->getFuture();
         $this->given[$member] = [...$given, $now];
-        $text = $this->ask($last['run'], $last['request'], $last['stop']->getCancellation());
+        $text = $this->ask($last['run'], $model ?? $last['model'], $last['talk'], $last['stop']->getCancellation());
         $done->complete($text);
         return $text;
     }
 
-    /** Whether the provider reads the messages from its cache, or there is too little of them to matter. */
-    private static function warm(Usage $usage): bool {
-        $prompt = $usage->promptTokens();
-        return $prompt <= self::COLD_TOKENS || ($usage->cacheReadTokens + $usage->cacheWriteTokens) * 2 >= $prompt;
+    /**
+     * The last words of a conversation, without the tools and the system prompt: a guess of one line needs no more.
+     *
+     * @param list<Message> $messages
+     */
+    private static function talk(array $messages): string {
+        $said = '';
+        $count = 0;
+        foreach (array_reverse($messages) as $message) {
+            $text = trim($message->content);
+            if ($text === '' || !in_array($message->role, [MessageRole::User, MessageRole::Assistant], true)) {
+                continue;
+            }
+            $by = $message->role === MessageRole::User ? 'person' : 'agent';
+            $cut = mb_strlen($text) > self::MESSAGE_CHARS ? '…' . mb_substr($text, -self::MESSAGE_CHARS) : $text;
+            $said = "<$by>\n$cut\n</$by>\n" . $said;
+            if (++$count >= self::MESSAGES) {
+                break;
+            }
+        }
+        return trim($said);
     }
 
-    private function ask(Run $run, ChatRequest $request, Cancellation $stop): ?string {
+    private function ask(Run $run, string $model, string $talk, Cancellation $stop): ?string {
         $started = ($this->clock)();
-        // the tools stay as they were: without them the messages are another prompt to the cache; a call is not run
-        $request = $request->withAddedMessages(Message::user(t('agent.next_message.ask')))->withMaxTokens(self::MAX_TOKENS);
+        $request = new ChatRequest($model, [Message::system(t('agent.next_message.system')), Message::user($talk . "\n\n" . t('agent.next_message.ask'))], [], self::MAX_TOKENS, reasoningEffort: 'low');
         try {
             $response = $this->llm->complete($request, new CompositeCancellation($stop, new TimeoutCancellation(self::TIMEOUT)));
         } catch (Throwable $e) {

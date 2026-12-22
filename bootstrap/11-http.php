@@ -912,14 +912,20 @@ $levelSettings = new \OpenCCK\App\Service\LevelSettings(
 );
 $appProtocol->useLevelSettings($levelSettings->of(...), $projectRepository->find(...));
 // spec: brief/client-app.md#подсказка-следующего-сообщения
-$appProtocol->useNextMessage(static function (\OpenCCK\Domain\Entity\Member $m, string $chat, ?int $project) use ($levelSettings, $projectRepository, $conversations, $nextMessage): ?string {
+// spec: brief/models.md#модели-подсказки — a choice that left the list gives way to the model of the chat
+$suggestModels = new \OpenCCK\App\Agent\Model\SuggestModels($modelLists, $chatModels, static fn(\OpenCCK\Domain\Agent\ModelRef $model): bool => in_array($model->provider, $modelRoles->known(), true));
+$appProtocol->useNextMessage(static function (\OpenCCK\Domain\Entity\Member $m, string $chat, ?int $project, ?string $model) use ($suggestModels, $levelSettings, $projectRepository, $conversations, $nextMessage): ?string {
     if (($levelSettings->of($m, $project === null ? null : $projectRepository->find($project))['promptSuggestionEnabled'] ?? true) === false) {
         return null;
     }
     $conversation = $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat);
-    return $conversation === null ? null : $nextMessage->suggest($m->id, $conversation);
-});
+    return $conversation === null ? null : $nextMessage->suggest($m->id, $conversation, $suggestModels->chosen($m, $model));
+}, $suggestModels->of(...));
 $appProtocol->useSteps($appSteps);
+// spec: brief/agent-loop.md#место-карточки
+$appProtocol->usePresses(static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
+    $dispatcher->dispatchCallback($c);
+});
 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — chat.contexts and chat.context: what /context does
 $appProtocol->useChatContext($appChatContext);
 // spec: brief/models.md#модель-чата — chat.models and chat.model: an owner of the agent picks the model of a chat

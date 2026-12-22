@@ -161,16 +161,32 @@ final class AppProtocol {
     /** @var (Closure(int): ?\OpenCCK\Domain\Project\Project)|null */
     private ?Closure $settingsProject = null;
 
-    /** @var (Closure(Member, string, ?int): ?string)|null */
+    /** @var (Closure(\Mercurius\Messenger\IncomingCallback): mixed)|null */
+    private ?Closure $presses = null;
+
+    /**
+     * spec: brief/agent-loop.md#место-карточки — a card in a private chat of the app is pressed in that chat
+     *
+     * @param Closure(\Mercurius\Messenger\IncomingCallback): mixed $presses where a press goes
+     */
+    public function usePresses(Closure $presses): void {
+        $this->presses = $presses;
+    }
+
+    /** @var (Closure(Member, string, ?int, ?string): ?string)|null */
     private ?Closure $nextMessage = null;
+    /** @var (Closure(Member): list<string>)|null */
+    private ?Closure $nextModels = null;
 
     /**
      * spec: brief/client-app.md#подсказка-следующего-сообщения — what the member would likely write next in a chat
      *
-     * @param Closure(Member, string, ?int): ?string $next the member, the chat and its project
+     * @param Closure(Member, string, ?int, ?string): ?string $next the member, the chat, its project, the model chosen
+     * @param Closure(Member): list<string> $models the models the member can choose for it
      */
-    public function useNextMessage(Closure $next): void {
+    public function useNextMessage(Closure $next, Closure $models): void {
         $this->nextMessage = $next;
+        $this->nextModels = $models;
     }
 
     private ?AppSteps $steps = null;
@@ -494,6 +510,8 @@ final class AppProtocol {
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
                 'chat.settings' => $this->chatSettings($m, $deviceId, $p),
                 'chat.suggest' => $this->chatSuggest($m, $deviceId, $p),
+                'suggest.models' => $this->suggestModels($m, $deviceId),
+                'chat.press' => $this->chatPress($m, $deviceId, $p),
                 'chat.step' => $this->stepDetail($m, $deviceId, $p),
                 'run.steps' => $this->runSteps($m, $deviceId, $p),
                 'run.step' => $this->runStep($m, $deviceId, $p),
@@ -627,6 +645,9 @@ final class AppProtocol {
                 $this->levelSettings !== null ? 'settings' : null,
                 // spec: brief/client-app.md#подсказка-следующего-сообщения
                 $this->nextMessage !== null ? 'suggest' : null,
+                $this->nextModels !== null ? 'suggest.models' : null,
+                // spec: brief/agent-loop.md#место-карточки
+                $this->presses !== null ? 'press' : null,
                 // spec: brief/client-app.md#подробности-шага — steps in the history and what is behind them
                 $this->steps !== null ? 'steps' : null,
                 // a run read by its number, wherever it went: a link of another messenger leads to it
@@ -960,6 +981,35 @@ final class AppProtocol {
     }
 
     /**
+     * A press of a button in a chat its member reads alone; who may decide a card is checked where it is decided.
+     *
+     * spec: brief/agent-loop.md#место-карточки
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{pressed: true}
+     */
+    private function chatPress(Member $m, int $deviceId, array $p): array {
+        $presses = $this->presses ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
+        $chat = self::string($p, 'chat', 80);
+        $this->writable($m, $chat, 'press');
+        if ($this->place($chat) !== null || $this->chats->kind($chat) !== \Mercurius\Messenger\ChatType::Private) {
+            throw new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN);
+        }
+        $frame = ['type' => 'callback', 'chat' => $chat, 'message_id' => self::string($p, 'message', 64), 'data' => self::string($p, 'data', 256)];
+        try {
+            $press = $this->messenger->receive(WebsocketMessenger::PREFIX . 'p' . $m->id, 'p' . $m->id, $m->displayName, json_encode($frame, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        } catch (InvalidArgumentException | \JsonException $e) {
+            throw new RpcError($e->getMessage(), self::INVALID_PARAMS);
+        }
+        if (!$press instanceof \Mercurius\Messenger\IncomingCallback) {
+            throw new RpcError('a press is expected', self::INVALID_PARAMS);
+        }
+        $presses($press);
+        return ['pressed' => true];
+    }
+
+    /**
      * The next message of the member, as the model of the conversation sees it; only in their own private chat.
      *
      * spec: brief/client-app.md#подсказка-следующего-сообщения
@@ -974,7 +1024,20 @@ final class AppProtocol {
         if (AppPlaces::parse($chat) !== null || $this->chats->kind($chat) !== \Mercurius\Messenger\ChatType::Private || !$this->chats->canWrite($m, $chat)) {
             return ['text' => null];
         }
-        return ['text' => $next($m, $chat, $this->info?->projectOf($m, $chat))];
+        return ['text' => $next($m, $chat, $this->info?->projectOf($m, $chat), isset($p['model']) ? self::string($p, 'model', 200) : null)];
+    }
+
+    /**
+     * What the member can choose for the suggestion of the next message.
+     *
+     * spec: brief/models.md#модели-подсказки
+     *
+     * @return array{models: list<string>}
+     */
+    private function suggestModels(Member $m, int $deviceId): array {
+        $models = $this->nextModels ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
+        return ['models' => $models($m)];
     }
 
     /** Whether the member chooses the model of the chat: the permission models and writing in the chat. */

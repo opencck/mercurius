@@ -207,11 +207,11 @@ final class ModelCatalogView {
     public function fitting(string $category, string $query, int $limit = self::MAX): array {
         $split = preg_split('~[\s,]+~u', mb_strtolower(trim($query)), -1, PREG_SPLIT_NO_EMPTY);
         $words = $split === false ? [] : $split;
-        $text = in_array($category, [ModelRole::CHEAP, ModelRole::MAIN, ModelRole::STRONG, ModelLists::FALLBACK_CATEGORY, 'sleep'], true);
+        $text = in_array($category, [ModelRole::CHEAP, ModelRole::MAIN, ModelRole::STRONG, ModelLists::FALLBACK_CATEGORY, 'sleep', ModelLists::SUGGEST], true);
         $out = [];
         foreach ([...$this->builtin(), ...($this->registry?->available() ?? [])] as $provider) {
             foreach ($this->catalog->models($provider) as $model) {
-                $fits = $text ? $model->writesText() && ($category === ModelRole::CHEAP || in_array('tools', $model->supportedParameters, true) || $model->supportedParameters === [])
+                $fits = $text ? $model->writesText() && (in_array($category, [ModelRole::CHEAP, ModelLists::SUGGEST], true) || in_array('tools', $model->supportedParameters, true) || $model->supportedParameters === [])
                     : ($category === 'search' ? $model->writesText() : OutputCategory::fits($category, $model) && (isset(OutputCategory::OUTPUT[$category]) || $model->writesText()));
                 if (!$fits) {
                     continue;

@@ -27,7 +27,7 @@ final class ModelListEditor {
     public const MAX = 20;
     /** what a model of a provider of an MCP must do to stand in a category */
     public const KIND_OF = [
-        ModelRole::CHEAP => 'chat', ModelRole::MAIN => 'chat', ModelRole::STRONG => 'chat', ModelLists::FALLBACK_CATEGORY => 'chat', 'sleep' => 'chat',
+        ModelRole::CHEAP => 'chat', ModelRole::MAIN => 'chat', ModelRole::STRONG => 'chat', ModelLists::FALLBACK_CATEGORY => 'chat', 'sleep' => 'chat', ModelLists::SUGGEST => 'chat',
         'image' => 'image', 'voice' => 'voice', 'film' => 'film', 'speech' => 'speech', 'vision' => 'vision', 'video' => 'video',
     ];
 
@@ -148,16 +148,21 @@ final class ModelListEditor {
             if ($model === '') {
                 continue;
             }
-            if ($text || $fallback) {
+            if ($text || $fallback || $category === ModelLists::SUGGEST) {
                 try {
                     $ref = ModelRef::parse($model);
                 } catch (InvalidArgumentException) {
                     throw new DomainException(t('model.model_roles.model_ukazyvaetsya_kak_provayder_identif'));
                 }
                 // removing does not need the model to be callable now: a model gone from the catalog leaves too
-                // a fallback model answers in a conversation of any role: it is checked as the main one
+                // a fallback model answers in a conversation of any role: it is checked as the main one; a suggestion
+                // calls no tools: its model is checked as the cheap one
                 if ($action !== 'remove') {
-                    $this->roles->check($fallback ? ModelRole::MAIN : $category, $ref);
+                    $this->roles->check(match (true) {
+                        $fallback => ModelRole::MAIN,
+                        $category === ModelLists::SUGGEST => ModelRole::CHEAP,
+                        default => $category,
+                    }, $ref);
                 }
                 $model = (string) $ref;
             }
