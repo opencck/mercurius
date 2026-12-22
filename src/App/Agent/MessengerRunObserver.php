@@ -300,6 +300,9 @@ final class MessengerRunObserver implements RunObserver {
         $head = ltrim($this->text);
         // A silent answer is not shown while it streams either: "[SILENT]" or the start of it.
         $silent = str_starts_with($head, '[SILENT]') || ($head !== '' && strncmp('[SILENT]', $head, strlen($head)) === 0);
+        if (str_starts_with($this->step[0] ?? '', 'b')) {
+            $this->closeStep();
+        }
         if ($this->stream !== null) {
             // spec: brief/client-app.md#рендер-ответа-и-быстродействие — a chat of the client app shows the answer while it is
             //      written; the final text of the stop replaces the draft. Elsewhere (Slack) the stream gets the answer
@@ -338,6 +341,16 @@ final class MessengerRunObserver implements RunObserver {
         } finally {
             // the run goes on with another observer, which tells its own beginning
             $this->idle();
+        }
+    }
+
+    /** spec: brief/agent-loop.md#контекст-модели — a step of its own; what is already written stays */
+    public function busy(Run $run, string $text): void {
+        $this->working();
+        if ($this->stream !== null) {
+            $this->openStep('b', $text);
+        } elseif ($this->text === '') {
+            $this->show($text, ParseMode::Plain, force: true);
         }
     }
 

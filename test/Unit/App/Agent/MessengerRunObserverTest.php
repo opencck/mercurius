@@ -235,6 +235,23 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame([['stop', null, null], ['status', 'idle']], array_slice($messenger->stream, -2), 'the stream of the pause ends');
     }
 
+    /** spec: brief/agent-loop.md#контекст-модели — a summary of the context may take minutes */
+    public function testWhatKeepsTheRunBusyIsAStepThatEndsWithTheAnswer(): void {
+        $messenger = new FakeMessenger();
+        $messenger->streaming = true;
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, threadId: '4.0', feedback: 'fb');
+
+        $observer->start();
+        $observer->busy(self::finishedRun(), 'Сжимаю');
+        self::assertStringContainsString('Сжимаю', (string) json_encode(array_slice($messenger->stream, -1), JSON_UNESCAPED_UNICODE));
+        self::assertStringContainsString('running', (string) json_encode(array_slice($messenger->stream, -1)));
+
+        $observer->textDelta(self::finishedRun(), 'Ответ');
+        $steps = array_values(array_filter($messenger->stream, static fn(array $e): bool => $e[0] === 'step'));
+        self::assertCount(2, $steps);
+        self::assertStringNotContainsString('running', (string) json_encode($steps[1]));
+    }
+
     public function testAnAnswerTheStreamCannotTakeGoesAsMessages(): void {
         $messenger = new FakeMessenger();
         $messenger->streaming = true;

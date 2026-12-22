@@ -46,6 +46,10 @@ use function Mercurius\I18n\t;
  */
 final class ContextCompactor {
     private const PRUNE_ABOVE = 200;
+    /** characters of one message the model of the summary gets: all of it, or its beginning and its end */
+    private const MESSAGE_MAX = 6000;
+    private const MESSAGE_HEAD = 4000;
+    private const MESSAGE_TAIL = 1500;
     /** a part smaller than this share of the protected tail is not worth a summary */
     private const WORTH = 4;
     /** Seconds to wait after the 1st, 2nd and 3rd failed summary in a row; after the 3rd the stub is used. */
@@ -97,8 +101,9 @@ final class ContextCompactor {
      * said the context is too long). True when what the model gets has changed; the run's anchor is reset then.
      *
      * @param positive-int $historyLimit
+     * @param (Closure(): void)|null $began called when a model is about to be asked for a summary: that takes time
      */
-    public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null): bool {
+    public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null, ?Closure $began = null): bool {
         if (!$force && $estimate < $this->threshold($run)) {
             return false;
         }
@@ -137,6 +142,9 @@ final class ContextCompactor {
         }
         $body = null;
         if (!$cooling && $compaction->failures < count(self::BACKOFF)) {
+            if ($began !== null) {
+                $began();
+            }
             $body = $this->summarise($run, $compaction->summary, $middle, $cancellation);
             if ($body === null) {
                 $failures = $this->conversations->compactionFailed(
@@ -276,7 +284,13 @@ final class ContextCompactor {
                 $tools[$call->name] = ($tools[$call->name] ?? 0) + 1;
             }
         }
-        $lines = [\Mercurius\I18n\t(CompactionSummary::STUB)];
+        $stub = \Mercurius\I18n\t(CompactionSummary::STUB);
+        if ($previous !== null && str_starts_with($previous, $stub)) {
+            // a stub over a stub: said once, with what the earlier one knew
+            $previous = trim(substr($previous, strlen($stub)));
+            $previous = $previous === '' ? null : $previous;
+        }
+        $lines = [$stub];
         if ($tools !== []) {
             $lines[] = t('context.context_compactor.vyzyvalis_instrumenty') . implode(', ', array_map(static fn(string $name, int $n): string => sprintf('%s ×%d', $name, $n), array_keys($tools), $tools)) . '.';
         }
@@ -292,9 +306,9 @@ final class ContextCompactor {
         foreach ($entries as $entry) {
             $message = $entry->message;
             $line = match ($message->role) {
-                MessageRole::User => t('context.context_compactor.sobesednik') . self::cut($message->content, 4000),
+                MessageRole::User => t('context.context_compactor.sobesednik') . self::shorten($message->content),
                 MessageRole::Tool => sprintf(t('context.context_compactor.rezultat'), $entry->toolName ?? t('context.context_compactor.instrumenta'), self::cut($message->content, 2000)),
-                default => t('context.context_compactor.agent') . self::cut($message->content, 4000),
+                default => t('context.context_compactor.agent') . self::shorten($message->content),
             };
             foreach ($message->toolCalls as $call) {
                 $line .= sprintf(t('context.context_compactor.vyzov'), $call->name, self::cut($call->argumentsJson, 500));
@@ -353,6 +367,20 @@ final class ContextCompactor {
     private function windowFor(?string $model): int {
         $window = $model !== null && $this->windowOf !== null ? ($this->windowOf)($model) : $this->window;
         return max(1, $window);
+    }
+
+    /**
+     * A long message for the summary: its beginning and its end. Cut off with dots, a finished answer was told as one
+     * that broke off and had to be written to the end.
+     *
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3394-L3433 (_CONTENT_MAX, elide_middle) — the
+     *      same sizes; our mark also says that the message itself is whole
+     */
+    private static function shorten(string $text): string {
+        $length = mb_strlen($text);
+        return $length <= self::MESSAGE_MAX ? $text : mb_substr($text, 0, self::MESSAGE_HEAD)
+            . sprintf(t('context.context_compactor.skipped_middle'), $length - self::MESSAGE_HEAD - self::MESSAGE_TAIL)
+            . mb_substr($text, -self::MESSAGE_TAIL);
     }
 
     private static function cut(string $text, int $chars): string {

@@ -167,6 +167,39 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(0, $compaction->failures);
     }
 
+    /** spec: brief/agent-loop.md#контекст-модели — a long answer cut for the summary was told as an answer that broke off */
+    public function testALongMessageIsShownToTheSummaryWithItsEndAndSaidToBeWhole(): void {
+        $this->user('исходная задача');
+        $this->say('НАЧАЛО ' . str_repeat('думаю ', 2000) . ' КОНЕЦ');
+        $this->tool(str_repeat('z', 4400));
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+
+        $this->compactor()->ensure($this->run, 'system', 40, 4000);
+
+        $asked = $this->llm->requests[0]->messages[1]->content;
+        self::assertStringContainsString('НАЧАЛО', $asked);
+        self::assertStringContainsString(' КОНЕЦ', $asked);
+        self::assertStringContainsString('само сообщение целое', $asked);
+        self::assertLessThan(7000, mb_strlen($asked));
+    }
+
+    public function testTheTurnIsToldThatASummaryBegan(): void {
+        $told = new \ArrayObject();
+        $began = static function () use ($told): void {
+            $told->append(true);
+        };
+        $this->user('задача');
+        $this->tool(str_repeat('x', 9000));
+        $this->tool(str_repeat('z', 4400));
+        $this->compactor()->ensure($this->run, 'system', 40, 4000, began: $began);
+        self::assertCount(0, $told, 'cutting old results takes no time');
+
+        $this->say(str_repeat('думаю ', 2000));
+        $this->tool(str_repeat('z', 4400));
+        $this->compactor()->ensure($this->run, 'system', 40, 6000, began: $began);
+        self::assertCount(1, $told);
+    }
+
     public function testASummaryThatDoesNotComeDoesNotHoldTheTurn(): void {
         $llm = new ScriptedLlm([ScriptedLlm::text('поздно')]);
         $llm->delay = 5.0;
@@ -335,6 +368,12 @@ final class ContextCompactorTest extends AsyncTestCase {
 
         self::assertCount(2, $this->llm->requests);
         self::assertStringContainsString(\Mercurius\I18n\t(CompactionSummary::STUB), (string) $this->conversations->compaction(1)->summary);
+
+        $this->say(str_repeat('думаю ', 2000));
+        $this->tool(str_repeat('z', 4400));
+        $this->conversations->compactionFailed(1, $this->now->modify('+60 seconds'));
+        self::assertTrue($compactor->ensure($this->run, 'system', 40, 6000));
+        self::assertSame(1, substr_count((string) $this->conversations->compaction(1)->summary, \Mercurius\I18n\t(CompactionSummary::STUB)), 'a stub over a stub says it once');
     }
 
     public function testStubsDoNotRepeatTheUserList(): void {

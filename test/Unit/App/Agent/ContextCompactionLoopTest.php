@@ -76,12 +76,12 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         return new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, new InMemoryLlmCallRepository(), $this->registry, new ToolExecutor(), 100, null, 40, compactor: $compactor);
     }
 
-    private function execute(AgentLoop $loop, string $task): Run {
+    private function execute(AgentLoop $loop, string $task, ?RecordingObserver $observer = null): Run {
         $run = $this->runs->start(1, 1, 'test/model', new RunLimits(30, 1_000_000, 900, 120));
         self::assertNotNull($run);
         $this->transcript->appendUser(1, $run->id, $task);
         $agentOwner = new Member(1, MemberType::Human, MemberRole::admin(), null);
-        return $loop->run($run, new MemberPolicy(null, $run->limits, null, false), $agentOwner, new RecordingObserver(), new NullCancellation());
+        return $loop->run($run, new MemberPolicy(null, $run->limits, null, false), $agentOwner, $observer ?? new RecordingObserver(), new NullCancellation());
     }
 
     /** Every tool result in the request follows the call that produced it. */
@@ -122,9 +122,11 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
             self::answer('готово'),
         ]);
 
-        $final = $this->execute($this->loop($llm), 'исходная задача');
+        $observer = new RecordingObserver();
+        $final = $this->execute($this->loop($llm), 'исходная задача', $observer);
 
         self::assertSame(RunStatus::Done, $final->status);
+        self::assertSame(\Mercurius\I18n\t('agent.agent_loop.compacting'), $observer->busy, 'the person sees what takes the time');
         $last = self::lastMain($llm);
         self::assertPairsIntact($last);
         $texts = self::text($last);

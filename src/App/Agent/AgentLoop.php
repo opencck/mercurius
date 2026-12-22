@@ -344,7 +344,7 @@ final class AgentLoop {
             $this->logger->warning('Spend cap reached; the run stops', ['run' => $state->run->id, 'reason' => $over]);
             return PhaseVerdict::stop(StopReason::SpendCap);
         }
-        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), cancellation: $state->cancellation) === true) {
+        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), cancellation: $state->cancellation, began: $this->tellsOfCompaction($state)) === true) {
             $this->loadContext($state);
         }
         return null;
@@ -381,7 +381,7 @@ final class AgentLoop {
             // spec: brief/agent-loop.md#контекст-модели — the provider proved the context too long: compact once and ask again
             if ($state->lastError === ErrorKind::ContextLength && !$state->overflowRetried && $this->compactor !== null) {
                 $state->overflowRetried = true;
-                $this->compactor->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation);
+                $this->compactor->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state));
                 $this->loadContext($state);
                 return PhaseVerdict::next();
             }
@@ -591,6 +591,13 @@ final class AgentLoop {
             return $state->run->promptAnchor + intdiv(self::chars(array_slice($messages, $state->messagesAtCall)), 4);
         }
         return intdiv(mb_strlen($state->systemPrompt . ($state->summary ?? '')) + self::chars($state->history) + self::chars($this->contextMessages($state)), 4);
+    }
+
+    /** @return \Closure(): void a summary takes up to minutes: the person sees what the turn is busy with */
+    private function tellsOfCompaction(RunState $state): \Closure {
+        return static function () use ($state): void {
+            $state->observer->busy($state->run, t('agent.agent_loop.compacting'));
+        };
     }
 
     /** Summary and history as of now: after a compaction they change. */

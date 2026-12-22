@@ -33,6 +33,9 @@ interface RunObserver {
      */
     public function commentary(Run $run, string $text): void;
 
+    /** The run is busy with something that takes time and is neither a tool nor an answer: a summary of the context. */
+    public function busy(Run $run, string $text): void;
+
     /** The run paused for the owner's approval. */
     public function waiting(Run $run, string $text): void;
 

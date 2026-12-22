@@ -42,6 +42,12 @@ final class RecordingObserver implements RunObserver {
         $this->reason = $reason;
     }
 
+    public ?string $busy = null;
+
+    public function busy(Run $run, string $text): void {
+        $this->busy = $text;
+    }
+
     public function waiting(Run $run, string $text): void {
         $this->waiting = $text;
     }
