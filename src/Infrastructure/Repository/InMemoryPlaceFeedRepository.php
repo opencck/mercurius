@@ -61,11 +61,27 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
         return $this->entries[$id] ?? null;
     }
 
+    public function byMessage(string $messenger, string $chatId, string $threadId, string $messageId): ?PlaceFeedEntry {
+        $found = null;
+        foreach ($this->entries as $e) {
+            if ($e->messenger === $messenger && $e->chatId === $chatId && ($threadId === '*' || $e->threadId === $threadId) && $e->messageId === $messageId && ($found === null || $e->id > $found->id)) {
+                $found = $e;
+            }
+        }
+        return $found;
+    }
+
     public function page(string $messenger, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {
         $found = array_filter($this->entries, static fn(PlaceFeedEntry $e): bool => $e->messenger === $messenger && $e->chatId === $chatId && ($threadId === '*' || $e->threadId === $threadId)
             && ($since === null || $e->at >= $since) && ($until === null || $e->at <= $until) && ($beforeId === null || $e->id < $beforeId));
         usort($found, static fn(PlaceFeedEntry $a, PlaceFeedEntry $b): int => [$a->at, $a->id] <=> [$b->at, $b->id]);
         return array_slice($found, -max(1, $limit));
+    }
+
+    public function pageAfter(string $messenger, string $chatId, string $threadId, int $afterId, int $limit): array {
+        $found = array_filter($this->entries, static fn(PlaceFeedEntry $e): bool => $e->messenger === $messenger && $e->chatId === $chatId && ($threadId === '*' || $e->threadId === $threadId) && $e->id > $afterId);
+        usort($found, static fn(PlaceFeedEntry $a, PlaceFeedEntry $b): int => [$a->at, $a->id] <=> [$b->at, $b->id]);
+        return array_slice($found, 0, max(1, $limit));
     }
 
     public function activity(array $places, int $max): array {

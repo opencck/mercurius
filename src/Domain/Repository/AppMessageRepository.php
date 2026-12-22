@@ -44,6 +44,14 @@ interface AppMessageRepository {
      */
     public function page(string $chatId, ?int $before, int $limit): array;
 
+    /**
+     * The oldest messages of a chat newer than the row `$after`, the oldest first.
+     *
+     * @param positive-int $limit
+     * @return list<AppMessage>
+     */
+    public function pageAfter(string $chatId, int $after, int $limit): array;
+
     /** One message of a chat by its id in the messenger ws; null — none such. */
     public function message(string $chatId, string $messageId): ?AppMessage;
 

@@ -205,7 +205,7 @@ final class AppProtocolTest extends TestCase {
             'limits' => ['upload' => 20_000_000, 'text' => 65536, 'files' => 10, 'page' => 100, 'chats' => 500],
             'rights' => ['agentOwner' => false],
             'manage' => [],
-            'features' => ['members', 'bulk', 'share', 'stream', 'mirror'],
+            'features' => ['members', 'bulk', 'newer', 'share', 'stream', 'mirror'],
         ], $hello);
         self::assertSame(['agentOwner' => true], $this->result($this->agentOwner, 'app.hello')['rights'] ?? null);
     }

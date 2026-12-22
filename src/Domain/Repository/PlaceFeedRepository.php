@@ -29,6 +29,9 @@ interface PlaceFeedRepository {
 
     public function find(int $id): ?PlaceFeedEntry;
 
+    /** The entry of a message of a place; the thread '*' looks in every thread of the chat. */
+    public function byMessage(string $messenger, string $chatId, string $threadId, string $messageId): ?PlaceFeedEntry;
+
     /**
      * The newest $limit entries of a place within the period (and before the entry $beforeId), oldest first; the thread
      * '*' reads every thread of the chat.
@@ -36,6 +39,15 @@ interface PlaceFeedRepository {
      * @return list<PlaceFeedEntry>
      */
     public function page(string $messenger, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array;
+
+    /**
+     * The oldest entries of a place newer than the entry `$afterId`, the oldest first. The thread '*' reads every
+     * thread of the chat.
+     *
+     * @param positive-int $limit
+     * @return list<PlaceFeedEntry>
+     */
+    public function pageAfter(string $messenger, string $chatId, string $threadId, int $afterId, int $limit): array;
 
     /**
      * For each place: the time of its newest entry and how many entries came after the read mark (every entry when

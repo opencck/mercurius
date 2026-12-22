@@ -130,13 +130,54 @@ final class AppPlaces {
     }
 
     /**
+     * The page that ends with a message of the place; `prev` — the entry of that message when newer ones follow it.
+     * No such message in the place — an empty page.
+     *
+     * spec: brief/client-app.md#окно-ленты
+     *
+     * @return array{items: list<array<string, mixed>>, next: ?int, prev: ?int}
+     */
+    public function pageAt(Place $place, string $messageId, int $limit): array {
+        $entry = $this->feed->byMessage($place->messenger, $place->chatId, self::feedThread($place), $messageId);
+        if ($entry === null) {
+            return ['items' => [], 'next' => null, 'prev' => null];
+        }
+        $page = $this->page($place, $entry->id + 1, $limit);
+        $newer = $this->feed->pageAfter($place->messenger, $place->chatId, self::feedThread($place), $entry->id, 1) !== [];
+        return ['items' => $page['items'], 'next' => $page['next'], 'prev' => $newer ? $entry->id : null];
+    }
+
+    /**
      * A page of the feed of a place in the shape of the app history: the newest entries before the entry `$before`, oldest
      * first; `next` — the cursor of the older page, null when there is none. Bounded like a page of the app history.
+     * With `$after` — the oldest entries newer than that entry; `prev` — the cursor of the newer page, null at the end.
      *
-     * @return array{items: list<array<string, mixed>>, next: ?int}
+     * spec: brief/client-app.md#окно-ленты
+     *
+     * @return array{items: list<array<string, mixed>>, next: ?int, prev?: ?int}
      */
-    public function page(Place $place, ?int $before, int $limit): array {
+    public function page(Place $place, ?int $before, int $limit, ?int $after = null): array {
         $limit = max(1, min(AppHistory::PAGE_MAX, $limit));
+        if ($after !== null) {
+            $entries = $this->feed->pageAfter($place->messenger, $place->chatId, self::feedThread($place), $after, $limit + 1);
+            $more = count($entries) > $limit;
+            $members = [];
+            $items = [];
+            $bytes = 64;
+            $newest = null;
+            foreach (array_slice($entries, 0, $limit) as $entry) {
+                $item = $this->item($entry, $members);
+                $size = strlen((string) json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)) + 1;
+                if ($items !== [] && $bytes + $size > AppHistory::PAGE_BYTES) {
+                    $more = true;
+                    break;
+                }
+                $items[] = $item;
+                $bytes += $size;
+                $newest = $entry->id;
+            }
+            return ['items' => $items, 'next' => $entries === [] ? null : $entries[0]->id, 'prev' => $more ? $newest : null];
+        }
         $entries = $this->feed->page($place->messenger, $place->chatId, self::feedThread($place), null, null, $before, $limit + 1);
         $more = count($entries) > $limit;
         $entries = array_reverse(array_slice($entries, -$limit));
@@ -473,6 +514,8 @@ final class AppPlaces {
         return [
             'id' => $entry->messageId,
             'entry' => $entry->id,
+            // spec: brief/client-app.md#окно-ленты — the number the cursors of a page are made of
+            'row' => $entry->id,
             'author' => $person ? AppMessage::PERSON : AppMessage::BOT,
             'member' => $member,
             'name' => $person ? $entry->name : $this->agentName,

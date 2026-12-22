@@ -50,6 +50,46 @@ final class AppHistoryTest extends TestCase {
         self::assertNull($second['next'], 'nothing older');
     }
 
+    public function testANewerPageFollowsARowOldestFirstAndSaysWhenItReachesTheEnd(): void {
+        for ($i = 1; $i <= 150; $i++) {
+            $this->history->sent('ws:c1', ['type' => 'message', 'id' => 'm' . $i, 'text' => 'text ' . $i, 'buttons' => [], 'reply_to' => null, 'seq' => $i]);
+        }
+        $this->history->sent('ws:c2', ['type' => 'message', 'id' => 'm1', 'text' => 'another chat', 'buttons' => []]);
+        $oldest = $this->history->page('ws:c1', $this->history->page('ws:c1', null, 100)['next'], 100);
+        // every item names the row the cursors are made of
+        $row = $oldest['items'][9]['row'];
+
+        $newer = $this->history->page('ws:c1', null, 100, $row);
+        self::assertSame('text 11', $newer['items'][0]['text'], 'the first message after the row');
+        self::assertSame('text 110', $newer['items'][99]['text']);
+        $prev = $newer['prev'] ?? null;
+        self::assertSame($newer['items'][99]['row'], $prev, 'more is newer: the cursor is the last row of the page');
+        self::assertSame($newer['items'][0]['row'], $newer['next']);
+
+        $last = $this->history->page('ws:c1', null, 100, $prev);
+        self::assertSame(['text 111', 'text 150'], [$last['items'][0]['text'], $last['items'][39]['text']]);
+        self::assertTrue(array_key_exists('prev', $last) && $last['prev'] === null, 'the page reaches the end');
+        self::assertSame(['items' => [], 'next' => null, 'prev' => null], $this->history->page('ws:c1', null, 100, $last['items'][39]['row']));
+    }
+
+    public function testAPageEndsWithAMessageAndSaysWhetherNewerOnesFollow(): void {
+        for ($i = 1; $i <= 30; $i++) {
+            $this->history->sent('ws:c1', ['type' => 'message', 'id' => 'm' . $i, 'text' => 'text ' . $i, 'buttons' => []]);
+        }
+        $this->history->sent('ws:c2', ['type' => 'message', 'id' => 'other', 'text' => 'another chat', 'buttons' => []]);
+
+        $page = $this->history->pageAt('ws:c1', 'm20', 5);
+        self::assertSame(['text 16', 'text 20'], [$page['items'][0]['text'], $page['items'][4]['text']]);
+        self::assertSame($page['items'][0]['row'], $page['next']);
+        self::assertSame($page['items'][4]['row'], $page['prev'], 'newer messages follow: the cursor is the row of the message');
+
+        $last = $this->history->pageAt('ws:c1', 'm30', 100);
+        self::assertCount(30, $last['items']);
+        self::assertSame([null, null], [$last['next'], $last['prev']]);
+        self::assertSame(['items' => [], 'next' => null, 'prev' => null], $this->history->pageAt('ws:c1', 'other', 5), 'a message of another chat is not found');
+        self::assertSame(['items' => [], 'next' => null, 'prev' => null], $this->history->pageAt('ws:c1', 'gone', 5));
+    }
+
     public function testEditAndDeleteChangeHistory(): void {
         $this->history->sent('ws:c1', ['type' => 'message', 'id' => 'm1', 'text' => 'draft', 'buttons' => [[['text' => 'Yes', 'data' => 'y']]]]);
         $this->history->sent('ws:c1', ['type' => 'message', 'id' => 'm2', 'text' => 'gone', 'buttons' => []]);

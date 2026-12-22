@@ -331,6 +331,32 @@ final class AppPlacesTest extends TestCase {
         self::assertNull($this->result($this->vera, 'chat.history', ['chat' => self::PLACE, 'before' => $page['next']])['next']);
     }
 
+    public function testANewerPageOfAPlaceFollowsARow(): void {
+        foreach (['1' => 'один', '2' => 'два', '3' => 'три', '4' => 'четыре'] as $id => $text) {
+            $this->feed->heard($this->said($text, (string) $id));
+        }
+        $all = self::items($this->result($this->vera, 'chat.history', ['chat' => self::PLACE]));
+        self::assertCount(4, $all);
+        $rows = array_map(static fn(array $i): mixed => $i['row'] ?? null, $all);
+        self::assertSame(array_map(static fn(array $i): mixed => $i['entry'] ?? null, $all), $rows);
+
+        $page = $this->result($this->vera, 'chat.history', ['chat' => self::PLACE, 'after' => $rows[0], 'limit' => 2]);
+        self::assertSame(['два', 'три'], array_column(self::items($page), 'text'));
+        self::assertSame($rows[2], $page['prev']);
+        $end = $this->result($this->vera, 'chat.history', ['chat' => self::PLACE, 'after' => $page['prev']]);
+        self::assertSame(['четыре'], array_column(self::items($end), 'text'));
+        self::assertNull($end['prev']);
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.history', ['chat' => self::PLACE, 'after' => 1, 'before' => 9]), 'one direction a page');
+
+        $at = $this->result($this->vera, 'chat.history', ['chat' => self::PLACE, 'at' => '3', 'limit' => 2]);
+        self::assertSame(['два', 'три'], array_column(self::items($at), 'text'), 'the page ends with the message');
+        self::assertSame([$rows[1], $rows[2]], [$at['next'], $at['prev']]);
+        self::assertNull($this->result($this->vera, 'chat.history', ['chat' => self::PLACE, 'at' => '4'])['prev']);
+        self::assertSame([], self::items($this->result($this->vera, 'chat.history', ['chat' => self::PLACE, 'at' => 'nothing'])));
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.history', ['chat' => self::PLACE, 'at' => '3', 'before' => 9]));
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.history', ['chat' => self::PLACE, 'at' => str_repeat('x', 300)]));
+    }
+
     public function testNewEntriesAreLiveEventsOfThePlaceForItsReadersAndAreReplayed(): void {
         $vera = $this->connect($this->vera);
         $oleg = $this->connect($this->oleg);

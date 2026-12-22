@@ -202,24 +202,46 @@ final class AppHistory {
     }
 
     /**
-     * A page of the history: the newest messages older than the row `$before`, oldest first; `next` — the cursor of
-     * the page before it, null when there is none.
+     * The page that ends with a message of the chat, oldest first; `prev` — the row of that message when newer ones
+     * follow it, null when it is the last. No such message in the chat — an empty page.
      *
-     * @return array{items: list<array{id: string, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string, quote?: string, steps?: list<array<string, mixed>>}>, next: ?int}
+     * spec: brief/client-app.md#окно-ленты
+     *
+     * @return array{items: list<array<string, mixed>>, next: ?int, prev: ?int}
      */
-    public function page(string $chatId, ?int $before, int $limit): array {
+    public function pageAt(string $chatId, string $messageId, int $limit): array {
+        $message = $this->messages->message($chatId, $messageId);
+        if ($message === null) {
+            return ['items' => [], 'next' => null, 'prev' => null];
+        }
+        $page = $this->page($chatId, $message->id + 1, $limit);
+        return ['items' => $page['items'], 'next' => $page['next'], 'prev' => $this->messages->pageAfter($chatId, $message->id, 1) === [] ? null : $message->id];
+    }
+
+    /**
+     * A page of the history: the newest messages older than the row `$before`, oldest first; `next` — the cursor of
+     * the page before it, null when there is none. With `$after` — the oldest messages newer than that row instead;
+     * `prev` — the cursor of the page after it, null when the page reaches the end.
+     *
+     * spec: brief/client-app.md#окно-ленты
+     *
+     * @return array{items: list<array{id: string, row: int, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string, quote?: string, steps?: list<array<string, mixed>>}>, next: ?int, prev?: ?int}
+     */
+    public function page(string $chatId, ?int $before, int $limit, ?int $after = null): array {
         $limit = max(1, min(self::PAGE_MAX, $limit));
-        $rows = $this->messages->page($chatId, $before, $limit + 1);
+        // a newer page is read oldest first: what does not fit is the newest of it
+        $rows = $after !== null ? $this->messages->pageAfter($chatId, $after, $limit + 1) : $this->messages->page($chatId, $before, $limit + 1);
         $more = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
         $steps = $this->steps?->ofMessages($chatId, array_values(array_map(static fn(AppMessage $m): string => $m->messageId, array_filter($rows, static fn(AppMessage $m): bool => $m->author === AppMessage::BOT)))) ?? [];
-        // newest first while the page fits one text of the protocol; then oldest first for the client
+        // in the order read while the page fits one text of the protocol; then oldest first for the client
         $items = [];
         $bytes = 64;
         $kept = 0;
         foreach ($rows as $m) {
             $item = [
                 'id' => $m->messageId,
+                'row' => $m->id,
                 'author' => $m->author,
                 'member' => $m->memberId,
                 'name' => $m->name,
@@ -244,6 +266,9 @@ final class AppHistory {
             $items[] = $item;
             $bytes += $size;
             $kept++;
+        }
+        if ($after !== null) {
+            return ['items' => $items, 'next' => $kept === 0 ? null : $rows[0]->id, 'prev' => $more && $kept > 0 ? $rows[$kept - 1]->id : null];
         }
         $oldest = $kept === 0 ? null : $rows[$kept - 1];
         return ['items' => array_reverse($items), 'next' => $more && $oldest !== null ? $oldest->id : null];

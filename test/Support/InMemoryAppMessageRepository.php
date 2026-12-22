@@ -51,6 +51,16 @@ class InMemoryAppMessageRepository implements AppMessageRepository {
         $this->rows = array_filter($this->rows, static fn(AppMessage $m): bool => $m->chatId !== $chatId);
     }
 
+    public function pageAfter(string $chatId, int $after, int $limit): array {
+        $found = [];
+        foreach ($this->rows as $id => $m) {
+            if ($m->chatId === $chatId && $id > $after && count($found) < $limit) {
+                $found[] = $m;
+            }
+        }
+        return $found;
+    }
+
     public function page(string $chatId, ?int $before, int $limit): array {
         $found = [];
         foreach (array_reverse($this->rows, true) as $id => $m) {

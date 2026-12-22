@@ -61,6 +61,15 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
         return $row === null ? null : self::entry($row);
     }
 
+    public function byMessage(string $messenger, string $chatId, string $threadId, string $messageId): ?PlaceFeedEntry {
+        $row = $this->db->execute(
+            'SELECT ' . self::COLUMNS . ' FROM place_feed
+               WHERE messenger = ? AND chat_id = ? AND (?::text = \'*\' OR thread_id = ?) AND message_id = ? ORDER BY id DESC LIMIT 1',
+            [$messenger, $chatId, $threadId, $threadId, $messageId],
+        )->fetchRow();
+        return $row === null ? null : self::entry($row);
+    }
+
     public function page(string $messenger, string $chatId, string $threadId, ?DateTimeImmutable $since, ?DateTimeImmutable $until, ?int $beforeId, int $limit): array {
         $entries = [];
         $rows = $this->db->execute(
@@ -71,6 +80,20 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
                  AND (?::bigint IS NULL OR id < ?::bigint)
                ORDER BY created_at DESC, id DESC LIMIT ?) newest ORDER BY sort_at, id',
             [$messenger, $chatId, $threadId, $threadId, $since?->format(self::TIME), $since?->format(self::TIME), $until?->format(self::TIME), $until?->format(self::TIME), $beforeId, $beforeId, max(1, $limit)],
+        );
+        foreach ($rows as $row) {
+            $entries[] = self::entry($row);
+        }
+        return $entries;
+    }
+
+    public function pageAfter(string $messenger, string $chatId, string $threadId, int $afterId, int $limit): array {
+        $entries = [];
+        $rows = $this->db->execute(
+            'SELECT ' . self::COLUMNS . ' FROM place_feed
+               WHERE messenger = ? AND chat_id = ? AND (?::text = \'*\' OR thread_id = ?) AND id > ?::bigint
+               ORDER BY created_at, id LIMIT ?',
+            [$messenger, $chatId, $threadId, $threadId, $afterId, max(1, $limit)],
         );
         foreach ($rows as $row) {
             $entries[] = self::entry($row);

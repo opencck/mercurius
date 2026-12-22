@@ -74,6 +74,14 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
         return $found;
     }
 
+    public function pageAfter(string $chatId, int $after, int $limit): array {
+        $found = [];
+        foreach ($this->db->execute('SELECT ' . self::COLUMNS . ' FROM app_messages WHERE chat_id = ? AND id > ? ORDER BY id LIMIT ' . max(1, $limit), [$chatId, $after]) as $row) {
+            $found[] = self::fromRow($row);
+        }
+        return $found;
+    }
+
     public function message(string $chatId, string $messageId): ?AppMessage {
         foreach ($this->db->execute('SELECT ' . self::COLUMNS . ' FROM app_messages WHERE chat_id = ? AND message_id = ?', [$chatId, $messageId]) as $row) {
             return self::fromRow($row);

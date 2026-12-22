@@ -572,6 +572,8 @@ final class AppProtocol {
                 'members',
                 // spec: brief/client-app.md#чаты-клиентского-приложения — a selection deleted in one call
                 'bulk',
+                // spec: brief/client-app.md#окно-ленты — pages newer than a row, and the row of every item
+                'newer',
                 // spec: brief/client-app.md#личный-чат-становится-общим — a private chat of a project made shared
                 'share',
                 $this->projectPages !== null ? 'project' : null,
@@ -1027,13 +1029,23 @@ final class AppProtocol {
         $chat = $this->readable($m, $p, 'history');
         $place = $this->place($chat);
         $before = array_key_exists('before', $p) && $p['before'] !== null ? self::int($p, 'before', 1) : null;
+        // spec: brief/client-app.md#окно-ленты — a page goes one way: older than a row or newer than a row
+        $after = array_key_exists('after', $p) && $p['after'] !== null ? self::int($p, 'after', 1) : null;
+        // the page that ends with a message the client does not show: a reply to it was opened
+        $at = array_key_exists('at', $p) && $p['at'] !== null ? self::string($p, 'at', 255) : null;
+        if (($before !== null ? 1 : 0) + ($after !== null ? 1 : 0) + ($at !== null ? 1 : 0) > 1) {
+            throw new RpcError('one of before, after, at', self::INVALID_PARAMS);
+        }
         $limit = array_key_exists('limit', $p) ? self::int($p, 'limit', 1) : AppHistory::PAGE_MAX;
         if ($limit > AppHistory::PAGE_MAX) {
             throw new RpcError(sprintf('limit: 1 to %d', AppHistory::PAGE_MAX), self::INVALID_PARAMS);
         }
-        $page = $place !== null && $this->places !== null ? $this->places->page($place, $before, $limit) : $this->history->page($chat, $before, $limit);
+        if ($at !== null) {
+            return $place !== null && $this->places !== null ? $this->places->pageAt($place, $at, $limit) : $this->history->pageAt($chat, $at, $limit);
+        }
+        $page = $place !== null && $this->places !== null ? $this->places->page($place, $before, $limit, $after) : $this->history->page($chat, $before, $limit, $after);
         // spec: brief/client-app.md#состояние-хода-в-месте — who missed the event of the state learns it with the newest page
-        return $before !== null || $this->places === null ? $page : $page + ['working' => $this->places->workingSince($chat)];
+        return $before !== null || $after !== null || $this->places === null ? $page : $page + ['working' => $this->places->workingSince($chat)];
     }
 
     /**
