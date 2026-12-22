@@ -52,7 +52,7 @@ final class MachineMcpTest extends AsyncTestCase {
     private Member $other;
     /** @var array<string, list<array<string, mixed>>> by folder path: what mcp.list answers */
     private array $entries = [];
-    /** @var list<array<string, mixed>> what mcp.open was asked */
+    /** @var list<array<array-key, mixed>> what mcp.open was asked */
     private array $opened = [];
 
     protected function setUp(): void {
@@ -75,7 +75,7 @@ final class MachineMcpTest extends AsyncTestCase {
         $this->manager->useMachines($this->mcp->holderOf(...));
         $this->mcp->useProjects(static fn(int $member, int $project): bool => $project === 7);
         [$server, $device] = MemoryDeviceTransport::pair();
-        $session = new Session($server, new LinkParams(), static fn(string $method, mixed $params, Session $s): mixed => throw new MethodNotFound());
+        $session = new Session($server, new LinkParams(), static fn(string $method, mixed $params, Session $s): mixed => null);
         $fake = new Session($device, new LinkParams(), fn(string $method, mixed $params, Session $s): mixed => $this->device($method, $params, $s));
         async($session->run(...))->ignore();
         async($fake->run(...))->ignore();
@@ -129,6 +129,10 @@ final class MachineMcpTest extends AsyncTestCase {
         $stream->closeWrite();
     }
 
+    /**
+     * @param list<string> $args
+     * @return array<string, mixed>
+     */
     private static function entry(string $name, string $command = 'npx', array $args = ['-y', '@x/gh']): array {
         return ['name' => $name, 'kind' => 'stdio', 'command' => $command, 'args' => $args, 'env' => ['GITHUB_TOKEN'], 'headers' => [], 'url' => '', 'disabled' => false, 'sha256' => self::PRINT];
     }

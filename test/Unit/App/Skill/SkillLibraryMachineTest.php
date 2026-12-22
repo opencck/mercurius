@@ -203,7 +203,7 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
         $byName = array_column($items, null, 'name');
         self::assertSame('machine_project', $byName['build']['source']);
         self::assertSame('проект на машине «desk»', $byName['build']['where']);
-        self::assertSame(['машина «desk»', 'проект «Игра»'], $byName['build']['shadows'], 'nearest last: what it hides, from the nearer one');
+        self::assertSame(['машина «desk»', 'проект «Игра»'], $byName['build']['shadows'] ?? null, 'nearest last: what it hides, from the nearer one');
         self::assertSame('machine_project', $byName['test']['source']);
         self::assertSame('machine', $byName['lint']['source']);
         self::assertSame('member', $byName['style']['source'], 'the folder of the owner of the project');
