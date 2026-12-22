@@ -728,15 +728,17 @@ final class McpManager {
     }
 
     /**
-     * Puts the tools of a connection in the registry of its context.
+     * Puts the tools of a connection in the registry of its context. The tools are made first — making one may wait for
+     * the database — and then take the place of the old ones without giving way: two registrations of one connection at
+     * once (its machine came back while its tools were listed again) would otherwise find the names taken by each other.
+     *
+     * spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам
      *
      * @param list<array{name: string, description: string, schema: array<array-key, mixed>, annotations: array<array-key, mixed>}> $cleaned
      * @return int how many were registered
      */
     private function register(McpConnection $server, array $cleaned, string $hash, bool $approve): int {
-        $this->unregister($server->key());
-        $names = [];
-        $taken = [];
+        $made = [];
         foreach ($cleaned as $tool) {
             $name = self::toolName($server->name, $tool['name']);
             if (!$server->registers($tool['name'])) {
@@ -756,7 +758,25 @@ final class McpManager {
                     $mcpTool->useClass(DangerClass::tryFrom($class) ?? DangerClass::Irreversible);
                 }
                 $wrap = $this->wraps[$server->name] ?? null;
-                $wrapped = $wrap !== null ? $wrap($mcpTool, $tool['name']) : ($this->wrapAny === null || $server->context === '' ? $mcpTool : ($this->wrapAny)($server, $mcpTool, $tool['name']));
+                $made[] = [$name, $wrap !== null ? $wrap($mcpTool, $tool['name']) : ($this->wrapAny === null || $server->context === '' ? $mcpTool : ($this->wrapAny)($server, $mcpTool, $tool['name']))];
+            } catch (\InvalidArgumentException $e) {
+                $this->notRegistered($server, $tool['name'], $e);
+            }
+        }
+        if ($server->context !== '') {
+            $current = $this->servers->find($server->context, $server->name);
+            if ($current === null || (!$approve && $current->status === McpConnection::DISABLED && $server->status !== McpConnection::DISABLED)) {
+                // removed or turned off while its tools were listed: it gives none
+                $this->unregister($server->key());
+                return 0;
+            }
+        }
+        // from here to the end of the loop nothing waits
+        $this->unregister($server->key());
+        $names = [];
+        $taken = [];
+        foreach ($made as [$name, $wrapped]) {
+            try {
                 if ($server->context === '') {
                     if ($this->registry->get($name) !== null) {
                         continue;
@@ -767,8 +787,7 @@ final class McpManager {
                     continue;
                 }
             } catch (\InvalidArgumentException $e) {
-                // spec: brief/agent-loop.md#инструменты — a tool with a schema no model can call is left out
-                $this->logger->warning('An MCP tool is not registered', ['server' => $server->key(), 'tool' => mb_substr($tool['name'], 0, 80), 'problem' => $e->getMessage()]);
+                $this->notRegistered($server, $name, $e);
                 continue;
             }
             $names[] = $name;
@@ -782,10 +801,17 @@ final class McpManager {
             $this->servers->update($server->context, $server->name, McpConnection::NAMES, $approve ? $hash : null, implode(', ', $taken));
             return 0;
         }
-        if ($server->context !== '') {
-            $this->servers->update($server->context, $server->name, McpConnection::CONNECTED, $approve ? $hash : null, '');
+        if ($server->context !== '' && $this->servers->update($server->context, $server->name, McpConnection::CONNECTED, $approve ? $hash : null, '') === null) {
+            // removed at the last moment
+            $this->unregister($server->key());
+            return 0;
         }
         return count($names);
+    }
+
+    /** spec: brief/agent-loop.md#инструменты — a tool with a schema no model can call is left out */
+    private function notRegistered(McpConnection $server, string $tool, \InvalidArgumentException $e): void {
+        $this->logger->warning('An MCP tool is not registered', ['server' => $server->key(), 'tool' => mb_substr($tool, 0, 80), 'problem' => $e->getMessage()]);
     }
 
     /** @param list<array{name: string, description: string, schema: array<array-key, mixed>, annotations: array<array-key, mixed>}> $cleaned */
@@ -878,11 +904,12 @@ final class McpManager {
         return $this->endpoint($server);
     }
 
+    /** Takes the tools of a connection out. The context is read from the key: nothing waits here, and a row already gone is no matter. */
     private function unregister(string $key): void {
-        $server = $this->byKey($key);
         $names = $this->registered[$key] ?? [];
-        if ($server !== null && $server->context !== '') {
-            $this->registry->removeIn($server->context, ...$names);
+        $parts = explode('|', $key, 2);
+        if (count($parts) === 2) {
+            $this->registry->removeIn($parts[0], ...$names);
         } else {
             $this->registry->remove(...$names);
         }

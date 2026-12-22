@@ -230,6 +230,47 @@ final class McpTest extends AsyncTestCase {
         self::assertNull($this->registry->get('mcp_github_create_issue', $this->inAgentOwnersChat()), 'nothing of it is registered');
     }
 
+    /** An entry of a machine whose holder is looked up in the database: a registration gives way to others at each tool. */
+    private function machineEntry(): void {
+        $this->manager->useMachines(static function (McpConnection $server): int {
+            \Amp\delay(0.005);
+            return 1;
+        });
+        $this->servers->add('member:1', 'files-m28', 'machine:28/p5/stdio/files/' . str_repeat('a', 64), null);
+        $this->servers->setApproval('member:1', 'files-m28', str_repeat('a', 64), 1);
+    }
+
+    /** spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a connection never takes its names from itself */
+    public function testTwoRegistrationsAtOnceDoNotTakeTheNamesFromEachOther(): void {
+        $this->machineEntry();
+        \Amp\Future\await([
+            \Amp\async(fn(): string => $this->manager->approve('member:1', 'files-m28', new NullCancellation())),
+            \Amp\async(function (): string {
+                \Amp\delay(0.007);
+                return $this->manager->approve('member:1', 'files-m28', new NullCancellation());
+            }),
+        ]);
+        self::assertSame(McpConnection::CONNECTED, $this->statusOf('files-m28'));
+        self::assertCount(3, $this->manager->tools('member:1|files-m28'));
+
+        $this->manager->remove('member:1', 'files-m28');
+        self::assertNull($this->registry->get('mcp_files-m28_create_issue', $this->inAgentOwnersChat()), 'no tool is left behind');
+    }
+
+    /** spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — gone or off while its tools were listed */
+    public function testAConnectionRemovedOrTurnedOffDuringItsRegistrationGivesNoTools(): void {
+        foreach (['remove', 'disable'] as $how) {
+            $this->machineEntry();
+            $this->servers->update('member:1', 'files-m28', McpConnection::ERROR, null);
+            $syncing = \Amp\async(fn() => $this->manager->resume('member:1', 'files-m28'));
+            \Amp\delay(0.007);
+            $how === 'remove' ? $this->manager->remove('member:1', 'files-m28') : $this->manager->disable('member:1', 'files-m28');
+            $syncing->await();
+            self::assertNull($this->registry->get('mcp_files-m28_create_issue', $this->inAgentOwnersChat()), $how);
+            self::assertSame($how === 'remove' ? null : McpConnection::DISABLED, $this->statusOf('files-m28'));
+        }
+    }
+
     public function testTheSameNameInTwoContextsGivesEachItsOwnTools(): void {
         $this->manager->add('member:1', 'github', 'https://mcp.example.com/mcp', null);
         $this->manager->add('project:2', 'github', 'https://mcp.example.com/mcp', null);
