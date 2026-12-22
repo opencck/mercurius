@@ -360,6 +360,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/members.md#свои-роли — the role and its permissions of the one the agent talks to
     'limits' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.limits') . "\n" . \OpenCCK\App\Service\RoleCatalog::ofMember($c->member->role) . "\n" . ($c->policy === null ? '—' : json_encode($c->policy->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
     'skills' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.skills'),
+    // spec: brief/agent-loop.md#служебные-файлы — the format of each file the application reads, with an example
+    'files' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \OpenCCK\App\Agent\Tool\Self\ServiceFilesTopic::text(),
     // spec: brief/client-app.md#файл-настроек — the levels and the keys, on demand
     'settings_file' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.settings_file'),
     'self_improvement' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.self_improvement'),
