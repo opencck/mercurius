@@ -14,7 +14,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `e451ebd` | 2026-12-16 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `76598b0` | 2026-12-16 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `a2c9413` | 2026-12-09 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `e086357` | 2026-12-21 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `2a2396a` | 2026-12-22 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `73fa8a2` | 2026-12-09 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `f6145dc` | 2026-12-09 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `ba9971a` | 2026-12-09 | Список дел беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
@@ -74,6 +74,10 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ## Журнал
 
+- 2026-12-22 — выпуски: клиент машины `v0.6.0` (`20db140`; закреплён в `clients/connect.json`), клиент для рабочего
+  стола `v0.16.0` и `v0.16.1`; `mercurius-ui` `ca9b66b` → `cebe2bc` (меню «Панели», контекст внизу, панели не теряются
+  между устройствами, скиллы по местам, слот `device`, пересчёт раскладки), `mercurius-web` `e5f6157` → `e1d63b7`,
+  `mercurius-i18n` `e086357` → `2a2396a` (переключатели скиллов и MCP машины, тексты MCP машины).
 - 2026-12-21 — выпуски: клиент машины `v0.5.0` (`482232d`; закреплён в `clients/connect.json` и в `connect.json` клиента для рабочего стола), клиент для рабочего стола `v0.15.0` (`7e31eec` → `19e29fa`: машины контекста, скиллы машины).
 - 2026-12-21 — исправления по ревью безопасности скиллов машины: `mercurius-connect` `e3b73e0` → `482232d` (`file.read` с `plain`, уведомление после паузы, проверка каждого созданного каталога), `mercurius-i18n` `fdbdab1` → `38d0775` (описание и файлы на карточке записи скилла).
 - 2026-12-21 — машины контекста в приложении ([спецификация](../brief/client-app.md#задания-и-службы-в-приложении)): `mercurius-ui` `456530d` → `ca9b66b` (панель `machines:<контекст>`, разделы проекта и участника), `mercurius-web` `b4adddb` → `e5f6157`, клиент для рабочего стола `b3d1024` → `7e31eec` (выпуск ждёт тега владельца агента); `mercurius-i18n` `c375284` → `fdbdab1` (состояния скиллов машины).
