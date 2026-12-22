@@ -118,7 +118,6 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         $llm = new ScriptedLlm([
             self::call('c1', str_repeat('думаю ', 1000)),
             self::call('c2'),
-            self::call('c3'),
             ScriptedLlm::text('резюме середины'),
             self::answer('готово'),
         ]);
@@ -130,6 +129,7 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         self::assertPairsIntact($last);
         $texts = self::text($last);
         self::assertStringContainsString(\Mercurius\I18n\t(CompactionSummary::HEADER), $texts);
+        self::assertStringContainsString('резюме середины', $texts);
         self::assertStringContainsString('исходная задача', $texts);
         self::assertStringNotContainsString('думаю думаю', $texts);
         self::assertSame(MessageRole::User, $last->messages[1]->role);
@@ -140,7 +140,6 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         $script = static fn(): ScriptedLlm => new ScriptedLlm([
             self::call('c1', str_repeat('думаю ', 1000)),
             self::call('c2'),
-            self::call('c3'),
             ScriptedLlm::text('резюме середины'),
             self::answer('готово'),
         ]);
@@ -173,7 +172,6 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         $llm = new ScriptedLlm([
             self::call('c1', str_repeat('думаю ', 1000)),
             self::call('c2'),
-            self::call('c3'),
             ScriptedLlm::text('резюме середины'),
             self::answer('готово'),
             self::answer('второй ответ'),

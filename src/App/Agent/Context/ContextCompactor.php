@@ -6,10 +6,13 @@ namespace OpenCCK\App\Agent\Context;
 
 use Amp\Cancellation;
 use Amp\CancelledException;
+use Amp\CompositeCancellation;
+use Amp\TimeoutCancellation;
 use Closure;
 use DateTimeImmutable;
 use Mercurius\Llm\ChatRequest;
 use Mercurius\Llm\LlmClient;
+use Mercurius\Llm\ErrorKind;
 use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\MessageRole;
@@ -43,8 +46,16 @@ use function Mercurius\I18n\t;
  */
 final class ContextCompactor {
     private const PRUNE_ABOVE = 200;
+    /** a part smaller than this share of the protected tail is not worth a summary */
+    private const WORTH = 4;
     /** Seconds to wait after the 1st, 2nd and 3rd failed summary in a row; after the 3rd the stub is used. */
     private const BACKOFF = [60, 300, 900];
+    /**
+     * Seconds one model may take for a summary with all its repeats: the person waits for the turn meanwhile.
+     *
+     * ref: references/hermes-agent/hermes_cli/config_defaults.py@e96221fa:L751 (auxiliary.compression) — the same 120 s
+     */
+    private const SUMMARY_SECONDS = 120.0;
 
     /** @var Closure(): DateTimeImmutable */
     private readonly Closure $clock;
@@ -59,6 +70,7 @@ final class ContextCompactor {
      *        compaction (its project's, its member's or the agent's); null in either — the default
      * @param string|null $instructions instructions of the summary from the built-in skill `context-compact`; null —
      *        the built-in text
+     * @param float $summarySeconds seconds one model may take for a summary with all its repeats
      */
     public function __construct(
         private readonly LlmClient $llm,
@@ -75,6 +87,7 @@ final class ContextCompactor {
         private readonly RunEvents $events = new NullRunEvents(),
         private readonly ?Closure $limitsOf = null,
         private readonly ?string $instructions = null,
+        private readonly float $summarySeconds = self::SUMMARY_SECONDS,
     ) {
         $this->clock = $clock ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
     }
@@ -92,18 +105,28 @@ final class ContextCompactor {
         $compaction = $this->conversations->compaction($run->conversationId);
         $entries = $this->entries($run, $historyLimit, $compaction->uptoId);
         $tailStart = self::boundary($entries, ContextBudget::tail($this->windowOfRun($run)));
+        $before = self::sizes($entries);
         $pruned = $this->prune(array_slice($entries, 0, $tailStart));
         if ($pruned) {
             $this->logger->info('Old tool results pruned', ['run' => $run->id]);
             // The anchor counted the old texts: from now on the estimate goes by characters until the next call.
             $this->runs->settleAuxiliary($run->id, 0, 0);
             $entries = $this->entries($run, $historyLimit, $compaction->uptoId);
-            if (!$force && $this->estimate($systemPrompt, $this->summaryMessage($run->conversationId), $entries) < $this->threshold($run)) {
+            // The estimate of the caller counts the whole request, the tools offered too; the texts alone say less.
+            $estimate = max($this->estimate($systemPrompt, $this->summaryMessage($run->conversationId), $entries), $estimate - max(0, $before - self::sizes($entries)));
+            if (!$force && $estimate < $this->threshold($run)) {
                 return true;
             }
         }
         $middle = array_slice($entries, 0, $tailStart);
         if ($middle === []) {
+            return $pruned;
+        }
+        if (!$force && self::sizes($middle) < intdiv(ContextBudget::tail($this->windowOfRun($run)), self::WORTH)) {
+            // Over the threshold is the prompt with its tools or the tail, not this part: a summary of a few lines at
+            // each step would free nothing and break the prompt cache.
+            // ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3019-L3025 (_tripped) — hermes stops after
+            //      two compactions that freed nothing; here such a compaction is not begun
             return $pruned;
         }
 
@@ -175,7 +198,11 @@ final class ContextCompactor {
     }
 
     /**
-     * The cheap model's summary of $middle, updating $previous; null when the call failed or the budget is out.
+     * The summary of $middle, updating $previous: by the cheap model, and by the model of the run when that one gave
+     * none; null when neither did or the budget is out.
+     *
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3609-L3632 (_fallback_to_main_for_compression) —
+     *      hermes leaves the auxiliary model for the rest of the session, here it is asked again at the next compaction
      *
      * @param list<TranscriptEntry> $middle
      */
@@ -185,28 +212,42 @@ final class ContextCompactor {
         $maxTokens = ContextBudget::summaryTokens(ContextBudget::tokens($text), $this->windowOfRun($run));
         // spec: brief/agent-loop.md#шаблон-пересказа-скилл-context-compact — the template lives in the skill
         $system = $this->instructions ?? \Mercurius\I18n\t(CompactionSummary::SYSTEM);
+        $cheap = $this->cheapModelOf !== null ? ($this->cheapModelOf)() : $this->cheapModel;
+        foreach (array_unique([$cheap, $run->model]) as $model) {
+            $summary = $this->ask($run, $model, $system, $text, $maxTokens, $cancellation);
+            if ($summary !== null) {
+                // spec: brief/agent-loop.md#контекст-модели — the identifiers of the compacted part stay word for word
+                $anchors = AnchorIndex::build($text);
+                return $anchors === '' ? $summary : $summary . "\n\n" . $anchors;
+            }
+            $this->logger->warning('No context summary from the model', ['run' => $run->id, 'model' => $model]);
+        }
+        return null;
+    }
+
+    /** One call for a summary; null when it failed, took too long, came empty or the budget is out. */
+    private function ask(Run $run, string $model, string $system, string $text, int $maxTokens, ?Cancellation $cancellation): ?string {
         $reserved = ContextBudget::tokens($system . $text) + $maxTokens;
         if (!$this->runs->reserve($run->id, $reserved)) {
             $this->logger->warning('No budget for a context summary', ['run' => $run->id]);
             return null;
         }
-        $model = $this->cheapModelOf !== null ? ($this->cheapModelOf)() : $this->cheapModel;
         $request = new ChatRequest($model, [Message::system($system), Message::user($text)], [], $maxTokens);
         $started = microtime(true);
         $usage = new Usage();
         $error = null;
         $response = null;
         try {
-            $response = $this->llm->complete($request, $cancellation);
+            $deadline = new TimeoutCancellation($this->summarySeconds);
+            $response = $this->llm->complete($request, $cancellation === null ? $deadline : new CompositeCancellation($cancellation, $deadline));
             $usage = $response->usage;
             $summary = AnchorIndex::strip($response->text);
-            if ($summary === '') {
+            return $summary === '' ? null : $summary;
+        } catch (CancelledException $e) {
+            if ($cancellation?->isRequested() !== true) {
+                $error = ErrorKind::Timeout->value;
                 return null;
             }
-            // spec: brief/agent-loop.md#контекст-модели — the identifiers of the compacted part stay word for word
-            $anchors = AnchorIndex::build($text);
-            return $anchors === '' ? $summary : $summary . "\n\n" . $anchors;
-        } catch (CancelledException $e) {
             $error = 'cancelled';
             throw $e;
         } catch (LlmException $e) {
@@ -374,6 +415,11 @@ final class ContextCompactor {
             $changed = true;
         }
         return $changed;
+    }
+
+    /** @param list<TranscriptEntry> $entries */
+    private static function sizes(array $entries): int {
+        return array_sum(array_map(static fn(TranscriptEntry $entry): int => self::size($entry->message), $entries));
     }
 
     private static function size(Message $message): int {
