@@ -67,8 +67,12 @@ final class MachinesTool implements Tool {
         if ($this->skills === null || $m->type !== \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE) {
             return '';
         }
-        if (!in_array('skills', $m->capabilities, true)) {
+        // spec: brief/skills-mcp.md#согласие-и-проверка — a client before the switch, or the switch turned off
+        if (!\OpenCCK\App\Machine\MachineSkills::switching($m)) {
             return "\n   " . t('tool.machines.skills_old');
+        }
+        if (!in_array('skills', $m->capabilities, true)) {
+            return "\n   " . t('tool.machines.skills_off');
         }
         $c = ($this->skills)($member, $m, $projectId);
         return "\n   " . sprintf(t('tool.machines.skills'), $c['skills'], $c['skillsWaiting']);

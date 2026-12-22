@@ -35,7 +35,7 @@ final class AppMachinesTest extends AsyncTestCase {
         $this->roman = new Member(5, MemberType::Human, Role::user(), 'Roman');
         $info = ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'r'];
         $desk = $this->machines->add(5, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', $info, Machine::ACTIVE, '5', null);
-        $this->machines->seen($desk->id, 'c', $info, ['skills', 'screen', 'files'], 'C:\\work', [30 => 'D:\\game']);
+        $this->machines->seen($desk->id, 'mercurius-connect/v0.6.0', $info, ['skills', 'screen', 'files'], 'C:\\work', [30 => 'D:\\game']);
         $this->desk = $this->machines->byId($desk->id) ?? self::fail();
         $this->machines->add(9, 30, 'build', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('b', 64), 'k', $info, Machine::ACTIVE, '-100', null);
         $online = [$desk->id => true];
@@ -53,7 +53,6 @@ final class AppMachinesTest extends AsyncTestCase {
             ['folder' => 'work', 'name' => 'lint', 'description' => '', 'hint' => '', 'sha256' => '', 'size' => 1, 'files' => 1, 'state' => 'ok', 'reason' => ''],
             ['folder' => 'work', 'name' => 'evil', 'description' => '', 'hint' => '', 'sha256' => '', 'size' => 1, 'files' => 1, 'state' => 'quarantine', 'reason' => ''],
         ]);
-        $this->skills->decide($this->desk->id, 'work', MachineSkills::print($this->desk, 'C:\\work'), MachineSkills::YES);
         $rows = $this->panel->list($this->roman, 'member:5');
         self::assertCount(1, $rows);
         $row = $rows[0];

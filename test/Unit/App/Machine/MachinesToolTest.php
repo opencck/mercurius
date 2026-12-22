@@ -69,15 +69,18 @@ final class MachinesToolTest extends TestCase {
     /** spec: brief/skills-mcp.md#раскрытие-по-проводу — each machine says what of its skills a run gets, or that its client is old */
     public function testEachMachineSaysWhatOfItsSkillsARunGets(): void {
         $old = $this->add('old', null);
-        $this->machines->seen($old->id, 'c', $old->info, ['files'], 'C:\\w', []);
+        $this->machines->seen($old->id, 'mercurius-connect/v0.5.0', $old->info, ['files', 'skills'], 'C:\\w', []);
         $new = $this->add('new', null);
-        $this->machines->seen($new->id, 'c', $new->info, ['files', 'skills'], 'C:\\v', []);
+        $this->machines->seen($new->id, 'mercurius-connect/v0.6.0', $new->info, ['files', 'skills'], 'C:\\v', []);
+        $off = $this->add('off', null);
+        $this->machines->seen($off->id, 'mercurius-connect/v0.6.0', $off->info, ['files'], 'C:\\u', []);
         $tool = new MachinesTool($this->machines, new MachineHub());
         $tool->useSkills(static fn(Member $m, Machine $machine, ?int $project): array => ['skills' => 2, 'skillsWaiting' => 1]);
         $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $this->agentOwner->id);
         $out = $tool->execute([], new ToolContext(1, 1, $this->agentOwner, new NullCancellation(), $policy))->content;
-        self::assertStringContainsString('v0.5.0', $out, 'an old client is named');
+        self::assertStringContainsString('v0.6.0', $out, 'a client without the switch is named old');
         self::assertStringContainsString('подаются 2, ждут 1', $out);
+        self::assertStringContainsString('выключены её хозяином', $out, 'the switch turned off');
     }
 
     /** spec: brief/connections.md#наблюдаемость-машин — the owner of the agent sees every machine and device with its holder */

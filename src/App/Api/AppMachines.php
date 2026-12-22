@@ -83,7 +83,8 @@ final class AppMachines {
     }
 
     /**
-     * How many skills of the machine a run here gets and how many wait (quarantine, not read, no consent).
+     * How many skills of the machine a run here gets and how many wait (quarantine, not read, a client without the
+     * switch of the skills).
      *
      * spec: brief/skills-mcp.md#согласие-и-проверка
      *
@@ -97,13 +98,12 @@ final class AppMachines {
         $here = [MachineSkills::WORK, ...($project === null ? [] : [MachineSkills::projectFolder($project)])];
         $given = 0;
         $waiting = 0;
-        $consent = [];
+        $shares = MachineSkills::shares($machine);
         foreach ($this->skills->of($machine->id) as $row) {
             if (!isset($folders[$row['folder']]) || !in_array($row['folder'], $here, true)) {
                 continue;
             }
-            $consent[$row['folder']] ??= $this->skills->consent($machine->id, $row['folder'], MachineSkills::print($machine, $folders[$row['folder']]));
-            if ($row['state'] === MachineSkills::OK && $consent[$row['folder']] === MachineSkills::YES) {
+            if ($row['state'] === MachineSkills::OK && $shares) {
                 $given++;
             } else {
                 $waiting++;

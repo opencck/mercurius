@@ -68,7 +68,7 @@ final class SkillSaveMachineTest extends AsyncTestCase {
     private function machine(Member $holder, array $capabilities = ['skills'], ?int $project = null): Machine {
         $info = ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'];
         $m = $this->machines->add($holder->id, $project, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', $info, Machine::ACTIVE, '42', null);
-        $this->machines->seen($m->id, 'c', $info, $capabilities, '/w', [30 => '/game']);
+        $this->machines->seen($m->id, 'mercurius-connect/v0.6.0', $info, $capabilities, '/w', [30 => '/game']);
         [$server, $device] = MemoryDeviceTransport::pair();
         $session = new Session($server, new LinkParams(), static fn() => null);
         $fake = new Session($device, new LinkParams(), fn(string $method, mixed $params, Session $s): mixed => $this->device($method, $params, $s));

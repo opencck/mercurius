@@ -78,55 +78,40 @@ final class MachineSkills {
         private readonly float $every = 10.0,
     ) {}
 
-    /** the holder said yes to the skills of a folder */
-    public const YES = 'yes';
-    /** the holder said no, or turned them off */
-    public const NO = 'no';
-    /** the holder was asked and has not answered */
-    public const ASKED = 'asked';
+    /** the version of the client from which naming `skills` is the consent of its holder: it has the switch */
+    public const CLIENT_SWITCH = [0, 6, 0];
 
-    /** @var (Closure(Machine, string, list<string>): bool)|null asks the holder about the skills of a folder; false — not delivered */
-    private ?Closure $ask = null;
-    /** @var (Closure(Machine, string, list<string>): mixed)|null tells the holder skills came or changed after a yes */
-    private ?Closure $changed = null;
+    /** @var (Closure(Machine, string, list<string>): mixed)|null tells the holder skills came or changed */
+    private ?Closure $tell = null;
 
     /**
-     * spec: brief/skills-mcp.md#согласие-и-проверка — the card of a folder and the news of skills that came after it
+     * spec: brief/skills-mcp.md#согласие-и-проверка — no card: the holder is told of skills that came or changed
      *
-     * @param Closure(Machine, string, list<string>): bool $ask
-     * @param Closure(Machine, string, list<string>): mixed $changed
+     * @param Closure(Machine, string, list<string>): mixed $tell
      */
-    public function useConsent(Closure $ask, Closure $changed): void {
-        $this->ask = $ask;
-        $this->changed = $changed;
+    public function useTell(Closure $tell): void {
+        $this->tell = $tell;
     }
 
     /**
-     * The print a consent holds for: the key of the machine and the path of the folder, so a new path asks again.
+     * Whether the holder gives the skills of the folders of a machine: its client has the switch (v0.6.0 and later)
+     * and names `skills` — the switch is on. A client before the switch names `skills` always, which is no consent.
+     *
+     * spec: brief/skills-mcp.md#согласие-и-проверка
      */
-    public static function print(Machine $machine, string $path): string {
-        return hash('sha256', $machine->fingerprint . "\n" . $path);
+    public static function shares(Machine $machine): bool {
+        return in_array('skills', $machine->capabilities, true) && self::switching($machine);
     }
 
-    /** The decision about the skills of a folder of a machine as it is now; null — not asked. */
-    public function consent(Machine $machine, string $folder): ?string {
-        $path = self::folders($machine)[$folder] ?? null;
-        return $path === null ? null : $this->skills->consent($machine->id, $folder, self::print($machine, $path));
-    }
-
-    /**
-     * Records the holder's decision about the folder as it is now; false — the machine names no such folder, or the card
-     * was for another path of it ($print — the start of the print the card was sent with).
-     */
-    public function decide(Machine $machine, string $folder, string $decision, int $by, ?string $print = null): bool {
-        $path = self::folders($machine)[$folder] ?? null;
-        if ($path === null || ($print !== null && !str_starts_with(self::print($machine, $path), $print))) {
+    /** Whether the client of a machine has the switch of the skills: a version from CLIENT_SWITCH, or a build from source. */
+    public static function switching(Machine $machine): bool {
+        if ($machine->client === 'mercurius-connect/dev') {
+            return true;
+        }
+        if (preg_match('~^mercurius-connect/v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:[-+].*)?$~D', $machine->client, $m) !== 1) {
             return false;
         }
-        $this->skills->decide($machine->id, $folder, self::print($machine, $path), $decision, $by);
-        $this->changed($machine);
-        $this->logger->info('Machine skills decided', ['machine' => $machine->id, 'folder' => $folder, 'decision' => $decision, 'by' => $by]);
-        return true;
+        return [(int) $m[1], (int) $m[2], (int) $m[3]] >= self::CLIENT_SWITCH;
     }
 
     /** @var list<Closure(Machine): void> told a machine whose list or consent changed */
@@ -239,8 +224,10 @@ final class MachineSkills {
      * Makes the list of a machine now: asks each folder, reads what is new or changed, keeps the rest.
      */
     public function refresh(Machine $machine, Cancellation $cancellation): void {
-        if (!in_array('skills', $machine->capabilities, true)) {
+        if (!self::shares($machine)) {
+            // turned off, or a client without the switch: nothing of its folders is kept or given
             $this->skills->forget($machine->id);
+            $this->changed($machine);
             return;
         }
         $started = microtime(true);
@@ -284,7 +271,7 @@ final class MachineSkills {
                 }
             }
             $this->skills->replace($machine->id, $folder, $rows);
-            $this->askOrTell($machine, $folder, $path, $rows, $fresh);
+            $this->tell($machine, $folder, $fresh);
         }
         $this->skills->keep($machine->id, $kept);
         $this->changed($machine);
@@ -292,29 +279,19 @@ final class MachineSkills {
     }
 
     /**
-     * The holder is asked once about a folder that has skills (for its path now); after a yes, skills that came or
-     * changed are told in one message with a button that turns them off.
+     * Tells the holder the skills that came or changed in a folder, in one message: no card asks first — the switch of
+     * the client is the consent.
      *
      * spec: brief/skills-mcp.md#согласие-и-проверка
      *
-     * @param list<array{folder: string, name: string, description: string, hint: string, sha256: string, size: int, files: int, state: string, reason: string}> $rows
      * @param list<string> $fresh
      */
-    private function askOrTell(Machine $machine, string $folder, string $path, array $rows, array $fresh): void {
-        $ok = array_values(array_map(static fn(array $r): string => $r['name'], array_filter($rows, static fn(array $r): bool => $r['state'] === self::OK)));
-        if ($ok === []) {
+    private function tell(Machine $machine, string $folder, array $fresh): void {
+        if ($fresh === [] || $this->tell === null) {
             return;
         }
-        $print = self::print($machine, $path);
-        $decision = $this->skills->consent($machine->id, $folder, $print);
         try {
-            if ($decision === null && $this->ask !== null) {
-                if (($this->ask)($machine, $folder, $ok) === true) {
-                    $this->skills->decide($machine->id, $folder, $print, self::ASKED);
-                }
-            } elseif ($decision === self::YES && $fresh !== [] && $this->changed !== null) {
-                ($this->changed)($machine, $folder, $fresh);
-            }
+            ($this->tell)($machine, $folder, $fresh);
         } catch (Throwable $e) {
             $this->logger->warning('The holder of a machine was not told about its skills', ['machine' => $machine->id, 'error' => $e::class]);
         }
@@ -448,8 +425,8 @@ final class MachineSkills {
      * @throws MachineFailure
      */
     public function write(Machine $machine, string $folder, ImportedSkill $bundle, Cancellation $cancellation): string {
-        if (!in_array('skills', $machine->capabilities, true)) {
-            throw new MachineFailure(sprintf(\Mercurius\I18n\t('machine.skills.old_client'), $machine->name, $machine->id), true);
+        if (!self::shares($machine)) {
+            throw new MachineFailure(sprintf(\Mercurius\I18n\t(self::switching($machine) ? 'machine.skills.off_client' : 'machine.skills.old_client'), $machine->name, $machine->id), true);
         }
         $files = ['SKILL.md' => "---\nname: " . $bundle->name . "\ndescription: " . str_replace("\n", ' ', $bundle->description) . "\n---\n\n" . $bundle->body . "\n"] + $bundle->files;
         foreach ($files as $path => $text) {

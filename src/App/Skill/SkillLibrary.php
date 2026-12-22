@@ -507,7 +507,7 @@ final class SkillLibrary {
 
     /**
      * The skills of the machines a member reaches here that are not given to a run now — in quarantine, not read, or
-     * in a folder whose holder has not said yes — with why, for /skills and the client app.
+     * of a client without the switch of the skills (state `update`) — with why, for /skills and the client app.
      *
      * spec: brief/skills-mcp.md#согласие-и-проверка
      *
@@ -526,14 +526,14 @@ final class SkillLibrary {
             }
             $folders = \OpenCCK\App\Machine\MachineSkills::folders($machine);
             $here = [\OpenCCK\App\Machine\MachineSkills::WORK, ...($project === null ? [] : [\OpenCCK\App\Machine\MachineSkills::projectFolder($project->id)])];
-            $consent = [];
+            // spec: brief/skills-mcp.md#согласие-и-проверка — a client without the switch gives nothing
+            $shares = \OpenCCK\App\Machine\MachineSkills::shares($machine);
             foreach ($list->of($machine->id) as $row) {
                 if (!isset($folders[$row['folder']]) || !in_array($row['folder'], $here, true)) {
                     continue;
                 }
-                $consent[$row['folder']] ??= $list->consent($machine->id, $row['folder'], \OpenCCK\App\Machine\MachineSkills::print($machine, $folders[$row['folder']])) ?? \OpenCCK\App\Machine\MachineSkills::ASKED;
-                $state = $row['state'] !== \OpenCCK\App\Machine\MachineSkills::OK ? $row['state'] : $consent[$row['folder']];
-                if ($state === \OpenCCK\App\Machine\MachineSkills::YES) {
+                $state = $row['state'] !== \OpenCCK\App\Machine\MachineSkills::OK ? $row['state'] : ($shares ? null : 'update');
+                if ($state === null) {
                     continue;
                 }
                 $out[] = [
@@ -636,17 +636,16 @@ final class SkillLibrary {
             if (!$writes && $machine->memberId !== $sender->id) {
                 continue;
             }
+            // spec: brief/skills-mcp.md#согласие-и-проверка — the switch of the client is the consent; a client without it
+            //       gives nothing
+            if (!\OpenCCK\App\Machine\MachineSkills::shares($machine)) {
+                continue;
+            }
             $this->machinesSeen[$machine->id] = $machine;
             $folders = \OpenCCK\App\Machine\MachineSkills::folders($machine);
             $projectFolder = $project === null ? null : \OpenCCK\App\Machine\MachineSkills::projectFolder($project->id);
-            $consent = [];
             foreach ($list->of($machine->id) as $row) {
                 if ($row['state'] !== \OpenCCK\App\Machine\MachineSkills::OK || !isset($folders[$row['folder']])) {
-                    continue;
-                }
-                // spec: brief/skills-mcp.md#согласие-и-проверка — only a folder its holder said yes to, for its path now
-                $consent[$row['folder']] ??= $list->consent($machine->id, $row['folder'], \OpenCCK\App\Machine\MachineSkills::print($machine, $folders[$row['folder']]));
-                if ($consent[$row['folder']] !== \OpenCCK\App\Machine\MachineSkills::YES) {
                     continue;
                 }
                 $kind = match ($row['folder']) {

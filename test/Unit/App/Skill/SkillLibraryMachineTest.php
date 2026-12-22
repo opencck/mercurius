@@ -49,6 +49,7 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
     private array $disk = [];
     /** @var array<int, ?string> member id => their level in the project */
     private array $levels = [];
+    private InMemoryMachineRepository $machines;
 
     protected function setUp(): void {
         parent::setUp();
@@ -57,12 +58,12 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
         $this->other = new Member(9, MemberType::Human, Role::user(), 'Петя');
         $this->project = new Project(30, 'Игра', '', Project::ACTIVE, '', time(), 7);
         $this->levels = [5 => 'write', 9 => 'write'];
-        $machines = new InMemoryMachineRepository();
+        $machines = $this->machines = new InMemoryMachineRepository();
         $info = ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'];
         $mine = $machines->add(5, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', $info, Machine::ACTIVE, '5', null);
-        $machines->seen($mine->id, 'c', $info, ['skills'], '/w', [30 => '/p']);
+        $machines->seen($mine->id, 'mercurius-connect/v0.6.0', $info, ['skills'], '/w', [30 => '/p']);
         $theirs = $machines->add(9, 30, 'laptop', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('b', 64), 'k', $info, Machine::ACTIVE, '9', null);
-        $machines->seen($theirs->id, 'c', $info, ['skills'], '/o', []);
+        $machines->seen($theirs->id, 'mercurius-connect/v0.6.0', $info, ['skills'], '/o', []);
         $this->mine = $machines->byId($mine->id) ?? self::fail();
         $this->theirs = $machines->byId($theirs->id) ?? self::fail();
         $this->list = new InMemoryMachineSkillRepository();
@@ -80,8 +81,6 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
             $rows[] = ['folder' => $folder, 'name' => $s[0], 'description' => $s[1], 'hint' => '', 'sha256' => '', 'size' => 1, 'files' => 1, 'state' => $s[2] ?? MachineSkills::OK, 'reason' => ''];
         }
         $this->list->replace($m->id, $folder, $rows);
-        $path = MachineSkills::folders($m)[$folder] ?? '';
-        $this->list->decide($m->id, $folder, MachineSkills::print($m, $path), MachineSkills::YES);
     }
 
     private function library(): SkillLibrary {
@@ -158,15 +157,18 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
         self::assertArrayHasKey('bench@m' . $this->theirs->id, $catalog);
     }
 
-    /** spec: brief/skills-mcp.md#согласие-и-проверка — the skills of a folder reach a run after its holder said yes */
-    public function testAFolderWithoutTheYesOfItsHolderGivesNothing(): void {
+    /** spec: brief/skills-mcp.md#согласие-и-проверка — the switch of the client is the consent; a client without it gives nothing */
+    public function testAMachineWithoutTheSwitchOnGivesNothing(): void {
         $this->machineHas($this->mine, 'work', [['lint', 'Линтер']]);
         $library = $this->library();
         self::assertArrayHasKey('lint', $library->catalog($this->user, null));
-        $this->list->decide($this->mine->id, 'work', MachineSkills::print($this->mine, '/w'), MachineSkills::ASKED);
-        self::assertArrayNotHasKey('lint', $library->catalog($this->user, null), 'asked, not answered');
-        $this->list->decide($this->mine->id, 'work', MachineSkills::print($this->mine, '/elsewhere'), MachineSkills::YES);
-        self::assertArrayNotHasKey('lint', $library->catalog($this->user, null), 'a yes for another path of the folder');
+        $this->machines->seen($this->mine->id, 'mercurius-connect/v0.5.0', $this->mine->info, ['skills'], '/w', [30 => '/p']);
+        $this->mine = $this->machines->byId($this->mine->id) ?? self::fail();
+        self::assertArrayNotHasKey('lint', $library->catalog($this->user, null), 'a client before the switch');
+        self::assertSame([['name' => 'lint', 'where' => 'машина «desk»', 'state' => 'update']], $library->machineWaiting($this->user, null));
+        $this->machines->seen($this->mine->id, 'mercurius-connect/v0.6.0', $this->mine->info, [], '/w', [30 => '/p']);
+        $this->mine = $this->machines->byId($this->mine->id) ?? self::fail();
+        self::assertArrayNotHasKey('lint', $library->catalog($this->user, null), 'turned off by its holder');
     }
 
     /** spec: brief/skills-mcp.md#согласие-и-проверка — /skills and the client app say which skills of machines wait and why */
@@ -176,9 +178,8 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
         $library = $this->library();
         $waiting = $library->machineWaiting($this->user, $this->project);
         self::assertSame([
-            ['name' => 'build', 'where' => 'проект на машине «desk»', 'state' => MachineSkills::ASKED],
             ['name' => 'evil', 'where' => 'машина «desk»', 'state' => MachineSkills::QUARANTINE],
-        ], $waiting, 'by folder: the project folder sorts before the working one');
+        ], $waiting, 'what passed the check of a machine with the switch on is given, not waiting');
         $items = \OpenCCK\App\Api\AppManage::skillItems($library->catalog($this->user, $this->project), [], $waiting);
         $byName = array_column($items, null, 'name');
         self::assertArrayHasKey('lint', $byName);
