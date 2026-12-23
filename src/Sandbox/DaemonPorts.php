@@ -19,6 +19,9 @@ final class DaemonPorts {
     public const FIRST = 47000;
     public const LAST = 47999;
     private const TABLE = 'mercurius_daemons';
+    /** the DNS of Docker inside a container, and its address as /proc/net writes it */
+    private const DOCKER_DNS = '127.0.0.11';
+    private const DOCKER_DNS_HEX = '0B00007F';
     /** @var array<int, int> the uid each open port is open to */
     private array $open = [];
     private ?bool $works = null;
@@ -42,6 +45,12 @@ final class DaemonPorts {
         $steps = [
             ['add', 'table', 'inet', self::TABLE],
             ['add', 'chain', 'inet', self::TABLE, 'out', '{ type filter hook output priority 0; policy accept; }'],
+            // An answer goes to the port the asking side took, and the system may take one of the range: without this
+            // rule such a connection hung. The first packet of a connection to a closed port is still refused.
+            ['add', 'rule', 'inet', self::TABLE, 'out', 'ct', 'direction', 'reply', 'accept'],
+            // Docker sends the questions about names from port 53 to a port it chose at the start of the container; one
+            // of the range left the sandbox without names until the next start.
+            ['add', 'rule', 'inet', self::TABLE, 'out', 'meta', 'l4proto', '{ tcp, udp }', 'ct', 'original', 'ip', 'daddr', self::DOCKER_DNS, 'ct', 'original', 'proto-dst', '53', 'accept'],
             // the rules that open a port stand before this one: inserted at the top of the chain
             ['add', 'rule', 'inet', self::TABLE, 'out', 'fib', 'daddr', 'type', 'local', 'meta', 'l4proto', '{ tcp, udp }', 'th', 'dport', $range, 'reject'],
         ];
@@ -98,7 +107,8 @@ final class DaemonPorts {
     }
 
     /**
-     * The uids of the sockets that listen on a port of the loopback or any address, TCP or UDP.
+     * The uids of the sockets that listen on a port of the loopback or any address, TCP or UDP; the DNS of Docker,
+     * which has an address of its own, is none of them.
      *
      * @return list<int>
      */
@@ -114,7 +124,7 @@ final class DaemonPorts {
             foreach ($rows === false ? [] : array_slice($rows, 1) as $row) {
                 $cols = preg_split('/\s+/', trim($row)) ?: [];
                 // sl local_address rem_address st tx:rx tr:when retrnsmt uid
-                if (count($cols) > 7 && str_ends_with($cols[1], ':' . $hex) && $cols[3] === $listen && ctype_digit($cols[7])) {
+                if (count($cols) > 7 && str_ends_with($cols[1], ':' . $hex) && $cols[3] === $listen && ctype_digit($cols[7]) && !($cols[7] === '0' && $cols[1] === self::DOCKER_DNS_HEX . ':' . $hex)) {
                     $uids[] = (int) $cols[7];
                 }
             }

@@ -48,6 +48,11 @@ final class DaemonPortsTest extends TestCase {
         }, $this->proc);
     }
 
+    /** @return list<string> */
+    private function last(): array {
+        return $this->calls === [] ? [] : $this->calls[array_key_last($this->calls)];
+    }
+
     /** @return list<string>|null */
     private function call(int $index): ?array {
         return $this->calls[$index] ?? null;
@@ -60,13 +65,36 @@ final class DaemonPortsTest extends TestCase {
     public function testTheRangeIsClosedForEveryoneOnLocalAddresses(): void {
         $ports = $this->ports();
         self::assertTrue($ports->setUp());
-        $rule = implode(' ', $this->call(3) ?? []);
+        $rule = implode(' ', $this->last());
         self::assertStringContainsString('fib daddr type local', $rule);
         self::assertStringContainsString('{ tcp, udp }', $rule, 'TCP and UDP');
         self::assertStringContainsString('47000-47999 reject', $rule);
         self::assertSame('inet', ($this->call(1) ?? [])[2] ?? null, 'IPv4 and IPv6 in one table');
         $this->calls = [];
         self::assertFalse($this->ports(2)->setUp(), 'where nft does not work: sockets only');
+    }
+
+    /** an answer goes to the port the asking side took, and that one may be in the range; the DNS of Docker listens on a port of its own choice */
+    public function testAnswersAndTheNamesOfDockerPassWhateverPortTheyGot(): void {
+        $ports = $this->ports();
+        $ports->setUp();
+        $rules = array_map(static fn(array $c): string => implode(' ', $c), array_values(array_filter($this->calls, static fn(array $c): bool => $c[1] === 'rule')));
+        self::assertSame([
+            'add rule inet mercurius_daemons out ct direction reply accept',
+            'add rule inet mercurius_daemons out meta l4proto { tcp, udp } ct original ip daddr 127.0.0.11 ct original proto-dst 53 accept',
+        ], array_slice($rules, 0, 2), 'before the rule that closes the range');
+        self::assertCount(3, $rules);
+    }
+
+    public function testTheDnsOfDockerOnAPortOfTheRangeIsNoForeignListener(): void {
+        $ports = $this->ports();
+        $ports->setUp();
+        file_put_contents($this->proc . '/net/udp', sprintf("   0: 0B00007F:%04X 00000000:0000 07 00000000:00000000 00:00000000 00000000     0        0 12345\n", 47341), FILE_APPEND);
+        self::assertSame('none', $ports->check(47341, 1001));
+        $this->listens(47341, 1001);
+        self::assertSame('own', $ports->check(47341, 1001));
+        file_put_contents($this->proc . '/net/tcp', sprintf("   1: 0B00007F:%04X 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1002        0 12346\n", 47341), FILE_APPEND);
+        self::assertSame('foreign', $ports->check(47341, 1001), 'the address alone does not make it the DNS of Docker');
     }
 
     public function testAPortOpensOnlyToTheUidThatListens(): void {

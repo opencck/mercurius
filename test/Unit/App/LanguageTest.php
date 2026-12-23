@@ -33,7 +33,7 @@ final class LanguageTest extends TestCase {
             }
             $code = (string) file_get_contents($file->getPathname());
             preg_match_all("/\\bt\\('([a-z0-9_.]+)'\\)/", $code, $m);
-            preg_match_all("/const [A-Z_]+ = '([a-z0-9_]+\\.[a-z0-9_.]+)';/", $code, $c);
+            preg_match_all("/const [A-Z_]+ = '([a-z][a-z0-9_]*\\.[a-z0-9_.]+)';/", $code, $c);
             foreach ([...$m[1], ...$c[1]] as $key) {
                 if (!isset($catalog[$key])) {
                     $missing[] = $file->getFilename() . ': ' . $key;
