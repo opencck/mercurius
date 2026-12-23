@@ -261,6 +261,20 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         }
     }
 
+    /** spec: brief/client-app.md#большие-файлы-чатов — a message of a Telegram topic with an upload of the client app */
+    public function testAnUploadOfTheClientAppComesWithAMessageOfAnotherMessenger(): void {
+        $ws = new \Mercurius\Messenger\Websocket\WebsocketMessenger();
+        $upload = $ws->giveUpload('p1', $ws->keepUpload('p1', 'DESIGN.md', 'text/markdown', '# Наши стили'));
+        self::assertNotNull($upload);
+        $channels = new \Mercurius\Messenger\RoutingMessenger($this->messenger, [\Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX => $ws]);
+        $intake = new AttachmentIntake($channels, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'));
+
+        $result = $intake->intake($this->agentOwner, self::policy(), self::message([$upload['attachment']]), new NullCancellation());
+
+        self::assertStringContainsString('# Наши стили', $result->text);
+        self::assertSame(['# Наши стили'], array_values($this->sandbox->files[1] ?? []));
+    }
+
     /** A local server gives files up to 25 MB as strings; an upload of the app over 20 MB is on the disk only. */
     public function testAnUploadOnTheDiskIsNotAskedOfTheMessengerWhateverItsLimit(): void {
         $file = tempnam(sys_get_temp_dir(), 'big');
