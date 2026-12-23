@@ -380,7 +380,25 @@ final class ModelRoles {
         }
     }
 
-    public function set(string $role, string $model, string $reason, Member $by, bool $fix): RoleChange {
+    /**
+     * The first model of the owner's list takes the role; a role the owner of the agent fixed stays fixed.
+     *
+     * spec: brief/models.md#модель-роли-внутри-списка — the model put first in a list answers in its role
+     *
+     * @param ModelRef $was the model of the role before the list changed: its open conversations move
+     * @throws DomainException when the model cannot play the role: the role keeps the one it had
+     */
+    public function takeFirst(string $role, ModelRef $was, Member $by): void {
+        $first = $this->listOf($role)[0] ?? null;
+        $row = $this->roles->all()[$role] ?? null;
+        if ($first === null || ($row !== null && (string) $row->model === (string) $first)) {
+            return;
+        }
+        $this->set($role, (string) $first, t('model.lists.role_first'), $by, $row?->setBy === ModelRole::SET_BY_OWNER, $was);
+    }
+
+    /** @param ModelRef|null $was the model whose conversations move; null — the one the role has now */
+    public function set(string $role, string $model, string $reason, Member $by, bool $fix, ?ModelRef $was = null): RoleChange {
         if (!in_array($role, ModelRole::ALL, true)) {
             throw new DomainException(sprintf(t('model.model_roles.net_roli_roli'), $role, implode(', ', ModelRole::ALL)));
         }
@@ -407,8 +425,10 @@ final class ModelRoles {
             }
         }
         // read before the write: the conversations to move are those of the old model
-        $old = $this->model($role);
-        $holders = count(array_filter(ModelRole::ALL, fn(string $r): bool => (string) $this->model($r) === (string) $old));
+        $old = $was ?? $this->model($role);
+        // a role without a list of its own answers with the main one: it holds nothing itself
+        $kept = $this->lists === null ? ModelRole::ALL : array_keys(ModelLists::TEXT);
+        $holders = count(array_filter($kept, fn(string $r): bool => $r === $role || (string) $this->model($r) === (string) $old));
         $setBy = $fix ? ModelRole::SET_BY_OWNER : ModelRole::SET_BY_AGENT;
         if (!$this->roles->set($role, $ref, trim($reason), $setBy, $by->id, $by->isAgentOwner())) {
             throw new DomainException(sprintf(t('model.model_roles.rol_zafiksiroval_vladelets_izmenit_ee'), $role));

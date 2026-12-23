@@ -309,12 +309,51 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame(['category' => 'main', 'setting' => 'LLM_MAIN_MODELS', 'models' => ['openrouter:author/a', 'openrouter:author/c', 'openrouter:author/b']], $lists[1]);
     }
 
-    public function testAChangeOfATextListSaysWhichModelTheRoleTakesNow(): void {
-        // spec: brief/models.md#модель-роли-внутри-списка — seen live: the agent put a model first in the list and told
-        //       the owner it is now the main one, while the role kept the model it had
-        $said = $this->editor->change($this->agentOwner, ModelRole::MAIN, 'set', ['author/b', 'author/a']);
+    /** spec: brief/models.md#модель-роли-внутри-списка — the model the owner of the agent put first answers in the role */
+    public function testTheModelPutFirstInATextListTakesTheRole(): void {
+        $this->roles->set(ModelRole::MAIN, 'author/a', 'the choice of the role', $this->agentOwner, false);
 
-        self::assertStringContainsString(sprintf(t('model.lists.role_now'), ModelRole::MAIN, 'openrouter:author/a'), $said, 'the role keeps its model while it stays in the list');
+        $said = $this->editor->change($this->agentOwner, ModelRole::MAIN, 'set', ['author/b', 'author/a', 'author/c']);
+        self::assertSame('openrouter:author/b', (string) $this->roles->model(ModelRole::MAIN));
+        self::assertStringContainsString(sprintf(t('model.lists.role_now'), ModelRole::MAIN, 'openrouter:author/b'), $said, 'and the answer names it');
+
+        $this->editor->change($this->agentOwner, ModelRole::MAIN, 'up', ['author/a']);
+        self::assertSame('openrouter:author/a', (string) $this->roles->model(ModelRole::MAIN), 'moved to the first place');
+        $this->editor->change($this->agentOwner, ModelRole::MAIN, 'down', ['author/a']);
+        self::assertSame('openrouter:author/b', (string) $this->roles->model(ModelRole::MAIN), 'the one that became the first');
+    }
+
+    /** spec: brief/models.md#модель-роли-внутри-списка — a change behind the first place leaves a choice made for the role */
+    public function testAChangeBehindTheFirstPlaceKeepsTheModelOfTheRole(): void {
+        $this->editor->change($this->agentOwner, ModelRole::MAIN, 'set', ['author/a', 'author/b']);
+        $this->roles->set(ModelRole::MAIN, 'author/b', 'the choice of the role', $this->agentOwner, true);
+
+        $said = $this->editor->change($this->agentOwner, ModelRole::MAIN, 'add', ['author/c']);
+        self::assertSame('openrouter:author/b', (string) $this->roles->model(ModelRole::MAIN));
+        self::assertStringContainsString(sprintf(t('model.lists.role_now'), ModelRole::MAIN, 'openrouter:author/b'), $said);
+        $this->editor->change($this->agentOwner, ModelRole::MAIN, 'up', ['author/c']);
+        self::assertSame('openrouter:author/b', (string) $this->roles->model(ModelRole::MAIN));
+
+        // the same first model named again in a whole list is the word of the owner of the agent too
+        $this->editor->change($this->agentOwner, ModelRole::MAIN, 'set', ['author/a', 'author/b']);
+        $row = $this->roles->all()[ModelRole::MAIN];
+        self::assertSame('openrouter:author/a', (string) $row->model);
+        self::assertSame(ModelRole::SET_BY_OWNER, $row->setBy, 'a role fixed by the owner of the agent stays fixed');
+    }
+
+    /** spec: brief/models.md#модель-роли-внутри-списка — open conversations follow, also when the old model left the list */
+    public function testOpenConversationsFollowTheModelPutFirst(): void {
+        // the other roles stand on another model: the conversation is of the main one
+        $this->editor->change($this->agentOwner, ModelRole::CHEAP, 'set', ['author/c']);
+        $this->editor->change($this->agentOwner, ModelRole::STRONG, 'set', ['author/c']);
+        $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
+        $conversations->switchModel($conversations->openConversation($this->agentOwner->id, 'telegram', '1'), 'openrouter:author/a');
+        $roles = new ModelRoles($this->catalog, $this->catalog, ['openrouter'], new \OpenCCK\App\Agent\Model\RoleConversations($conversations, $this->catalog, new \Psr\Log\NullLogger()), $this->lists);
+        $roles->set(ModelRole::MAIN, 'author/a', 'the choice of the role', $this->agentOwner, false);
+        $editor = new ModelListEditor($this->settings, $this->lists, $roles);
+
+        $editor->change($this->agentOwner, ModelRole::MAIN, 'set', ['author/b']);
+        self::assertSame(['openrouter:author/b'], array_values($conversations->openModels()));
     }
 
     public function testTheSleepOfMemoryTakesNoModelOfTheKimiSubscription(): void {

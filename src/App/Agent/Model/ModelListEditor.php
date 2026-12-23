@@ -210,11 +210,19 @@ final class ModelListEditor {
         if (count($next) > self::MAX) {
             throw new DomainException(sprintf(t('model.lists.too_many'), self::MAX));
         }
+        $was = $text ? $this->roles->model($category) : null;
         $said = $this->settings->set($sender, $setting, implode(',', $next));
         $this->lists->forget();
-        if ($text) {
-            // spec: brief/models.md#модель-роли-внутри-списка — the order of a list does not choose the model of the role:
-            //      the answer says which one the role takes now, so nobody tells the owner a guess
+        if ($was !== null) {
+            // spec: brief/models.md#модель-роли-внутри-списка — the model put first takes the role; a change behind the first
+            //      place leaves it, and the answer says which one the role takes now, so nobody tells the owner a guess
+            if ($action === 'set' || (in_array($action, ['up', 'down'], true) && $next[0] !== ($now[0] ?? null))) {
+                try {
+                    $this->roles->takeFirst($category, $was, $sender);
+                } catch (DomainException $e) {
+                    $said .= "\n" . $e->getMessage();
+                }
+            }
             $said .= "
 " . sprintf(t('model.lists.role_now'), $category, (string) $this->roles->model($category));
         }
