@@ -54,6 +54,7 @@ final class SettingsCatalog {
         'IMPROVE_GATE' => '1',
         'SKILL_MAX_FILES' => '0',
         'AGENT_TOOL_USE_GUIDANCE' => 'auto',
+        'AGENT_DEFERRED_TOOLS' => '',
         'AGENT_MONTHLY_SPEND_CAP' => '0',
         'JOB_TOKEN_BUDGET' => '300000',
         'GROUP_FREE_DAILY_TOKENS' => '200000',
@@ -246,6 +247,8 @@ final class SettingsCatalog {
         'IMPROVE_GATE' => ['agent', self::INT, 'settings.about.improve_gate'],
         'SKILL_MAX_FILES' => ['agent', self::INT, 'settings.about.skill_max_files'],
         'AGENT_TOOL_USE_GUIDANCE' => ['agent', self::TEXT, 'settings.about.agent_tool_use_guidance'],
+        // spec: brief/agent-loop.md#редкие-инструменты--за-мостом
+        'AGENT_DEFERRED_TOOLS' => ['agent', self::TEXT, 'settings.about.agent_deferred_tools'],
         'STEPS_SUMMARY' => ['agent', self::TEXT, 'settings.about.steps_summary'],
         'SSH_NEVER_OFF' => ['servers', self::TEXT, 'settings.about.ssh_never_off'],
         'METRICS_TOKEN' => ['traces', self::SECRET, 'settings.about.metrics_token'],

@@ -41,6 +41,50 @@ final class SelfInfoToolTest extends AsyncTestCase {
         self::assertStringContainsString('"enum":["index","network","modules"]', json_encode($tool->definition()->parameters, JSON_THROW_ON_ERROR));
     }
 
+    /** spec: brief/agent-loop.md#поиск-и-части-справки — a detail is found by the words of a question */
+    public function testADetailIsFoundByWords(): void {
+        $topics = [];
+        foreach (['settings_file', 'channels', 'projects', 'permissions', 'machines', 'jobs'] as $topic) {
+            $topics[$topic] = static fn(ToolContext $c): string => \Mercurius\I18n\t('self.' . $topic);
+        }
+        $topics['broken'] = static function (ToolContext $c): string {
+            if ($c->conversationId > 0) {
+                throw new \RuntimeException('secret-detail');
+            }
+            return '';
+        };
+        $tool = new SelfInfoTool($topics);
+        $context = new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), 'Owner'), new NullCancellation());
+
+        $found = $tool->execute(['query' => 'как поменять слова в строке состояния, пока агент работает'], $context)->content;
+        self::assertStringStartsWith('[settings_file]', $found);
+        self::assertStringNotContainsString('secret-detail', $found);
+        self::assertLessThanOrEqual(5 * 860, mb_strlen($found));
+        self::assertStringStartsWith('[projects]', $tool->execute(['query' => 'передать проект другому участнику'], $context)->content);
+        self::assertStringContainsString('projects', $tool->execute(['query' => 'zzzqqq'], $context)->content, 'nothing found: the topics are named');
+    }
+
+    public function testALongTopicGoesInParts(): void {
+        $lines = [];
+        for ($i = 1; $i <= 60; $i++) {
+            $lines[] = sprintf('Строка %03d: %s', $i, str_repeat('слово ', 15));
+        }
+        $tool = new SelfInfoTool(['long' => static fn(ToolContext $c): string => implode("\n", $lines), 'short' => static fn(ToolContext $c): string => 'коротко']);
+        $context = new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), 'Owner'), new NullCancellation());
+
+        $seen = '';
+        for ($part = 1; $part <= 3; $part++) {
+            $text = $tool->execute(['topic' => 'long', 'part' => $part], $context)->content;
+            self::assertLessThan(3000, mb_strlen($text));
+            $seen .= $text;
+        }
+        foreach ($lines as $line) {
+            self::assertStringContainsString(rtrim($line), $seen, 'nothing is lost between the parts');
+        }
+        self::assertSame($tool->execute(['topic' => 'long'], $context)->content, $tool->execute(['topic' => 'long', 'part' => 1], $context)->content);
+        self::assertSame('коротко', $tool->execute(['topic' => 'short', 'part' => 4], $context)->content);
+    }
+
     /** spec: brief/network.md#сообщения-агента-в-места — the agent learns of places for agents from its topics */
     public function testTheTopicsNamePlacesForAgents(): void {
         foreach (['PostMessage', 'AskMessage', 'ListPlaces', 'peer_places', '/stream write'] as $named) {

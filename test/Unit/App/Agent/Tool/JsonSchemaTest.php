@@ -49,7 +49,7 @@ final class JsonSchemaTest extends TestCase {
     }
 
     public function testMaxLength(): void {
-        self::assertSame(['url: не длиннее 10 символов'], JsonSchema::validate(self::SCHEMA, ['url' => 'абвгдеёжзий']));
+        self::assertSame(['url: не длиннее 10 символов, сейчас 11'], JsonSchema::validate(self::SCHEMA, ['url' => 'абвгдеёжзий']));
     }
 
     public function testItems(): void {
@@ -57,7 +57,7 @@ final class JsonSchemaTest extends TestCase {
     }
 
     public function testAdditionalProperties(): void {
-        self::assertSame(['extra: неизвестное поле'], JsonSchema::validate(self::SCHEMA, ['url' => 'x', 'extra' => 1]));
+        self::assertSame(['extra: неизвестное поле — есть url, method, count, ratio, flag, tags, meta'], JsonSchema::validate(self::SCHEMA, ['url' => 'x', 'extra' => 1]));
     }
 
     public function testObjectMustBeMap(): void {

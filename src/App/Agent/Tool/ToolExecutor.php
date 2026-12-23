@@ -86,7 +86,7 @@ final class ToolExecutor {
         $content = str_replace("\0", "\u{FFFD}", $result->content);
         $limit = $maxChars ?? $this->maxResultChars;
         $content = $tool instanceof Unspillable ? $this->truncate($content, $limit) : ($this->spill($content, $context, $limit) ?? $this->truncate($content, $limit));
-        if ($tool->untrusted()) {
+        if ($tool->untrusted() && !$result->own) {
             $content = UntrustedWrapper::wrap($name, $content);
         }
         return new ToolResult($content, $result->isError, $result->step);

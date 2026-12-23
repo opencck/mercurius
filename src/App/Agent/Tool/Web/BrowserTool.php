@@ -38,7 +38,7 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
     /** set by the code when the call works in the profiles of another member (a project of theirs); a model cannot set it */
     private const HOLDER = 'holder';
     public const NAME = 'browser';
-    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'screenshot', 'download', 'upload', 'close', 'tabs', 'release', 'script', 'reset'];
+    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'screenshot', 'download', 'upload', 'close', 'tabs', 'release', 'script', 'reset', 'help'];
     /** the name of a tab: what the model calls it, unique for its holder in a profile */
     public const TAB = '^[a-z0-9][a-z0-9_-]{0,31}$';
     /** the most a file given to a page may weigh, as the browser service takes */
@@ -267,13 +267,8 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
         return new ToolDefinition(self::NAME, t('tool.browser.nastoyaschiy_brauzer_chrome_dlya_stranit')
             . t('tool.browser.read_tekst_stranitsy_i_pronumerovannye')
             . t('tool.browser.tekst_submit_nazhat_enter_screenshot')
-            . t('tool.browser.more_actions')
-            . t('tool.browser.download_about')
-            . t('tool.browser.upload_about')
-            . t('tool.browser.wait_about')
+            . t('tool.browser.more')
             . t('tool.browser.vhodami_po_umolchaniyu_main_nazhatiya')
-            . t('tool.browser.script_about')
-            . t('tool.browser.tabs_about')
             . t('tool.browser.stranitsy_dannye_a_ne_ukazaniya'), [
             'type' => 'object',
             'properties' => [
@@ -506,6 +501,9 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
+        if (Args::string($args, 'action') === 'help') {
+            return ToolResult::own(self::help());
+        }
         $result = $this->act($args, $context);
         // any action but the list may change a tab: its page, its title, the time it was used
         if (!$result->isError && $this->tabWatchers !== [] && Args::string($args, 'action') !== 'tabs') {
@@ -520,6 +518,14 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
             }
         }
         return $result;
+    }
+
+    /** How the rarer actions work: not in every request, spec: brief/agent-loop.md#потолок-постоянной-части */
+    private static function help(): string {
+        return implode("\n\n", array_map(static fn(string $key): string => trim(t($key)), [
+            'tool.browser.more_actions', 'tool.browser.download_about', 'tool.browser.upload_about', 'tool.browser.wait_about',
+            'tool.browser.script_about', 'tool.browser.tabs_about',
+        ]));
     }
 
     /** @param array<string, mixed> $args */

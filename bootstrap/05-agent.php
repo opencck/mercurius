@@ -526,6 +526,8 @@ if ($repoFolders !== null) {
 $loop->useToolUseGuidance(new \OpenCCK\App\Agent\ToolUseGuidance(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_TOOL_USE_GUIDANCE') ?? 'auto'));
 $loop->useEfforts($reasoningEfforts);
 // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — over 5% of the window the tools of MCP servers go behind tool_search
-$tools->register(new \OpenCCK\App\Agent\Tool\ToolSearchTool(\OpenCCK\App\Agent\Tool\ToolSearchTool::SEARCH, $tools));
-$tools->register(new \OpenCCK\App\Agent\Tool\ToolSearchTool(\OpenCCK\App\Agent\Tool\ToolSearchTool::DESCRIBE, $tools));
-$loop->useToolSearch(new \OpenCCK\App\Agent\Tool\ToolSearch($modelRouter->window(...)));
+// spec: brief/agent-loop.md#редкие-инструменты--за-мостом — the rare tools of the core always do
+$deferredTools = \OpenCCK\App\Agent\Tool\ToolSearch::deferredBy(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_DEFERRED_TOOLS') ?? '');
+$tools->register(new \OpenCCK\App\Agent\Tool\ToolSearchTool(\OpenCCK\App\Agent\Tool\ToolSearchTool::SEARCH, $tools, $deferredTools));
+$tools->register(new \OpenCCK\App\Agent\Tool\ToolSearchTool(\OpenCCK\App\Agent\Tool\ToolSearchTool::DESCRIBE, $tools, $deferredTools));
+$toolSearch = new \OpenCCK\App\Agent\Tool\ToolSearch($modelRouter->window(...), deferred: $deferredTools);

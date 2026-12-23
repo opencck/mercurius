@@ -51,7 +51,7 @@ final class ToolCallValidator {
                 $json = $target['arguments'] === [] ? '{}' : CanonicalJson::encode($target['arguments']);
                 $call = new ToolCall($id, $target['name'], $json, $call->signature);
             }
-            $validated = $this->check($call, $json, $policy, $seen, $truncated);
+            $validated = $this->check($call, $json, $policy, $seen, $truncated, $wire !== null);
             $result[] = $wire === null ? $validated : $validated->through($wire);
         }
 
@@ -77,7 +77,7 @@ final class ToolCallValidator {
     }
 
     /** @param array<string, string> $seen */
-    private function check(ToolCall $call, string $json, MemberPolicy $policy, array &$seen, bool &$truncated): ValidatedCall {
+    private function check(ToolCall $call, string $json, MemberPolicy $policy, array &$seen, bool &$truncated, bool $bridged): ValidatedCall {
         $id = $call->id;
         $tool = $this->registry->allows($policy, $call->name) ? $this->registry->get($call->name, $policy) : null;
         if ($tool === null) {
@@ -112,7 +112,9 @@ final class ToolCallValidator {
 
         $errors = JsonSchema::validate($tool->definition()->parameters, $args);
         if ($errors !== []) {
-            return $this->invalid($call, $tool, $args, t('tool.tool_call_validator.argumenty_ne_proshli_proverku') . implode('; ', $errors) . '.');
+            return $this->invalid($call, $tool, $args, t('tool.tool_call_validator.argumenty_ne_proshli_proverku') . implode('; ', $errors) . '.'
+                // the model has not seen the schema of a tool behind the bridge unless it asked
+                . ($bridged ? ' ' . sprintf(t('tool.tool_call.schema'), $call->name) : ''));
         }
 
         return new ValidatedCall($call, $tool, $args, null, $tool->danger($args));

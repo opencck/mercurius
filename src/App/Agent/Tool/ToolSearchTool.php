@@ -10,7 +10,7 @@ use OpenCCK\Domain\Agent\DangerClass;
 use function Mercurius\I18n\t;
 
 /**
- * Two of the bridge tools to MCP tools kept out of the request: `tool_search` finds them by words, `tool_describe`
+ * Two of the bridge tools to the tools kept out of the request (rare ones of the core, MCP ones): `tool_search` finds them by words, `tool_describe`
  * gives their schemas. Only tools the member may use are seen. The third, `tool_call`, is not a tool: the
  * validator turns it into a call of the tool it names.
  *
@@ -29,6 +29,8 @@ final class ToolSearchTool implements Tool {
     public function __construct(
         private readonly string $mode,
         private readonly ToolRegistry $registry,
+        /** @var list<string> tools of the core behind the bridge */
+        private readonly array $deferred = [],
     ) {
         if ($mode !== self::SEARCH && $mode !== self::DESCRIBE) {
             throw new \InvalidArgumentException('Unknown bridge tool ' . $mode);
@@ -58,13 +60,15 @@ final class ToolSearchTool implements Tool {
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {
-        $deferred = [];
+        $known = [];
         foreach ($context->policy === null ? [] : $this->registry->definitions($context->policy) as $definition) {
-            if (ToolSearch::deferrable($definition->name)) {
-                $deferred[$definition->name] = $definition;
-            }
+            $known[$definition->name] = $definition;
         }
-        return $this->mode === self::SEARCH ? $this->search($args, array_values($deferred)) : $this->describe($args, $deferred);
+        if ($this->mode === self::DESCRIBE) {
+            // a tool in sight is described too: the model may ask for the one it already has
+            return $this->describe($args, $known);
+        }
+        return $this->search($args, array_values(array_filter($known, fn(ToolDefinition $d): bool => ToolSearch::deferrable($d->name) || in_array($d->name, $this->deferred, true))));
     }
 
     /**
@@ -83,6 +87,11 @@ final class ToolSearchTool implements Tool {
         $tools = [];
         foreach ($queries as $query) {
             $hits = ToolSearch::search($deferred, $query, $limit);
+            if ($hits === []) {
+                // no tool has every word: a question in plain words is matched loosely, by the lines of the listing too
+                $texts = array_map(static fn(ToolDefinition $d): string => $d->name . ' ' . t('tool.line.' . $d->name) . ' ' . $d->description, $deferred);
+                $hits = array_map(static fn(int $i): ToolDefinition => $deferred[$i], Self\HelpText::search($texts, $query, $limit));
+            }
             $group = ['query' => $query, 'matches' => array_map(static fn(ToolDefinition $d): string => $d->name, $hits)];
             if ($hits === [] && $deferred !== []) {
                 $group['hint'] = t('tool.tool_search.no_matches');
@@ -92,7 +101,7 @@ final class ToolSearchTool implements Tool {
                 $tools[$hit->name] ??= mb_substr($hit->description, 0, 500);
             }
         }
-        return ToolResult::ok(self::json(['total_available' => count($deferred), 'results' => $results, 'tools' => $tools]));
+        return self::framed(array_keys($tools), self::json(['total_available' => count($deferred), 'results' => $results, 'tools' => $tools]));
     }
 
     /**
@@ -115,7 +124,17 @@ final class ToolSearchTool implements Tool {
             $out['not_found'] = $missing;
             $out['hint'] = t('tool.tool_describe.not_found');
         }
-        return ToolResult::ok(self::json($out));
+        return self::framed(array_keys($tools), self::json($out));
+    }
+
+    /**
+     * Texts of MCP servers are data of someone else and keep their frame; the core's own descriptions are not, and a
+     * frame would tell the model to distrust its own tools.
+     *
+     * @param list<string> $names
+     */
+    private static function framed(array $names, string $json): ToolResult {
+        return array_filter($names, ToolSearch::deferrable(...)) === [] ? ToolResult::own($json) : ToolResult::ok($json);
     }
 
     /** @return list<string> a string or a list of strings, non-empty ones */

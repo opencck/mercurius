@@ -39,8 +39,9 @@ final class ServiceFilesTopicTest extends TestCase {
             foreach (['.mcp.json', 'projects/', '.mercurius/settings.json', '.mercurius/skills/', 'SKILL.md', 'MEMORY.md', '"mcpServers"', 'job_create', 'daemon', 'mcp_manage'] as $named) {
                 self::assertStringContainsString($named, $text, $lang . ': ' . $named);
             }
-            self::assertStringContainsString('.mcp.json', $catalog['self.topic.files'] ?? '', $lang . ': the index names the file');
-            self::assertMatchesRegularExpression('/status line|строки состояния|状态行/u', $catalog['self.topic.files'] ?? '', $lang . ': the index says what settings.json is for');
+            // spec: brief/agent-loop.md#поиск-и-части-справки — the index names no details, the search finds them
+            $found = \OpenCCK\App\Agent\Tool\Self\HelpText::search([$text, $catalog['self.settings_file'] ?? ''], ['ru' => 'слова строки состояния', 'en' => 'words of the status line', 'zh' => '状态行'][$lang], 3);
+            self::assertSame(1, $found[0] ?? null, $lang . ': the search finds what settings.json is for');
         }
         self::assertStringContainsString("'files' =>", (string) file_get_contents(dirname(__DIR__, 5) . '/bootstrap/11-http.php'));
     }

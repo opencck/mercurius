@@ -22,6 +22,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\App\Agent\AgentLoop $loop
+ * @var OpenCCK\App\Agent\Tool\ToolSearch $toolSearch
  * @var OpenCCK\App\Service\AgentOwnersBroadcast $messenger
  * @var OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository $commandAudit
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
@@ -164,6 +166,24 @@ $skillLibrary->useMachines($machineSkillList, $machineSkills, static fn(\OpenCCK
     $machineRepository->inContext($member->id, $project?->id),
     static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->status === \OpenCCK\Domain\Machine\Machine::ACTIVE && $machineHub->online($m->id),
 )));
+
+// spec: brief/agent-loop.md#редкие-инструменты--за-мостом — a run with a machine on the line has its tools in sight, a run of
+//       a job the question to a person
+$loop->useToolSearch($toolSearch, static function (\OpenCCK\Domain\Agent\Run $run, \OpenCCK\Domain\Agent\MemberPolicy $policy) use ($machineRepository, $machineHub, $conversations): array {
+    $inSight = [];
+    if ($machineHub->onlineMachineIds() !== []) {
+        foreach ($machineRepository->inContext($run->memberId, \OpenCCK\App\Machine\MachineRunContext::project($policy)) as $machine) {
+            if ($machine->status === \OpenCCK\Domain\Machine\Machine::ACTIVE && $machineHub->online($machine->id)) {
+                $inSight = ['machine_run', 'machine_file', 'machine_screen'];
+                break;
+            }
+        }
+    }
+    if ($conversations->meta($run->conversationId)?->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER) {
+        $inSight[] = 'job_question';
+    }
+    return $inSight;
+});
 
 $deviceHandler = null;
 // spec: brief/connections.md#клиент-как-мессенджер-и-устройство — desktop clients (role "chat"); the gateway comes in 11-http

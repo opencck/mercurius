@@ -51,7 +51,7 @@ final class Doctor {
 
     /** @return list<array{string, string, string}> status, what, details */
     public function run(): array {
-        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->audit(), ...$this->services(), ...$this->web(), ...$this->botApi(), ...$this->slack(), ...$this->mcp(), ...$this->machines(), ...$this->daemons()];
+        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->judge(), ...$this->audit(), ...$this->services(), ...$this->web(), ...$this->botApi(), ...$this->slack(), ...$this->mcp(), ...$this->machines(), ...$this->daemons()];
     }
 
     /**
@@ -321,6 +321,16 @@ final class Doctor {
             return [];
         }
         return $keys === [] ? [] : [[self::WARN, t('service.doctor.settings_unknown'), sprintf(t('service.doctor.settings_unknown_list'), implode(', ', $keys))]];
+    }
+
+    /**
+     * Without a judge a rule of the prompt the agent proposes cannot be checked, so it is never switched on.
+     *
+     * spec: brief/self-improvement.md#границы
+     * @return list<array{string, string, string}>
+     */
+    private function judge(): array {
+        return Env::raw($this->env, 'EVAL_JUDGE_MODEL') !== null ? [] : [[self::WARN, t('service.doctor.judge'), t('service.doctor.judge_missing')]];
     }
 
     /**

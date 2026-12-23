@@ -39,6 +39,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\App\Agent\ApprovalService $approvals
  * @var OpenCCK\App\Agent\AgentLoop $loop
+ * @var OpenCCK\App\Agent\Tool\ToolSearch $toolSearch
  * @var OpenCCK\App\Agent\TurnTokens $turnTokens
  * @var OpenCCK\App\Agent\NextMessage $nextMessage
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectRepository $projectRepository
@@ -311,6 +312,21 @@ if ($a2aServer !== null && $a2aServer->entrances()) {
     $networkText = \Mercurius\I18n\t('agent.prompt_builder.instance_no_a2a');
 }
 $runQueue->useInstance(\Mercurius\I18n\t('agent.prompt_builder.self_info'));
+$fixedPartText = static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($tools, $toolSearch, $llmCalls, $modelRouter): string {
+    if ($c->policy === null) {
+        return '';
+    }
+    $last = $llmCalls->lastPrompt($c->conversationId);
+    $all = $tools->definitions($c->policy);
+    $seen = $toolSearch->assemble($all, $last['model'] ?? $modelRouter->cheapModel());
+    $names = array_map(static fn(\Mercurius\Llm\ToolDefinition $d): string => $d->name, $seen);
+    $hidden = array_filter($all, static fn(\Mercurius\Llm\ToolDefinition $d): bool => !in_array($d->name, [...$names, ...\OpenCCK\App\Agent\Tool\ToolSearch::BRIDGE], true));
+    $heavy = [];
+    foreach (\OpenCCK\App\Agent\FixedPart::heaviest($seen, 10) as $name => $chars) {
+        $heavy[] = $name . ' ' . intdiv($chars, \OpenCCK\App\Agent\FixedPart::CHARS_PER_TOKEN);
+    }
+    return sprintf(\Mercurius\I18n\t('self.limits.fixed'), $last['fixed'] ?? '—', count($seen), intdiv(\OpenCCK\App\Agent\FixedPart::chars($seen), \OpenCCK\App\Agent\FixedPart::CHARS_PER_TOKEN), count($hidden), implode(', ', $heavy)) . "\n\n";
+};
 $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/network.md#события-проекта-для-агентов — the agents of a project learn what is said in its chats
     // spec: brief/network.md#потоки-мест-для-агентов — and the streams of places the owner gives to agents
@@ -358,13 +374,14 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
                 . ' ' . ($sleepAuto() === [] ? \Mercurius\I18n\t('self.modules.sleep_auto_none') : sprintf(\Mercurius\I18n\t('self.modules.sleep_auto'), implode(', ', $sleepAuto()))));
     },
     // spec: brief/members.md#свои-роли — the role and its permissions of the one the agent talks to
-    'limits' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.limits') . "\n" . \OpenCCK\App\Service\RoleCatalog::ofMember($c->member->role) . "\n" . ($c->policy === null ? '—' : json_encode($c->policy->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
+    // spec: brief/agent-loop.md#потолок-постоянной-части — what every request carries here, counted at the call
+    'limits' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => ($fixedPartText($c)) . \Mercurius\I18n\t('self.limits') . "\n" . \OpenCCK\App\Service\RoleCatalog::ofMember($c->member->role) . "\n" . ($c->policy === null ? '—' : json_encode($c->policy->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
     'skills' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.skills'),
     // spec: brief/agent-loop.md#служебные-файлы — the format of each file the application reads, with an example
     'files' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \OpenCCK\App\Agent\Tool\Self\ServiceFilesTopic::text(),
     // spec: brief/client-app.md#файл-настроек — the levels and the keys, on demand
     'settings_file' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.settings_file'),
-    'self_improvement' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.self_improvement'),
+    'self_improvement' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.self_improvement') . (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'EVAL_JUDGE_MODEL') === null ? ' ' . \Mercurius\I18n\t('improve.gate.no_judge') : ''),
     // spec: brief/members.md#доступ-к-проектам-и-передача — how projects are shared and handed over, on demand
     // spec: brief/channels.md#поток-проекта-в-нескольких-местах — what a project with several places gets in each
     'projects' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.projects') . \Mercurius\I18n\t('self.project_stream'),
@@ -445,12 +462,12 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     'secrets' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($vault, $secretInheritance): string {
         $context = $c->policy->mcpContext ?? \OpenCCK\Domain\Agent\WorkContext::member($c->member->id);
         if (preg_match('~^project:(\d+)$~', $context, $m) !== 1) {
-            return \Mercurius\I18n\t('self.secrets') . "\n\n" . \Mercurius\I18n\t('self.secrets.mcp');
+            return \Mercurius\I18n\t('self.secrets') . "\n\n" . \Mercurius\I18n\t('self.secrets.mcp') . "\n\n" . \Mercurius\I18n\t('self.secrets.http');
         }
         $names = array_map(static fn(array $s): string => $s['name'], $vault->projectNames((int) $m[1]));
         $now = $secretInheritance->of($context);
         $word = static fn(bool $on): string => \Mercurius\I18n\t($on ? 'service.server_commands.inherit_on_word' : 'service.server_commands.inherit_off_word');
-        return \Mercurius\I18n\t('self.secrets') . "\n\n" . \Mercurius\I18n\t('self.secrets.mcp') . "\n\n" . sprintf(\Mercurius\I18n\t('self.secrets_here'), $names === [] ? '—' : implode(', ', $names), $word($now['projectOwner']), $word($now['agent']));
+        return \Mercurius\I18n\t('self.secrets') . "\n\n" . \Mercurius\I18n\t('self.secrets.mcp') . "\n\n" . \Mercurius\I18n\t('self.secrets.http') . "\n\n" . sprintf(\Mercurius\I18n\t('self.secrets_here'), $names === [] ? '—' : implode(', ', $names), $word($now['projectOwner']), $word($now['agent']));
     },
     // spec: brief/connections.md#наблюдаемость-машин — whether machines can connect and the machines of the caller's context
     'machines' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => (new \OpenCCK\App\Agent\Tool\Self\MachinesTopic($machineRepository, $machineHub, $machinesOff))->text($c),

@@ -54,6 +54,11 @@ final class LoopGuard {
         return sha1($name . "\0" . CanonicalJson::encode($args) . "\0" . $result);
     }
 
+    /** @param array<string, mixed> $args the call itself, whatever it answers */
+    public static function call(string $name, array $args): string {
+        return sha1($name . "\0" . CanonicalJson::encode($args));
+    }
+
     /** what the browser does to a page, not looks at it: the same action with the same page after it is no progress */
     private const BROWSER_ACTS = ['click', 'type', 'select', 'scroll', 'back', 'upload'];
 

@@ -235,7 +235,10 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
         $byMessage = (string) $schedule === Schedule::MESSAGE;
         $byEvent = (string) $schedule === Schedule::EVENT || $byMessage;
         if ($first === null && !$byEvent) {
-            return ToolResult::error(t('tool.job_create.eto_vremya_uzhe_proshlo'));
+            return ToolResult::error(sprintf(
+                t('tool.job_create.eto_vremya_uzhe_proshlo'),
+                (new DateTimeImmutable('now', $this->scheduler->zone($context->member->id)))->format('Y-m-d H:i (T)'),
+            ));
         }
         $meta = $this->conversations->meta($context->conversationId);
         if ($meta === null) {

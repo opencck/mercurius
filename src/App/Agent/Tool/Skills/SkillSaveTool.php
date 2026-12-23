@@ -113,7 +113,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
             'type' => 'object',
             'properties' => [
                 'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 64],
-                'description' => ['type' => 'string', 'minLength' => 1, 'maxLength' => Skill::DESCRIPTION_MAX],
+                'description' => ['type' => 'string', 'minLength' => 1, 'maxLength' => Skill::DESCRIPTION_MAX, 'description' => sprintf(t('tool.skill_save.description'), Skill::DESCRIPTION_MAX)],
                 'body' => ['type' => 'string', 'minLength' => 1, 'maxLength' => Skill::BODY_MAX],
                 'files' => ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'maxLength' => self::FILE_CHARS], 'description' => t('tool.skill_propose.files')],
                 'where' => ['type' => 'string', 'enum' => ['mine', 'project', 'global', 'machine', 'machine_project'], 'description' => t('tool.skill_save.where')],

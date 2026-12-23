@@ -34,6 +34,12 @@ final class DoctorTest extends AsyncTestCase {
         }
     }
 
+    public function testAMissingJudgeOfTheRulesIsNamedBeforeAProposal(): void {
+        // spec: brief/self-improvement.md#границы
+        self::assertStringContainsString('EVAL_JUDGE_MODEL', self::results([]));
+        self::assertStringNotContainsString('EVAL_JUDGE_MODEL', self::results(['EVAL_JUDGE_MODEL' => 'openrouter:x/y']));
+    }
+
     public function testFilesOfAHostUserInTheSandboxAreAWarning(): void {
         // spec: brief/agent-loop.md#раскладка-каталогов
         $dir = dirname(__DIR__, 4) . '/migrations';

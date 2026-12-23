@@ -124,6 +124,10 @@ final class Recipients {
         $all = ($this->places)();
         $names = static fn(string $label, array $more): array => array_map(mb_strtolower(...), array_values([$label, ...array_filter($more, is_string(...))]));
         $found = array_values(array_filter($all, static fn(array $p): bool => in_array($key, $names($p['label'], $p['names']), true)));
+        // a topic as the context of its chat names it: «Проект #13», «#13»; the number and the name must be of one place
+        if ($found === [] && preg_match('~^(.*?)\s*[#/]?\s*(\d{1,19})$~su', $key, $topic) === 1) {
+            $found = array_values(array_filter($all, static fn(array $p): bool => $p['thread'] === $topic[2] && ($topic[1] === '' || in_array($topic[1], $names($p['label'], $p['names']), true))));
+        }
         if ($found === []) {
             $found = array_values(array_filter($all, static fn(array $p): bool => array_filter($names($p['label'], $p['names']), static fn(string $n): bool => str_contains($n, $key)) !== []));
         }
@@ -191,6 +195,15 @@ final class Recipients {
         ));
         if (count($found) === 1) {
             return $found[0];
+        }
+        if ($found === []) {
+            // the likely ones first: the names that share words with what was asked for
+            $words = static function (string $name): array {
+                $parts = preg_split('~[^\p{L}\p{N}]+~u', mb_strtolower($name), -1, PREG_SPLIT_NO_EMPTY);
+                return $parts === false ? [] : $parts;
+            };
+            $asked = $words($to);
+            usort($people, static fn(Member $a, Member $b): int => count(array_intersect($asked, $words($b->displayName ?? ''))) <=> count(array_intersect($asked, $words($a->displayName ?? ''))));
         }
         $names = implode(', ', array_map(static fn(Member $p): string => sprintf('%s (#%d)', $p->displayName ?? '—', $p->id), $found === [] ? $people : $found));
         return sprintf(t($found === [] ? 'tool.send_message.unknown' : 'tool.send_message.ambiguous'), $to, $names);

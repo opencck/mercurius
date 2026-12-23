@@ -62,11 +62,13 @@ final class RunState {
     /** @var array<string, string> the hash of a long result => the call that gave it first in this run */
     public array $seenResults = [];
     /**
-     * Tools the model keeps calling with the same arguments for the same answer: not offered again in this run.
+     * Calls the model keeps repeating for the same answer: LoopGuard::call() => true, the next one does not run.
      *
      * @var array<string, true>
      */
     public array $withheld = [];
+    /** @var list<string>|null rare tools this run has in sight, decided once: a change breaks the prompt cache */
+    public ?array $inSight = null;
     /** the request of the last call that went through and what it took */
     public ?\Mercurius\Llm\ChatRequest $lastRequest = null;
     public ?\Mercurius\Llm\Usage $lastUsage = null;

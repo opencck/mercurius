@@ -6,15 +6,20 @@ namespace OpenCCK\App\Agent\Tool;
 
 use Closure;
 use Mercurius\Llm\ToolDefinition;
+use OpenCCK\App\Agent\FixedPart;
 
 use function Mercurius\I18n\t;
 
 /**
- * Tools of MCP servers over a threshold do not go to the model whole: it gets their names (or only their number) in
- * the description of `tool_search`, and three bridge tools — find, read the schema, call. The core tools stay as
- * they are.
+ * Tools an ordinary request does not need do not go to the model whole: it gets their names with a line of what each
+ * does in the description of `tool_search`, and three bridge tools — find, read the schema, call. Behind the bridge go
+ * the rare tools of the core (always, whatever the model) and the tools of MCP servers over a threshold.
  *
  * spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — the search of MCP tools
+ * spec: brief/agent-loop.md#редкие-инструменты--за-мостом — the rare tools of the core
+ * ref: references/hermes-agent/tools/tool_search.py@e96221fa:L197-L224 — hermes never defers its core tools; here the
+ *      core has 80 of them and most serve one request in a hundred, so a list of them is deferred with lines written
+ *      for the listing, each naming all the tool does
  * ref: references/hermes-agent/tools/tool_search.py@e96221fa:L197-L224 (estimate_tokens_from_schemas,
  *      listing_token_budget) — chars / 4, a listing of at most min(4000, 5% of the window) tokens; hermes turns the
  *      bridge on whenever a deferrable tool exists, here only when the schemas of MCP tools are over 5% of the window,
@@ -37,13 +42,53 @@ final class ToolSearch {
     public const BRIDGE = [self::SEARCH, self::DESCRIBE, self::CALL];
     private const CHARS_PER_TOKEN = 4;
     private const LINE_CHARS = 80;
+    /** the bridge costs its own definitions: fewer characters than this are not worth it (a subagent of few tools) */
+    private const MIN_SAVED = 4000;
+    /** the value of the setting that keeps every tool of the core in sight */
+    public const NONE = 'none';
 
-    /** @param Closure(string): int $windowOf the window of a model, in tokens */
+    /**
+     * Tools of the core an ordinary request does without. A new tool is decided on here at once: in sight or not.
+     *
+     * spec: brief/agent-loop.md#редкие-инструменты--за-мостом
+     */
+    public const DEFERRED = [
+        'chat_model', 'checkpoint', 'conversation_context', 'daemon', 'documents', 'experience_search', 'file_write',
+        'forum_topic', 'group_ignore', 'groups', 'improvement_propose', 'job_manage', 'job_question', 'machine_audio',
+        'machine_connect', 'machine_file', 'machine_net', 'machine_run', 'machine_screen', 'mail_folders', 'mail_list',
+        'mail_read', 'mail_send', 'mcp_install', 'mcp_manage', 'mcp_resources', 'media_prefs', 'memory_feedback', 'model_list',
+        'my_preferences', 'openrouter_byok', 'peer_call', 'peer_cancel', 'peer_delegate', 'peer_directory', 'peer_keys',
+        'peer_links', 'peer_models', 'peer_orchestrate', 'peer_places', 'project_edit', 'public_channel_post', 'send_content',
+        'set_member_policy', 'set_model_role', 'settings', 'skill_import', 'spending', 'sql_query', 'ssh_key', 'tcp_probe',
+        'trace_review', 'video_edit', 'video_generate', 'voice_generate', 'voices', 'word_alias',
+    ];
+
+    /** Tools no setting takes out of sight: without them the agent cannot look for the rest or ask. */
+    private const KEPT = ['self_info', 'unavailable_tools', 'ask_choice', 'request_tool', 'read_file', 'run_command', 'subagent_report'];
+
+    /**
+     * @param Closure(string): int $windowOf the window of a model, in tokens
+     * @param list<string> $deferred tools of the core that go behind the bridge
+     */
     public function __construct(
         private readonly Closure $windowOf,
         private readonly float $thresholdPct = 5.0,
         private readonly int $listingMaxTokens = 4000,
+        private readonly array $deferred = [],
     ) {}
+
+    /**
+     * The list of the setting AGENT_DEFERRED_TOOLS: empty — the usual one, "none" — nothing, else the names given.
+     *
+     * @return list<string>
+     */
+    public static function deferredBy(string $setting): array {
+        $names = array_values(array_filter(array_map('trim', explode(',', $setting)), static fn(string $n): bool => $n !== ''));
+        if ($names === []) {
+            return self::DEFERRED;
+        }
+        return $names === [self::NONE] ? [] : array_values(array_diff($names, self::KEPT, self::BRIDGE));
+    }
 
     /** A tool that may go behind the bridge: one of an MCP server (mcp_<server>_<tool>), not the core mcp_resources. */
     public static function deferrable(string $name): bool {
@@ -51,20 +96,36 @@ final class ToolSearch {
     }
 
     /**
-     * The tools for one request to $model: as they are, or with the MCP tools behind the bridge.
+     * The tools for one request to $model: as they are, or with the rare ones and the MCP tools behind the bridge.
      *
      * @param list<ToolDefinition> $defs
+     * @param list<string> $inSight rare tools this run needs in sight
      * @return list<ToolDefinition>
      */
-    public function assemble(array $defs, string $model): array {
+    public function assemble(array $defs, string $model, array $inSight = []): array {
         $defs = array_values(array_filter($defs, static fn(ToolDefinition $d): bool => !in_array($d->name, self::BRIDGE, true)));
-        $deferred = array_values(array_filter($defs, static fn(ToolDefinition $d): bool => self::deferrable($d->name)));
+        $rare = array_values(array_filter($defs, fn(ToolDefinition $d): bool => in_array($d->name, $this->deferred, true) && !in_array($d->name, $inSight, true)));
+        if (FixedPart::chars($rare) < self::MIN_SAVED) {
+            $rare = [];
+        }
+        $mcp = array_values(array_filter($defs, static fn(ToolDefinition $d): bool => self::deferrable($d->name)));
         $threshold = (int) ((float) max(1, ($this->windowOf)($model)) * $this->thresholdPct / 100.0);
-        if ($deferred === [] || self::tokens($deferred) <= $threshold) {
+        if (self::tokens($mcp) <= $threshold) {
+            $mcp = [];
+        }
+        if ($rare === [] && $mcp === []) {
             return $defs;
         }
-        $visible = array_values(array_filter($defs, static fn(ToolDefinition $d): bool => !self::deferrable($d->name)));
-        return [...$visible, ...self::bridge(count($deferred), $this->listing($deferred, min($this->listingMaxTokens, $threshold)))];
+        $hidden = array_fill_keys(array_map(static fn(ToolDefinition $d): string => $d->name, [...$rare, ...$mcp]), true);
+        $visible = array_values(array_filter($defs, static fn(ToolDefinition $d): bool => !isset($hidden[$d->name])));
+        $listing = [t('tool.tool_search.listing')];
+        foreach ($rare as $def) {
+            $listing[] = '- ' . $def->name . ': ' . self::line($def);
+        }
+        if ($mcp !== []) {
+            $listing[] = $this->listing($mcp, min($this->listingMaxTokens, $threshold));
+        }
+        return [...$visible, ...self::bridge(count($hidden), implode("\n", $listing))];
     }
 
     /**
@@ -169,24 +230,27 @@ final class ToolSearch {
 
     /** @param list<ToolDefinition> $defs */
     private static function tokens(array $defs): int {
-        $chars = 0;
-        foreach ($defs as $def) {
-            $chars += mb_strlen($def->name . $def->description) + mb_strlen((string) json_encode($def->parameters, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        }
-        return (int) ceil($chars / self::CHARS_PER_TOKEN);
+        return (int) ceil(FixedPart::chars($defs) / self::CHARS_PER_TOKEN);
+    }
+
+    /** What a rare tool does, all of it, in a line of its own; a tool without one — by its description. */
+    private static function line(ToolDefinition $def): string {
+        $key = 'tool.line.' . $def->name;
+        $line = t($key);
+        return $line === $key ? self::firstSentence($def->description) : $line;
     }
 
     /** @param list<ToolDefinition> $deferred */
     private function listing(array $deferred, int $maxTokens): string {
         usort($deferred, static fn(ToolDefinition $a, ToolDefinition $b): int => strcmp($a->name, $b->name));
-        $full = [t('tool.tool_search.listing')];
+        $full = [];
         $names = [];
         foreach ($deferred as $def) {
             $line = self::firstSentence($def->description);
             $full[] = '- ' . $def->name . ($line === '' ? '' : ': ' . $line);
             $names[] = $def->name;
         }
-        foreach ([implode("\n", $full), t('tool.tool_search.listing') . "\n" . implode(', ', $names)] as $text) {
+        foreach ([implode("\n", $full), implode(', ', $names)] as $text) {
             if (mb_strlen($text) / self::CHARS_PER_TOKEN <= $maxTokens) {
                 return $text;
             }

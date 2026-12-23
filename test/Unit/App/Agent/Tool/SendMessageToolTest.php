@@ -260,6 +260,12 @@ final class SendMessageToolTest extends AsyncTestCase {
         self::assertStringContainsString('DoorotarTV', $tool->describe(['to' => 'doorotartv', 'text' => 'hello world']));
         self::assertSame('message:' . $this->roman->id, $tool->grantKey(['to' => 'Roman', 'text' => 'x']), 'a person stays a person');
 
+        // a topic as its number names it in the context of the chat
+        foreach (['#13', 'Youtube #13', 'Youtube#13', 'DoorotarTV / Youtube#13', 'Youtube/13'] as $name) {
+            self::assertSame('DoorotarTV / Youtube', $places->place($name)['label'] ?? null, $name);
+        }
+        self::assertNull($places->place('Команда #13'), 'the number and the name of different places are no place');
+
         $places->useChannels(static fn(): array => ['Футбол', 'Новости']);
         self::assertStringContainsString('public_channel_post', $tool->execute(['to' => 'футбол', 'text' => 'x'], $this->context(1))->content, 'a group and a channel of one title: neither is taken in silence');
         self::assertTrue($tool->execute(['to' => 'Новости', 'text' => 'x'], $this->context(1))->isError, 'a channel is written to by its own tool');

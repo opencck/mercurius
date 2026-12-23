@@ -149,14 +149,14 @@ final class ToolRound {
         $turnUsed = 0;
         /** @var array<string, true> $observed what the guard already saw in this answer */
         $observed = [];
-        // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a call to a tool that is no longer offered:
-        //       the model took its name from the history and did not hear «do not repeat». Running it gives the same
-        //       answer and two more model calls before the stop, so nothing of this answer runs and the run stops now
+        // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — the same call after the warning: the
+        //       model did not hear «do not repeat». Running it gives the same answer and two more model calls before
+        //       the stop, so nothing of this answer runs and the run stops now
         // ref: references/hermes-agent/agent/tool_guardrails.py@e96221fa:L362-L378 (before_call) — a repeated call with
-        //      no progress is blocked before it runs and gets a synthetic result; hermes blocks the one call and goes
-        //      on, here the tool was already taken away after a warning, so the run ends
+        //      no progress is blocked before it runs and gets a synthetic result; the tool stays for other
+        //      arguments there and here; hermes goes on after the blocked call, here the run ends: it was warned
         foreach ($calls as $call) {
-            $halted = $halted || isset($state->withheld[$call->call->name]);
+            $halted = $halted || ($call->args !== null && isset($state->withheld[LoopGuard::call($call->call->name, $call->args)]));
         }
         foreach ($this->planner->segments($calls) as $segment) {
             if ($halted) {
@@ -212,11 +212,14 @@ final class ToolRound {
                 }
                 $halted = $halted || $verdict === GuardVerdict::Halt;
                 $warn = $warn || $verdict === GuardVerdict::Warn;
-                // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a tool asked the same thing a third
-                //       time has nothing new to say: it is not offered again, the model answers by what it has. A tool that
-                //       watches the outside world stays — its unchanged answer may change
-                if ($verdict !== GuardVerdict::Ok && !LoopGuard::isPoll($call->call->name)) {
-                    $state->withheld[$call->call->name] = true;
+                // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a call that gave the same answer a third
+                //       time has nothing new to say: it does not run again. The tool stays: other arguments are another
+                //       question. A call that watches the outside world stays too — its unchanged answer may change. A
+                //       write that is not a repeat lets the calls run again: what they read may have changed
+                if ($call->args !== null && $verdict !== GuardVerdict::Ok && !LoopGuard::isPoll($call->call->name)) {
+                    $state->withheld[LoopGuard::call($call->call->name, $call->args)] = true;
+                } elseif ($verdict === GuardVerdict::Ok && $call->danger !== \OpenCCK\Domain\Agent\DangerClass::Read && !$result->isError) {
+                    $state->withheld = [];
                 }
                 // spec: brief/agent-loop.md#контекст-модели — the same long result again is a reference to the first
                 if (!$result->isError && mb_strlen($result->content) >= self::SAME_RESULT_MIN) {

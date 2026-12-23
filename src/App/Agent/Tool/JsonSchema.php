@@ -54,7 +54,7 @@ final class JsonSchema {
 
         $maxLength = self::number($schema, 'maxLength');
         if (is_string($value) && is_int($maxLength) && mb_strlen($value) > $maxLength) {
-            $errors[] = self::at($path, sprintf(t('tool.json_schema.ne_dlinnee_simvolov'), $maxLength));
+            $errors[] = self::at($path, sprintf(t('tool.json_schema.ne_dlinnee_simvolov'), $maxLength, mb_strlen($value)));
         }
 
         if (!is_array($value)) {
@@ -82,7 +82,9 @@ final class JsonSchema {
             if ($property !== null) {
                 self::check($property, $value[$name], self::join($path, $name), $errors);
             } elseif (($schema['additionalProperties'] ?? true) === false) {
-                $errors[] = self::at(self::join($path, $name), t('tool.json_schema.neizvestnoe_pole'));
+                $errors[] = self::at(self::join($path, $name), $properties === []
+                    ? t('tool.json_schema.neizvestnoe_pole')
+                    : sprintf(t('tool.json_schema.unknown_of'), implode(', ', array_keys($properties))));
             }
         }
     }

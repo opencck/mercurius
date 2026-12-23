@@ -47,6 +47,47 @@ final class ToolSearchTest extends TestCase {
         return array_map(static fn(ToolDefinition $d): string => $d->name, $defs);
     }
 
+    /** @return list<ToolDefinition> */
+    private static function core(): array {
+        $long = ['type' => 'object', 'properties' => ['x' => ['type' => 'string', 'description' => str_repeat('about it ', 400)]]];
+        return [new ToolDefinition('read_file', 'Reads a file.', ['type' => 'object']), new ToolDefinition('spending', 'Spend.', $long), new ToolDefinition('settings', 'Settings.', $long), new ToolDefinition('job_question', 'Question.', $long)];
+    }
+
+    /** spec: brief/agent-loop.md#редкие-инструменты--за-мостом */
+    public function testRareToolsOfTheCoreAreBehindTheBridgeWhateverTheWindow(): void {
+        $search = new ToolSearch(static fn(string $model): int => 1_000_000, deferred: ToolSearch::DEFERRED);
+
+        $tools = $search->assemble(self::core(), 'm');
+        self::assertSame(['read_file', ToolSearch::SEARCH, ToolSearch::DESCRIBE, ToolSearch::CALL], self::names($tools));
+        self::assertStringContainsString('- spending: ' . \Mercurius\I18n\t('tool.line.spending'), $tools[1]->description);
+        self::assertStringNotContainsString('about it', $tools[1]->description);
+
+        self::assertSame(['read_file', 'job_question', ToolSearch::SEARCH, ToolSearch::DESCRIBE, ToolSearch::CALL], self::names($search->assemble(self::core(), 'm', ['job_question'])), 'what the run needs stays in sight');
+        self::assertSame(['read_file', 'spending'], self::names($search->assemble(array_slice(self::core(), 0, 2), 'm')), 'a few characters are not worth the bridge');
+        self::assertSame(self::names(self::core()), self::names((new ToolSearch(static fn(string $model): int => 1_000_000))->assemble(self::core(), 'm')));
+    }
+
+    public function testTheSettingReplacesTheListButNotTheWayToTheRest(): void {
+        self::assertSame(ToolSearch::DEFERRED, ToolSearch::deferredBy(' '));
+        self::assertSame([], ToolSearch::deferredBy('none'));
+        self::assertSame(['git', 'browser'], ToolSearch::deferredBy('git, self_info, browser, tool_search, ask_choice'));
+    }
+
+    /** a tool of the core described through the bridge is the agent's own text: no frame of outside data */
+    public function testOnlyTextsOfMcpServersAreFramed(): void {
+        $registry = new \OpenCCK\App\Agent\Tool\ToolRegistry();
+        $registry->register(new FakeTool('spending'));
+        $registry->register(new FakeTool('mcp_github_create_issue'));
+        $context = new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, new \OpenCCK\Domain\Entity\Member(1, \OpenCCK\Domain\Entity\MemberType::Human, Role::admin(), 'Owner'), new \Amp\NullCancellation(), new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true));
+        $describe = new \OpenCCK\App\Agent\Tool\ToolSearchTool(ToolSearch::DESCRIBE, $registry, ToolSearch::DEFERRED);
+
+        self::assertTrue($describe->execute(['names' => ['spending']], $context)->own);
+        self::assertFalse($describe->execute(['names' => ['spending', 'mcp_github_create_issue']], $context)->own);
+        $find = new \OpenCCK\App\Agent\Tool\ToolSearchTool(ToolSearch::SEARCH, $registry, ToolSearch::DEFERRED);
+        self::assertStringContainsString('"matches":["spending"]', $find->execute(['queries' => ['spending']], $context)->content);
+        self::assertStringContainsString('"matches":["spending"]', $find->execute(['queries' => ['сколько денег мы потратили, расход по моделям']], $context)->content, 'a question in plain words finds it by its line');
+    }
+
     public function testFewMcpToolsGoAsTheyAre(): void {
         $search = new ToolSearch(static fn(string $model): int => 200_000);
 

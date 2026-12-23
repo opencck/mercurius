@@ -967,7 +967,43 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertStringContainsString('Успел узнать', $this->observer->final ?? '');
     }
 
-    public function testAToolRepeatedForTheSameAnswerIsNotOfferedAgain(): void {
+    /** spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — the call is taken away, not the tool */
+    public function testAToolAskedTheSameThingThriceStillAnswersAnotherQuestion(): void {
+        $tool = new FakeTool('t');
+        $this->registry->register($tool);
+        $script = [];
+        for ($i = 1; $i <= 3; $i++) {
+            $script[] = ScriptedLlm::calls(new ToolCall('c' . $i, 't', '{"q":"same"}'));
+        }
+        $script[] = ScriptedLlm::calls(new ToolCall('c4', 't', '{"q":"other"}'));
+        $script[] = ScriptedLlm::text('Готово.');
+
+        $run = $this->execute(new ScriptedLlm($script), $this->start());
+
+        self::assertSame(StopReason::Answered, $run->stopReason);
+        self::assertCount(4, $tool->calls, 'the call with other arguments runs');
+    }
+
+    /** spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — what a write changed may be read again */
+    public function testAWriteLetsTheRepeatedCallRunAgain(): void {
+        $read = new FakeTool('t');
+        $this->registry->register($read);
+        $this->registry->register(new FakeTool('w', DangerClass::Write));
+        $script = [];
+        for ($i = 1; $i <= 3; $i++) {
+            $script[] = ScriptedLlm::calls(new ToolCall('c' . $i, 't', '{"q":"same"}'));
+        }
+        $script[] = ScriptedLlm::calls(new ToolCall('c4', 'w', '{"q":"new"}'));
+        $script[] = ScriptedLlm::calls(new ToolCall('c5', 't', '{"q":"same"}'));
+        $script[] = ScriptedLlm::text('Готово.');
+
+        $run = $this->execute(new ScriptedLlm($script), $this->start());
+
+        self::assertSame(StopReason::Answered, $run->stopReason);
+        self::assertCount(4, $read->calls);
+    }
+
+    public function testTheSetOfToolsStaysTheSameAfterARepeat(): void {
         // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания
         $this->registry->register(new FakeTool('t'));
         $this->registry->register(new FakeTool('other'));
@@ -983,15 +1019,15 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame(StopReason::Answered, $run->stopReason);
         $offered = static fn(int $call): array => array_map(static fn(\Mercurius\Llm\ToolDefinition $tool): string => $tool->name, $llm->requests[$call]->tools);
         self::assertContains('t', $offered(2), 'two repeats are not a loop yet');
-        self::assertNotContains('t', $offered(3), 'the third one takes the tool away');
+        self::assertSame($offered(2), $offered(3), 'the set does not change: the prompt cache holds');
         self::assertContains('other', $offered(3), 'the other tools stay');
     }
 
     /**
-     * spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a model that calls a tool it is no longer
-     * offered has not heard the warning: the call is not run and the run stops at once
+     * spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a model that repeats
+     * the call after the warning has not heard it: the call is not run and the run stops at once
      */
-    public function testACallToAToolNoLongerOfferedStopsTheRunWithoutRunningIt(): void {
+    public function testTheFourthSameCallStopsTheRunWithoutRunningIt(): void {
         $tool = new FakeTool('t');
         $this->registry->register($tool);
         $script = [];
@@ -1004,7 +1040,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $run = $this->execute($llm, $this->start());
 
         self::assertSame(StopReason::LoopGuard, $run->stopReason);
-        self::assertCount(3, $tool->calls, 'the fourth call, to a tool taken away, does not run');
+        self::assertCount(3, $tool->calls, 'the fourth same call does not run');
         self::assertSame(5, $run->turns, 'four turns of the repeat and the closing answer: the run does not wait for a fifth repeat');
     }
 
@@ -1039,7 +1075,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $again = $this->execute(new ScriptedLlm($script), $this->runs->find($resumed->id) ?? $resumed);
 
         self::assertSame(StopReason::LoopGuard, $again->stopReason);
-        self::assertSame(3, $again->turns, 'two repeats before the restart count: the third takes the tool away, the call after it stops the run, then the closing answer');
+        self::assertSame(3, $again->turns, 'two repeats before the restart count: the third takes the call away, the one after it stops the run, then the closing answer');
     }
 
     public function testInboxMessageIsDeliveredAfterToolResults(): void {

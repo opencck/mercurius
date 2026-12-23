@@ -169,10 +169,19 @@ final class AgentLoop {
 
     private ?RunScopes $scopes = null;
 
-    /** spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — many MCP tools go to the model through the bridge tool_search */
-    public function useToolSearch(\OpenCCK\App\Agent\Tool\ToolSearch $search): void {
+    /**
+     * Many MCP tools and the rare tools of the core go to the model through the bridge tool_search.
+     *
+     * spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов, brief/agent-loop.md#редкие-инструменты--за-мостом
+     * @param (Closure(\OpenCCK\Domain\Agent\Run, MemberPolicy): list<string>)|null $inSight rare tools the run needs in sight
+     */
+    public function useToolSearch(\OpenCCK\App\Agent\Tool\ToolSearch $search, ?Closure $inSight = null): void {
         $this->toolSearch = $search;
+        $this->inSight = $inSight;
     }
+
+    /** @var (Closure(\OpenCCK\Domain\Agent\Run, MemberPolicy): list<string>)|null */
+    private ?Closure $inSight = null;
 
     /**
      * The tool a saved call runs and its arguments: a call through tool_call is the call of the tool it names.
@@ -597,11 +606,12 @@ final class AgentLoop {
     /** @return list<\Mercurius\Llm\ToolDefinition> the tools of the next call */
     private function offered(RunState $state): array {
         $tools = $this->registry->definitions($state->policy);
-        if ($state->withheld !== []) {
-            // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a tool the model repeats is taken away
-            $tools = array_values(array_filter($tools, static fn(\Mercurius\Llm\ToolDefinition $tool): bool => !isset($state->withheld[$tool->name])));
+        $search = $this->toolSearch;
+        if ($search === null) {
+            return $tools;
         }
-        return $this->toolSearch === null ? $tools : $this->toolSearch->assemble($tools, $state->model ?? $state->run->model);
+        $state->inSight ??= $this->inSight === null ? [] : ($this->inSight)($state->run, $state->policy);
+        return $search->assemble($tools, $state->model ?? $state->run->model, $state->inSight);
     }
 
     /**
@@ -675,6 +685,10 @@ final class AgentLoop {
             static fn(TranscriptEntry $e): Message => $e->message,
             $this->transcript->historyEntries($state->run->conversationId, $state->run->id, $this->historyLimit, $compaction->uptoId),
         );
+        // spec: brief/agent-loop.md#контекст-модели — a compaction cuts old results: «the same as above» would point at a text
+        //       that is gone, and the call that gave it may be made again
+        $state->seenResults = [];
+        $state->withheld = [];
         $state->run = $this->runs->find($state->run->id) ?? $state->run;
     }
 
