@@ -133,7 +133,7 @@ if ($claudeToken !== null) {
         maxAttempts: 2,
         onRetry: $onRetry,
     );
-    $claudeModels = new \Mercurius\Llm\ModelCatalog\AnthropicCatalog($claudeHttp, $claudeToken, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp), $claudeUrl . '/v1');
+    $claudeModels = new \Mercurius\Llm\ModelCatalog\AnthropicCatalog($claudeHttp, $claudeToken, new \Mercurius\Llm\ModelCatalog\OpenRouterCatalog($modelHttp), $claudeUrl . '/v1', newer: true);
     $catalogSources[\OpenCCK\Domain\Agent\ModelRef::CLAUDE] = (new \OpenCCK\Infrastructure\Llm\Claude\ClaudeCatalog(static fn(): array => $claudeModels->fetch()))->fetch(...);
     $modelProviders[] = \OpenCCK\Domain\Agent\ModelRef::CLAUDE;
 }
