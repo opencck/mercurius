@@ -164,10 +164,13 @@ final class AttachmentIntake {
      * spec: brief/client-app.md#большие-файлы-чатов
      */
     private function big(Member $member, MemberPolicy $policy, ?SandboxLimits $limits, string $chatId, string $folder, Attachment $attachment, string $name, int $maxFile, Cancellation $cancellation): ?string {
-        if ($attachment->size === null || $attachment->size <= $maxFile) {
+        if ($attachment->size === null || $attachment->size <= min($maxFile, \Mercurius\Messenger\Websocket\WebsocketMessenger::UPLOAD_MAX)) {
             return null;
         }
         $local = $this->shelved === null ? null : ($this->shelved)($chatId, $attachment->fileId);
+        if ($local === null && $attachment->size <= $maxFile) {
+            return null;
+        }
         $temporary = null;
         try {
             if ($local === null) {

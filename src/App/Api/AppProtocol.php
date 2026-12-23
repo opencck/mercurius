@@ -1381,7 +1381,8 @@ final class AppProtocol {
         $files = function () use ($claimed, $m): array {
             $taken = [];
             foreach ($claimed as [$upload, $id]) {
-                $file = $this->messenger->takeUpload('p' . $m->id, $id);
+                $sound = $this->files?->sound($upload);
+                $file = $this->messenger->giveUpload('p' . $m->id, $id, $sound['voice'] ?? false, $sound['duration'] ?? null);
                 if ($file !== null) {
                     $this->spent($upload);
                     $taken[] = $file + ['id' => $id];

@@ -537,6 +537,9 @@ final class AppPlacesTest extends TestCase {
 
         self::assertSame([[self::GROUP, 'plan.pdf', '%PDF']], $this->bot->files);
         self::assertSame(['7'], $this->bot->fileThreads);
+        $told = $this->heard[0]->attachments ?? [];
+        self::assertSame([['plan.pdf', 'application/pdf', 4]], array_map(static fn(\Mercurius\Messenger\Attachment $a): array => [$a->fileName, $a->mimeType, $a->size], $told), 'the agent gets the file with the words');
+        self::assertSame('%PDF', $this->ws->download($told[0]->fileId, 100));
         self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => self::PLACE, 'text' => 'ещё', 'clientId' => 'f2', 'files' => [['file' => $upload['file']]]]), 'an upload goes once');
     }
 

@@ -324,7 +324,7 @@ final class AppPlaces {
      * text went, so a refused message leaves them usable; the message the agent gets as the member's message of that
      * place. Whether the member may write there is the caller's check; the place takes PER_MINUTE messages a minute.
      *
-     * @param Closure(): list<array{name: string, mime: ?string, bytes: string, big?: bool, id?: string}> $files `big` — on the
+     * @param Closure(): list<array{name: string, mime: ?string, bytes: string, big?: bool, id?: string, attachment?: \Mercurius\Messenger\Attachment}> $files `big` — on the
      *        shelf under `id`: it goes after the receipt, it may take minutes
      * @throws RpcError the messenger refused the message, or the place took enough this minute
      */
@@ -348,7 +348,12 @@ final class AppPlaces {
             $this->logger->notice('A message of the client app was not delivered to a place', ['member' => $m->id, 'messenger' => $place->messenger, 'error' => $sent->error]);
             throw new RpcError(mb_substr($sent->error ?? 'the messenger refused it', 0, 500), self::REFUSED);
         }
+        $attachments = [];
         foreach ($files() as $file) {
+            // the agent reads the upload itself: not every messenger gives back what the bot sent
+            if (isset($file['attachment'])) {
+                $attachments[] = $file['attachment'];
+            }
             if (($file['big'] ?? false) && isset($file['id'])) {
                 $this->sendBig($m, $place, $file['id'], $file['name'], $name);
                 continue;
@@ -380,6 +385,7 @@ final class AppPlaces {
             new DateTimeImmutable(),
             'app:' . $sent->messageId . ':' . bin2hex(random_bytes(4)),
             $slackRoot ? $sent->messageId : $thread,
+            attachments: $attachments,
             chatKind: ChatType::Group,
             chatTitle: $group?->title,
             isForum: $group !== null && $group->forum,
@@ -409,8 +415,8 @@ final class AppPlaces {
             } catch (\Throwable $e) {
                 $this->logger->warning('A file of the client app was not delivered to a place', ['member' => $m->id, 'messenger' => $place->messenger, 'error' => $e->getMessage()]);
             } finally {
+                // the upload stays for the agent, which reads it at its own pace; the shelf drops old uploads itself
                 unset($this->relaying[$key]);
-                $shelf->forget(FileShelf::UPLOAD, $id);
             }
         })->ignore();
     }

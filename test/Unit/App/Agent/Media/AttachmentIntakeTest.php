@@ -261,6 +261,21 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         }
     }
 
+    /** A local server gives files up to 25 MB as strings; an upload of the app over 20 MB is on the disk only. */
+    public function testAnUploadOnTheDiskIsNotAskedOfTheMessengerWhateverItsLimit(): void {
+        $file = tempnam(sys_get_temp_dir(), 'big');
+        self::assertIsString($file);
+        file_put_contents($file, 'ARCHIVE');
+        $this->messenger->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 2_000_000_000);
+        $intake = new AttachmentIntake($this->messenger, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'), maxFile: 200_000_000, shelved: static fn(string $chat, string $id): ?string => $id === 'up' ? $file : null);
+        try {
+            $intake->intake($this->agentOwner, self::policy(), self::message([self::document('a.zip', 'up', 22_000_000)]), new NullCancellation());
+            self::assertSame(['ARCHIVE'], array_values($this->sandbox->files[1] ?? []));
+        } finally {
+            unlink($file);
+        }
+    }
+
     /** spec: brief/channels.md#возможности-мессенджера — a file is not asked of a channel that does not give one so big */
     public function testAFileOverTheDownloadLimitOfTheChannelIsNotAsked(): void {
         $this->messenger->caps = new \Mercurius\Messenger\Capabilities(true, 4096, true, downloadLimitBytes: 5_000_000);
