@@ -67,6 +67,12 @@ final class ToolSearchTest extends TestCase {
         self::assertSame(self::names(self::core()), self::names((new ToolSearch(static fn(string $model): int => 1_000_000))->assemble(self::core(), 'm')));
     }
 
+    /** «Which voices can you speak with» went to the voices of people: the lines tell the two tools apart. */
+    public function testTheLinesTellSpeechFromKnownVoicesOfPeople(): void {
+        self::assertStringContainsString('voice_generate', \Mercurius\I18n\t('tool.line.voices'));
+        self::assertStringContainsString('голоса озвучки', \Mercurius\I18n\t('tool.line.voice_generate'));
+    }
+
     public function testTheSettingReplacesTheListButNotTheWayToTheRest(): void {
         self::assertSame(ToolSearch::DEFERRED, ToolSearch::deferredBy(' '));
         self::assertSame([], ToolSearch::deferredBy('none'));
