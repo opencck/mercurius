@@ -476,6 +476,23 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertStringEndsWith('plan.md +2 −1', self::lastText($messenger));
     }
 
+    /** the line under the console counts as the status line does, after a restart or a card too */
+    public function testTheStepsOfARunThatGoesOnAreCountedFromItsBeginning(): void {
+        $before = new \OpenCCK\App\Agent\Step\RunDigest();
+        $call = new \OpenCCK\App\Agent\Tool\ValidatedCall(new \Mercurius\Llm\ToolCall('x', 'run_command', '{}'), null, [], null, \OpenCCK\Domain\Agent\DangerClass::Read);
+        for ($i = 0; $i < 27; $i++) {
+            $before->add(false, \OpenCCK\App\Agent\Step\StepOutcome::begun($call), null, null);
+        }
+        $running = new \OpenCCK\App\Agent\Step\RunningSteps();
+        $observer = new MessengerRunObserver(new FakeMessenger(), '42', null, 0.0, fn(): float => $this->now, digest: $before, running: $running);
+        $observer->start();
+        $observer->toolStarted(self::finishedRun(), 'run_command', 'ls', 'x', \OpenCCK\App\Agent\Step\StepOutcome::begun($call));
+        self::assertSame(28, $running->count(1));
+        $observer->toolFinished(self::finishedRun(), 'x', \OpenCCK\App\Agent\Step\StepOutcome::of($call, \OpenCCK\App\Agent\Tool\ToolResult::ok('ok'), false));
+        $observer->toolStarted(self::finishedRun(), 'run_command', 'ls', 'y', \OpenCCK\App\Agent\Step\StepOutcome::begun($call));
+        self::assertSame(29, $running->count(1));
+    }
+
     /**
      * The status line of a run that goes on leads to its steps; what the model wrote stays text there.
      *

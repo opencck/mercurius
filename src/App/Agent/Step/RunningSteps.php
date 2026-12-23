@@ -24,13 +24,20 @@ final class RunningSteps {
     private array $done = [];
     private int $last = 0;
 
-    /** @param string $chat the address the steps of the run are kept under */
-    public function began(int $run, string $callId, StepInfo $info, string $chat): void {
+    /**
+     * @param string $chat the address the steps of the run are kept under
+     * @param int $before the steps that ended before this one: a run goes on after a restart, which this memory does not outlive
+     */
+    public function began(int $run, string $callId, StepInfo $info, string $chat, int $before = 0): void {
+        $this->done[$run] = max($this->done[$run] ?? 0, $before);
         $steps = $this->runs[$run] ?? [];
         $steps[$callId] = ['id' => 'r' . ++$this->last, 'chat' => $chat, 'info' => $info];
         $this->runs[$run] = array_slice($steps, -self::OF_RUN, null, true);
         if (count($this->runs) > self::RUNS) {
             unset($this->runs[array_key_first($this->runs)]);
+        }
+        if (count($this->done) > self::RUNS) {
+            unset($this->done[array_key_first($this->done)]);
         }
     }
 

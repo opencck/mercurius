@@ -215,7 +215,7 @@ final class MessengerRunObserver implements RunObserver {
         //      stay out of a shared chat; a group is told only which tool runs
         $this->working();
         if ($callId !== '' && $info !== null) {
-            $this->running?->began($run->id, $callId, $info, $this->stepsChat());
+            $this->running?->began($run->id, $callId, $info, $this->stepsChat(), $this->digest->steps());
         }
         $what = $this->shared() ? sprintf(t('agent.channel_run_observer.running_tool'), $name) : sprintf(t('agent.channel_run_observer.vypolnyayu'), $name, $argsPreview);
         if ($this->stream !== null) {
