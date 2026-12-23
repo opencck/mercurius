@@ -192,7 +192,10 @@ final class NextMessage {
     /** One line a person can read whole before taking it; null — nothing to suggest. */
     public static function clean(string $text): ?string {
         $text = trim(preg_replace('/\p{C}+/u', '', preg_replace('/\s+/u', ' ', $text) ?? '') ?? '');
-        $text = trim($text, " \"'«»“”`");
+        // only a pair around the whole line: a quote inside it, and the last letter of a word, stay
+        while (preg_match('/^(?:"([^"]*)"|\'([^\']*)\'|«([^«»]*)»|“([^“”]*)”|`([^`]*)`)$/u', $text, $m) === 1) {
+            $text = trim($m[count($m) - 1]);
+        }
         if ($text === '' || mb_strlen($text) > self::LENGTH || preg_match('/^none[.!]?$/i', $text) === 1) {
             return null;
         }

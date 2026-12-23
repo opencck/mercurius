@@ -136,6 +136,22 @@ final class NextMessageTest extends AsyncTestCase {
         self::assertCount(1, $llm->requests, 'another failure is not asked again');
     }
 
+    public function testOnlyQuotesAroundTheWholeLineAreTakenOff(): void {
+        foreach ([
+            'посчитай буквы в слове «тест»' => 'посчитай буквы в слове «тест»',
+            '«Тест» готов?' => '«Тест» готов?',
+            '«Да» или «Нет»' => '«Да» или «Нет»',
+            'проверь стол' => 'проверь стол',
+            'открой калькулятор' => 'открой калькулятор',
+            '"«Да, отправь»"' => 'Да, отправь',
+            '“Go on”' => 'Go on',
+            '`ls`' => 'ls',
+            '«»' => null,
+        ] as $said => $kept) {
+            self::assertSame($kept, NextMessage::clean($said), $said);
+        }
+    }
+
     public function testAnAnswerThatIsNoLineOfAPersonIsDropped(): void {
         self::assertNull(NextMessage::clean('NONE'));
         self::assertNull(NextMessage::clean(" \n"));
