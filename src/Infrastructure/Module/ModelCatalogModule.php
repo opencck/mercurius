@@ -34,8 +34,9 @@ final class ModelCatalogModule implements AppModuleInterface {
      *
      * spec: brief/models.md#медиа-у-провайдеров-по-ключу
      * spec: brief/models.md#провайдер-nvidia — the catalog of NVIDIA carries zero prices instead of those of OpenRouter
+     * spec: brief/models.md#модели-цена-и-одновременные-вызовы-claude — newer Claude models from the public catalog
      */
-    public const FORMAT_SINCE = '2026-12-13T03:20:00+00:00';
+    public const FORMAT_SINCE = '2026-12-23T10:05:00+00:00';
 
     private ?string $timer = null;
     /** @var list<Closure(string): void> told when the set of models of a provider changed */
