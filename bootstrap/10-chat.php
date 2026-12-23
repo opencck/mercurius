@@ -68,6 +68,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
  * @var Mercurius\Messenger\RoutingMessenger $messenger
  * @var OpenCCK\App\Service\PublicChannelRegistry $publicChannelRegistry
+ * @var OpenCCK\Domain\Repository\PublicChannelRepository $publicChannelRepository
  * @var OpenCCK\App\Peer\PlaceFeed $placeFeed
  * @var OpenCCK\App\Agent\Sandbox\Checkpoints|null $checkpoints
  * @var OpenCCK\Infrastructure\Repository\PostgresCommandAuditRepository $commandAudit
@@ -263,6 +264,7 @@ $recipients->usePlaces(static function () use ($groupRepository, $projectReposit
     }
     return $places;
 });
+$recipients->useChannels(static fn(): array => array_values(array_map(static fn(\OpenCCK\Domain\Group\PublicChannel $c): string => $c->title, array_filter($publicChannelRepository->all(), static fn(\OpenCCK\Domain\Group\PublicChannel $c): bool => $c->available))));
 // what the agent sent to a place on a request from another chat is a note in the conversation of that place
 $recipients->useRecorder(static function (string $chat, ?string $thread, string $what, \OpenCCK\Domain\Entity\Member $by) use ($conversations, $transcript): void {
     $transcript->appendUser(

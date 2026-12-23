@@ -227,12 +227,16 @@ final class FakeMessenger implements Messenger, \Mercurius\Messenger\ForumMessen
 
     /** the largest file the fake server takes from the disk */
     public int $uploadLimit = 50_000_000;
+    /** @var list<\Mercurius\Messenger\ParseMode> the markup of the captions of the files, in turn */
+    public array $captionModes = [];
+    /** the answer to every media while set */
+    public ?SendResult $mediaError = null;
     /** @var list<string> names of the files sent from the disk */
     public array $streamed = [];
 
-    public function sendMediaFrom(string $chatId, \Mercurius\Messenger\MediaKind $kind, string $fileName, string $path, ?string $caption = null, ?string $threadId = null): SendResult {
+    public function sendMediaFrom(string $chatId, \Mercurius\Messenger\MediaKind $kind, string $fileName, string $path, ?string $caption = null, ?string $threadId = null, \Mercurius\Messenger\ParseMode $captionMode = \Mercurius\Messenger\ParseMode::Plain): SendResult {
         $this->streamed[] = $fileName;
-        return $this->sendMedia($chatId, $kind, $fileName, (string) file_get_contents($path), $caption, $threadId);
+        return $this->sendMedia($chatId, $kind, $fileName, (string) file_get_contents($path), $caption, $threadId, $captionMode);
     }
 
     public function downloadTo(string $fileId, string $path, int $maxBytes): bool {
@@ -244,10 +248,14 @@ final class FakeMessenger implements Messenger, \Mercurius\Messenger\ForumMessen
         return $this->uploadLimit;
     }
 
-    public function sendMedia(string $chatId, \Mercurius\Messenger\MediaKind $kind, string $fileName, string $content, ?string $caption = null, ?string $threadId = null): SendResult {
+    public function sendMedia(string $chatId, \Mercurius\Messenger\MediaKind $kind, string $fileName, string $content, ?string $caption = null, ?string $threadId = null, \Mercurius\Messenger\ParseMode $captionMode = \Mercurius\Messenger\ParseMode::Plain): SendResult {
         if ($kind === \Mercurius\Messenger\MediaKind::Document) {
-            return $this->sendFile($chatId, $fileName, $content, $caption, $threadId);
+            return $this->sendFile($chatId, $fileName, $content, $caption, $threadId, $captionMode);
         }
+        if ($this->mediaError !== null) {
+            return $this->mediaError;
+        }
+        $this->captionModes[] = $captionMode;
         $this->content[] = [$chatId, $kind->value, ['name' => $fileName, 'bytes' => $content, 'caption' => $caption], $threadId];
         return SendResult::ok((string) $this->nextId++);
     }
@@ -267,10 +275,11 @@ final class FakeMessenger implements Messenger, \Mercurius\Messenger\ForumMessen
         return SendResult::ok((string) $this->nextId++);
     }
 
-    public function sendFile(string $chatId, string $fileName, string $content, ?string $caption = null, ?string $threadId = null): SendResult {
+    public function sendFile(string $chatId, string $fileName, string $content, ?string $caption = null, ?string $threadId = null, \Mercurius\Messenger\ParseMode $captionMode = \Mercurius\Messenger\ParseMode::Plain): SendResult {
         if ($this->sendFileFails) {
             return SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'down');
         }
+        $this->captionModes[] = $captionMode;
         $this->files[] = [$chatId, $fileName, $content];
         $this->fileThreads[] = $threadId;
         return SendResult::ok((string) $this->nextId++);

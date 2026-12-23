@@ -206,26 +206,26 @@ final class AgentOwnersBroadcast implements
         return $this->inner->leave($chatId);
     }
 
-    public function sendFile(string $chatId, string $fileName, string $content, ?string $caption = null, ?string $threadId = null): SendResult {
+    public function sendFile(string $chatId, string $fileName, string $content, ?string $caption = null, ?string $threadId = null, ParseMode $captionMode = ParseMode::Plain): SendResult {
         if ($chatId !== self::AGENT_OWNERS) {
-            $sent = $this->inner->sendFile($chatId, $fileName, $content, $caption, $threadId);
+            $sent = $this->inner->sendFile($chatId, $fileName, $content, $caption, $threadId, $captionMode);
             if ($sent->success && $sent->messageId !== null) {
                 $this->feed?->sentFile($chatId, $threadId, $sent->messageId, $fileName, $content, 'document', $caption, $sent->fileId);
             }
             return $sent;
         }
-        return $this->toEveryAgentOwner(fn(string $chat): SendResult => $this->inner->sendFile($chat, $fileName, $content, $caption));
+        return $this->toEveryAgentOwner(fn(string $chat): SendResult => $this->inner->sendFile($chat, $fileName, $content, $caption, null, $captionMode));
     }
 
-    public function sendMedia(string $chatId, MediaKind $kind, string $fileName, string $content, ?string $caption = null, ?string $threadId = null): SendResult {
+    public function sendMedia(string $chatId, MediaKind $kind, string $fileName, string $content, ?string $caption = null, ?string $threadId = null, ParseMode $captionMode = ParseMode::Plain): SendResult {
         if ($chatId !== self::AGENT_OWNERS) {
-            $sent = $this->inner->sendMedia($chatId, $kind, $fileName, $content, $caption, $threadId);
+            $sent = $this->inner->sendMedia($chatId, $kind, $fileName, $content, $caption, $threadId, $captionMode);
             if ($sent->success && $sent->messageId !== null) {
                 $this->feed?->sentFile($chatId, $threadId, $sent->messageId, $fileName, $content, $kind->value, $caption, $sent->fileId);
             }
             return $sent;
         }
-        return $this->toEveryAgentOwner(fn(string $chat): SendResult => $this->inner->sendMedia($chat, $kind, $fileName, $content, $caption));
+        return $this->toEveryAgentOwner(fn(string $chat): SendResult => $this->inner->sendMedia($chat, $kind, $fileName, $content, $caption, null, $captionMode));
     }
 
     /** @param Closure(string): SendResult $send */
@@ -275,15 +275,15 @@ final class AgentOwnersBroadcast implements
         return $this->inner instanceof ChatTypes ? $this->inner->kindOf($chatId) : null;
     }
 
-    public function sendMediaFrom(string $chatId, MediaKind $kind, string $fileName, string $path, ?string $caption = null, ?string $threadId = null): SendResult {
-        $send = function (string $chat, ?string $thread) use ($kind, $fileName, $path, $caption): SendResult {
+    public function sendMediaFrom(string $chatId, MediaKind $kind, string $fileName, string $path, ?string $caption = null, ?string $threadId = null, ParseMode $captionMode = ParseMode::Plain): SendResult {
+        $send = function (string $chat, ?string $thread) use ($kind, $fileName, $path, $caption, $captionMode): SendResult {
             if ($this->inner instanceof FileUploads) {
-                return $this->inner->sendMediaFrom($chat, $kind, $fileName, $path, $caption, $thread);
+                return $this->inner->sendMediaFrom($chat, $kind, $fileName, $path, $caption, $thread, $captionMode);
             }
             $content = @file_get_contents($path);
             return $content === false
                 ? SendResult::failed(SendErrorKind::NotFound, 'the file to upload is not readable')
-                : $this->inner->sendMedia($chat, $kind, $fileName, $content, $caption, $thread);
+                : $this->inner->sendMedia($chat, $kind, $fileName, $content, $caption, $thread, $captionMode);
         };
         if ($chatId === self::AGENT_OWNERS) {
             return $this->toEveryAgentOwner(fn(string $chat): SendResult => $send($chat, null));

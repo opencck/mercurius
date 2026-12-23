@@ -6,12 +6,18 @@ namespace OpenCCK\App\Agent\Tool\Messaging;
 
 use DateTimeImmutable;
 use Mercurius\Llm\ToolDefinition;
+use Mercurius\Messenger\MediaKind;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
 use Mercurius\Messenger\ParseMode;
+use Mercurius\Messenger\SendErrorKind;
+use Mercurius\Messenger\SendResult;
+use OpenCCK\App\Agent\Sandbox\Sandbox;
+use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
+use OpenCCK\App\Agent\Tool\Sandbox\SandboxTool;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
@@ -35,10 +41,14 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
     private const CHANGES = ['publish', 'edit', 'delete'];
     private const HISTORY = 10;
     private const TEXT_MAX = 4096;
+    /** the largest photo the Bot API takes, bytes */
+    private const IMAGE_MAX = 10_000_000;
 
     public function __construct(
         private readonly Messenger $messenger,
         private readonly PublicChannelRepository $publicChannels,
+        /** where the picture of a post is read from; null — posts are text only */
+        private readonly ?Sandbox $sandbox = null,
     ) {}
 
     public function definition(): ToolDefinition {
@@ -51,6 +61,7 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
                 'channel' => ['type' => 'string', 'maxLength' => 200],
                 'text' => ['type' => 'string', 'maxLength' => self::TEXT_MAX],
                 'message_id' => ['type' => 'integer', 'minimum' => 1],
+                'image' => ['type' => 'string', 'maxLength' => 1024, 'description' => t('tool.public_channel_post.image')],
             ],
             'required' => ['action'],
             'additionalProperties' => false,
@@ -62,15 +73,21 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
     }
 
     public function grantKey(array $args): ?string {
-        $action = Args::string($args, 'action');
+        $action = Args::string($args, 'action') ?? '';
         $target = $this->target($args);
-        return in_array($action, self::CHANGES, true) && $target !== null ? 'channel:' . $action . ':' . $target->chatId : null;
+        // spec: brief/channels.md#подпись-к-файлу — a grant of texts does not cover a picture
+        $what = $action === 'publish' && self::image($args) !== null ? 'publish_image' : $action;
+        return in_array($action, self::CHANGES, true) && $target !== null ? 'channel:' . $what . ':' . $target->chatId : null;
     }
 
     public function describe(array $args): string {
         $target = $this->target($args);
         $where = $target === null ? t('tool.public_channel_post.kanal_ne_nayden') : sprintf('«%s»', $target->title);
         $text = Args::string($args, 'text') ?? '';
+        $image = self::image($args);
+        if ($image !== null) {
+            $text = sprintf(t('tool.public_channel_post.with_image'), (string) preg_replace('~\s+~u', ' ', $image)) . "\n" . $text;
+        }
         return match (Args::string($args, 'action')) {
             'publish' => sprintf(t('tool.public_channel_post.publikatsiya_v_kanal'), $where, $text),
             'edit' => sprintf(t('tool.public_channel_post.pravka_posta_v_kanale_novyy'), Args::int($args, 'message_id') ?? 0, $where, $text),
@@ -106,11 +123,21 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
         if ($refusal !== null) {
             return ToolResult::error($refusal);
         }
+        $image = self::image($args);
+        if ($image !== null && $action !== 'publish') {
+            return ToolResult::error(t('tool.public_channel_post.image_publish_only'));
+        }
         $id = (string) $messageId;
         if ($action === 'publish') {
-            $sent = $this->messenger->send(new OutgoingMessage($target->chatId, $text, parseMode: ParseMode::Markdown));
+            $sent = $image === null
+                ? $this->messenger->send(new OutgoingMessage($target->chatId, $text, parseMode: ParseMode::Markdown))
+                : $this->sendImage($target, $image, $text, $context);
+            if (is_string($sent)) {
+                return ToolResult::error($sent);
+            }
             if (!$sent->success || $sent->messageId === null) {
-                return ToolResult::error(sprintf(t('tool.public_channel_post.channel_refused_post'), ucfirst($target->messenger)));
+                $why = $sent->errorKind === SendErrorKind::TooLong ? ' ' . ($sent->error ?? '') : '';
+                return ToolResult::error(sprintf(t('tool.public_channel_post.channel_refused_post'), ucfirst($target->messenger)) . $why);
             }
             $this->publicChannels->savePost($target->messenger, $target->chatId, $sent->messageId, $text, new DateTimeImmutable(), false);
             return ToolResult::ok(sprintf(t('tool.public_channel_post.opublikovano_v_post'), $target->title, $sent->messageId));
@@ -127,6 +154,33 @@ final class PublicChannelPostTool implements Tool, GrantKeyed {
         }
         $this->publicChannels->deletePost($target->messenger, $target->chatId, $id);
         return ToolResult::ok(sprintf(t('tool.public_channel_post.post_v_udalen'), $id, $target->title));
+    }
+
+    /**
+     * One message: the picture with the post as its caption. The text — why there is nothing to send.
+     *
+     * spec: brief/channels.md#подпись-к-файлу
+     */
+    private function sendImage(PublicChannel $target, string $image, string $text, ToolContext $context): SendResult|string {
+        if (SendFileTool::kind($image, null) !== MediaKind::Photo) {
+            return t('tool.public_channel_post.image_kind');
+        }
+        $limits = $context->policy?->sandbox;
+        if ($this->sandbox === null || $limits === null) {
+            return t('tool.sandbox.pesochnitsa_nedostupna_dlya_uchastnika');
+        }
+        try {
+            $bytes = $this->sandbox->fetch(SandboxTool::holderOf($context), $limits, $image, self::IMAGE_MAX, $context->cancellation);
+        } catch (SandboxFailure $e) {
+            return $e->getMessage();
+        }
+        return $this->messenger->sendMedia($target->chatId, MediaKind::Photo, basename(str_replace('\\', '/', $image)), $bytes, $text, null, ParseMode::Markdown);
+    }
+
+    /** @param array<string, mixed> $args */
+    private static function image(array $args): ?string {
+        $image = trim(Args::string($args, 'image') ?? '');
+        return $image === '' ? null : $image;
     }
 
     private function list(): string {

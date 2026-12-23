@@ -10,6 +10,7 @@ use Mercurius\Messenger\FileUploads;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Sandbox\StreamsFiles;
 use Mercurius\Messenger\MediaKind;
+use Mercurius\Messenger\ParseMode;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
@@ -60,7 +61,7 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
             'properties' => [
                 'area' => self::areaProperty(),
                 'path' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 1024, 'description' => t('tool.send_file.path')],
-                'caption' => ['type' => 'string', 'maxLength' => 1000],
+                'caption' => ['type' => 'string', 'maxLength' => 4000],
                 'as' => ['type' => 'string', 'enum' => array_map(static fn(MediaKind $k): string => $k->value, MediaKind::cases()), 'description' => t('tool.send_file.as')],
                 'to' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.send_content.to')],
             ],
@@ -126,7 +127,8 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
         $name = basename(str_replace('\\', '/', $path));
         $name = $name === '' ? 'file' : $name;
         $caption = trim(Args::string($args, 'caption') ?? '');
-        $caption = $caption === '' ? null : mb_substr($caption, 0, 1000);
+        // spec: brief/channels.md#подпись-к-файлу — a long one is refused by the messenger with its limit, never cut
+        $caption = $caption === '' ? null : $caption;
         $kind = self::kind($name, Args::string($args, 'as'));
         if ($this->messenger instanceof FileUploads && $this->sandbox instanceof StreamsFiles) {
             // spec: brief/channels.md#личные-сообщения-участникам — a file of any size goes as a stream; the only limit is
@@ -142,14 +144,14 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
                 } catch (SandboxFailure $e) {
                     return ToolResult::error(str_contains($e->getMessage(), (string) $limit) ? sprintf(t('tool.send_file.over_limit'), $name, $limit) : $e->getMessage());
                 }
-                $sent = $this->messenger->sendMediaFrom($chat, $kind, $name, $local, $caption, $thread);
+                $sent = $this->messenger->sendMediaFrom($chat, $kind, $name, $local, $caption, $thread, ParseMode::Markdown);
             } finally {
                 @unlink($local);
             }
         } else {
             $bytes = $this->sandbox->fetch($this->holder($args, $context), $limits, $path, self::MAX_BYTES, $context->cancellation);
             $size = strlen($bytes);
-            $sent = $this->messenger->sendMedia($chat, $kind, $name, $bytes, $caption, $thread);
+            $sent = $this->messenger->sendMedia($chat, $kind, $name, $bytes, $caption, $thread, ParseMode::Markdown);
         }
         if (!$sent->success) {
             return ToolResult::error(sprintf(t('tool.send_file.not_sent'), $name, $sent->error ?? ''));

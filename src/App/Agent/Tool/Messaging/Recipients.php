@@ -60,6 +60,21 @@ final class Recipients {
         $this->places = $places;
     }
 
+    /** @var (\Closure(): list<string>)|null */
+    private ?\Closure $channels = null;
+
+    /**
+     * The titles of the channels the agent posts to: nothing here sends to a channel, so a name of one is told apart from
+     * the group of the same title instead of taking the group in silence.
+     *
+     * spec: brief/channels.md#сообщение-в-группу-или-тему-по-просьбе
+     *
+     * @param \Closure(): list<string> $channels
+     */
+    public function useChannels(\Closure $channels): void {
+        $this->channels = $channels;
+    }
+
     /** @var (\Closure(string, ?string, string, Member): void)|null */
     private ?\Closure $recorder = null;
 
@@ -111,6 +126,12 @@ final class Recipients {
         $found = array_values(array_filter($all, static fn(array $p): bool => in_array($key, $names($p['label'], $p['names']), true)));
         if ($found === []) {
             $found = array_values(array_filter($all, static fn(array $p): bool => array_filter($names($p['label'], $p['names']), static fn(string $n): bool => str_contains($n, $key)) !== []));
+        }
+        // the word before the name ("the group X") already says it is not the channel
+        if ($this->channels !== null && $name === ($to ?? '') && in_array($key, array_map(mb_strtolower(...), ($this->channels)()), true)) {
+            return $found === []
+                ? sprintf(t('tool.send_message.place_is_channel'), $to ?? '')
+                : sprintf(t('tool.send_message.place_or_channel'), $to ?? '', implode('; ', array_unique(array_map(static fn(array $p): string => $p['label'], $found))));
         }
         // one place under several names is one place
         $unique = [];

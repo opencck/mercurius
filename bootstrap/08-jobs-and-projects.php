@@ -417,5 +417,5 @@ $projectPolicy->reconcileAll();
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\ForumTopicTool($messenger, $conversations));
 $publicChannelRepository = new \OpenCCK\Infrastructure\Repository\PostgresPublicChannelRepository($db);
 $publicChannelRegistry = new \OpenCCK\App\Service\PublicChannelRegistry($publicChannelRepository, $messenger, $agentOwnerDirectory, $logger);
-$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\PublicChannelPostTool($messenger, $publicChannelRepository));
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\PublicChannelPostTool($messenger, $publicChannelRepository, $sandbox));
 $runQueue->useChatlessRuns($scheduler);

@@ -53,6 +53,23 @@ final class SendFileToolTest extends AsyncTestCase {
         self::assertSame(DangerClass::Write, $this->tool->danger(['path' => 'x']), 'like an answer in the same chat: no card');
     }
 
+    /** spec: brief/channels.md#подпись-к-файлу */
+    public function testACaptionIsMarkdownAndGoesWhole(): void {
+        $this->sandbox->files[7]['a.png'] = 'PNG';
+        $topic = $this->conversations->openConversation(7, 'telegram', '-100500', '119');
+        $caption = '**Обложка** ' . str_repeat('я', 1500);
+
+        $sent = $this->tool->execute(['path' => 'a.png', 'caption' => $caption], $this->context($topic));
+        self::assertFalse($sent->isError, $sent->content);
+        self::assertSame($caption, $this->messenger->content[0][2]['caption'] ?? null, 'the limit is the messenger\'s: nothing is cut on the way');
+        self::assertSame([\Mercurius\Messenger\ParseMode::Markdown], $this->messenger->captionModes);
+
+        $this->messenger->mediaError = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::TooLong, 'the caption has 1510 characters, the limit is 1024');
+        $refused = $this->tool->execute(['path' => 'a.png', 'caption' => $caption], $this->context($topic));
+        self::assertTrue($refused->isError);
+        self::assertStringContainsString('1024', $refused->content);
+    }
+
     /**
      * spec: brief/channels.md#личные-сообщения-участникам — a file goes from the sandbox to the channel as a stream, up to
      *       the limit of the channel's server (50 MB of the cloud Bot API, 2000 MB of a local one), never whole in memory
