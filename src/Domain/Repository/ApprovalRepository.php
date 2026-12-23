@@ -34,6 +34,27 @@ interface ApprovalRepository {
     public function setCard(int $id, string $chatId, string $messageId): void;
 
     /**
+     * When to repeat the card in a messenger, and what it says there.
+     *
+     * spec: brief/agent-loop.md#напоминание-о-карточке
+     *
+     * @param list<list<array{string, string}>> $buttons rows of text and data
+     */
+    public function remindAt(int $id, DateTimeImmutable $at, string $text, array $buttons): void;
+
+    /**
+     * The cards to repeat now, each given once: only those still waiting for a decision.
+     *
+     * @return list<array{Approval, string, list<list<array{string, string}>>}>
+     */
+    public function takeReminders(DateTimeImmutable $now): array;
+
+    public function addReminder(int $id, string $chatId, string $messageId): void;
+
+    /** @return list<array{string, string}> the chat and the message of every reminder sent */
+    public function reminders(int $id): array;
+
+    /**
      * How many of the latest decisions on exactly this action, asked by this member since $since, were refusals
      * in a row (an approval ends the streak).
      */

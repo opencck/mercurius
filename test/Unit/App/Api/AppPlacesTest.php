@@ -507,6 +507,22 @@ final class AppPlacesTest extends TestCase {
         self::assertSame([], $oleg->frames);
     }
 
+    /** spec: brief/client-app.md#ход-ждёт-решения — a turn that waits for a card is not told as plain work */
+    public function testThePlaceTellsThatTheTurnWaitsForADecision(): void {
+        $this->wired();
+        $rita = $this->connect($this->rita);
+        $tell = fn(\Mercurius\Messenger\SessionStatus $s): ?bool => $this->channel?->setStatus(self::GROUP, '7', $s);
+
+        $tell(\Mercurius\Messenger\SessionStatus::Working);
+        $tell(\Mercurius\Messenger\SessionStatus::Waiting);
+        // another run of the same place begins: the place works again
+        $tell(\Mercurius\Messenger\SessionStatus::Working);
+        $tell(\Mercurius\Messenger\SessionStatus::Idle);
+        $tell(\Mercurius\Messenger\SessionStatus::Idle);
+
+        self::assertSame(['working', 'waiting', 'working', 'idle'], array_map(static fn(array $f): mixed => $f['status'] ?? null, $rita->frames));
+    }
+
     public function testARefusalOfTheMessengerIsAnErrorAndNothingReachesTheAgent(): void {
         $this->bot->sendResults[] = SendResult::failed(SendErrorKind::Forbidden, 'bot was kicked from the group');
 

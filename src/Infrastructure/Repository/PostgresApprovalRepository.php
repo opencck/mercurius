@@ -76,6 +76,55 @@ final class PostgresApprovalRepository implements ApprovalRepository {
         $this->db->execute('UPDATE approvals SET card_chat_id = ?, card_message_id = ? WHERE id = ?', [$chatId, $messageId, $id]);
     }
 
+    public function remindAt(int $id, DateTimeImmutable $at, string $text, array $buttons): void {
+        $this->db->execute('UPDATE approvals SET remind_at = ?, reminder = ?::jsonb WHERE id = ?', [
+            $at->format(DateTimeInterface::ATOM),
+            json_encode(['text' => $text, 'buttons' => $buttons], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR),
+            $id,
+        ]);
+    }
+
+    public function takeReminders(DateTimeImmutable $now): array {
+        $due = [];
+        foreach ($this->db->execute(
+            "UPDATE approvals SET remind_at = NULL WHERE status = 'pending' AND remind_at <= ? AND expires_at > now() RETURNING " . self::COLUMNS . ', reminder::text AS reminder_text',
+            [$now->format(DateTimeInterface::ATOM)],
+        ) as $row) {
+            $said = json_decode(self::nullable($row, 'reminder_text') ?? 'null', true);
+            $text = is_array($said) ? $said['text'] ?? null : null;
+            if (!is_array($said) || !is_string($text)) {
+                continue;
+            }
+            /** @var mixed $buttons */
+            $buttons = $said['buttons'] ?? null;
+            $due[] = [self::approval($row), $text, array_map(self::pairs(...), is_array($buttons) ? array_values($buttons) : [])];
+        }
+        return $due;
+    }
+
+    public function addReminder(int $id, string $chatId, string $messageId): void {
+        $this->db->execute('UPDATE approvals SET reminders = reminders || jsonb_build_array(jsonb_build_array(?::text, ?::text)) WHERE id = ?', [$chatId, $messageId, $id]);
+    }
+
+    public function reminders(int $id): array {
+        $row = $this->db->execute('SELECT reminders::text AS reminders_text FROM approvals WHERE id = ?', [$id])->fetchRow();
+        return $row === null ? [] : self::pairs(json_decode(self::nullable($row, 'reminders_text') ?? '[]', true));
+    }
+
+    /** @return list<array{string, string}> */
+    private static function pairs(mixed $value): array {
+        $pairs = [];
+        /** @var mixed $pair */
+        foreach (is_array($value) ? $value : [] as $pair) {
+            /** @var list<string> $texts */
+            $texts = is_array($pair) ? array_values(array_filter($pair, is_string(...))) : [];
+            if (count($texts) === 2) {
+                $pairs[] = [$texts[0], $texts[1]];
+            }
+        }
+        return $pairs;
+    }
+
     public function deniedInARow(int $memberId, string $summary, DateTimeImmutable $since): int {
         $denied = 0;
         foreach ($this->db->execute(

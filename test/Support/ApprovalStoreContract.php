@@ -36,6 +36,34 @@ abstract class ApprovalStoreContract extends AsyncTestCase {
         self::assertLessThanOrEqual(time() + 5, $created->getTimestamp());
     }
 
+    public function testAReminderIsTakenOnceAndOnlyWhileTheCardWaits(): void {
+        // spec: brief/agent-loop.md#напоминание-о-карточке — one reminder a card, none for a decided one
+        $waits = $this->create('c1');
+        $decided = $this->create('c2');
+        $later = $this->create('c3');
+        $rows = [[['Да', 'ap:1:a'], ['Нет', 'ap:1:d']]];
+        $this->approvals->remindAt($waits, new DateTimeImmutable('-1 second'), 'текст карточки', $rows);
+        $this->approvals->remindAt($decided, new DateTimeImmutable('-1 second'), 'x', []);
+        $this->approvals->remindAt($later, new DateTimeImmutable('+5 minutes'), 'x', []);
+        $this->approvals->decide($decided, ApprovalStatus::Denied, 'нет', $this->memberId);
+
+        $due = $this->approvals->takeReminders(new DateTimeImmutable());
+
+        self::assertCount(1, $due);
+        self::assertSame([$waits, 'текст карточки', $rows], [$due[0][0]->id, $due[0][1], $due[0][2]]);
+        self::assertSame([], $this->approvals->takeReminders(new DateTimeImmutable()), 'taken once');
+    }
+
+    public function testTheSentRemindersOfACardAreKept(): void {
+        $id = $this->create('c1');
+        self::assertSame([], $this->approvals->reminders($id));
+
+        $this->approvals->addReminder($id, '42', '7');
+        $this->approvals->addReminder($id, 'slack:U1', '1.2');
+
+        self::assertSame([['42', '7'], ['slack:U1', '1.2']], $this->approvals->reminders($id));
+    }
+
     public function testRefusalsInARowAreCountedUntilAnApproval(): void {
         $since = new DateTimeImmutable('-1 day');
         $first = $this->create('c1');

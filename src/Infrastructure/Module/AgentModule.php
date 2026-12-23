@@ -61,6 +61,7 @@ final class AgentModule implements AppModuleInterface {
     private function expire(): void {
         try {
             $this->approvals?->expireDue();
+            $this->approvals?->remindDue();
         } catch (Throwable $e) {
             $this->logger->error('Could not expire approvals', ['error' => $e::class]);
         }

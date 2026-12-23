@@ -59,6 +59,8 @@ final class MessengerRunObserver implements RunObserver {
     private const LIVE_GAP = 0.25;
     private string $shown = '';
     private float $lastEdit = 0.0;
+    /** until when the messenger takes no edits of the status message */
+    private float $floodUntil = 0.0;
     private float $startedAt = 0.0;
     /** @var Closure(): float */
     private readonly Closure $clock;
@@ -394,6 +396,8 @@ final class MessengerRunObserver implements RunObserver {
         $this->text = '';
         $this->streamed = 0;
         $this->working();
+        // spec: brief/client-app.md#ход-ждёт-решения — the chat says a person has to decide, not that the agent works
+        $this->status(\Mercurius\Messenger\SessionStatus::Waiting);
         if ($this->stream !== null) {
             $this->openStep('w', $text);
             return;
@@ -737,7 +741,8 @@ final class MessengerRunObserver implements RunObserver {
             return;
         }
         $now = ($this->clock)();
-        if (!$force && $now - $this->lastEdit < $this->editInterval) {
+        // the messenger said how long it takes no edits: asking it before every step only makes the flood longer
+        if ($now < $this->floodUntil || (!$force && $now - $this->lastEdit < $this->editInterval)) {
             return;
         }
         // While streaming the text is cut, not split: continuations would multiply with every edit.
@@ -745,6 +750,9 @@ final class MessengerRunObserver implements RunObserver {
         $result = $this->messenger->edit($this->chatId, $messageId, mb_strlen($text) > $limit ? mb_substr($text, 0, $limit - 2) . ' ' . self::PLACEHOLDER : $text, $mode);
         if (!$result->success) {
             $this->logger->notice('Run status was not shown', ['chat' => $this->chatId, 'message' => $messageId, 'kind' => $result->errorKind?->value]);
+            if ($result->errorKind === SendErrorKind::RateLimited && $result->retryAfter !== null) {
+                $this->floodUntil = $now + (float) $result->retryAfter;
+            }
         }
         $this->shown = $this->text;
         $this->lastEdit = $now;

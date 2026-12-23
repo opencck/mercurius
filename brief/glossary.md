@@ -558,6 +558,7 @@
 | П-9 | одобрение | approval: entry approval (MCP, `McpEntry::$approvedAt`), proposal decision (память) | Решение человека о состоянии объекта, а не о вызове |  | `approved_at`, approve, accept |
 | П-10 | сопряжение | pairing (`pair…`; сейчас `admit…`) | Решение пустить незнакомца, машину или агента |  | `admit`, `Permission::Admit` |
 | П-11 | карточка решения | decision card (классы `…Cards`: `McpEntryCards`, `MemoryCards`, `HostKeyCards`) | Сообщение с кнопками, по которому человек принимает решение |  | `*Cards`, `card_chat_id`, `owner_cards` |
+| П-11а | напоминание о карточке | card reminder | Карточка из приложения без решения, один раз повторённая в мессенджере | [Напоминание о карточке](agent-loop.md#напоминание-о-карточке) | `CardReminders`, `approvals.reminders` |
 | П-12 | описание проекта | project brief | Текст о проекте, который идёт в контекст |  | `projects.card`, `Project::$card` |
 | П-13 | уровень доступа к проекту | `ProjectLevel` | Что участнику проекта можно: читать, писать, всё | [Доступ к проектам и передача](members.md#доступ-к-проектам-и-передача) | `ProjectLevel`, `project_members.access` |
 | П-14 | класс опасности | `DangerClass` | Чтение, запись или необратимое действие |  | `DangerClass`, `Guard\Classification` |

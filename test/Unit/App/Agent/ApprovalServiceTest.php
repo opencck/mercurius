@@ -453,6 +453,92 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertStringContainsString('Карточка была в личном чате Telegram.', (string) json_encode($this->stack->transcript->runMessages(1), JSON_UNESCAPED_UNICODE));
     }
 
+    public function testAChatWhoseTurnWaitsForACardSaysSo(): void {
+        // spec: brief/client-app.md#ход-ждёт-решения
+        $this->waitingRun();
+
+        self::assertSame(['telegram:42'], $this->stack->scheduler->waitingChats());
+        self::assertSame('working waiting', implode(' ', $this->stack->messenger->statuses));
+
+        $this->stack->press('ap:1:a');
+        $this->stack->scheduler->awaitIdle();
+
+        self::assertSame([], $this->stack->scheduler->waitingChats());
+        self::assertSame('working waiting idle working idle', implode(' ', $this->stack->messenger->statuses));
+    }
+
+    /** @param list<string> $chats */
+    private function reminded(array $chats = ['42']): void {
+        $this->inTheApp();
+        $this->stack->approvalService->useReminders(static fn(\OpenCCK\Domain\Agent\Approval $a): array => $chats, static fn(string $chat): string => 'Чат «' . $chat . '»');
+        $this->waitingRun();
+    }
+
+    /** @return list<string> */
+    private function reminders(): array {
+        return array_values(array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'Напоминание')));
+    }
+
+    public function testACardNobodyAnsweredInTheAppIsRepeatedOnceInTheMessenger(): void {
+        // spec: brief/agent-loop.md#напоминание-о-карточке
+        $this->reminded();
+
+        $this->stack->approvalService->remindDue(new \DateTimeImmutable('+1 minute'));
+        self::assertSame([], $this->reminders(), 'a minute is no reason yet');
+
+        $this->stack->approvalService->remindDue(new \DateTimeImmutable('+4 minutes'));
+        $this->stack->approvalService->remindDue(new \DateTimeImmutable('+9 minutes'));
+
+        $sent = $this->reminders();
+        self::assertCount(1, $sent);
+        $text = implode('', $sent);
+        self::assertStringContainsString('Чат «ws:c5»', $text, 'the person is told which chat waits');
+        self::assertStringContainsString('push действие', $text);
+        self::assertStringContainsString('ap:1:a', (string) json_encode(array_map(static fn(array $rows): array => array_map(static fn(array $row): array => array_map(static fn(\Mercurius\Messenger\Button $b): string => $b->data, $row), $rows), $this->stack->messenger->buttons)));
+    }
+
+    public function testADecisionFromTheReminderClosesBothCards(): void {
+        $this->reminded();
+        $this->stack->approvalService->remindDue(new \DateTimeImmutable('+4 minutes'));
+        $edits = count($this->stack->messenger->texts('edit'));
+
+        $this->stack->press('ap:1:a');
+        $this->stack->scheduler->awaitIdle();
+
+        $closed = array_filter(array_slice($this->stack->messenger->log, 0), static fn(array $e): bool => $e[0] === 'edit' && str_contains($e[2], 'Разрешено'));
+        self::assertGreaterThan($edits, count($this->stack->messenger->texts('edit')));
+        self::assertGreaterThanOrEqual(2, count($closed), 'the card and its reminder');
+        self::assertSame(ApprovalStatus::Approved, $this->stack->approvals->find(1)?->status);
+    }
+
+    public function testACardDecidedInTimeIsNotReminded(): void {
+        $this->reminded();
+        $this->stack->press('ap:1:a');
+        $this->stack->scheduler->awaitIdle();
+
+        $this->stack->approvalService->remindDue(new \DateTimeImmutable('+4 minutes'));
+
+        self::assertSame([], $this->reminders());
+    }
+
+    public function testNobodyToRemindOutsideTheAppMeansNoReminder(): void {
+        $this->reminded([]);
+
+        $this->stack->approvalService->remindDue(new \DateTimeImmutable('+4 minutes'));
+
+        self::assertSame([], $this->reminders());
+    }
+
+    public function testAMemberPressesTheReminderInThePrivateChatItCameTo(): void {
+        $this->reminded();
+        $press = new \Mercurius\Messenger\IncomingCallback('telegram', 'cb', '42', '42', null, '1', 'ap:1:a', 'u1');
+        self::assertFalse($this->stack->approvalService->ownPress($press), 'no reminder there yet');
+
+        $this->stack->approvalService->remindDue(new \DateTimeImmutable('+4 minutes'));
+
+        self::assertTrue($this->stack->approvalService->ownPress($press));
+    }
+
     public function testAPressInAChatTheCardWasNotSentToIsNotTheMembersOwn(): void {
         $this->inTheApp();
         $this->waitingRun();
@@ -516,7 +602,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
 
         self::assertSame(RunStatus::Stopped, $this->stack->runs->find(1)?->status);
         self::assertSame(ApprovalStatus::Denied, $this->stack->approvals->find(1)?->status);
-        self::assertSame(['working', 'idle'], $this->stack->messenger->statuses, 'the chat does not work for ever');
+        self::assertSame(['working', 'waiting', 'idle'], $this->stack->messenger->statuses, 'the chat does not work for ever');
     }
 
     public function testADecisionEndsTheWorkOfThePausedRunBeforeItGoesOn(): void {
@@ -524,7 +610,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $this->stack->press('ap:1:a');
         $this->stack->scheduler->awaitIdle();
 
-        self::assertSame(['working', 'idle', 'working', 'idle'], $this->stack->messenger->statuses, 'every beginning has its end');
+        self::assertSame(['working', 'waiting', 'idle', 'working', 'idle'], $this->stack->messenger->statuses, 'every beginning has its end');
     }
 
     public function testRunDecidedJustBeforeARestartContinuesAtStart(): void {

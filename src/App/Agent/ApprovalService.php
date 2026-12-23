@@ -88,6 +88,24 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         }
         return $this->place->words($approval->cardChatId, (($this->runChat)($run) ?? [1 => ''])[1]);
     }
+    /** a card in the app without an answer this long is repeated in a messenger, seconds */
+    private const REMIND_AFTER = 180;
+    /** @var (Closure(Approval): list<string>)|null */
+    private ?Closure $remindIn = null;
+    /** @var (Closure(string): string)|null */
+    private ?Closure $placeOfCard = null;
+
+    /**
+     * spec: brief/agent-loop.md#напоминание-о-карточке
+     *
+     * @param Closure(Approval): list<string> $chats the private chats to repeat a card in; none — it is not repeated
+     * @param Closure(string): string $place the chat of the card in words, for the person
+     */
+    public function useReminders(Closure $chats, Closure $place): void {
+        $this->remindIn = $chats;
+        $this->placeOfCard = $place;
+    }
+
     private ?\OpenCCK\Domain\Repository\RunRepository $runs = null;
 
     /** The runs, to know the conversation a grant "for this conversation" lasts for and whether the run read outside data. */
@@ -201,6 +219,16 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         }
         if ($sent->success && $sent->messageId !== null) {
             $this->approvals->setCard($approval->id, $chat, $sent->messageId);
+            // spec: brief/agent-loop.md#напоминание-о-карточке — an action that did not fit the card is decided where it can be
+            //       read in full: its reminder has no buttons
+            if ($this->remindIn !== null && $this->timeoutSeconds > 2 * self::REMIND_AFTER) {
+                $this->approvals->remindAt(
+                    $approval->id,
+                    new DateTimeImmutable(sprintf('+%d seconds', self::REMIND_AFTER)),
+                    $inFile ? $label . "\n\n" . t('agent.approval_service.reminder_long') : $text,
+                    $inFile ? [] : array_map(static fn(array $row): array => array_map(static fn(Button $b): array => [$b->text, $b->data], $row), $rows),
+                );
+            }
         } elseif (!$sent->success) {
             // ref: references/hermes-agent/tools/approval.py@e96221fa:L950 — a card nobody can see is a refusal now,
             //      not a wait for the timeout
@@ -251,7 +279,11 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             }
         }
         $approval = $this->approvals->find((int) $match[1]);
-        return $approval !== null && $approval->cardChatId !== null && $approval->cardChatId === $callback->chatId;
+        if ($approval === null || $approval->cardChatId === null) {
+            return false;
+        }
+        // spec: brief/agent-loop.md#напоминание-о-карточке — the reminder went to the private chat of the same person
+        return $approval->cardChatId === $callback->chatId || in_array($callback->chatId, array_column($this->approvals->reminders($approval->id), 0), true);
     }
 
     /**
@@ -398,6 +430,42 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         }
     }
 
+    /**
+     * Repeats, once, the cards nobody answered in the client app.
+     *
+     * spec: brief/agent-loop.md#напоминание-о-карточке
+     */
+    public function remindDue(?DateTimeImmutable $now = null): void {
+        [$chats, $place] = [$this->remindIn, $this->placeOfCard];
+        if ($chats === null || $place === null) {
+            return;
+        }
+        foreach ($this->approvals->takeReminders($now ?? new DateTimeImmutable()) as [$approval, $said, $buttons]) {
+            $rows = array_map(static fn(array $row): array => array_map(static fn(array $b): Button => new Button($b[0], $b[1]), $row), $buttons);
+            foreach ($chats($approval) as $chat) {
+                $text = sprintf(t('agent.approval_service.reminder'), $place($approval->cardChatId ?? ''), $said);
+                $sent = $this->messenger->send(new OutgoingMessage($chat, $text, disableLinkPreview: true, buttons: $rows));
+                if (!$sent->success || $sent->messageId === null) {
+                    $this->logger->notice('The reminder of a card was not delivered', ['approval' => $approval->id, 'kind' => $sent->errorKind?->value]);
+                    continue;
+                }
+                $this->approvals->addReminder($approval->id, $chat, $sent->messageId);
+                $this->logger->info('A card was repeated in a messenger', ['approval' => $approval->id, 'run' => $approval->runId]);
+            }
+            // decided while the reminder was on its way: it must not keep its buttons
+            $current = $this->approvals->find($approval->id);
+            if ($current !== null && $current->status !== ApprovalStatus::Pending) {
+                $this->closeReminders($current, t('agent.approval_service.uzhe_resheno'));
+            }
+        }
+    }
+
+    private function closeReminders(Approval $approval, string $outcome): void {
+        foreach ($this->approvals->reminders($approval->id) as [$chat, $message]) {
+            $this->messenger->edit($chat, $message, sprintf(t('agent.approval_service.deystvie'), $approval->summary, $outcome));
+        }
+    }
+
     private function closeCard(Approval $approval, string $outcome): void {
         // spec: brief/operations.md#шаги-и-хранение — the approval step lasts from the card to the decision
         $waited = $approval->createdAt === null ? 0.0 : max(0.0, microtime(true) - (float) $approval->createdAt->format('U.u'));
@@ -410,6 +478,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $approval->cardMessageId,
             sprintf(t('agent.approval_service.deystvie'), $approval->summary, $outcome),
         );
+        $this->closeReminders($approval, $outcome);
     }
 
     /**

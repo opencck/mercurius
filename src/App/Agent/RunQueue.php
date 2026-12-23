@@ -642,6 +642,25 @@ final class RunQueue {
         $this->launch($claimed, $member, $observer);
     }
 
+    /**
+     * The chats whose turn waits for a decision, as the client app names them. From the saved runs, so a restart does not
+     * lose them; the runs of jobs and subagents are not turns of a chat.
+     *
+     * spec: brief/client-app.md#ход-ждёт-решения
+     *
+     * @return list<string>
+     */
+    public function waitingChats(): array {
+        $chats = [];
+        foreach ($this->runs->waitingApproval() as $run) {
+            $meta = $run->parentRunId !== null || $this->jobRunsOf($run) !== null ? null : $this->conversations->meta($run->conversationId);
+            if ($meta !== null) {
+                $chats[] = \OpenCCK\App\Service\RunLinks::chatOfSteps($meta->chatId, $meta->threadId);
+            }
+        }
+        return array_values(array_unique($chats));
+    }
+
     /** /stop while the run waits: the approval is denied, open calls are closed, the run is stopped. */
     private function stopWaiting(Run $run): bool {
         if ($this->runs->transition($run->id, RunStatus::WaitingApproval, RunStatus::Stopped) === null) {

@@ -415,8 +415,16 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             && ($this->botUsername === null || strcasecmp($match[1], $this->botUsername) !== 0);
     }
 
-    /** A chat the hook names, a mention of the bot, a reply to its message, or a command addressed to it (bare or /cmd@bot). */
+    /**
+     * A chat the hook names, a message written through the client app, a mention of the bot, a reply to its message, or a
+     * command addressed to it (bare or /cmd@bot).
+     */
     public function addressed(IncomingMessage $message): bool {
+        // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the app is where a member talks with the
+        //       agent: the mention rule is for what people write to each other in the messenger
+        if (\OpenCCK\Domain\Messenger\RelayedSender::wsAccount($message->messenger, $message->userId) !== null) {
+            return true;
+        }
         if ($this->addressedAlways !== null && ($this->addressedAlways)($message)) {
             return true;
         }

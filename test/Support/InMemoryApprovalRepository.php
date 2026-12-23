@@ -94,6 +94,34 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
         $this->approvals[$id] = new Approval($a->id, $a->runId, $a->callId, $a->memberId, $a->tool, $a->summary, $a->grantKey, $a->status, $a->reason, $chatId, $messageId, $a->createdAt, $a->wideKey);
     }
 
+    /** @var array<int, array{DateTimeImmutable, string, list<list<array{string, string}>>}> */
+    private array $remind = [];
+    /** @var array<int, list<array{string, string}>> */
+    private array $reminders = [];
+
+    public function remindAt(int $id, DateTimeImmutable $at, string $text, array $buttons): void {
+        $this->remind[$id] = [$at, $text, $buttons];
+    }
+
+    public function takeReminders(DateTimeImmutable $now): array {
+        $due = [];
+        foreach ($this->remind as $id => [$at, $text, $buttons]) {
+            if ($at <= $now && $this->approvals[$id]->status === ApprovalStatus::Pending) {
+                unset($this->remind[$id]);
+                $due[] = [$this->approvals[$id], $text, $buttons];
+            }
+        }
+        return $due;
+    }
+
+    public function addReminder(int $id, string $chatId, string $messageId): void {
+        $this->reminders[$id][] = [$chatId, $messageId];
+    }
+
+    public function reminders(int $id): array {
+        return $this->reminders[$id] ?? [];
+    }
+
     /** Test helper: make an approval due now. */
     public function expireNow(int $id): void {
         $this->expires[$id] = new DateTimeImmutable('-1 second');

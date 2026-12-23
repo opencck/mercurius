@@ -189,6 +189,20 @@ final class AppProtocol {
         $this->nextModels = $models;
     }
 
+    /** @var (Closure(): list<string>)|null */
+    private ?Closure $waitingChats = null;
+
+    /**
+     * The chats whose turn waits for a confirmation card.
+     *
+     * spec: brief/client-app.md#ход-ждёт-решения
+     *
+     * @param Closure(): list<string> $chats
+     */
+    public function useWaitingChats(Closure $chats): void {
+        $this->waitingChats = $chats;
+    }
+
     /** the most messages taken back at once */
     private const WITHDRAW_MAX = 50;
     /** @var (Closure(string, string): bool)|null */
@@ -1090,9 +1104,11 @@ final class AppProtocol {
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $archived = array_key_exists('archived', $p) ? self::bool($p, 'archived', false) : null;
         $items = [];
+        // spec: brief/client-app.md#ход-ждёт-решения — the list marks the chats whose turn waits for a card
+        $waiting = $this->waitingChats === null ? null : ($this->waitingChats)();
         foreach ($this->chats->visible($m) as $chat) {
             if ($archived === null || $chat['archived'] === $archived) {
-                $items[] = $chat;
+                $items[] = $waiting === null ? $chat : $chat + ['card' => in_array($chat['id'], $waiting, true)];
             }
         }
         // spec: brief/client-app.md#отметки-чатов — pinned and unread on each, counted for the whole list at once
@@ -1262,6 +1278,8 @@ final class AppProtocol {
         }
         // spec: brief/client-app.md#отзыв-сообщения — so does who missed the event of a waiting message
         $page += $place === null && $this->waitingNotes !== null ? ['waiting' => ($this->waitingNotes)($chat)] : [];
+        // spec: brief/client-app.md#ход-ждёт-решения
+        $page += $this->waitingChats !== null ? ['card' => in_array($chat, ($this->waitingChats)(), true)] : [];
         return $this->places === null ? $page : $page + ['working' => $this->places->workingSince($chat)];
     }
 

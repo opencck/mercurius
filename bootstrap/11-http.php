@@ -58,6 +58,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Service\AccountLinks $accountLinks
  * @var list<string> $connectedMessengers
+ * @var string $homeMessenger
  * @var Mercurius\Messenger\Slack\SlackGateway|null $slackGateway
  * @var string|null $slackSigningSecret
  * @var Mercurius\Messenger\Telegram\UpdateParser $parser
@@ -626,6 +627,8 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appPlaces,
 );
 $appProtocol->useSettings($settingsService->list(...));
+// spec: brief/client-app.md#ход-ждёт-решения
+$appProtocol->useWaitingChats($runQueue->waitingChats(...));
 // spec: brief/client-app.md#отзыв-сообщения — a message sent during a run is taken back until the model gets it
 $appProtocol->useWithdrawal(
     static function (string $chat, string $message) use ($conversations, $runQueue): bool {
@@ -1124,6 +1127,24 @@ $approvals->usePlace(
     },
 );
 $loop->useCardPlace($approvals->where(...));
+// spec: brief/agent-loop.md#напоминание-о-карточке — a card nobody answered in the app is repeated in a messenger
+$approvals->useReminders(
+    (new \OpenCCK\App\Agent\CardReminders(
+        /** @return array<string, string> */
+        static fn(int $member): array => $members->messengerAccounts($member),
+        static fn(string $account): ?int => $members->findByMessengerAccount(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $account)?->id,
+        new \OpenCCK\Infrastructure\Repository\PostgresAgentOwnerCardRepository($db),
+        $homeMessenger,
+        $connectedMessengers,
+    ))->chats(...),
+    static function (string $chat) use ($appChatRepository): string {
+        $id = \OpenCCK\Domain\Messenger\AppChat::idOf($chat);
+        $title = $id === null ? null : $appChatRepository->find($id)?->title;
+        return $title === null || $title === ''
+            ? \Mercurius\I18n\t('agent.approval_service.reminder_private')
+            : sprintf(\Mercurius\I18n\t('agent.approval_service.reminder_chat'), \OpenCCK\App\Service\MessageMeta::inline($title));
+    },
+);
 $apiParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: 30_000_000, frameSizeLimit: 30_000_000);
 $routes[] = ['GET', '/api/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
     $http,

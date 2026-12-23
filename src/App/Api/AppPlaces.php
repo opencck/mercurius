@@ -237,6 +237,8 @@ final class AppPlaces {
 
     /** @var array<string, array{runs: int, since: string}> chats and places where the agent works now */
     private array $working = [];
+    /** @var array<string, true> the places whose last news was a turn waiting for a card */
+    private array $asking = [];
 
     /** Since when the agent works in a chat of the app or a place; null — it does not. */
     public function workingSince(string $chat): ?string {
@@ -252,6 +254,14 @@ final class AppPlaces {
     public function status(string $chatId, ?string $threadId, SessionStatus $status): void {
         $chat = RunLinks::chatOfSteps($chatId, $threadId);
         $before = $this->working[$chat] ?? null;
+        // spec: brief/client-app.md#ход-ждёт-решения — the run goes on, so the count of them stays
+        if ($status === SessionStatus::Waiting) {
+            $this->asking[$chat] = true;
+            $this->tell($chat, ['status' => SessionStatus::Waiting->value]);
+            return;
+        }
+        $asked = isset($this->asking[$chat]);
+        unset($this->asking[$chat]);
         // several runs may work in one place (the threads of a Slack channel are one): it works until the last of them ends
         $runs = max(0, ($before['runs'] ?? 0) + ($status === SessionStatus::Working ? 1 : -1));
         if ($runs === 0) {
@@ -259,12 +269,20 @@ final class AppPlaces {
         } else {
             $this->working[$chat] = ['runs' => $runs, 'since' => $before['since'] ?? gmdate('c')];
         }
-        if (self::parse($chat) === null || ($runs > 0 && $before !== null)) {
+        if ($runs > 0 && $before !== null && !$asked) {
             return;
         }
         $since = $this->workingSince($chat);
+        $this->tell($chat, $since === null ? ['status' => SessionStatus::Idle->value] : ['status' => SessionStatus::Working->value, 'since' => $since]);
+    }
+
+    /** @param array<string, string> $state */
+    private function tell(string $chat, array $state): void {
+        if (self::parse($chat) === null) {
+            return;
+        }
         try {
-            $this->ws->publish($chat, $since === null ? ['type' => 'status', 'status' => SessionStatus::Idle->value] : ['type' => 'status', 'status' => SessionStatus::Working->value, 'since' => $since]);
+            $this->ws->publish($chat, ['type' => 'status'] + $state);
         } catch (\Throwable $e) {
             $this->logger->warning('The state of a run in a place was not told to the client app', ['error' => $e->getMessage()]);
         }

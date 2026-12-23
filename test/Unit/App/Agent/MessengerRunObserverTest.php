@@ -102,6 +102,23 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame(['Итог'], $messenger->texts('edit'));
     }
 
+    public function testTheStatusIsNotAskedForAgainWhileTheFloodLasts(): void {
+        $messenger = new FakeMessenger();
+        $messenger->editResults = [SendResult::failed(SendErrorKind::RateLimited, 'flood', 20)];
+        $observer = $this->observer($messenger);
+        $observer->start();
+        $tries = static fn(): int => count(array_filter($messenger->log, static fn(array $e): bool => $e[0] === 'edit'));
+
+        $observer->busy(self::finishedRun(), 'первый');
+        $after = $tries();
+        $observer->busy(self::finishedRun(), 'второй');
+        self::assertSame($after, $tries(), 'the messenger said when');
+
+        $this->now += 21.0;
+        $observer->busy(self::finishedRun(), 'третий');
+        self::assertContains('третий', $messenger->texts('edit'));
+    }
+
     public function testFailedFinalEditBecomesANewMessage(): void {
         $messenger = new FakeMessenger();
         $messenger->editResults = [SendResult::failed(SendErrorKind::Transient, 'down'), SendResult::failed(SendErrorKind::Transient, 'down')];

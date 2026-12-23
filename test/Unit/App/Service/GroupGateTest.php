@@ -573,6 +573,16 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertTrue($this->gate->addressed($ws('ws:c2', '@agent привет')));
     }
 
+    public function testAMessageWrittenThroughTheAppIsAddressedWithoutAMention(): void {
+        // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — who opened the app writes to the agent
+        $this->stack(new ScriptedLlm([]));
+        $message = static fn(string $user, string $text): IncomingMessage => new IncomingMessage('telegram', '-100', $user, null, 'Анна', $text, '7', null, false, new DateTimeImmutable(), 'x' . $text);
+
+        self::assertTrue($this->gate->addressed($message(\OpenCCK\Domain\Messenger\RelayedSender::of(1), 'посмотри журнал')));
+        self::assertFalse($this->gate->addressed($message('77', 'посмотри журнал')), 'the same words in the messenger need a mention');
+        self::assertFalse($this->gate->addressed(new IncomingMessage('other', '-100', 'ws:p1', null, 'Анна', 'x', '7', null, false, new DateTimeImmutable(), 'y')), 'a messenger that cannot vouch for such a sender');
+    }
+
     public function testASlackMentionAddressesTheBot(): void {
         // spec: brief/channels.md#slack-каналы-и-треды — a channel of Slack is a group, the bot is addressed by <@U…>
         $this->stack(new ScriptedLlm([]));
