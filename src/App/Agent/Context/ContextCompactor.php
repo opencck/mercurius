@@ -65,6 +65,8 @@ final class ContextCompactor {
     private const MESSAGE_LEAST = 400;
     /** a part smaller than this share of the protected tail is not worth a summary */
     private const WORTH = 4;
+    /** a cut that leaves less than this share of the volume under the threshold is followed by a summary */
+    private const ROOM = 8;
     /** Seconds to wait after the 1st, 2nd and 3rd failed summary in a row; after the 3rd the stub is used. */
     private const BACKOFF = [60, 300, 900];
     /**
@@ -149,6 +151,7 @@ final class ContextCompactor {
         $before = self::sizes($entries);
         // Down to a quarter of the volume under the threshold and no further: what the agent read last stays whole, and
         // the next steps have room before the prompt cache is broken again.
+        $fits = false;
         $pruned = $this->prune(array_slice($entries, 0, $tailStart), $force ? null : $estimate - $threshold + intdiv($window, 4));
         if ($pruned) {
             $this->logger->info('Old tool results pruned', ['run' => $run->id]);
@@ -157,7 +160,12 @@ final class ContextCompactor {
             $entries = $this->entries($run, $historyLimit, $compaction->uptoId);
             // The estimate of the caller counts the whole request, the tools offered too; the texts alone say less.
             $estimate = max($this->estimate($systemPrompt, $this->summaryMessage($run->conversationId), $entries), $estimate - max(0, $before - self::sizes($entries)));
-            if (!$force && $estimate < $threshold) {
+            // Little left to cut: a step or two later the request is over the threshold again, and each cut writes the
+            // prompt cache anew. The summary is written now, while there is something to write it from.
+            // ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3277 — in hermes the cut is only the first
+            //      phase of a compaction and the summary is the next one; here a cut that frees enough goes without one
+            $fits = $estimate < $threshold;
+            if (!$force && $estimate < $threshold - intdiv($window, self::ROOM)) {
                 return true;
             }
         }
@@ -176,6 +184,10 @@ final class ContextCompactor {
         $now = ($this->clock)();
         $cooling = $compaction->cooldownUntil !== null && $now < $compaction->cooldownUntil;
         if ($cooling && !$force && $estimate < $critical) {
+            return $pruned;
+        }
+        if ($fits && !$force && $compaction->failures >= count(self::BACKOFF)) {
+            // no model writes the summary, and a stub is only for a request that does not fit without it
             return $pruned;
         }
         $body = null;

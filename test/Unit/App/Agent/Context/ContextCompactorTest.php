@@ -195,6 +195,34 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(0, $this->runs->find($this->run->id)?->promptAnchor);
     }
 
+    /** After three failures a stub takes the place of the talk only when the request does not fit without it. */
+    public function testARequestThatFitsAfterACutIsNotReplacedByAStub(): void {
+        for ($i = 0; $i < 3; $i++) {
+            $this->conversations->compactionFailed(1, $this->now->modify('-1 hour'));
+        }
+        $this->user(str_repeat('з', 2000));
+        $this->tool(str_repeat('x', 2000));
+        $this->tool(str_repeat('z', 4400));
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 3200));
+
+        self::assertSame([], $this->llm->requests);
+        self::assertNull($this->conversations->compaction(1)->summary);
+    }
+
+    /** spec: brief/agent-loop.md#сжатие-контекста */
+    public function testPruningThatFreesLittleGoesOnToASummaryAtOnce(): void {
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+        $this->user(str_repeat('з', 2000));
+        $this->tool(str_repeat('x', 2000));
+        $this->tool(str_repeat('z', 4400));
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 3200));
+
+        self::assertCount(1, $this->llm->requests, 'a step later the request would be over the threshold again');
+        self::assertStringStartsWith('Резюме', (string) $this->conversations->compaction(1)->summary);
+    }
+
     /** spec: brief/agent-loop.md#сжатие-контекста — the tools the model is offered are in the estimate of the call, not in the texts */
     public function testPruningThatLeavesTheRequestOverTheThresholdGoesOnToASummary(): void {
         $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
