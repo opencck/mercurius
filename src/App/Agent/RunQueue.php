@@ -69,7 +69,7 @@ final class RunQueue {
 
     /** @var array<int, array{cancellation: DeferredCancellation, future: Future<void>}> conversation id => running fiber */
     private array $active = [];
-    /** @var array<int, array{texts: list<string>, own: list<string>, first: float, last: float, message: IncomingMessage, member: Member, quiet: bool, outside: list<string>, future: Future<void>}> */
+    /** @var array<int, array{notes: non-empty-list<array{text: string, own: string, message: IncomingMessage, told: bool}>, first: float, last: float, member: Member, quiet: bool, outside: list<string>, future: Future<void>}> */
     private array $pending = [];
     /** @var array<int, MessengerRunObserver> the observer of each run that paused for the owner: its message is updated once decided */
     private array $waiting = [];
@@ -492,15 +492,19 @@ final class RunQueue {
                 // spec: brief/internet.md#безопасность — files are data from outside: no saved grant in this run from now on
                 $this->runs->markOutside($run->id, $outside);
             }
+            // told before the note is written: the model may take it at once, and that is told after
+            $this->tellNotes($conversationId, [$message->messageId], true);
             $this->transcript->inbox($run->id, $text, $message->messageId);
             return;
         }
+        // the run is being stopped: the message waits for it to end, which may take a while
+        $told = isset($this->active[$conversationId]);
+        if ($told) {
+            $this->tellNotes($conversationId, [$message->messageId], true);
+        }
         $now = microtime(true);
         if (isset($this->pending[$conversationId])) {
-            $this->pending[$conversationId]['texts'][] = $text;
-            if ($own !== '') {
-                $this->pending[$conversationId]['own'][] = $own;
-            }
+            $this->pending[$conversationId]['notes'][] = ['text' => $text, 'own' => $own, 'message' => $message, 'told' => $told];
             $this->pending[$conversationId]['last'] = $now;
             $this->pending[$conversationId]['outside'] = $outside === null ? $this->pending[$conversationId]['outside'] : [...$this->pending[$conversationId]['outside'], $outside];
             // someone asked: the batch no longer waits for the group to fall silent
@@ -508,15 +512,67 @@ final class RunQueue {
             return;
         }
         $this->pending[$conversationId] = [
-            'texts' => [$text],
-            'own' => $own === '' ? [] : [$own],
+            'notes' => [['text' => $text, 'own' => $own, 'message' => $message, 'told' => $told]],
             'first' => $now,
             'last' => $now,
-            'message' => $message,
             'member' => $member,
             'quiet' => $silenceAllowed,
             'outside' => $outside === null ? [] : [$outside],
             'future' => async($this->startAfterDebounce(...), $conversationId),
+        ];
+    }
+
+    /** @var (\Closure(int, list<string>, bool): void)|null */
+    private ?\Closure $notesTold = null;
+
+    /**
+     * Who is told that messages of a conversation wait for the model (true) or wait no more (false).
+     *
+     * spec: brief/agent-loop.md#отзыв-дописки
+     *
+     * @param \Closure(int, list<string>, bool): void $told
+     */
+    public function onNotes(\Closure $told): void {
+        $this->notesTold = $told;
+    }
+
+    /** @param list<string> $messageIds */
+    private function tellNotes(int $conversationId, array $messageIds, bool $waiting): void {
+        if ($messageIds !== [] && $this->notesTold !== null) {
+            ($this->notesTold)($conversationId, $messageIds, $waiting);
+        }
+    }
+
+    /**
+     * Takes back a message the model has not got: from the batch of a run not started yet, or from the notes of the run
+     * under way. What the message changed in the rights of the run (data from outside, the narrower ceiling of who
+     * joined) stays. False — the model has it, or there is no such message.
+     *
+     * spec: brief/agent-loop.md#отзыв-дописки
+     */
+    public function withdraw(int $conversationId, string $messageId): bool {
+        foreach ($this->pending[$conversationId]['notes'] ?? [] as $i => $note) {
+            if ($note['message']->messageId === $messageId) {
+                $left = array_values(array_diff_key($this->pending[$conversationId]['notes'], [$i => true]));
+                if ($left === []) {
+                    unset($this->pending[$conversationId]);
+                } else {
+                    $this->pending[$conversationId]['notes'] = $left;
+                }
+                return true;
+            }
+        }
+        $run = $this->runs->active($conversationId);
+        return $run !== null && $this->transcript->withdrawNote($run->id, $messageId);
+    }
+
+    /** @return list<string> the messages of the conversation that wait for the model, in order */
+    public function waitingNotes(int $conversationId): array {
+        $run = $this->runs->active($conversationId);
+        $batch = isset($this->active[$conversationId]) ? $this->pending[$conversationId]['notes'] ?? [] : [];
+        return [
+            ...($run === null ? [] : $this->transcript->waitingNotes($run->id)),
+            ...array_map(static fn(array $note): string => $note['message']->messageId, $batch),
         ];
     }
 
@@ -604,7 +660,7 @@ final class RunQueue {
         $this->transcript->appendAssistant($run->conversationId, $run->id, \Mercurius\I18n\t(AgentLoop::STOPPED_NOTE), []);
         $this->runs->finish($run->id, StopReason::Stopped->status(), StopReason::Stopped);
         $this->events->runFinished($run->id, 'stopped', StopReason::Stopped->value, ($this->runs->find($run->id) ?? $run)->activeMs);
-        $this->transcript->consumeInbox($run->id);
+        $this->takeNotes($run);
         $paused = $this->waiting[$run->id] ?? null;
         unset($this->waiting[$run->id]);
         if ($paused !== null) {
@@ -700,11 +756,23 @@ final class RunQueue {
         if ($pending === null) {
             return;
         }
+        // the answer goes to the first message of the batch
+        $message = $pending['notes'][0]['message'];
+        // a message nobody was told of waiting for is not announced
+        $told = array_values(array_filter($pending['notes'], static fn(array $note): bool => $note['told']));
+        $this->tellNotes($conversationId, array_map(static fn(array $note): string => $note['message']->messageId, $told), false);
         try {
-            $this->start($pending['member'], $conversationId, implode("\n\n", $pending['texts']), $pending['message']->messageId, outside: $pending['outside'], own: implode("\n\n", $pending['own']));
+            $this->start(
+                $pending['member'],
+                $conversationId,
+                implode("\n\n", array_column($pending['notes'], 'text')),
+                $message->messageId,
+                outside: $pending['outside'],
+                own: implode("\n\n", array_filter(array_column($pending['notes'], 'own'), static fn(string $own): bool => $own !== '')),
+            );
         } catch (Throwable $e) {
             $this->logger->error('Could not start a run', ['conversation' => $conversationId, 'error' => $e::class]);
-            $this->messenger->send(new OutgoingMessage($pending['message']->chatId, \Mercurius\I18n\t(self::NOT_STARTED), $pending['message']->messageId));
+            $this->messenger->send(new OutgoingMessage($message->chatId, \Mercurius\I18n\t(self::NOT_STARTED), $message->messageId));
         }
     }
 
@@ -1294,10 +1362,23 @@ final class RunQueue {
         }
     }
 
+    /** @return list<string> the texts of the notes of a run that has ended */
+    private function takeNotes(Run $run): array {
+        $notes = $this->transcript->consumeInbox($run->id);
+        $ids = [];
+        foreach ($notes as $note) {
+            if ($note->messageId !== null) {
+                $ids[] = $note->messageId;
+            }
+        }
+        $this->tellNotes($run->conversationId, $ids, false);
+        return array_map(static fn(\OpenCCK\Domain\Agent\SteeringNote $note): string => $note->content, $notes);
+    }
+
     /** Steering notes that came after the run's last turn start the next run instead of being lost. */
     private function carryOver(Run $run, Member $member): void {
         try {
-            $left = $this->transcript->consumeInbox($run->id);
+            $left = $this->takeNotes($run);
             if ($left === [] || $run->stopReason === StopReason::Stopped) {
                 return;
             }

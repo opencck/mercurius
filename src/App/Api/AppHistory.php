@@ -195,6 +195,12 @@ final class AppHistory {
         }
     }
 
+    /** A message of the member in the chat; null — there is none, or someone else wrote it. */
+    public function writtenBy(string $chatId, string $messageId, int $memberId): ?AppMessage {
+        $message = $this->messages->message($chatId, $messageId);
+        return $message !== null && $message->author === AppMessage::PERSON && $message->memberId === $memberId ? $message : null;
+    }
+
     /** The chat is deleted: its history goes with it. */
     public function forget(string $chatId): void {
         $this->messages->forget($chatId);

@@ -189,6 +189,24 @@ final class AppProtocol {
         $this->nextModels = $models;
     }
 
+    /** the most messages taken back at once */
+    private const WITHDRAW_MAX = 50;
+    /** @var (Closure(string, string): bool)|null */
+    private ?Closure $withdraw = null;
+    /** @var (Closure(string): list<string>)|null */
+    private ?Closure $waitingNotes = null;
+
+    /**
+     * spec: brief/client-app.md#отзыв-сообщения — a message sent during a run is taken back until the model gets it
+     *
+     * @param Closure(string, string): bool $withdraw the chat and the message; false — the model has it
+     * @param Closure(string): list<string> $waiting the messages of a chat that wait
+     */
+    public function useWithdrawal(Closure $withdraw, Closure $waiting): void {
+        $this->withdraw = $withdraw;
+        $this->waitingNotes = $waiting;
+    }
+
     private ?AppSteps $steps = null;
 
     /** spec: brief/client-app.md#подробности-шага */
@@ -537,6 +555,7 @@ final class AppProtocol {
                 'chat.submit' => $this->submit($m, $deviceId, $p),
                 'chat.since' => $this->since($m, $deviceId, $p),
                 'chat.stop' => $this->stopRun($m, $deviceId, $p),
+                'chat.withdraw' => $this->withdrawn($m, $deviceId, $p),
                 'layout.get' => $this->layoutGet($m, $deviceId, $p),
                 'layout.put' => $this->layoutPut($m, $deviceId, $p),
                 'windows.list', 'windows.put', 'windows.remove' => $this->windowsCall($m, $deviceId, $method, $p),
@@ -659,6 +678,8 @@ final class AppProtocol {
                 // spec: brief/client-app.md#подсказка-следующего-сообщения
                 $this->nextMessage !== null ? 'suggest' : null,
                 $this->nextModels !== null ? 'suggest.models' : null,
+                // spec: brief/client-app.md#отзыв-сообщения
+                $this->withdraw !== null ? 'withdraw' : null,
                 // spec: brief/agent-loop.md#место-карточки
                 $this->presses !== null ? 'press' : null,
                 // spec: brief/client-app.md#подробности-шага — steps in the history and what is behind them
@@ -1236,7 +1257,12 @@ final class AppProtocol {
         }
         $page = $place !== null && $this->places !== null ? $this->places->page($place, $before, $limit, $after) : $this->history->page($chat, $before, $limit, $after);
         // spec: brief/client-app.md#состояние-хода-в-месте — who missed the event of the state learns it with the newest page
-        return $before !== null || $after !== null || $this->places === null ? $page : $page + ['working' => $this->places->workingSince($chat)];
+        if ($before !== null || $after !== null) {
+            return $page;
+        }
+        // spec: brief/client-app.md#отзыв-сообщения — so does who missed the event of a waiting message
+        $page += $place === null && $this->waitingNotes !== null ? ['waiting' => ($this->waitingNotes)($chat)] : [];
+        return $this->places === null ? $page : $page + ['working' => $this->places->workingSince($chat)];
     }
 
     /**
@@ -2193,6 +2219,53 @@ final class AppProtocol {
             throw new RpcError(AppChatError::FORBIDDEN, self::FORBIDDEN);
         }
         return ['stopped' => $this->stop !== null && ($this->stop)($m, $chat)];
+    }
+
+    /**
+     * Takes back the member's own messages the model has not got: each comes back whole and leaves the chat. A message
+     * that is not in the answer was delivered, is someone else's or does not exist: these look alike.
+     *
+     * spec: brief/client-app.md#отзыв-сообщения
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{withdrawn: list<array{message: string, text: string, replyTo: ?string, quote: ?string, files: list<array{file: string, name: string, mime: ?string, size: int, kind: string}>, lost: list<string>}>}
+     */
+    private function withdrawn(Member $m, int $deviceId, array $p): array {
+        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
+        $chat = self::string($p, 'chat', 80);
+        $this->writable($m, $chat, 'withdraw');
+        // a message of a place is already published to its people there
+        if ($this->withdraw === null || $this->place($chat) !== null) {
+            throw new RpcError(AppChatError::NOT_FOUND, self::NOT_FOUND);
+        }
+        /** @var mixed $given */
+        $given = $p['messages'] ?? null;
+        $ids = is_array($given) ? array_values(array_filter($given, static fn(mixed $id): bool => is_string($id) && $id !== '' && strlen($id) <= 64)) : [];
+        if ($ids === [] || $ids !== $given || count($ids) > self::WITHDRAW_MAX) {
+            throw new RpcError(sprintf('messages: 1 to %d ids', self::WITHDRAW_MAX), self::INVALID_PARAMS);
+        }
+        $withdraw = $this->withdraw;
+        $withdrawn = [];
+        foreach ($ids as $id) {
+            $message = $this->history->writtenBy($chat, $id, $m->id);
+            if ($message === null || !$withdraw($chat, $id)) {
+                continue;
+            }
+            $files = [];
+            $lost = [];
+            foreach ($message->files as $file) {
+                $upload = $file['file'] !== null && $this->messenger->returnUpload('p' . $m->id, $file['file']) ? $this->files?->returned($file['file'], $m->id, $chat) : null;
+                if ($upload === null) {
+                    $lost[] = $file['name'];
+                } else {
+                    $files[] = ['file' => $upload, 'name' => $file['name'], 'mime' => $file['mime'], 'size' => $file['size'], 'kind' => $file['kind']];
+                }
+            }
+            $this->messenger->delete($chat, $id);
+            $withdrawn[] = ['message' => $id, 'text' => $message->text, 'replyTo' => $message->replyTo, 'quote' => $message->quote, 'files' => $files, 'lost' => $lost];
+        }
+        $this->logger->info('App messages withdrawn', ['member' => $m->id, 'chat' => $chat, 'asked' => count($ids), 'withdrawn' => count($withdrawn)]);
+        return ['withdrawn' => $withdrawn];
     }
 
     /**

@@ -18,7 +18,7 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
     public array $messages = [];
     /** @var array<int, array<string, StoredToolCall>> */
     public array $calls = [];
-    /** @var array<int, list<string>> */
+    /** @var array<int, list<\OpenCCK\Domain\Agent\SteeringNote>> */
     public array $inboxes = [];
     /** @var array<int, string> message id => text the model gets instead */
     public array $compact = [];
@@ -235,13 +235,27 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
     }
 
     public function inbox(int $runId, string $content, ?string $externalId = null): void {
-        $this->inboxes[$runId][] = $content;
+        $this->inboxes[$runId][] = new \OpenCCK\Domain\Agent\SteeringNote($content, $externalId);
     }
 
     public function consumeInbox(int $runId): array {
         $messages = $this->inboxes[$runId] ?? [];
         $this->inboxes[$runId] = [];
         return $messages;
+    }
+
+    public function withdrawNote(int $runId, string $messageId): bool {
+        foreach ($this->inboxes[$runId] ?? [] as $i => $note) {
+            if ($note->messageId === $messageId) {
+                $this->inboxes[$runId] = array_values(array_diff_key($this->inboxes[$runId], [$i => true]));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public function waitingNotes(int $runId): array {
+        return array_values(array_filter(array_map(static fn(\OpenCCK\Domain\Agent\SteeringNote $n): ?string => $n->messageId, $this->inboxes[$runId] ?? []), static fn(?string $id): bool => $id !== null));
     }
 
     public function status(int $runId, string $callId): ToolCallStatus {

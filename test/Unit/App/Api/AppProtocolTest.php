@@ -990,6 +990,62 @@ final class AppProtocolTest extends TestCase {
         self::assertSame(-32602, $this->refusal($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'again', 'clientId' => 'f2', 'files' => [['file' => $upload['file']]]])[0], 'an upload goes once');
     }
 
+    /** spec: brief/client-app.md#отзыв-сообщения — a message the model has not taken comes back whole and leaves the chat */
+    public function testAWaitingMessageIsWithdrawnByItsAuthor(): void {
+        /** @var \ArrayObject<string, true> $waiting chat and message */
+        $waiting = new \ArrayObject();
+        self::assertNotContains('withdraw', $this->features());
+        self::assertSame(-32004, $this->refusal($this->vera, 'chat.withdraw', ['chat' => 'ws:p' . $this->vera->id, 'messages' => ['c1']])[0]);
+        $this->protocol->useWithdrawal(
+            static function (string $chat, string $message) use ($waiting): bool {
+                $there = $waiting->offsetExists($chat . ' ' . $message);
+                if ($there) {
+                    $waiting->offsetUnset($chat . ' ' . $message);
+                }
+                return $there;
+            },
+            static function (string $chat) use ($waiting): array {
+                $ids = [];
+                foreach (array_keys($waiting->getArrayCopy()) as $key) {
+                    if (str_starts_with($key, $chat . ' ')) {
+                        $ids[] = substr($key, strlen($chat) + 1);
+                    }
+                }
+                return $ids;
+            },
+        );
+        self::assertContains('withdraw', $this->features());
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        $this->call($this->oleg, 'chats.join', ['chat' => $shared]);
+        $upload = $this->result($this->vera, 'files.upload', ['chat' => $shared, 'name' => 'a.pdf', 'size' => 4, 'mime' => 'application/pdf']);
+        $this->put($upload['url'] ?? null, '%PDF');
+        $first = $this->result($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'первое', 'clientId' => 'w1', 'files' => [['file' => $upload['file'] ?? '']]])['ack'] ?? null;
+        $second = $this->result($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'второе', 'clientId' => 'w2'])['ack'] ?? null;
+        self::assertIsString($first);
+        self::assertIsString($second);
+        $waiting[$shared . ' ' . $first] = true;
+        self::assertSame([$first], $this->result($this->oleg, 'chat.history', ['chat' => $shared])['waiting'] ?? null);
+
+        self::assertSame(['withdrawn' => []], $this->call($this->oleg, 'chat.withdraw', ['chat' => $shared, 'messages' => [$first]]), 'the message of another member stays');
+        self::assertCount(1, $waiting);
+        $oleg = $this->connect($this->oleg);
+        $got = $this->result($this->vera, 'chat.withdraw', ['chat' => $shared, 'messages' => [$first, $second, 'c-unknown']])['withdrawn'] ?? null;
+
+        self::assertIsArray($got);
+        self::assertCount(1, $got, 'the delivered and the unknown ones are not there');
+        self::assertIsArray($got[0]);
+        self::assertSame([$first, 'первое'], [$got[0]['message'] ?? null, $got[0]['text'] ?? null]);
+        self::assertSame([['file' => $upload['file'] ?? null, 'name' => 'a.pdf', 'mime' => 'application/pdf', 'size' => 4, 'kind' => 'document']], $got[0]['files'] ?? null);
+        self::assertSame([], $got[0]['lost'] ?? null);
+        self::assertSame('delete', array_column($oleg->frames, 'type')[count($oleg->frames) - 1] ?? null, 'the others see it go');
+        self::assertSame(['второе'], array_column(self::items($this->result($this->vera, 'chat.history', ['chat' => $shared])), 'text'));
+        $this->call($this->vera, 'chat.submit', ['chat' => $shared, 'text' => 'исправлено', 'clientId' => 'w3', 'files' => [['file' => $upload['file'] ?? '']]]);
+        self::assertSame('a.pdf', $this->heard[2]->attachments[0]->fileName, 'its file goes again');
+        foreach ([[], 'c1', array_fill(0, 51, 'c1'), [1]] as $bad) {
+            self::assertSame(-32602, $this->refusal($this->vera, 'chat.withdraw', ['chat' => $shared, 'messages' => $bad])[0]);
+        }
+    }
+
     /**
      * spec: brief/client-app.md#голос-в-клиентском-приложении — a recorded voice is uploaded as a voice with its duration,
      * reaches the agent as the member's voice message, and the chat, the history and the other devices see its kind

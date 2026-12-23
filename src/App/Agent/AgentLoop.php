@@ -134,6 +134,18 @@ final class AgentLoop {
         $this->nextMessage = $next;
     }
 
+    /** @var (Closure(int, list<string>): void)|null */
+    private ?Closure $notesTaken = null;
+
+    /**
+     * spec: brief/agent-loop.md#отзыв-дописки — a chat that shows waiting notes learns that the model got them
+     *
+     * @param Closure(int, list<string>): void $told the conversation and the messages
+     */
+    public function onNotesTaken(Closure $told): void {
+        $this->notesTaken = $told;
+    }
+
     /** spec: brief/client-app.md#токены-хода — what the model is writing is counted before its call ends */
     public function useTurnTokens(TurnTokens $tokens): void {
         $this->turnTokens = $tokens;
@@ -549,8 +561,15 @@ final class AgentLoop {
      *      last tool result
      */
     private function deliverInbox(RunState $state): void {
-        foreach ($this->transcript->consumeInbox($state->run->id) as $text) {
-            $this->transcript->appendUser($state->run->conversationId, $state->run->id, $text);
+        $taken = [];
+        foreach ($this->transcript->consumeInbox($state->run->id) as $note) {
+            $this->transcript->appendUser($state->run->conversationId, $state->run->id, $note->content);
+            if ($note->messageId !== null) {
+                $taken[] = $note->messageId;
+            }
+        }
+        if ($taken !== [] && $this->notesTaken !== null) {
+            ($this->notesTaken)($state->run->conversationId, $taken);
         }
     }
 

@@ -609,6 +609,34 @@ $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appPlaces,
 );
 $appProtocol->useSettings($settingsService->list(...));
+// spec: brief/client-app.md#отзыв-сообщения — a message sent during a run is taken back until the model gets it
+$appProtocol->useWithdrawal(
+    static function (string $chat, string $message) use ($conversations, $runQueue): bool {
+        $id = $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat);
+        return $id !== null && $runQueue->withdraw($id, $message);
+    },
+    static function (string $chat) use ($conversations, $runQueue): array {
+        $id = $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat);
+        return $id === null ? [] : $runQueue->waitingNotes($id);
+    },
+);
+$noteTold = static function (int $conversationId, array $messageIds, bool $waiting) use ($conversations, $wsMessenger, $logger): void {
+    $meta = $conversations->meta($conversationId);
+    if ($meta === null || $meta->messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME) {
+        return;
+    }
+    // what the chat shows must not stop the run
+    try {
+        /** @var string $id */
+        foreach ($messageIds as $id) {
+            $wsMessenger->publish($meta->chatId, ['type' => 'note', 'message' => $id, 'state' => $waiting ? 'waiting' : 'taken']);
+        }
+    } catch (\Throwable $e) {
+        $logger->error('App note not told', ['conversation' => $conversationId, 'error' => $e->getMessage()]);
+    }
+};
+$runQueue->onNotes($noteTold);
+$loop->onNotesTaken(static fn(int $conversationId, array $messageIds) => $noteTold($conversationId, $messageIds, false));
 // spec: brief/channels.md#режим-агента-в-месте — the agent owner switches a group from the app
 $appProtocol->useGroupMode(static fn(\OpenCCK\Domain\Messenger\Place $place, bool $free): bool => $groupGate->setMode($place->messenger, $place->chatId, $place->threadId, $free) !== null);
 // spec: brief/client-app.md#окна-приложения — the windows of the client app of a member, the same on every device

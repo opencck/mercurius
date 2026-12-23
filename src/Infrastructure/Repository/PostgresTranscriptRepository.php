@@ -8,6 +8,7 @@ use Amp\Postgres\PostgresLink;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\Domain\Agent\DangerClass;
+use OpenCCK\Domain\Agent\SteeringNote;
 use OpenCCK\Domain\Agent\StoredToolCall;
 use OpenCCK\Domain\Agent\TranscriptEntry;
 use OpenCCK\Domain\Agent\ToolCallStatus;
@@ -309,17 +310,38 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
     }
 
     public function consumeInbox(int $runId): array {
-        $messages = [];
+        $notes = [];
         foreach ($this->db->execute(
             'WITH consumed AS (
-                UPDATE steering_notes SET consumed_at = now() WHERE run_id = ? AND consumed_at IS NULL RETURNING id, content
+                UPDATE steering_notes SET consumed_at = now() WHERE run_id = ? AND consumed_at IS NULL RETURNING id, content, external_message_id
              )
-             SELECT content FROM consumed ORDER BY id',
+             SELECT content, external_message_id FROM consumed ORDER BY id',
             [$runId],
         ) as $row) {
-            $messages[] = self::string($row, 'content');
+            $notes[] = new SteeringNote(self::string($row, 'content'), self::nullableString($row, 'external_message_id'));
         }
-        return $messages;
+        return $notes;
+    }
+
+    public function withdrawNote(int $runId, string $messageId): bool {
+        foreach ($this->db->execute(
+            'DELETE FROM steering_notes WHERE run_id = ? AND external_message_id = ? AND consumed_at IS NULL RETURNING id',
+            [$runId, $messageId],
+        ) as $_) {
+            return true;
+        }
+        return false;
+    }
+
+    public function waitingNotes(int $runId): array {
+        $ids = [];
+        foreach ($this->db->execute(
+            'SELECT external_message_id FROM steering_notes WHERE run_id = ? AND consumed_at IS NULL AND external_message_id IS NOT NULL ORDER BY id',
+            [$runId],
+        ) as $row) {
+            $ids[] = self::string($row, 'external_message_id');
+        }
+        return $ids;
     }
 
     /** @param array<string, mixed> $row */

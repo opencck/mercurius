@@ -240,6 +240,22 @@ final class AppFiles {
         }
     }
 
+    /**
+     * The upload a message taken back had named: its id, good for another message of the same member and chat; null —
+     * not one, or no longer kept.
+     *
+     * spec: brief/client-app.md#отзыв-сообщения
+     */
+    public function returned(string $fileId, int $memberId, string $chat): ?string {
+        foreach ($this->uploads as $id => $upload) {
+            if ($upload['file'] === $fileId && $upload['used'] && $upload['member'] === $memberId && $upload['chat'] === $chat) {
+                $this->uploads[$id] = ['used' => false, 'at' => ($this->clock)()] + $upload;
+                return $id;
+            }
+        }
+        return null;
+    }
+
     /** The bytes of an upload will not come: it leaves the budget. */
     public function dropped(string $id): void {
         unset($this->uploads[$id]);

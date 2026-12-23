@@ -385,7 +385,23 @@ abstract class RunStoreContract extends AsyncTestCase {
         $this->transcript->inbox($id, 'раз');
         $this->transcript->inbox($id, 'два');
 
-        self::assertSame(['раз', 'два'], $this->transcript->consumeInbox($id));
+        self::assertSame(['раз', 'два'], array_column($this->transcript->consumeInbox($id), 'content'));
         self::assertSame([], $this->transcript->consumeInbox($id));
+    }
+
+    /** spec: brief/agent-loop.md#отзыв-дописки — a note is either withdrawn or delivered, never both */
+    public function testANoteIsWithdrawnOnlyWhileItWaits(): void {
+        $id = $this->startRun();
+        $this->transcript->inbox($id, 'раз', 'c1');
+        $this->transcript->inbox($id, 'от субагента');
+        $this->transcript->inbox($id, 'два', 'c2');
+        self::assertSame(['c1', 'c2'], $this->transcript->waitingNotes($id));
+
+        self::assertTrue($this->transcript->withdrawNote($id, 'c1'));
+        self::assertFalse($this->transcript->withdrawNote($id, 'c1'), 'withdrawn once');
+        self::assertFalse($this->transcript->withdrawNote($id + 1000, 'c2'), 'of another run');
+        self::assertSame([[null, 'от субагента'], ['c2', 'два']], array_map(static fn(\OpenCCK\Domain\Agent\SteeringNote $n): array => [$n->messageId, $n->content], $this->transcript->consumeInbox($id)));
+        self::assertFalse($this->transcript->withdrawNote($id, 'c2'), 'delivered');
+        self::assertSame([], $this->transcript->waitingNotes($id));
     }
 }

@@ -49,6 +49,62 @@ final class RunQueueTest extends AsyncTestCase {
         self::assertSame('и ещё X', $messages[4]->content);
     }
 
+    /** spec: brief/agent-loop.md#отзыв-дописки */
+    public function testAWaitingNoteIsWithdrawnAndTheOthersReachTheModel(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'slow', '{}')), ScriptedLlm::text('ок')]));
+        $stack->registry->register(new FakeTool('slow', delay: 0.3));
+        $told = [];
+        $tell = static function (int $conversationId, array $ids, bool $waiting) use (&$told): void {
+            $told[] = [$conversationId, $ids, $waiting];
+        };
+        $stack->scheduler->onNotes($tell);
+        $stack->loop->onNotesTaken(static fn(int $conversationId, array $ids) => $tell($conversationId, $ids, false));
+
+        $stack->say('задача');
+        delay(0.1);
+        $stack->say('лишнее');
+        $stack->say('нужное');
+        $conversation = $stack->runs->find(1)?->conversationId;
+        self::assertNotNull($conversation);
+        self::assertSame(['2', '3'], $stack->scheduler->waitingNotes($conversation));
+        self::assertTrue($stack->scheduler->withdraw($conversation, '2'));
+        self::assertFalse($stack->scheduler->withdraw($conversation, '2'));
+        self::assertFalse($stack->scheduler->withdraw($conversation, '1'), 'the message that started the run');
+        $stack->scheduler->awaitIdle();
+
+        $contents = array_map(static fn(\Mercurius\Llm\Message $m): string => $m->content, $stack->llm->requests[1]->messages);
+        self::assertContains('нужное', $contents);
+        self::assertNotContains('лишнее', $contents);
+        self::assertSame([[$conversation, ['2'], true], [$conversation, ['3'], true], [$conversation, ['3'], false]], $told);
+        self::assertFalse($stack->scheduler->withdraw($conversation, '3'), 'delivered');
+    }
+
+    /** spec: brief/agent-loop.md#отзыв-дописки — before the run starts the message leaves the batch */
+    public function testAMessageIsWithdrawnFromTheBatchBeforeTheRun(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ок')]), debounce: 0.2);
+        $stack->say('первое');
+        $stack->say('второе');
+        $conversation = $stack->conversations->openId('telegram', '42');
+        self::assertNotNull($conversation);
+        self::assertTrue($stack->scheduler->withdraw($conversation, '1'));
+        $stack->scheduler->awaitIdle();
+        self::assertSame(['второе'], array_values(array_filter(
+            array_map(static fn(\Mercurius\Llm\Message $m): string => $m->content, $stack->llm->requests[0]->messages),
+            static fn(string $text): bool => in_array($text, ['первое', 'второе', "первое\n\nвторое"], true),
+        )));
+    }
+
+    /** spec: brief/agent-loop.md#отзыв-дописки — an empty batch starts nothing */
+    public function testABatchWithdrawnWholeStartsNoRun(): void {
+        $stack = new AgentStack(new ScriptedLlm([]), debounce: 0.1);
+        $stack->say('передумал');
+        $conversation = $stack->conversations->openId('telegram', '42');
+        self::assertNotNull($conversation);
+        self::assertTrue($stack->scheduler->withdraw($conversation, '1'));
+        delay(0.2);
+        self::assertSame([], $stack->runs->runs);
+    }
+
     /**
      * spec: brief/network.md#сообщения-агента-в-места — a question of an agent is a run of its own: it does not join the
      *       run of someone else going in the place (otherwise «nothing to generate» of the agent's question lands in the

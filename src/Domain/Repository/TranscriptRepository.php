@@ -99,6 +99,17 @@ interface TranscriptRepository {
 
     public function inbox(int $runId, string $content, ?string $externalId = null): void;
 
-    /** @return list<string> steering messages not delivered yet, each returned once */
+    /** @return list<\OpenCCK\Domain\Agent\SteeringNote> steering notes not delivered yet, in order, each returned once */
     public function consumeInbox(int $runId): array;
+
+    /**
+     * Takes back the note of a message while it waits: true — it is gone and the model will not get it; false — it was
+     * delivered, withdrawn before or never there. A note goes either here or to consumeInbox(), never to both.
+     *
+     * spec: brief/agent-loop.md#отзыв-дописки
+     */
+    public function withdrawNote(int $runId, string $messageId): bool;
+
+    /** @return list<string> the messages whose notes wait for the model, in order */
+    public function waitingNotes(int $runId): array;
 }
