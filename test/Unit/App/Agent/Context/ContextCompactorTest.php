@@ -67,6 +67,71 @@ final class ContextCompactorTest extends AsyncTestCase {
         );
     }
 
+    private static function brokenOff(string $text): \Mercurius\Llm\ChatResponse {
+        return new \Mercurius\Llm\ChatResponse($text, [], \Mercurius\Llm\FinishReason::Length, new \Mercurius\Llm\Usage(10, 2000), 'cheap/model', 'gen');
+    }
+
+    /** spec: brief/agent-loop.md#сжатие-контекста — the cut text was kept as the whole summary, without its last sections */
+    public function testASummaryThatBrokeOffAtItsLimitIsNotKept(): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([self::brokenOff('Оборванное'), ScriptedLlm::text('Целое')]);
+        $calls = new InMemoryLlmCallRepository();
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, $calls, self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now);
+
+        self::assertTrue($compactor->ensure($this->run, 'system', 40, 3200));
+
+        self::assertStringStartsWith('Целое', (string) $this->conversations->compaction(1)->summary);
+        self::assertSame(['length', 'stop'], array_map(static fn(\OpenCCK\Domain\Entity\LlmCall $c): ?string => $c->finishReason, $calls->calls), 'the record says how it ended');
+    }
+
+    public function testTheSummaryIsAskedToKeepToASizeWellUnderItsLimit(): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, fullWindowOf: static fn(string $model): int => 1_000_000);
+
+        $compactor->ensure($this->run, 'system', 40, 4000);
+
+        self::assertSame(12_000, $this->llm->requests[0]->maxTokens);
+        self::assertStringContainsString('примерно до 204 токенов', $this->llm->requests[0]->messages[0]->content);
+    }
+
+    /** what a tool said long ago is in the summary, though the agent itself got it cut */
+    public function testTheSummaryIsWrittenFromTheResultsAsTheyCame(): void {
+        $this->user(str_repeat('з', 2000));
+        $this->tool(str_repeat('x', 900) . ' ФАКТ 42');
+        $this->tool(str_repeat('z', 4400));
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 5000));
+
+        self::assertStringNotContainsString('ФАКТ 42', $this->contents()[2]);
+        self::assertStringContainsString('ФАКТ 42', $this->llm->requests[0]->messages[1]->content);
+    }
+
+    public function testOnlyAsManyOldResultsAreCutAsNeeded(): void {
+        $this->user('задача');
+        $this->tool(str_repeat('a', 12_000));
+        $this->tool(str_repeat('b', 4000));
+        $this->tool(str_repeat('z', 4400));
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 3200));
+
+        self::assertStringContainsString('убран из контекста', $this->contents()[2]);
+        self::assertSame(str_repeat('b', 4000), $this->contents()[4], 'what was read later stays whole');
+    }
+
+    /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the prompt and the tools are no part of the conversation */
+    public function testThePromptAndTheToolsStandBesideTheVolume(): void {
+        $this->longRun();
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, fullWindowOf: static fn(string $model): int => 1_000_000);
+
+        self::assertFalse($compactor->ensure($this->run, 'system', 40, 5000, fixed: 2000), '3000 of the conversation: under 3072');
+        self::assertSame([], $this->llm->requests);
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, fullWindowOf: static fn(string $model): int => 1_000_000);
+        self::assertTrue($compactor->ensure($this->run, 'system', 40, 5100, fixed: 2000));
+    }
+
     private function user(string $text): void {
         $this->transcript->appendUser(1, $this->run->id, $text);
     }
@@ -337,7 +402,7 @@ final class ContextCompactorTest extends AsyncTestCase {
 
         $compactor->ensure($this->run, 'system', 40, 4000);
 
-        self::assertSame('Шаблон из скилла', $this->llm->requests[0]->messages[0]->content);
+        self::assertStringStartsWith('Шаблон из скилла', $this->llm->requests[0]->messages[0]->content);
     }
 
     public function testWithoutTheSkillTheBuiltInInstructionsAreUsed(): void {
@@ -346,7 +411,7 @@ final class ContextCompactorTest extends AsyncTestCase {
 
         $this->compactor()->ensure($this->run, 'system', 40, 4000);
 
-        self::assertSame(\Mercurius\I18n\t(CompactionSummary::SYSTEM), $this->llm->requests[0]->messages[0]->content);
+        self::assertStringStartsWith(\Mercurius\I18n\t(CompactionSummary::SYSTEM), $this->llm->requests[0]->messages[0]->content);
     }
 
     public function testTheSkillIsReadFromItsFolder(): void {

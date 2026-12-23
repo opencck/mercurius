@@ -140,7 +140,7 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
     public function testTheLimitOfTheConversationCompactsBeforeTheWindowOfTheModelFills(): void {
         // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — a place may hold less than the model's window
         $script = static fn(): ScriptedLlm => new ScriptedLlm([
-            self::call('c1', str_repeat('думаю ', 1000)),
+            self::call('c1', str_repeat('думаю ', 2500)),
             self::call('c2'),
             ScriptedLlm::text('резюме середины'),
             self::answer('готово'),
@@ -168,6 +168,30 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         self::assertSame(50_000, \OpenCCK\App\Agent\Context\ContextBudget::window(200_000, 50_000));
         self::assertSame(200_000, \OpenCCK\App\Agent\Context\ContextBudget::window(200_000, null));
         self::assertSame(80_000, \OpenCCK\App\Agent\Context\ContextBudget::window(80_000, 100_000), 'never more than the model holds');
+    }
+
+    /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия */
+    public function testTheThresholdStandsOverThePromptAndTheTools(): void {
+        $b = \OpenCCK\App\Agent\Context\ContextBudget::class;
+        self::assertSame(98_304, $b::compactsAt(131_072, 131_072, null, 0), 'as before where nothing is known');
+        self::assertSame(149_304, $b::compactsAt(1_000_000, 131_072, null, 51_000), 'a big model has room for both');
+        self::assertSame(51_000 + 60_054, $b::compactsAt(131_072, 131_072, null, 51_000), 'a small one gives the rest of its window');
+        self::assertSame(59_000, $b::compactsAt(1_000_000, 16_000, 50, 51_000), 'the volume of a place is the conversation');
+        self::assertSame(95_000, $b::compactsAt(100_000, 100_000, null, 90_000), 'never past the window itself');
+    }
+
+    public function testTheCallMeasuresThePromptAndTheToolsForTheNextOne(): void {
+        $calls = new InMemoryLlmCallRepository();
+        $llm = new ScriptedLlm([new ChatResponse('готово', [], FinishReason::Stop, new Usage(3000, 10), 'test/model', 'gen')]);
+        $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $calls, $this->registry, new ToolExecutor(), 100, null, 40);
+
+        $this->execute($loop, str_repeat('з', 4000));
+
+        $last = $calls->lastPrompt(1);
+        self::assertNotNull($last);
+        self::assertNotNull($last['fixed']);
+        self::assertGreaterThan(0, $last['fixed']);
+        self::assertLessThan(3000, $last['fixed'], 'the message of the person is not in it');
     }
 
     public function testResumedRunSeesTheSummary(): void {

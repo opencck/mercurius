@@ -21,11 +21,11 @@ final class PostgresLlmCallLastPromptTest extends AsyncTestCase {
         $calls = new PostgresLlmCallRepository($db);
         self::assertNull($calls->lastPrompt($conversation));
 
-        $calls->record(new LlmCall($conversation, 'agent', 'a/one', null, null, 100, 10, 900, 50, 0, null, 5));
+        $calls->record(new LlmCall($conversation, 'agent', 'a/one', null, null, 100, 10, 900, 50, 0, null, 5, fixedTokens: 700));
         $calls->record(new LlmCall($conversation, 'compaction', 'a/cheap', null, null, 5000, 10, 0, 0, 0, null, 5));
         $calls->record(new LlmCall($conversation, 'agent', 'a/two', null, 'timeout', 0, 10, 0, 0, 0, null, 5));
 
-        self::assertSame(['model' => 'a/one', 'tokens' => 1050], $calls->lastPrompt($conversation));
+        self::assertSame(['model' => 'a/one', 'tokens' => 1050, 'fixed' => 700], $calls->lastPrompt($conversation));
         $db->close();
     }
 
@@ -49,6 +49,7 @@ final class PostgresLlmCallLastPromptTest extends AsyncTestCase {
         $calls->record(new LlmCall($inner, 'agent', 'a/one', null, null, 1000, 20, 0, 0, 0, null, 5, $child->id));
         $calls->record(new LlmCall($other, 'agent', 'a/one', null, null, 7000, 20, 0, 0, 0, null, 5, $stranger->id));
         self::assertSame(100 + 10 + 50 + 91 + 1020, $calls->tokensUnder($top->id));
+        self::assertSame(30, $calls->writtenUnder($top->id));
         $db->close();
     }
 }

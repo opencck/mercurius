@@ -189,6 +189,17 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         $this->db->execute('UPDATE messages SET compact_content = ? WHERE id = ?', [$content, $messageId]);
     }
 
+    public function originals(array $ids): array {
+        $texts = [];
+        foreach ($this->db->execute(
+            'SELECT id, content FROM messages WHERE id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')',
+            $ids,
+        ) as $row) {
+            $texts[self::id($row)] = self::nullableString($row, 'content') ?? '';
+        }
+        return $texts;
+    }
+
     public function redactCalls(string $text, string $replacement): int {
         if ($text === '') {
             return 0;

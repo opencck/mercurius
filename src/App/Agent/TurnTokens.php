@@ -26,9 +26,14 @@ final class TurnTokens {
     private array $writing = [];
     /** @var array<int, int> run => the number last told */
     private array $told = [];
+    /** @var array<int, int> run => the tokens the models wrote, as last told */
+    private array $toldWritten = [];
 
-    /** @param Closure(int): int $recorded the budget tokens of the recorded calls of a run and of the runs below it */
-    public function __construct(private readonly Closure $recorded) {}
+    /**
+     * @param Closure(int): int $recorded the budget tokens of the recorded calls of a run and of the runs below it
+     * @param (Closure(int): int)|null $written the tokens the models wrote in those calls
+     */
+    public function __construct(private readonly Closure $recorded, private readonly ?Closure $written = null) {}
 
     public function wrote(int $run, string $text): void {
         $this->writing[$run] = ($this->writing[$run] ?? 0) + strlen($text);
@@ -45,15 +50,26 @@ final class TurnTokens {
      */
     public function of(Run $run): int {
         $now = max($run->tokensUsed, ($this->recorded)($run->id)) + intdiv($this->writing[$run->id] ?? 0, self::BYTES);
-        $told = $this->told[$run->id] ?? 0;
-        unset($this->told[$run->id]);
+        return self::grown($this->told, $run, $now);
+    }
+
+    /** The tokens the models wrote in the turn, by the same rules. */
+    public function written(Run $run): int {
+        $now = ($this->written === null ? 0 : ($this->written)($run->id)) + intdiv($this->writing[$run->id] ?? 0, self::BYTES);
+        return self::grown($this->toldWritten, $run, $now);
+    }
+
+    /** @param array<int, int> $kept */
+    private static function grown(array &$kept, Run $run, int $now): int {
+        $told = $kept[$run->id] ?? 0;
+        unset($kept[$run->id]);
         if ($run->status !== RunStatus::Running && $run->status !== RunStatus::WaitingApproval) {
             return $now;
         }
         $now = max($now, $told);
-        $this->told[$run->id] = $now;
-        if (count($this->told) > self::KEEP) {
-            unset($this->told[array_key_first($this->told)]);
+        $kept[$run->id] = $now;
+        if (count($kept) > self::KEEP) {
+            unset($kept[array_key_first($kept)]);
         }
         return $now;
     }

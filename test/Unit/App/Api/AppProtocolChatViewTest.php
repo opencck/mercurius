@@ -219,7 +219,7 @@ final class AppProtocolChatViewTest extends TestCase {
     }
 
     /** spec: brief/client-app.md#подсказка-следующего-сообщения */
-    public function testTheNextMessageIsSuggestedOnlyInOnesPrivateChat(): void {
+    public function testTheNextMessageIsSuggestedWhereTheMemberWrites(): void {
         /** @var \ArrayObject<int, array{int, string, ?int, ?string}> $asked */
         $asked = new \ArrayObject();
         $this->protocol->useNextMessage(static function (Member $m, string $chat, ?int $project, ?string $model) use ($asked): string {
@@ -232,9 +232,10 @@ final class AppProtocolChatViewTest extends TestCase {
         self::assertSame(['text' => 'Да, продолжай'], $this->result($this->roman, 'chat.suggest', ['chat' => $private]));
         $this->result($this->roman, 'chat.suggest', ['chat' => $private, 'model' => 'author/a']);
         $shared = $this->create($this->roman, 'shared', $this->project->id);
-        self::assertSame(['text' => null], $this->result($this->roman, 'chat.suggest', ['chat' => $shared]));
+        self::assertSame(['text' => 'Да, продолжай'], $this->result($this->roman, 'chat.suggest', ['chat' => $shared]));
+        self::assertSame(['text' => null], $this->result($this->oleg, 'chat.suggest', ['chat' => $shared]), 'one who only reads writes no next message');
         self::assertNotSame(0, $this->refusal($this->vera, 'chat.suggest', ['chat' => $private]));
-        self::assertSame([[$this->roman->id, $private, null, null], [$this->roman->id, $private, null, 'author/a']], $asked->getArrayCopy());
+        self::assertSame([[$this->roman->id, $private, null, null], [$this->roman->id, $private, null, 'author/a'], [$this->roman->id, $shared, $this->project->id, null]], $asked->getArrayCopy());
     }
 
     /** @return array<array-key, mixed> */

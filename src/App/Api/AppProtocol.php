@@ -1023,7 +1023,8 @@ final class AppProtocol {
     }
 
     /**
-     * The next message of the member, as the model of the conversation sees it; only in their own private chat.
+     * The next message of the member, as the model of the conversation sees it: where they may write, and only to the
+     * one whose message the last turn answered (NextMessage).
      *
      * spec: brief/client-app.md#подсказка-следующего-сообщения
      *
@@ -1034,7 +1035,7 @@ final class AppProtocol {
         $next = $this->nextMessage ?? throw new MethodNotFound();
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         $chat = $this->readable($m, $p, 'suggest');
-        if (AppPlaces::parse($chat) !== null || $this->chats->kind($chat) !== \Mercurius\Messenger\ChatType::Private || !$this->chats->canWrite($m, $chat)) {
+        if (!$this->chats->canWrite($m, $chat)) {
             return ['text' => null];
         }
         return ['text' => $next($m, $chat, $this->info?->projectOf($m, $chat), isset($p['model']) ? self::string($p, 'model', 200) : null)];

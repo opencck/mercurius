@@ -65,6 +65,18 @@ final class ModelRouter {
         return $length !== null && $length > 0 ? min($length, $this->defaultWindow) : $this->defaultWindow;
     }
 
+    /**
+     * The real window of a model, from the catalog; LLM_CONTEXT_WINDOW for one the catalog does not know.
+     *
+     * spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия
+     *
+     * @return positive-int
+     */
+    public function fullWindow(string $model): int {
+        $length = $this->catalog->find(ModelRef::parse($model))?->contextLength;
+        return $length !== null && $length > 0 ? $length : $this->defaultWindow;
+    }
+
     public function cheapModel(): string {
         return (string) $this->roles->model(ModelRole::CHEAP);
     }

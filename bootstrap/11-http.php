@@ -886,18 +886,19 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
     $appChatModel = new \OpenCCK\App\Api\AppChatModel($chatModels, $chatChoices),
     $appChatContext = new \OpenCCK\App\Api\AppChatContext($conversationPlaces, $conversations, $appChatRepository, $projectRepository),
     // spec: brief/client-app.md#токены-хода
-    static function (int $conversation) use ($runs, $turnTokens, $logger): ?int {
+    static function (int $conversation) use ($runs, $turnTokens, $runningSteps, $logger): ?array {
         $run = $runs->active($conversation);
         if ($run === null) {
             return null;
         }
         try {
-            return $turnTokens->of($run);
+            return ['tokens' => $turnTokens->of($run), 'written' => $turnTokens->written($run), 'steps' => $runningSteps->count($run->id)];
         } catch (\Throwable $e) {
             $logger->warning('The tokens of a turn are not known', ['error' => $e::class]);
-            return $run->tokensUsed;
+            return ['tokens' => $run->tokensUsed, 'written' => 0, 'steps' => $runningSteps->count($run->id)];
         }
     },
+    $modelRouter->fullWindow(...),
 ));
 // spec: brief/client-app.md#файл-настроек — the settings files of the context of a chat
 $levelSettings = new \OpenCCK\App\Service\LevelSettings(
@@ -921,7 +922,10 @@ $appProtocol->useNextMessage(static function (\OpenCCK\Domain\Entity\Member $m, 
     if (($levelSettings->of($m, $project === null ? null : $projectRepository->find($project))['promptSuggestionEnabled'] ?? true) === false) {
         return null;
     }
-    $conversation = $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat);
+    $place = \OpenCCK\App\Api\AppPlaces::parse($chat);
+    $conversation = $place === null
+        ? $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat)
+        : $conversations->openId($place->messenger, $place->chatId, $place->threadId);
     return $conversation === null ? null : $nextMessage->suggest($m->id, $conversation, $suggestModels->chosen($m, $model));
 }, $suggestModels->of(...));
 $appProtocol->useSteps($appSteps);

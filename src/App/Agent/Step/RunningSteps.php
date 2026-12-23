@@ -20,6 +20,8 @@ final class RunningSteps {
 
     /** @var array<int, array<string, array{id: string, chat: string, info: StepInfo}>> run => call => step */
     private array $runs = [];
+    /** @var array<int, int> run => steps that ended */
+    private array $done = [];
     private int $last = 0;
 
     /** @param string $chat the address the steps of the run are kept under */
@@ -33,6 +35,10 @@ final class RunningSteps {
     }
 
     public function ended(int $run, string $callId): void {
+        $this->done[$run] = ($this->done[$run] ?? 0) + (isset($this->runs[$run][$callId]) ? 1 : 0);
+        if (count($this->done) > self::RUNS) {
+            unset($this->done[array_key_first($this->done)]);
+        }
         unset($this->runs[$run][$callId]);
         if (($this->runs[$run] ?? []) === []) {
             unset($this->runs[$run]);
@@ -40,7 +46,12 @@ final class RunningSteps {
     }
 
     public function over(int $run): void {
-        unset($this->runs[$run]);
+        unset($this->runs[$run], $this->done[$run]);
+    }
+
+    /** The steps of a run so far, those that go on too. */
+    public function count(int $run): int {
+        return ($this->done[$run] ?? 0) + count($this->runs[$run] ?? []);
     }
 
     /** @return list<array{id: string, chat: string, info: StepInfo}> in the order they began */

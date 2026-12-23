@@ -119,6 +119,17 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         $this->compact[$messageId] = $content;
     }
 
+    public function originals(array $ids): array {
+        $texts = [];
+        foreach ($ids as $id) {
+            $row = $this->messages[$id - 1] ?? null;
+            if ($row !== null) {
+                $texts[$id] = $row['message']->content;
+            }
+        }
+        return $texts;
+    }
+
     public function redactCalls(string $text, string $replacement): int {
         $flags = JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
         $from = substr(json_encode($text, $flags), 1, -1);

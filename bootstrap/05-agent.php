@@ -506,13 +506,14 @@ $loop = new AgentLoop(
         limitsOf: $contextLimits->of(...),
         instructions: \OpenCCK\App\Agent\Context\CompactionSummary::fromSkills(PATH_ROOT . '/skills'),
         effortOf: static fn(): ?string => $reasoningEfforts->explain(\OpenCCK\Domain\Agent\ModelRole::CHEAP, null)['effort'],
+        fullWindowOf: $modelRouter->fullWindow(...),
     ),
     events: $tracer,
     fallback: new FallbackModels($modelRoles, $modelCatalog, $routingDecisions, $logger, $providerPauses),
     spend: new SpendGuard($llmCalls, $agentSettings->dailySpendCap, $agentSettings->monthlySpendCap, $logger),
 );
 // spec: brief/client-app.md#токены-хода — the status line counts a turn while it goes on
-$turnTokens = new \OpenCCK\App\Agent\TurnTokens($llmCalls->tokensUnder(...));
+$turnTokens = new \OpenCCK\App\Agent\TurnTokens($llmCalls->tokensUnder(...), $llmCalls->writtenUnder(...));
 $loop->useTurnTokens($turnTokens);
 // spec: brief/client-app.md#подсказка-следующего-сообщения
 $nextMessage = new \OpenCCK\App\Agent\NextMessage($llm, $llmCalls, new SpendGuard($llmCalls, $agentSettings->dailySpendCap, $agentSettings->monthlySpendCap, $logger), $logger, static fn(): float => microtime(true));

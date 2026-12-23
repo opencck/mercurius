@@ -28,6 +28,16 @@ final class TurnTokensTest extends TestCase {
         self::assertSame(350, $tokens->of($run));
     }
 
+    public function testWhatTheModelsWroteIsCountedApart(): void {
+        $tokens = new TurnTokens(static fn(): int => 900, static fn(): int => 40);
+        $run = $this->started(1);
+        $tokens->wrote($run->id, str_repeat('a', 400));
+        self::assertSame(140, $tokens->written($run));
+        $tokens->called($run->id);
+        self::assertSame(140, $tokens->written($run), 'it does not go back');
+        self::assertSame(900, $tokens->of($run));
+    }
+
     public function testAnotherTurnBeginsFromItsOwnNumber(): void {
         $tokens = new TurnTokens(static fn(int $run): int => $run === 1 ? 500 : 20);
         self::assertSame(500, $tokens->of($this->started(1)));

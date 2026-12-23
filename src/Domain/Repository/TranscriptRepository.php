@@ -74,6 +74,14 @@ interface TranscriptRepository {
     /** Text the model gets instead of the message from now on; the original stays in the store. */
     public function compactContent(int $messageId, string $content): void;
 
+    /**
+     * The texts of messages as they came, whatever the model gets instead of them now.
+     *
+     * @param non-empty-list<int> $ids
+     * @return array<int, string> id => text
+     */
+    public function originals(array $ids): array;
+
     /** Replaces a text in every stored message (a forgotten fact); returns the messages changed. */
     public function redact(string $text, string $replacement): int;
 

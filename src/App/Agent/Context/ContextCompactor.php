@@ -15,6 +15,7 @@ use Mercurius\Llm\ChatRequest;
 use Mercurius\Llm\ChatResponse;
 use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\ErrorKind;
+use Mercurius\Llm\FinishReason;
 use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\MessageRole;
@@ -54,6 +55,14 @@ final class ContextCompactor {
     private const MESSAGE_MAX = 6000;
     private const MESSAGE_HEAD = 4000;
     private const MESSAGE_TAIL = 1500;
+    /**
+     * characters of all messages a summary is written from: with many of them each is shown shorter
+     *
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L835-L838 (_SUMMARY_INPUT_MAX_CHARS)
+     */
+    private const INPUT_MAX = 160_000;
+    /** a message is never shown shorter than this, however many there are */
+    private const MESSAGE_LEAST = 400;
     /** a part smaller than this share of the protected tail is not worth a summary */
     private const WORTH = 4;
     /** Seconds to wait after the 1st, 2nd and 3rd failed summary in a row; after the 3rd the stub is used. */
@@ -93,6 +102,8 @@ final class ContextCompactor {
      *        thinking one spent most of its time on it
      * @param float $silenceSeconds seconds without a word of the summary after which its model is given up
      * @param float $totalSeconds seconds one model may take for a summary with all its repeats
+     * @param (Closure(string): int)|null $fullWindowOf the real window of a model, where $windowOf gives the volume a
+     *        conversation may hold; null — the same
      */
     public function __construct(
         private readonly LlmClient $llm,
@@ -112,6 +123,7 @@ final class ContextCompactor {
         private readonly float $silenceSeconds = self::SILENCE_SECONDS,
         private readonly float $totalSeconds = self::TOTAL_SECONDS,
         private readonly ?Closure $effortOf = null,
+        private readonly ?Closure $fullWindowOf = null,
     ) {
         $this->clock = $clock ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
     }
@@ -122,16 +134,22 @@ final class ContextCompactor {
      *
      * @param positive-int $historyLimit
      * @param (Closure(): void)|null $began called when a model is about to be asked for a summary: that takes time
+     * @param int $fixed tokens of the system prompt and the tools: they are in the estimate, and nothing here shortens them
      */
-    public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null, ?Closure $began = null): bool {
-        if (!$force && $estimate < $this->threshold($run)) {
+    public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null, ?Closure $began = null, int $fixed = 0): bool {
+        $window = $this->windowOfRun($run, $fixed);
+        $threshold = $this->threshold($run, $fixed);
+        $critical = $fixed + ContextBudget::critical($window);
+        if (!$force && $estimate < $threshold) {
             return false;
         }
         $compaction = $this->conversations->compaction($run->conversationId);
         $entries = $this->entries($run, $historyLimit, $compaction->uptoId);
-        $tailStart = self::boundary($entries, ContextBudget::tail($this->windowOfRun($run)));
+        $tailStart = self::boundary($entries, ContextBudget::tail($window));
         $before = self::sizes($entries);
-        $pruned = $this->prune(array_slice($entries, 0, $tailStart));
+        // Down to a quarter of the volume under the threshold and no further: what the agent read last stays whole, and
+        // the next steps have room before the prompt cache is broken again.
+        $pruned = $this->prune(array_slice($entries, 0, $tailStart), $force ? null : $estimate - $threshold + intdiv($window, 4));
         if ($pruned) {
             $this->logger->info('Old tool results pruned', ['run' => $run->id]);
             // The anchor counted the old texts: from now on the estimate goes by characters until the next call.
@@ -139,7 +157,7 @@ final class ContextCompactor {
             $entries = $this->entries($run, $historyLimit, $compaction->uptoId);
             // The estimate of the caller counts the whole request, the tools offered too; the texts alone say less.
             $estimate = max($this->estimate($systemPrompt, $this->summaryMessage($run->conversationId), $entries), $estimate - max(0, $before - self::sizes($entries)));
-            if (!$force && $estimate < $this->threshold($run)) {
+            if (!$force && $estimate < $threshold) {
                 return true;
             }
         }
@@ -147,7 +165,7 @@ final class ContextCompactor {
         if ($middle === []) {
             return $pruned;
         }
-        if (!$force && self::sizes($middle) < intdiv(ContextBudget::tail($this->windowOfRun($run)), self::WORTH)) {
+        if (!$force && self::sizes($middle) < intdiv(ContextBudget::tail($window), self::WORTH)) {
             // Over the threshold is the prompt with its tools or the tail, not this part: a summary of a few lines at
             // each step would free nothing and break the prompt cache.
             // ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3019-L3025 (_tripped) — hermes stops after
@@ -157,7 +175,7 @@ final class ContextCompactor {
 
         $now = ($this->clock)();
         $cooling = $compaction->cooldownUntil !== null && $now < $compaction->cooldownUntil;
-        if ($cooling && !$force && $estimate < ContextBudget::critical($this->windowOfRun($run))) {
+        if ($cooling && !$force && $estimate < $critical) {
             return $pruned;
         }
         $body = null;
@@ -165,14 +183,14 @@ final class ContextCompactor {
             if ($began !== null) {
                 $began();
             }
-            $body = $this->summarise($run, $compaction->summary, $middle, $cancellation);
+            $body = $this->summarise($run, $compaction->summary, $this->originals($middle), $window, $cancellation);
             if ($body === null) {
                 $failures = $this->conversations->compactionFailed(
                     $run->conversationId,
                     $now->modify(sprintf('+%d seconds', self::BACKOFF[max(0, min($compaction->failures, 2))])),
                 );
                 $this->logger->warning('Context summary failed', ['run' => $run->id, 'failures' => $failures]);
-                if (!$force && $estimate < ContextBudget::critical($this->windowOfRun($run))) {
+                if (!$force && $estimate < $critical) {
                     return $pruned;
                 }
             }
@@ -234,17 +252,17 @@ final class ContextCompactor {
      *
      * @param list<TranscriptEntry> $middle
      */
-    private function summarise(Run $run, ?string $previous, array $middle, ?Cancellation $cancellation): ?string {
+    private function summarise(Run $run, ?string $previous, array $middle, int $window, ?Cancellation $cancellation): ?string {
         // Masked whole: the earlier summary may carry what a user typed.
         $text = SecretMasker::mask(($previous === null ? '' : t('context.context_compactor.prezhnee_rezyume_obnovi_ego') . $previous . "\n\n") . t('context.context_compactor.novaya_chast_perepiski') . $this->render($middle));
-        $maxTokens = ContextBudget::summaryTokens(ContextBudget::tokens($text), $this->windowOfRun($run));
+        $size = sprintf(t('context.context_compactor.summary_size'), ContextBudget::summaryTokens(ContextBudget::tokens($text), $window));
         // spec: brief/agent-loop.md#шаблон-пересказа-скилл-context-compact — the template lives in the skill
-        $system = $this->instructions ?? \Mercurius\I18n\t(CompactionSummary::SYSTEM);
+        $system = ($this->instructions ?? \Mercurius\I18n\t(CompactionSummary::SYSTEM)) . "\n\n" . $size;
         $cheap = $this->cheapModelOf !== null ? ($this->cheapModelOf)() : $this->cheapModel;
         $now = ($this->clock)();
         $rests = isset($this->resting[$cheap]) && $now < $this->resting[$cheap];
         foreach ($rests ? [$run->model] : array_unique([$cheap, $run->model]) as $model) {
-            $summary = $this->ask($run, $model, $system, $text, $maxTokens, $cancellation);
+            $summary = $this->ask($run, $model, $system, $text, ContextBudget::summaryCeiling($this->fullWindowFor($model)), $cancellation);
             if ($summary !== null) {
                 // spec: brief/agent-loop.md#сжатие-контекста — the identifiers of the compacted part stay word for word
                 $anchors = AnchorIndex::build($text);
@@ -258,7 +276,13 @@ final class ContextCompactor {
         return null;
     }
 
-    /** One call for a summary; null when it failed, took too long, came empty or the budget is out. */
+    /**
+     * One call for a summary; null when it failed, took too long, came empty or broken off, or the budget is out.
+     *
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L168-L172 (_TRUNCATED_SUMMARY_MARKER) — a summary
+     *      stopped by the limit of the answer is a part of one: kept, it loses its last sections for good, and every
+     *      later summary is written over the cut text
+     */
     private function ask(Run $run, string $model, string $system, string $text, int $maxTokens, ?Cancellation $cancellation): ?string {
         $reserved = ContextBudget::tokens($system . $text) + $maxTokens;
         if (!$this->runs->reserve($run->id, $reserved)) {
@@ -273,6 +297,10 @@ final class ContextCompactor {
         try {
             $response = $this->written($request, $cancellation);
             $usage = $response->usage;
+            if ($response->finishReason === FinishReason::Length) {
+                $this->logger->warning('Context summary broke off at the limit of the answer', ['run' => $run->id, 'model' => $model, 'tokens' => $usage->outputTokens]);
+                return null;
+            }
             $summary = AnchorIndex::strip($response->text);
             return $summary === '' ? null : $summary;
         } catch (CancelledException $e) {
@@ -291,7 +319,7 @@ final class ContextCompactor {
             return null;
         } finally {
             $this->runs->settleAuxiliary($run->id, $reserved, \OpenCCK\App\Agent\AgentLoop::budgetTokens($usage));
-            $this->record($run, $model, $error, $started, $usage);
+            $this->record($run, $model, $error, $response?->finishReason, $started, $usage);
             $this->events->modelCalled($run->id, 'compaction', $request, $response, $error, microtime(true) - $started);
         }
     }
@@ -348,12 +376,13 @@ final class ContextCompactor {
     /** @param list<TranscriptEntry> $entries */
     private function render(array $entries): string {
         $lines = [];
+        $max = max(self::MESSAGE_LEAST, min(self::MESSAGE_MAX, intdiv(self::INPUT_MAX, max(1, count($entries)))));
         foreach ($entries as $entry) {
             $message = $entry->message;
             $line = match ($message->role) {
-                MessageRole::User => t('context.context_compactor.sobesednik') . self::shorten($message->content),
-                MessageRole::Tool => sprintf(t('context.context_compactor.rezultat'), $entry->toolName ?? t('context.context_compactor.instrumenta'), self::cut($message->content, 2000)),
-                default => t('context.context_compactor.agent') . self::shorten($message->content),
+                MessageRole::User => t('context.context_compactor.sobesednik') . self::shorten($message->content, $max),
+                MessageRole::Tool => sprintf(t('context.context_compactor.rezultat'), $entry->toolName ?? t('context.context_compactor.instrumenta'), self::shorten($message->content, $max)),
+                default => t('context.context_compactor.agent') . self::shorten($message->content, $max),
             };
             foreach ($message->toolCalls as $call) {
                 $line .= sprintf(t('context.context_compactor.vyzov'), $call->name, self::cut($call->argumentsJson, 500));
@@ -372,14 +401,14 @@ final class ContextCompactor {
         return $tokens;
     }
 
-    private function record(Run $run, string $model, ?string $error, float $started, Usage $usage): void {
+    private function record(Run $run, string $model, ?string $error, ?FinishReason $finish, float $started, Usage $usage): void {
         try {
             $this->calls->record(new LlmCall(
                 conversationId: $run->conversationId,
                 runId: $run->id,
                 purpose: 'compaction',
                 model: $model,
-                finishReason: $error === null ? 'stop' : null,
+                finishReason: $error === null ? $finish?->value : null,
                 errorKind: $error,
                 inputTokens: max(0, $usage->inputTokens),
                 outputTokens: max(0, $usage->outputTokens),
@@ -401,12 +430,20 @@ final class ContextCompactor {
     }
 
     /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия */
-    private function windowOfRun(Run $run): int {
+    private function windowOfRun(Run $run, int $fixed): int {
+        return ContextBudget::room($this->fullWindowFor($run->model), $this->volume($run), $fixed);
+    }
+
+    private function threshold(Run $run, int $fixed): int {
+        return ContextBudget::compactsAt($this->fullWindowFor($run->model), $this->volume($run), $this->limits($run)[1], $fixed);
+    }
+
+    private function volume(Run $run): int {
         return ContextBudget::window($this->windowFor($run->model), $this->limits($run)[0]);
     }
 
-    private function threshold(Run $run): int {
-        return ContextBudget::threshold($this->windowOfRun($run), $this->limits($run)[1]);
+    private function fullWindowFor(?string $model): int {
+        return $model !== null && $this->fullWindowOf !== null ? max(1, ($this->fullWindowOf)($model)) : $this->windowFor($model);
     }
 
     private function windowFor(?string $model): int {
@@ -421,11 +458,13 @@ final class ContextCompactor {
      * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3394-L3433 (_CONTENT_MAX, elide_middle) — the
      *      same sizes; our mark also says that the message itself is whole
      */
-    private static function shorten(string $text): string {
+    private static function shorten(string $text, int $max): string {
         $length = mb_strlen($text);
-        return $length <= self::MESSAGE_MAX ? $text : mb_substr($text, 0, self::MESSAGE_HEAD)
-            . sprintf(t('context.context_compactor.skipped_middle'), $length - self::MESSAGE_HEAD - self::MESSAGE_TAIL)
-            . mb_substr($text, -self::MESSAGE_TAIL);
+        $head = intdiv(self::MESSAGE_HEAD * $max, self::MESSAGE_MAX);
+        $tail = intdiv(self::MESSAGE_TAIL * $max, self::MESSAGE_MAX);
+        return $length <= $max ? $text : mb_substr($text, 0, $head)
+            . sprintf(t('context.context_compactor.skipped_middle'), $length - $head - $tail)
+            . mb_substr($text, -$tail);
     }
 
     private static function cut(string $text, int $chars): string {
@@ -470,21 +509,51 @@ final class ContextCompactor {
         return str_contains($content, '[Старый результат инструмента убран') || ($mark !== '' && str_contains($content, $mark));
     }
 
-    /** @param list<TranscriptEntry> $entries */
-    private function prune(array $entries): bool {
-        $changed = false;
+    /**
+     * The entries with the results of their tools as they came: a summary written from results cut to 200 characters
+     * knew what was called and not what it said.
+     *
+     * @param list<TranscriptEntry> $entries
+     * @return list<TranscriptEntry>
+     */
+    private function originals(array $entries): array {
+        $ids = [];
         foreach ($entries as $entry) {
+            if ($entry->message->role === MessageRole::Tool && self::pruned($entry->message->content)) {
+                $ids[] = $entry->id;
+            }
+        }
+        $texts = $ids === [] ? [] : $this->transcript->originals($ids);
+        return array_map(static fn(TranscriptEntry $e): TranscriptEntry => isset($texts[$e->id])
+            ? new TranscriptEntry($e->id, Message::toolResult((string) $e->message->toolCallId, $texts[$e->id]), $e->toolName)
+            : $e, $entries);
+    }
+
+    /**
+     * Cuts the results of tools, the oldest first, until $need tokens are freed; null — all of them.
+     *
+     * @param list<TranscriptEntry> $entries
+     */
+    private function prune(array $entries, ?int $need): bool {
+        $changed = false;
+        $freed = 0;
+        foreach ($entries as $entry) {
+            if ($need !== null && $freed >= $need) {
+                break;
+            }
             $content = $entry->message->content;
             if ($entry->message->role !== MessageRole::Tool || mb_strlen($content) <= self::PRUNE_ABOVE || self::pruned($content)) {
                 continue;
             }
             $path = preg_match('/: (\S+?)\.\s[^\]]*read_file/u', $content, $match) === 1 ? sprintf(t('context.context_compactor.polnyy_v'), $match[1]) : '';
-            $this->transcript->compactContent($entry->id, sprintf(
+            $short = sprintf(
                 t('context.context_compactor.staryy_rezultat_instrumenta_ubran_iz'),
                 mb_substr($content, 0, self::PRUNE_ABOVE),
                 mb_strlen($content),
                 $path,
-            ));
+            );
+            $this->transcript->compactContent($entry->id, $short);
+            $freed += intdiv(max(0, mb_strlen($content) - mb_strlen($short)), 4);
             $changed = true;
         }
         return $changed;

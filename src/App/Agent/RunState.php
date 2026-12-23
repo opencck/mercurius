@@ -70,6 +70,8 @@ final class RunState {
     /** the request of the last call that went through and what it took */
     public ?\Mercurius\Llm\ChatRequest $lastRequest = null;
     public ?\Mercurius\Llm\Usage $lastUsage = null;
+    /** tokens of the system prompt and the tools, measured by the last call of the model that went through */
+    public ?int $fixed = null;
     /** the last model call failed with this kind */
     public ?\Mercurius\Llm\ErrorKind $lastError = null;
     /** clock value up to which active time is saved */

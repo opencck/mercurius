@@ -14,11 +14,12 @@ interface LlmCallRepository {
 
     /**
      * The model and the prompt tokens (input, cache read and cache write together) of the last call of the agent's loop
-     * in a conversation that went through; null — none recorded.
+     * in a conversation that went through, and how much of them the system prompt and the tools were (null — not
+     * measured); null — none recorded.
      *
      * spec: brief/client-app.md#сведения-для-шапки-чата
      *
-     * @return array{model: string, tokens: int}|null
+     * @return array{model: string, tokens: int, fixed: ?int}|null
      */
     public function lastPrompt(int $conversationId): ?array;
 
@@ -29,4 +30,11 @@ interface LlmCallRepository {
      * spec: brief/client-app.md#токены-хода
      */
     public function tokensUnder(int $runId): int;
+
+    /**
+     * The tokens the models wrote for a run and for every run below it.
+     *
+     * spec: brief/client-app.md#токены-хода
+     */
+    public function writtenUnder(int $runId): int;
 }

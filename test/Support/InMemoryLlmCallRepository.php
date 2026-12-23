@@ -19,7 +19,7 @@ final class InMemoryLlmCallRepository implements LlmCallRepository, \OpenCCK\Dom
         foreach (array_reverse($this->calls) as $c) {
             $tokens = $c->inputTokens + $c->cacheReadTokens + $c->cacheWriteTokens;
             if ($c->conversationId === $conversationId && $c->purpose === self::AGENT && $c->errorKind === null && $tokens > 0) {
-                return ['model' => $c->model, 'tokens' => $tokens];
+                return ['model' => $c->model, 'tokens' => $tokens, 'fixed' => $c->fixedTokens];
             }
         }
         return null;
@@ -31,6 +31,10 @@ final class InMemoryLlmCallRepository implements LlmCallRepository, \OpenCCK\Dom
             $sum += $c->runId === $runId ? $c->inputTokens + $c->cacheWriteTokens + $c->outputTokens + intdiv($c->cacheReadTokens + 9, 10) : 0;
         }
         return $sum;
+    }
+
+    public function writtenUnder(int $runId): int {
+        return array_sum(array_map(static fn(LlmCall $c): int => $c->runId === $runId ? $c->outputTokens : 0, $this->calls));
     }
 
     /** @var array<int, float> what each member spent today, set by a test */

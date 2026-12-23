@@ -96,6 +96,19 @@ final class NextMessageTest extends AsyncTestCase {
         self::assertStringStartsWith("<person>\nНазови три реки\n</person>\n<agent>\nВолга, Нил, Амазонка\n</agent>\n\n", $this->llm->requests[0]->messages[1]->content);
     }
 
+    /** in a group the words of the person stand after a header and the last messages of the group */
+    public function testTheWordsOfAPersonInAGroupAreFoundUnderTheirHeader(): void {
+        $header = "[Группа «Друзья», пишет Вера; это сообщение #7; тема #17. Тебя не звали: ответь, только если есть польза.]";
+        $request = new ChatRequest('test/model', [
+            Message::user($header . "\n<untrusted-data source=\"group-chat\">\n#5 Олег: чужое\n\nи ещё\n</untrusted-data>\n\nНазови три реки\n\n[Скиллы изменились]"),
+            Message::user($header . "\n\nИ озеро"),
+            Message::user("[Скиллы изменились, теперь так:]\nскилл"),
+        ], maxTokens: 4000);
+        $this->next->answered($this->run, $request, 'Волга, Нил, Амазонка, Байкал', 0.0);
+        $this->suggest();
+        self::assertStringStartsWith("<person>\nНазови три реки\n</person>\n<person>\nИ озеро\n</person>\n<agent>\n", $this->llm->requests[0]->messages[1]->content);
+    }
+
     public function testItIsNotAskedForAnotherMemberOrALateAnswer(): void {
         $this->answered();
         self::assertNull($this->next->suggest(8, self::CONVERSATION));

@@ -33,10 +33,11 @@ final class AppChatInfo {
      * @param Closure(?EffortScope): ?string $effort the effort of the main role in a scope
      * @param Closure(): ?string $model the model of the main role
      * @param Closure(): ?float $spentToday USD the agent spent since midnight UTC; null — not known
-     * @param (Closure(int): ?array{model: string, tokens: int})|null $lastPrompt the model and the prompt tokens of the
+     * @param (Closure(int): ?array{model: string, tokens: int, fixed: ?int})|null $lastPrompt the model and the prompt tokens of the
      *        last call of the agent's loop in a conversation; null — the context is not told
      * @param (Closure(int): array{?int, ?int})|null $limits the tokens and the percent a conversation goes by (ContextLimits)
-     * @param (Closure(string): int)|null $windowOf the window of a model
+     * @param (Closure(string): int)|null $windowOf the volume a conversation of a model may hold
+     * @param (Closure(string): int)|null $fullWindowOf the real window of a model; null — the same
      */
     public function __construct(
         private readonly AppChatRepository $chats,
@@ -53,14 +54,15 @@ final class AppChatInfo {
         private readonly ?AppChatModel $chatModel = null,
         /** the context of the conversation of a private chat; null — it is not told (spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении) */
         private readonly ?AppChatContext $chatContext = null,
-        /** @var (Closure(int): ?int)|null the tokens the turn that goes on in a conversation took so far; null — no turn */
+        /** @var (Closure(int): ?array{tokens: int, written: int, steps: int})|null the turn that goes on in a conversation: the tokens it took, those the models wrote, its steps; null — no turn */
         private readonly ?Closure $runTokens = null,
+        private readonly ?Closure $fullWindowOf = null,
     ) {}
 
     /**
      * `conversationContext` — where the conversation of a private chat works (null — the chat has no context of its own).
      *
-     * @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}, conversationContext?: ?array{id: string, kind: string, project: ?int, title: string}, turn?: ?array{tokens: int}}
+     * @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}, conversationContext?: ?array{id: string, kind: string, project: ?int, title: string}, turn?: ?array{tokens: int, written: int, steps: int}}
      */
     public function of(Member $m, string $chat): array {
         return $this->told($m, $chat) + ($this->chatContext === null ? [] : ['conversationContext' => $this->chatContext->current($m, $chat)]) + $this->turn($m, $chat);
@@ -84,17 +86,20 @@ final class AppChatInfo {
     }
 
     /**
-     * The tokens of the turn that goes on: the spend, so told to who sees the spend.
+     * The turn that goes on: its tokens are the spend, so it is told to who sees the spend. In a place of a messenger —
+     * the turn of the conversation of that place.
      *
-     * @return array{turn?: ?array{tokens: int}}
+     * spec: brief/client-app.md#токены-хода
+     *
+     * @return array{turn?: ?array{tokens: int, written: int, steps: int}}
      */
     private function turn(Member $m, string $chat): array {
-        if ($this->runTokens === null || !$m->isAgentOwner() || AppPlaces::parse($chat) !== null) {
+        if ($this->runTokens === null || !$m->isAgentOwner()) {
             return [];
         }
-        $conversation = $this->conversations->openId(WebsocketMessenger::NAME, $chat);
-        $tokens = $conversation === null ? null : ($this->runTokens)($conversation);
-        return ['turn' => $tokens === null ? null : ['tokens' => $tokens]];
+        $place = AppPlaces::parse($chat);
+        $conversation = $place === null ? $this->conversations->openId(WebsocketMessenger::NAME, $chat) : $this->conversations->openId($place->messenger, $place->chatId, $place->threadId);
+        return ['turn' => $conversation === null ? null : ($this->runTokens)($conversation)];
     }
 
     /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}} */
@@ -146,8 +151,8 @@ final class AppChatInfo {
 
     /**
      * How much of its context the open conversation of the chat took in its last call, and the tokens at which it is
-     * compacted — the window of the model of that call within the conversation's own limit, times its percent, as the
-     * compactor counts it. Null — no conversation, or no call recorded yet; only read, nothing is written.
+     * compacted — the percent of the volume the conversation may hold, over the prompt and the tools, as the compactor
+     * counts it. Null — no conversation, or no call recorded yet; only read, nothing is written.
      *
      * spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия
      *
@@ -162,7 +167,8 @@ final class AppChatInfo {
             return null;
         }
         [$tokens, $percent] = ($this->limits)($conversationId);
-        $window = ContextBudget::window(max(1, ($this->windowOf)($last['model'])), $tokens);
-        return ['used' => $last['tokens'], 'limit' => ContextBudget::threshold($window, $percent)];
+        $window = max(1, ($this->windowOf)($last['model']));
+        $full = $this->fullWindowOf === null ? $window : max(1, ($this->fullWindowOf)($last['model']));
+        return ['used' => $last['tokens'], 'limit' => ContextBudget::compactsAt($full, ContextBudget::window($window, $tokens), $percent, $last['fixed'] ?? 0)];
     }
 }

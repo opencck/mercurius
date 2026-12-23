@@ -133,7 +133,7 @@ final class NextMessage {
         $count = 0;
         foreach (array_reverse($messages) as $message) {
             // the notes of the agent and its frames of data follow the words of the person: they are not theirs
-            $text = trim($message->role === MessageRole::User ? preg_split('/(?:^|\n\n)[\[<]/', $message->content, 2)[0] ?? '' : $message->content);
+            $text = trim($message->role === MessageRole::User ? preg_split('/(?:^|\n\n)[\[<]/', self::unheaded($message->content), 2)[0] ?? '' : $message->content);
             if ($text === '' || !in_array($message->role, [MessageRole::User, MessageRole::Assistant], true)) {
                 continue;
             }
@@ -145,6 +145,17 @@ final class NextMessage {
             }
         }
         return trim($said);
+    }
+
+    /** A message of a group without the header GroupGate put before it: who writes, and the last messages of the group. */
+    private static function unheaded(string $content): string {
+        $mark = explode('%s', t('service.group_gate.gruppa_pishet_eto_soobschenie'), 2)[0];
+        if (!str_starts_with($content, $mark)) {
+            return $content;
+        }
+        $end = preg_match('/^[^\n]*\]\n<untrusted-data\b/u', $content) === 1 ? strpos($content, '</untrusted-data>') : false;
+        $words = strpos($content, "\n\n", $end === false ? 0 : $end);
+        return $words === false ? '' : ltrim(substr($content, $words));
     }
 
     private function ask(Run $run, string $model, string $talk, Cancellation $stop): ?string {

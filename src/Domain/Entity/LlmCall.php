@@ -37,5 +37,7 @@ final class LlmCall {
         public readonly ?float $remoteUsd = null,
         /** the tokens the peer counted for the call; null — not a model of a peer */
         public readonly ?int $remoteTokens = null,
+        /** of the prompt: the system prompt and the tools offered, which no compaction shortens; null — not measured */
+        public readonly ?int $fixedTokens = null,
     ) {}
 }

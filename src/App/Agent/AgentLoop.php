@@ -237,6 +237,7 @@ final class AgentLoop {
         // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a resumed run goes on with the model it switched to
         $state->model = $run->fallbackModel;
         $state->switched = $run->fallbackModel !== null;
+        $state->fixed = $this->fixedBefore($state);
         $this->loadContext($state);
         $this->events->runStarted($run->id, (string) ModelRef::parse($run->model));
         $this->nextMessage?->began($run->conversationId);
@@ -344,7 +345,7 @@ final class AgentLoop {
             $this->logger->warning('Spend cap reached; the run stops', ['run' => $state->run->id, 'reason' => $over]);
             return PhaseVerdict::stop(StopReason::SpendCap);
         }
-        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), cancellation: $state->cancellation, began: $this->tellsOfCompaction($state)) === true) {
+        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state)) === true) {
             $this->loadContext($state);
         }
         return null;
@@ -357,14 +358,7 @@ final class AgentLoop {
             return PhaseVerdict::stop(StopReason::TokenBudget);
         }
         $left = ($state->run->limits->runTimeout * 1000 - $this->elapsedMs($state)) / 1000;
-        $tools = $this->registry->definitions($state->policy);
-        if ($state->withheld !== []) {
-            // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a tool the model repeats is taken away
-            $tools = array_values(array_filter($tools, static fn(\Mercurius\Llm\ToolDefinition $tool): bool => !isset($state->withheld[$tool->name])));
-        }
-        if ($this->toolSearch !== null) {
-            $tools = $this->toolSearch->assemble($tools, $state->model ?? $state->run->model);
-        }
+        $tools = $this->offered($state);
         $response = $this->callModel($state, $this->request($state, $tools, $state->ceiling ?? $this->maxTokens, null, $this->tail($state)), $reserved, max(1.0, $left));
         if ($response === null) {
             if ($this->elapsedMs($state) >= $state->run->limits->runTimeout * 1000) {
@@ -381,7 +375,7 @@ final class AgentLoop {
             // spec: brief/agent-loop.md#сжатие-контекста — the provider proved the context too long: compact once and ask again
             if ($state->lastError === ErrorKind::ContextLength && !$state->overflowRetried && $this->compactor !== null) {
                 $state->overflowRetried = true;
-                $this->compactor->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state));
+                $this->compactor->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state));
                 $this->loadContext($state);
                 return PhaseVerdict::next();
             }
@@ -581,16 +575,69 @@ final class AgentLoop {
         return $this->runs->reserve($state->run->id, $reserved) ? $reserved : null;
     }
 
+    /** @return list<\Mercurius\Llm\ToolDefinition> the tools of the next call */
+    private function offered(RunState $state): array {
+        $tools = $this->registry->definitions($state->policy);
+        if ($state->withheld !== []) {
+            // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a tool the model repeats is taken away
+            $tools = array_values(array_filter($tools, static fn(\Mercurius\Llm\ToolDefinition $tool): bool => !isset($state->withheld[$tool->name])));
+        }
+        return $this->toolSearch === null ? $tools : $this->toolSearch->assemble($tools, $state->model ?? $state->run->model);
+    }
+
+    /**
+     * Tokens of the system prompt and the tools: as the last call measured them, else by characters.
+     *
+     * spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия
+     */
+    private function fixed(RunState $state): int {
+        return $state->fixed ?? self::fixedChars($state->systemPrompt, $this->offered($state));
+    }
+
+    /** What the last call of the conversation measured, when the same model made it. */
+    private function fixedBefore(RunState $state): ?int {
+        try {
+            $last = $this->calls->lastPrompt($state->run->conversationId);
+        } catch (Throwable $e) {
+            $this->logger->warning('The last prompt of a conversation is not known', ['run' => $state->run->id, 'error' => $e::class]);
+            return null;
+        }
+        return $last !== null && $last['model'] === (string) ModelRef::parse($state->model ?? $state->run->model) ? $last['fixed'] : null;
+    }
+
+    /** @param list<\Mercurius\Llm\ToolDefinition> $tools */
+    private static function fixedChars(string $systemPrompt, array $tools): int {
+        $chars = mb_strlen($systemPrompt);
+        foreach ($tools as $tool) {
+            $chars += mb_strlen($tool->name . $tool->description) + strlen((string) json_encode($tool->parameters, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        }
+        return intdiv($chars, 4);
+    }
+
+    /**
+     * The share of the prompt and the tools in what a call took: four characters a token is a guess that is far off for
+     * Russian and JSON, the provider's own count is not. Null — the provider told no count.
+     */
+    private static function measured(RunState $state, ChatRequest $request, Usage $usage): ?int {
+        $prompt = $usage->promptTokens();
+        $tools = self::fixedChars('', $request->tools);
+        $whole = $tools + intdiv(self::chars($request->messages), 4);
+        if ($prompt <= 0 || $whole <= 0) {
+            return null;
+        }
+        return (int) round(($tools + intdiv(mb_strlen($state->systemPrompt), 4)) * $prompt / $whole);
+    }
+
     /**
      * Input tokens of the next call: the prompt tokens of the last call plus what was added since, or, without that
-     * anchor (first call, after a compaction), characters of the whole request / 4.
+     * anchor (first call, after a compaction), the prompt with its tools and characters of the texts / 4.
      */
     private function estimate(RunState $state): int {
         $messages = $this->transcript->runMessages($state->run->id);
         if ($state->run->promptAnchor > 0) {
             return $state->run->promptAnchor + intdiv(self::chars(array_slice($messages, $state->messagesAtCall)), 4);
         }
-        return intdiv(mb_strlen($state->systemPrompt . ($state->summary ?? '')) + self::chars($state->history) + self::chars($this->contextMessages($state)), 4);
+        return $this->fixed($state) + intdiv(mb_strlen($state->summary ?? '') + self::chars($state->history) + self::chars($this->contextMessages($state)), 4);
     }
 
     /** @return \Closure(): void a summary takes up to minutes: the person sees what the turn is busy with */
@@ -831,6 +878,7 @@ final class AgentLoop {
         $state->lastError = null;
         $state->lastRequest = $request;
         $state->lastUsage = $response->usage;
+        $state->fixed = self::measured($state, $request, $response->usage) ?? $state->fixed;
         $this->events->modelCalled($state->run->id, 'agent', $request, $response, null, ($this->clock)() - $started);
         $this->settle($state, $reserved, $response->usage);
         $this->record($state, $response->model !== '' ? $response->model : $request->model, $response->finishReason->value, null, $started, $response->usage);
@@ -1129,6 +1177,8 @@ final class AgentLoop {
                 // spec: brief/network.md#принимающая-сторона — the spend of a peer's model is the peer's
                 remoteUsd: $usage->remoteUsd,
                 remoteTokens: str_starts_with($model, 'peer-') ? $usage->totalTokens() : null,
+                // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия
+                fixedTokens: $errorKind === null ? $state->fixed : null,
             ));
         } catch (Throwable $e) {
             $this->logger->error('Could not record model usage', ['error' => $e::class]);

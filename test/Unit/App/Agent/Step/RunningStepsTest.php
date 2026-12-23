@@ -26,8 +26,10 @@ final class RunningStepsTest extends TestCase {
         $steps->ended(7, 'a');
         $steps->ended(7, 'nothing');
         self::assertSame(['r2 run_command telegram:42'], self::names($steps, 7), 'a step keeps its name while others end');
+        self::assertSame(2, $steps->count(7), 'one that ended and one that goes on');
         $steps->over(7);
         self::assertSame([], $steps->of(7));
+        self::assertSame(0, $steps->count(7));
         self::assertSame(['r3 search telegram:43'], self::names($steps, 8));
     }
 
