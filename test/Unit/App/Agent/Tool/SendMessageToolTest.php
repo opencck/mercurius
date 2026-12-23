@@ -244,6 +244,7 @@ final class SendMessageToolTest extends AsyncTestCase {
             ['chat' => '-100500', 'thread' => null, 'label' => 'DoorotarTV', 'names' => []],
             ['chat' => '-100500', 'thread' => '13', 'label' => 'DoorotarTV / Youtube', 'names' => ['Youtube']],
             ['chat' => '-100700', 'thread' => null, 'label' => 'Команда', 'names' => []],
+            ['chat' => '-100800', 'thread' => null, 'label' => 'Футбол', 'names' => []],
         ]);
         $noted = [];
         $places->useRecorder(static function (string $chat, ?string $thread, string $what, Member $by) use (&$noted): void {
@@ -254,6 +255,8 @@ final class SendMessageToolTest extends AsyncTestCase {
         self::assertSame(DangerClass::Irreversible, $tool->danger(['to' => 'DoorotarTV', 'text' => 'hello world']), 'everyone there reads it: the owner sees it first');
         self::assertSame('message:place:-100500', $tool->grantKey(['to' => 'группа DoorotarTV', 'text' => 'x']));
         self::assertSame('message:place:-100500:13', $tool->grantKey(['to' => 'проект Youtube', 'text' => 'x']));
+        self::assertSame('Футбол', $places->place('группа «Футбол»')['label'] ?? null);
+        self::assertSame('Футбол', $places->place('фУТБОЛ')['label'] ?? null, 'the last letter is not a quotation mark');
         self::assertStringContainsString('DoorotarTV', $tool->describe(['to' => 'doorotartv', 'text' => 'hello world']));
         self::assertSame('message:' . $this->roman->id, $tool->grantKey(['to' => 'Roman', 'text' => 'x']), 'a person stays a person');
 

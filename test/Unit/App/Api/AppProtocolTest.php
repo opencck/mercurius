@@ -168,7 +168,12 @@ final class AppProtocolTest extends TestCase {
         self::assertSame($none, $this->refusal($this->vera, 'run.steps', ['run' => 7], 2), 'no run and no right are answered alike');
         self::assertSame($none, $this->refusal($this->vera, 'run.step', ['run' => 7, 'step' => 1], 2));
         self::assertSame(-32602, $this->refusal($this->roman, 'run.steps', ['run' => 'x'])[0]);
-        self::assertContains('runs', (array) ($this->result($this->roman, 'app.hello')['features'] ?? []));
+        $hello = $this->result($this->roman, 'app.hello');
+        self::assertContains('runs', (array) ($hello['features'] ?? []));
+        self::assertArrayNotHasKey('runLinks', $hello);
+        // spec: brief/client-app.md#панель-просмотра — the client opens the links of the summaries of this agent itself
+        $this->protocol->useRunLinks(['https://t.me/some_bot?startapp=run_', 'https://a.example/?run=']);
+        self::assertSame(['https://t.me/some_bot?startapp=run_', 'https://a.example/?run='], $this->result($this->roman, 'app.hello')['runLinks'] ?? null);
     }
 
     /** A new chat: its id. */

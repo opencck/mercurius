@@ -43,6 +43,13 @@ final class MemoryFileTest extends TestCase {
         self::assertSame("# Память\n## Скрипт разбора\nстарый текст\n## Документация\nссылки", $file->notes);
     }
 
+    public function testARuleKeepsItsFirstAndLastLetters(): void {
+        $file = MemoryFile::parse("## Правила\n- “Готово” не писать");
+
+        self::assertSame("- “Готово” не писать\n- “Итого” не писать", $file->withRule('• “Итого” не писать')?->rules, 'the bullet goes, the quotation mark stays whole');
+        self::assertNull($file->withRule('- “готово” не писать'));
+    }
+
     public function testWithinTheLimitTheRulesStayWhole(): void {
         $file = MemoryFile::parse("## Правила\n" . str_repeat('п', 50) . "\n## Заметки\n" . str_repeat('з', 100));
 

@@ -62,13 +62,18 @@ final class MemoryFile {
      */
     public function withRule(string $rule): ?self {
         $rule = trim(preg_replace('~\s+~u', ' ', $rule) ?? $rule);
-        $line = '- ' . ltrim($rule, '-• ');
+        $line = '- ' . self::bare($rule);
         foreach (preg_split('~\R~u', $this->rules) ?: [] as $have) {
-            if (mb_strtolower(trim($have, "-• \t")) === mb_strtolower(trim($line, "-• \t"))) {
+            if (mb_strtolower(self::bare($have)) === mb_strtolower(self::bare($line))) {
                 return null;
             }
         }
         return new self(trim($this->rules . "\n" . $line), $this->notes);
+    }
+
+    /** The line without its bullet and the spaces around, by characters: the bullet shares bytes with other marks. */
+    private static function bare(string $line): string {
+        return preg_replace('~^[-•\s]+|\s+$~u', '', $line) ?? $line;
     }
 
     /** The file as it is written: the two sections under their headings. */

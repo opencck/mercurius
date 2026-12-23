@@ -100,7 +100,9 @@ final class Recipients {
      * @return array{chat: string, thread: ?string, label: string}|string|null the place; why it is not clear which; null — no such place
      */
     public function place(?string $to): array|string|null {
-        $key = mb_strtolower(trim((string) preg_replace('~^\s*(?:group|группа|группу|project|проект|тема|тему|topic)\s*[:\s]\s*~iu', '', $to ?? ''), " \t\n\r\0\x0B@#«»\"'"));
+        $name = (string) preg_replace('~^\s*(?:group|группа|группу|project|проект|тема|тему|topic)\s*[:\s]\s*~iu', '', $to ?? '');
+        // by characters: trim() works with bytes, and the last byte of «л» is one of the bytes of «»»
+        $key = mb_strtolower((string) preg_replace('~^[\s\x00@#«»"\']+|[\s\x00@#«»"\']+$~u', '', $name));
         if ($this->places === null || $key === '') {
             return null;
         }

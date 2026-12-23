@@ -196,6 +196,19 @@ final class AppProtocol {
         $this->steps = $steps;
     }
 
+    /** @var list<string> */
+    private array $runLinks = [];
+
+    /**
+     * How the addresses of runs begin in the messages of this agent: a client opens such a link in its own panel.
+     *
+     * spec: brief/client-app.md#панель-просмотра
+     * @param list<string> $beginnings
+     */
+    public function useRunLinks(array $beginnings): void {
+        $this->runLinks = $beginnings;
+    }
+
     private ?AppChatContext $chatContext = null;
 
     /** spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — the context of a private chat as a choice */
@@ -694,7 +707,7 @@ final class AppProtocol {
                 // spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — «Connect this computer» for who may
                 $this->appDevices !== null && $m->role->may(Permission::Machines) ? 'machines' : null,
             ])),
-        ];
+        ] + ($this->runLinks === [] || $this->steps?->readsRuns() !== true ? [] : ['runLinks' => $this->runLinks]);
     }
 
     /**

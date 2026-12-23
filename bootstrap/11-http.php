@@ -922,6 +922,7 @@ $appProtocol->useNextMessage(static function (\OpenCCK\Domain\Entity\Member $m, 
     return $conversation === null ? null : $nextMessage->suggest($m->id, $conversation, $suggestModels->chosen($m, $model));
 }, $suggestModels->of(...));
 $appProtocol->useSteps($appSteps);
+$appProtocol->useRunLinks($runLinks->beginnings());
 // spec: brief/agent-loop.md#место-карточки
 $appProtocol->usePresses(static function (\Mercurius\Messenger\IncomingCallback $c) use ($dispatcher): void {
     $dispatcher->dispatchCallback($c);
