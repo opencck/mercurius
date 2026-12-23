@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Api;
 
 use Closure;
+use OpenCCK\App\Agent\Step\RunningSteps;
 use OpenCCK\App\Service\PlaceKind;
 use OpenCCK\Domain\Agent\RunStep;
 use OpenCCK\Domain\Entity\Member;
@@ -55,6 +56,20 @@ final class AppSteps {
         $this->reads = $reads;
     }
 
+    private ?RunningSteps $running = null;
+    /** @var (Closure(int): bool)|null whether a run goes on */
+    private ?Closure $goes = null;
+
+    /**
+     * Lets a run that goes on be watched: whether it does, and the steps that have begun and not ended.
+     *
+     * @param Closure(int): bool $goes
+     */
+    public function useRunning(RunningSteps $running, Closure $goes): void {
+        $this->running = $running;
+        $this->goes = $goes;
+    }
+
     public function readsRuns(): bool {
         return $this->memberOfRun !== null;
     }
@@ -63,20 +78,28 @@ final class AppSteps {
      * The steps of a run, wherever it went: for an owner of the agent; in a chat only the member reads — for the member
      * the run worked for; in a chat others read — for who reads it, and then without paths, commands and errors, as in
      * the history of such a chat. `chat` — the address to open it by in the app, null when the member has no such chat
-     * there. Null — no such run or not theirs to see: the two are not told apart.
+     * there. `going` — the run goes on: more steps may come, and those that run now stand at the end without details.
+     * Null — no such run or not theirs to see: the two are not told apart.
      *
-     * @return array{chat: ?string, steps: list<array<string, mixed>>}|null
+     * @return array{chat: ?string, going: bool, steps: list<array<string, mixed>>}|null
      */
     public function ofRun(Member $m, int $runId): ?array {
-        $steps = $this->seen($m, $runId);
-        if ($steps === null) {
+        // before the kept ones: a step that ends in between is told twice at worst, never lost
+        $going = $this->goes !== null && ($this->goes)($runId);
+        $running = $going ? $this->running?->of($runId) ?? [] : [];
+        $seen = $this->seen($m, $runId, $running[0]['chat'] ?? null);
+        if ($seen === null) {
             return null;
         }
-        $chat = $steps[0]->chatId;
+        [$chat, $steps] = $seen;
         $hide = self::shared($chat) ? ['target' => '', 'reason' => ''] : [];
         return [
             'chat' => $this->reads !== null && ($this->reads)($m, $chat) ? $chat : null,
-            'steps' => array_map(static fn(RunStep $s): array => ['step' => 's' . $s->id, 'state' => $s->failed ? 'failed' : 'done'] + $hide + $s->info, $steps),
+            'going' => $going,
+            'steps' => [
+                ...array_map(static fn(RunStep $s): array => ['step' => 's' . $s->id, 'state' => $s->failed ? 'failed' : 'done'] + $hide + $s->info, $steps),
+                ...array_map(static fn(array $s): array => ['step' => $s['id'], 'state' => 'running'] + $hide + $s['info']->toArray(), $running),
+            ],
         ];
     }
 
@@ -89,16 +112,19 @@ final class AppSteps {
         return $this->seen($m, $runId) === null ? null : $this->told($m, $this->steps->findOfRun($runId, $id), $full);
     }
 
-    /** @return non-empty-list<RunStep>|null the steps of a run the member may see */
-    private function seen(Member $m, int $runId): ?array {
+    /**
+     * @param string|null $chat where the run works, when none of its steps has ended yet
+     * @return array{string, list<RunStep>}|null the chat of a run and its finished steps, when the member may see them
+     */
+    private function seen(Member $m, int $runId, ?string $chat = null): ?array {
         $of = $this->memberOfRun === null || $m->status !== MemberStatus::Active ? null : ($this->memberOfRun)($runId);
         $steps = $of === null ? [] : $this->steps->ofRun($runId);
-        if ($steps === []) {
+        $chat = $steps === [] ? $chat : $steps[0]->chatId;
+        if ($of === null || $chat === null) {
             return null;
         }
-        $chat = $steps[0]->chatId;
         $sees = $m->isAgentOwner() || (self::shared($chat) ? $this->reads !== null && ($this->reads)($m, $chat) : $of === $m->id);
-        return $sees ? $steps : null;
+        return $sees ? [$chat, $steps] : null;
     }
 
     /** A chat others read: a shared chat of the app, a group, a channel or a topic of another messenger. */

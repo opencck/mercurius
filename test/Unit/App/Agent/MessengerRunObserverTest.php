@@ -441,7 +441,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertStringStartsWith("Готово.\n\n[", $last);
         self::assertStringContainsString('(https://t.me/bot?startapp=run_1)', $last);
         self::assertStringContainsString('[plan.md](https://t.me/bot?startapp=run_1_2) +2 −1', $last);
-        self::assertStringContainsString("\n" . \Mercurius\I18n\t('run.digest.step', ['count' => 2]), implode('|', $private->texts('edit')), 'the status tells how far the run is');
+        self::assertStringContainsString("\n[" . \Mercurius\I18n\t('run.digest.step', ['count' => 2]) . '](', implode('|', $private->texts('edit')), 'the status tells how far the run is');
 
         $group = new FakeMessenger();
         $this->worked($group, '-100500');
@@ -474,6 +474,44 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         $messenger = new FakeMessenger();
         $this->worked($messenger, '42', answer: 'Остановлено.', reason: StopReason::Stopped);
         self::assertStringEndsWith('plan.md +2 −1', self::lastText($messenger));
+    }
+
+    /**
+     * The status line of a run that goes on leads to its steps; what the model wrote stays text there.
+     *
+     * spec: brief/channels.md#сводка-хода
+     */
+    public function testTheStatusLineOfARunThatGoesOnLeadsToItsSteps(): void {
+        $messenger = new FakeMessenger();
+        $running = new \OpenCCK\App\Agent\Step\RunningSteps();
+        $link = static fn(int $run, ?int $step): string => 'https://t.me/bot?startapp=run_' . $run . ($step === null ? '' : '_' . $step);
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, link: $link, running: $running);
+        $call = new \OpenCCK\App\Agent\Tool\ValidatedCall(new \Mercurius\Llm\ToolCall('x', 'run_command', '{}'), null, [], null, \OpenCCK\Domain\Agent\DangerClass::Read);
+        $observer->start();
+        $observer->toolStarted(self::finishedRun(), 'run_command', "[x](http://evil.example)\n`*a*`", 'x', \OpenCCK\App\Agent\Step\StepOutcome::begun($call));
+        [, $text, $mode] = array_slice($messenger->modes, -1)[0] ?? ['', '', null];
+        self::assertSame(\Mercurius\Messenger\ParseMode::Markdown, $mode);
+        [$what, $progress] = explode("\n", $text);
+        self::assertStringContainsString("`run_command`: `[x](http://evil.example) '*a*'`", $what);
+        self::assertStringContainsString('](https://t.me/bot?startapp=run_1)', $progress, 'from the first step on');
+        self::assertSame(1, substr_count(\Mercurius\Messenger\Telegram\MarkdownToTelegramHtml::convert($text), '<a '), 'the only link is ours');
+        self::assertSame('telegram:42', $running->of(1)[0]['chat'] ?? null);
+
+        $observer->toolFinished(self::finishedRun(), 'x', \OpenCCK\App\Agent\Step\StepOutcome::of($call, \OpenCCK\App\Agent\Tool\ToolResult::ok('ok'), false));
+        self::assertSame([], $running->of(1));
+        $observer->toolStarted(self::finishedRun(), 'run_command', '', 'y', \OpenCCK\App\Agent\Step\StepOutcome::begun($call));
+        self::assertStringNotContainsString('``', self::lastText($messenger), 'nothing to show of the arguments');
+        $observer->finished(self::finishedRun(), 'Готово.', StopReason::Answered);
+        self::assertSame([], $running->of(1), 'a call the run left without an end');
+    }
+
+    public function testALongPreviewDoesNotCutTheLinkOfTheStatusLine(): void {
+        $messenger = new FakeMessenger(maxLength: 200);
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, link: static fn(int $run, ?int $step): string => 'https://t.me/bot?startapp=run_' . $run);
+        $observer->start();
+        $observer->toolStarted(self::finishedRun(), 'run_command', str_repeat('щ', 200), 'x');
+        self::assertStringEndsWith('](https://t.me/bot?startapp=run_1)', self::lastText($messenger));
+        self::assertLessThanOrEqual(200, mb_strlen(self::lastText($messenger)));
     }
 
     /** spec: brief/client-app.md#подробности-шага — the steps of a run are kept in any chat, under the address the app knows */

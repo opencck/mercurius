@@ -47,6 +47,7 @@ final class RunDigestTest extends TestCase {
         self::assertSame('6 steps · 2 files changed', $d->line(true, null));
         self::assertSame(['steps' => 6, 'failed' => 0, 'changed' => 2], $d->counts());
         self::assertSame('step 6 · 2 files changed', $d->progress());
+        self::assertSame('[step 7](https://a.example/?run=7) · 2 files changed', $d->progress(1, 'https://a.example/?run=7'));
     }
 
     public function testLinksLeadToTheRunAndToTheStepOfAFile(): void {

@@ -126,9 +126,13 @@ final class RunDigest {
         return ['steps' => $this->steps, 'failed' => $this->failed, 'changed' => count($this->files)];
     }
 
-    /** For the line of the status while the run goes on: no names; `$running` — the step that has begun and not ended. */
-    public function progress(int $running = 0): string {
-        return implode(' · ', [t('run.digest.step', ['count' => $this->steps + $running]), ...($this->files === [] ? [] : [tp('run.digest.files', count($this->files))])]);
+    /**
+     * For the line of the status while the run goes on: no names; `$running` — the step that has begun and not ended;
+     * `$link` — the address of the run, then the line is Markdown.
+     */
+    public function progress(int $running = 0, ?string $link = null): string {
+        $step = t('run.digest.step', ['count' => $this->steps + $running]);
+        return implode(' · ', [$link === null ? $step : sprintf('[%s](%s)', $step, $link), ...($this->files === [] ? [] : [tp('run.digest.files', count($this->files))])]);
     }
 
     /** Whether the run is worth a line under its answer: `always` — any step, `off` — never, else what changed, failed or was long. */

@@ -112,6 +112,31 @@ final class AppStepsTest extends TestCase {
         self::assertNull($this->steps->detailOfRun(self::member(2), 10, $own));
     }
 
+    /** spec: brief/client-app.md#подробности-шага — a run that goes on is read with the step that runs now, by the same right */
+    public function testARunThatGoesOnIsReadWithTheStepThatRunsNow(): void {
+        PlaceKind::use(TelegramIds::kinds());
+        $this->steps->useRuns(static fn(int $run): ?int => [10 => 5, 11 => 5, 12 => 5][$run] ?? null, static fn(Member $m, string $chat): bool => $m->id === 3);
+        $running = new \OpenCCK\App\Agent\Step\RunningSteps();
+        $goes = [10 => true, 11 => true];
+        $this->steps->useRunning($running, static function (int $run) use (&$goes): bool { return $goes[$run] ?? false; });
+        $info = new \Mercurius\Messenger\StepInfo('run_command', 'command', 'make', reason: 'why');
+        $running->began(10, 'x', $info, 'telegram:55');
+        $running->began(11, 'x', $info, 'telegram:-100500#7');
+        $running->began(12, 'x', $info, 'telegram:55');
+        $told = fn(Member $member, int $run): ?array => ($r = $this->steps->ofRun($member, $run)) === null ? null : [$r['going'], ...array_map(static fn(array $s): array => [$s['step'], $s['state'], $s['target'], $s['detail']], $r['steps'])];
+
+        self::assertSame([true, ['r1', 'running', 'make', null]], $told(self::member(5), 10), 'no step has ended yet');
+        self::assertNull($told(self::member(2), 10), 'the run of another');
+        self::assertSame([true, ['r2', 'running', '', null]], $told(self::member(3), 11), 'others read the chat: no command');
+        self::assertNull($told(self::member(4), 11), 'does not read the place');
+        self::assertNull($told(self::member(5), 12), 'it does not go on and left no steps');
+
+        $id = (int) $this->rows->add(10, 'c', 'telegram:55', '', false, ['tool' => 'read_file', 'target' => 'a.ts', 'detail' => null], null, null);
+        self::assertSame([true, ['s' . $id, 'done', 'a.ts', null], ['r1', 'running', 'make', null]], $told(self::member(5), 10));
+        $goes = [];
+        self::assertSame([false, ['s' . $id, 'done', 'a.ts', null]], $told(self::member(5), 10), 'nothing runs in a run that is over');
+    }
+
     public function testThePageOfTheHistoryCarriesTheStepsThatLedToTheAnswer(): void {
         $history = new AppHistory(new InMemoryAppMessageRepository(), 'Mercurius');
         $history->useSteps($this->steps);

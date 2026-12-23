@@ -95,6 +95,8 @@ final class MessengerRunObserver implements RunObserver {
         private readonly ?Closure $link = null,
         /** what the run did before this observer: it waited for a card, the process was started anew */
         ?\OpenCCK\App\Agent\Step\RunDigest $digest = null,
+        /** the steps that run now, for who watches the run in the client app; null — not told */
+        private readonly ?\OpenCCK\App\Agent\Step\RunningSteps $running = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
         $this->digest = $digest ?? new \OpenCCK\App\Agent\Step\RunDigest();
@@ -212,6 +214,9 @@ final class MessengerRunObserver implements RunObserver {
         // ref: references/hermes-agent/gateway/display_config.py@e96221fa:L36-L37 (live_status "verb") — paths and arguments
         //      stay out of a shared chat; a group is told only which tool runs
         $this->working();
+        if ($callId !== '' && $info !== null) {
+            $this->running?->began($run->id, $callId, $info, $this->stepsChat());
+        }
         $what = $this->shared() ? sprintf(t('agent.channel_run_observer.running_tool'), $name) : sprintf(t('agent.channel_run_observer.vypolnyayu'), $name, $argsPreview);
         if ($this->stream !== null) {
             if ($callId === '') {
@@ -226,8 +231,37 @@ final class MessengerRunObserver implements RunObserver {
             }
             return;
         }
+        if ($this->link !== null) {
+            $this->show($this->statusWithLink($name, $argsPreview, ($this->link)($run->id, null)), ParseMode::Markdown, force: true);
+            return;
+        }
         // how far the run is, from its second step on
         $this->show($this->digest->steps() === 0 ? $what : $what . "\n" . $this->digest->progress(1), ParseMode::Plain, force: true);
+    }
+
+    /**
+     * The status of a run that goes on, with the way to its steps from the first one on. The name and the arguments are
+     * what the model wrote: they stand as code, where no messenger reads markup or a link, and give way to the line with
+     * the link when the message is too short for both.
+     *
+     * spec: brief/channels.md#сводка-хода
+     */
+    private function statusWithLink(string $name, string $argsPreview, string $address): string {
+        $code = static function (string $text, int $max): string {
+            $line = trim(preg_replace('/[\s\p{Cc}]+/u', ' ', str_replace('`', "'", $text)) ?? '');
+            $line = mb_strlen($line) > $max ? rtrim(mb_substr($line, 0, max(0, $max - 1))) . '…' : $line;
+            return $line === '' ? '' : '`' . $line . '`';
+        };
+        $name = $code($name, 64);
+        $progress = "\n" . $this->digest->progress(1, $address);
+        $bare = sprintf(t('agent.channel_run_observer.running_tool'), $name);
+        if ($this->shared()) {
+            return $bare . $progress;
+        }
+        $told = t('agent.channel_run_observer.vypolnyayu');
+        $room = $this->capabilities()->maxMessageLength - mb_strlen(sprintf($told, $name, '``') . $progress);
+        $args = $room < 2 ? '' : $code($argsPreview, $room);
+        return ($args === '' ? $bare : sprintf($told, $name, $args)) . $progress;
     }
 
     /**
@@ -248,6 +282,8 @@ final class MessengerRunObserver implements RunObserver {
                 $this->logger->warning('A step was not kept', ['run' => $run->id, 'error' => $e::class]);
             }
         }
+        // only once it is kept: who watches the run sees the step running or finished, never neither
+        $this->running?->ended($run->id, $callId);
         $this->digest->add($outcome->failed, $info, $outcome->detail, $outcome->detail === null ? null : $number);
         if ($call === null || $this->stream === null) {
             return;
@@ -367,6 +403,7 @@ final class MessengerRunObserver implements RunObserver {
 
     public function finished(Run $run, string $finalText, ?StopReason $reason): void {
         try {
+            $this->running?->over($run->id);
             $this->closeCalls();
             $this->finish($run, $finalText, $reason);
         } finally {

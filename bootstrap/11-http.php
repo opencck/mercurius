@@ -529,6 +529,9 @@ $telegramMessenger?->quietLinks($runLinks->beginnings());
 $runQueue->useSummary($runLinks, static fn(): string => $settingsService->current('STEPS_SUMMARY') ?? 'auto');
 $chat->useDiff(new \OpenCCK\App\Service\DiffCommands($runSteps, $appSteps, $messenger, $runLinks));
 $appSteps->useRuns(static fn(int $run): ?int => $runs->find($run)?->memberId, $appChats->canRead(...));
+$runningSteps = new \OpenCCK\App\Agent\Step\RunningSteps();
+$runQueue->useRunning($runningSteps);
+$appSteps->useRunning($runningSteps, static fn(int $run): bool => $runs->find($run)?->status->isActive() === true);
 $pruneSteps = static function () use ($runSteps, $logger): void {
     try {
         $runSteps->prune(30);
