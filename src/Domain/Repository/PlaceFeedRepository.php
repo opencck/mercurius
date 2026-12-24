@@ -16,8 +16,11 @@ interface PlaceFeedRepository {
     /** Keeps a message; the same message of the same chat again replaces it. Returns the number of its entry. */
     public function put(PlaceFeedEntry $entry): int;
 
-    /** The message was edited: its entry gets the new words; the entry as it is now, null — not in the feed. */
-    public function edit(string $messenger, string $chatId, string $messageId, string $text): ?PlaceFeedEntry;
+    /**
+     * The message was edited: its entry gets the new words; the entry as it is now, null — not in the feed. `$fixed` — it
+     * has buttons now; an entry once fixed stays so.
+     */
+    public function edit(string $messenger, string $chatId, string $messageId, string $text, bool $fixed = false): ?PlaceFeedEntry;
 
     /** The message was deleted: its entry and its kept files go; the entry that left, null — not in the feed. */
     public function remove(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry;

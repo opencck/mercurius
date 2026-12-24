@@ -16,26 +16,27 @@ use OpenCCK\Domain\Repository\PlaceFeedRepository;
  * @psalm-import-type FeedFile from PlaceFeedEntry
  */
 final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
-    private const COLUMNS = "id, user_id, messenger, chat_id, thread_id, message_id, author, name, text, reply_to, files::text AS files, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS at";
+    private const COLUMNS = "id, user_id, messenger, chat_id, thread_id, message_id, author, name, text, reply_to, files::text AS files, fixed, parts::text AS parts, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS at";
     private const TIME = 'Y-m-d H:i:s.uP';
 
     public function __construct(private readonly PostgresLink $db) {}
 
     public function put(PlaceFeedEntry $entry): int {
         $row = $this->db->execute(
-            'INSERT INTO place_feed (messenger, chat_id, thread_id, message_id, author, name, text, reply_to, files, created_at, user_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
-             ON CONFLICT (messenger, chat_id, message_id) DO UPDATE SET text = EXCLUDED.text, files = EXCLUDED.files
+            'INSERT INTO place_feed (messenger, chat_id, thread_id, message_id, author, name, text, reply_to, files, created_at, user_id, fixed, parts)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?::jsonb)
+             ON CONFLICT (messenger, chat_id, message_id) DO UPDATE SET text = EXCLUDED.text, files = EXCLUDED.files, fixed = place_feed.fixed OR EXCLUDED.fixed
              RETURNING id',
             [$entry->messenger, $entry->chatId, $entry->threadId, $entry->messageId, $entry->author, $entry->name, $entry->text, $entry->replyTo,
-                json_encode($entry->files, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), $entry->at->format(self::TIME), $entry->userId],
+                json_encode($entry->files, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), $entry->at->format(self::TIME), $entry->userId,
+                $entry->fixed, $entry->parts === null ? null : json_encode($entry->parts, JSON_THROW_ON_ERROR)],
         )->fetchRow();
         return isset($row['id']) && is_int($row['id']) ? $row['id'] : 0;
     }
 
-    public function edit(string $messenger, string $chatId, string $messageId, string $text): ?PlaceFeedEntry {
+    public function edit(string $messenger, string $chatId, string $messageId, string $text, bool $fixed = false): ?PlaceFeedEntry {
         // the entry comes back with the change: the live events of a place need no second query
-        $row = $this->db->execute('UPDATE place_feed SET text = ? WHERE messenger = ? AND chat_id = ? AND message_id = ? RETURNING ' . self::COLUMNS, [$text, $messenger, $chatId, $messageId])->fetchRow();
+        $row = $this->db->execute('UPDATE place_feed SET text = ?, fixed = fixed OR ? WHERE messenger = ? AND chat_id = ? AND message_id = ? RETURNING ' . self::COLUMNS, [$text, $fixed, $messenger, $chatId, $messageId])->fetchRow();
         return $row === null ? null : self::entry($row);
     }
 
@@ -160,7 +161,26 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
             self::files($str('files')),
             new DateTimeImmutable($str('at') !== '' ? $str('at') : 'now'),
             $str('user_id'),
+            ($row['fixed'] ?? false) === true,
+            self::parts($row['parts'] ?? null),
         );
+    }
+
+    /** @return list<string>|null */
+    private static function parts(mixed $json): ?array {
+        /** @var mixed $decoded */
+        $decoded = is_string($json) ? json_decode($json, true) : null;
+        if (!is_array($decoded)) {
+            return null;
+        }
+        $parts = [];
+        /** @var mixed $part */
+        foreach ($decoded as $part) {
+            if (is_string($part)) {
+                $parts[] = $part;
+            }
+        }
+        return $parts;
     }
 
     /** @return list<FeedFile> */

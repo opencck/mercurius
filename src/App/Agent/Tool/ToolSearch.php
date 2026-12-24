@@ -57,7 +57,7 @@ final class ToolSearch {
         'forum_topic', 'group_ignore', 'groups', 'improvement_propose', 'job_finish', 'job_manage', 'job_question', 'machine_audio',
         'machine_connect', 'machine_file', 'machine_net', 'machine_run', 'machine_screen', 'mail_folders', 'mail_list',
         'mail_read', 'mail_send', 'mcp_install', 'mcp_manage', 'mcp_resources', 'media_prefs', 'memory_feedback', 'model_list',
-        'my_preferences', 'openrouter_byok', 'peer_call', 'peer_cancel', 'peer_delegate', 'peer_directory', 'peer_keys',
+        'my_preferences', 'openrouter_byok', 'own_messages', 'peer_call', 'peer_cancel', 'peer_delegate', 'peer_directory', 'peer_keys',
         'peer_links', 'peer_models', 'peer_orchestrate', 'peer_places', 'project_edit', 'public_channel_post', 'send_content',
         'set_member_policy', 'set_model_role', 'settings', 'skill_import', 'spending', 'sql_query', 'ssh_key', 'tcp_probe',
         'trace_review', 'video_edit', 'video_generate', 'voice_generate', 'voices', 'word_alias',

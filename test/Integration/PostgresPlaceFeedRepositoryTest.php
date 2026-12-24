@@ -37,6 +37,14 @@ final class PostgresPlaceFeedRepositoryTest extends AsyncTestCase {
 
         self::assertSame([$page[1]->id, 'Готово', '7'], [$feed->edit('telegram', $chat, '3', 'Готово')?->id, $feed->find($page[1]->id)?->text, $feed->find($page[1]->id)?->threadId]);
         self::assertNull($feed->edit('telegram', $chat, 'nope', 'x'));
+        $plain = $feed->find($page[1]->id);
+        self::assertNotNull($plain);
+        self::assertFalse($plain->fixed);
+        self::assertNull($plain->parts);
+        $long = $feed->put(new PlaceFeedEntry(0, 'telegram', $chat, '9', '90', PlaceFeedEntry::BOT, '', 'длинное', null, [], new DateTimeImmutable('2026-12-04T11:00:00Z'), parts: ['91', '92']));
+        self::assertSame(['91', '92'], $feed->find($long)?->parts);
+        self::assertTrue($feed->edit('telegram', $chat, '3', 'Готово', true)?->fixed);
+        self::assertTrue($feed->edit('telegram', $chat, '3', 'Готово')?->fixed, 'a card stays one');
         $feed->keep($page[1]->id, 0, "\x89PNG\x00");
         self::assertSame('Готово', $feed->find($page[1]->id)?->text);
         self::assertSame("\x89PNG\x00", $feed->kept($page[1]->id, 0));

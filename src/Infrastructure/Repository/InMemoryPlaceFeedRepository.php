@@ -31,12 +31,12 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
         return $id;
     }
 
-    public function edit(string $messenger, string $chatId, string $messageId, string $text): ?PlaceFeedEntry {
+    public function edit(string $messenger, string $chatId, string $messageId, string $text, bool $fixed = false): ?PlaceFeedEntry {
         $known = $this->of($messenger, $chatId, $messageId);
         if ($known === null) {
             return null;
         }
-        return $this->entries[$known->id] = $known->withText($text);
+        return $this->entries[$known->id] = $known->withText($text, $fixed);
     }
 
     public function remove(string $messenger, string $chatId, string $messageId): ?PlaceFeedEntry {

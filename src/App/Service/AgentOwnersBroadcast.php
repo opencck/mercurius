@@ -145,7 +145,7 @@ final class AgentOwnersBroadcast implements
         if ($message->chatId !== self::AGENT_OWNERS) {
             $sent = $this->refused($this->inner->send($message), $message->chatId);
             if ($sent->success && $sent->messageId !== null) {
-                $this->feed?->sent($message->chatId, $message->threadId, $sent->messageId, $message->text, $message->replyToMessageId);
+                $this->feed?->sent($message->chatId, $message->threadId, $sent->messageId, $message->text, $message->replyToMessageId, $message->buttons !== [], $sent->continuationMessageIds);
             }
             return $sent;
         }
@@ -168,7 +168,7 @@ final class AgentOwnersBroadcast implements
         if ($card === null) {
             $edited = $this->refused($this->inner->edit($chatId, $messageId, $text, $parseMode, $buttons), $chatId);
             if ($edited->success) {
-                $this->feed?->edited($chatId, $messageId, $text);
+                $this->feed?->edited($chatId, $messageId, $text, $buttons !== []);
             }
             return $edited;
         }

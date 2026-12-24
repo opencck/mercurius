@@ -35,6 +35,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
  * @var OpenCCK\App\Agent\RunQueue $runQueue
  * @var OpenCCK\Infrastructure\Config\TelegramSettings $telegram
  * @var OpenCCK\App\Agent\Tool\ToolRegistry $tools
+ * @var OpenCCK\App\Agent\Tool\Messaging\Recipients $recipients
  * @var OpenCCK\App\Agent\Trace\Tracer $tracer
  * @var OpenCCK\Infrastructure\Repository\PostgresTranscriptRepository $transcript
  * @var OpenCCK\App\Vault\Vault $vault
@@ -312,6 +313,8 @@ $placeFeed = new \OpenCCK\App\Peer\PlaceFeed(
     static fn(): DateTimeImmutable => new DateTimeImmutable(),
 );
 $messenger->useFeed($placeFeed);
+// spec: brief/channels.md#правка-и-удаление-своих-сообщений — the feed knows which messages are the agent's own
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\OwnMessagesTool($messenger, $conversations, $recipients, $placeFeedRepository));
 // spec: brief/client-app.md#большие-файлы-чатов — files over the bounds of the memory and the base, on the disk
 $fileShelf = new \OpenCCK\App\Api\FileShelf(PATH_ROOT . '/storage/app/files', \OpenCCK\App\Api\FileShelf::totalOf(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'APP_FILES_DISK_MB')), $logger);
 $placeFeed->useShelf($fileShelf);

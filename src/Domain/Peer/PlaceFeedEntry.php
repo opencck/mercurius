@@ -37,13 +37,17 @@ final readonly class PlaceFeedEntry {
         /** who wrote it: the id of the messenger, agent-<number> for an agent of the network, '' for the bot;
          *  ws:p<number> of an entry of the bot — it sent the words of this member of the client app */
         public string $userId = '',
+        /** a card or a question with buttons of the bot: it is not edited or deleted by a request */
+        public bool $fixed = false,
+        /** @var list<string>|null the numbers of the further messages of a long text; null — not known */
+        public ?array $parts = null,
     ) {}
 
     public function withId(int $id): self {
-        return new self($id, $this->messenger, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $this->text, $this->replyTo, $this->files, $this->at, $this->userId);
+        return new self($id, $this->messenger, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $this->text, $this->replyTo, $this->files, $this->at, $this->userId, $this->fixed, $this->parts);
     }
 
-    public function withText(string $text): self {
-        return new self($this->id, $this->messenger, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $text, $this->replyTo, $this->files, $this->at, $this->userId);
+    public function withText(string $text, bool $fixed = false): self {
+        return new self($this->id, $this->messenger, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $text, $this->replyTo, $this->files, $this->at, $this->userId, $this->fixed || $fixed, $this->parts);
     }
 }

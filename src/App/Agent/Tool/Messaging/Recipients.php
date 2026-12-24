@@ -216,15 +216,7 @@ final class Recipients {
      */
     public function where(?string $to, ToolContext $context, ConversationRepository $conversations): array|string {
         if ($to === null || trim($to) === '') {
-            $meta = $conversations->meta($context->conversationId);
-            if ($meta === null) {
-                return t('tool.send_file.no_chat');
-            }
-            $home = $this->home === null ? null : ($this->home)($meta);
-            if ($home === null && $meta->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER) {
-                return t('tool.send_file.no_chat');
-            }
-            return $home ?? [$meta->chatId, $meta->threadId === '' ? null : $meta->threadId];
+            return $this->here($context->conversationId, $conversations);
         }
         $person = $this->find($to);
         if (is_string($person)) {
@@ -237,6 +229,33 @@ final class Recipients {
         // spec: brief/channels.md#домашний-мессенджер — a person is written to where they wrote from last, else at home
         $chat = \OpenCCK\App\Service\HomeMessenger::personChat($this->members, $person->id, $this->messenger)[1] ?? null;
         return $chat === null ? sprintf(t('tool.send_message.no_chat'), $person->displayName ?? '#' . $person->id) : [$chat, null];
+    }
+
+    /**
+     * The chat and topic of the conversation; of a run of a job — where its report goes.
+     *
+     * @return array{string, ?string}|string
+     */
+    public function here(int $conversationId, ConversationRepository $conversations): array|string {
+        $meta = $conversations->meta($conversationId);
+        if ($meta === null) {
+            return t('tool.send_file.no_chat');
+        }
+        $home = $this->home === null ? null : ($this->home)($meta);
+        if ($home === null && $meta->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER) {
+            return t('tool.send_file.no_chat');
+        }
+        return $home ?? [$meta->chatId, $meta->threadId === '' ? null : $meta->threadId];
+    }
+
+    /** The name of the place of a chat and topic; null — it is not a place. */
+    public function labelOf(string $chat, ?string $thread): ?string {
+        foreach ($this->places === null ? [] : ($this->places)() as $place) {
+            if ($place['chat'] === $chat && ($place['thread'] ?? '') === ($thread ?? '')) {
+                return $place['label'];
+            }
+        }
+        return null;
     }
 
     public function danger(?string $to): DangerClass {

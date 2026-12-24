@@ -28,7 +28,7 @@ enum StepKind: string {
         'run_command' => self::Command, 'git' => self::Command, 'ssh_run' => self::Command, 'machine_run' => self::Command, 'sql_query' => self::Command,
         'search_files' => self::Search, 'web_search' => self::Search, 'memory_search' => self::Search, 'history_search' => self::Search, 'experience_search' => self::Search,
         'delegate_task' => self::Delegate, 'peer_delegate' => self::Delegate, 'peer_orchestrate' => self::Delegate,
-        'send_message' => self::Send, 'send_file' => self::Send, 'send_content' => self::Send, 'ask_choice' => self::Send, 'public_channel_post' => self::Send, 'peer_call' => self::Send,
+        'send_message' => self::Send, 'send_file' => self::Send, 'send_content' => self::Send, 'ask_choice' => self::Send, 'public_channel_post' => self::Send, 'own_messages' => self::Send, 'peer_call' => self::Send,
         'job_create' => self::Send, 'job_manage' => self::Send,
         'todo_list' => self::Other,
     ];

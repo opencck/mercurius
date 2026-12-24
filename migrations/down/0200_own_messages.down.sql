@@ -1,0 +1,2 @@
+ALTER TABLE place_feed DROP COLUMN IF EXISTS parts;
+ALTER TABLE place_feed DROP COLUMN IF EXISTS fixed;

@@ -65,6 +65,18 @@ final class PlaceFeedTest extends TestCase {
         self::assertSame([], $this->entries());
     }
 
+    /** spec: brief/channels.md#правка-и-удаление-своих-сообщений */
+    public function testACardStaysFixedAfterItsButtonsAreGone(): void {
+        $this->feed->sent('-100', '12', '9', 'Разрешить?', null, true);
+        $this->feed->edited('-100', '9', 'Разрешено');
+        $this->feed->sent('-100', '12', '10', 'текст', null);
+        $this->feed->edited('-100', '10', 'Выбери', true);
+
+        self::assertSame([true, true], array_map(static fn(PlaceFeedEntry $e): bool => $e->fixed, $this->entries()));
+        $this->feed->sent('-100', '12', '11', 'длинный', null, false, ['12', '13']);
+        self::assertSame(['12', '13'], $this->entries()[2]->parts);
+    }
+
     public function testTheBotIsKeptWithItsLastEditAndACopyOfItsFile(): void {
         $this->feed->sent('-100', '12', '9', 'Выполняю…', '5');
         $this->feed->edited('-100', '9', 'Выполняю search …');

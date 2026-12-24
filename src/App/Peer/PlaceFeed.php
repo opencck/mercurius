@@ -131,12 +131,19 @@ final class PlaceFeed {
         }
     }
 
-    /** The bot sent a message. */
-    public function sent(string $chatId, ?string $threadId, string $messageId, string $text, ?string $replyTo): void {
+    /**
+     * The bot sent a message. `$fixed` — with buttons: a card or a question, never changed by a request; `$parts` — the
+     * numbers of the further messages of a long text.
+     *
+     * spec: brief/channels.md#правка-и-удаление-своих-сообщений
+     *
+     * @param list<string> $parts
+     */
+    public function sent(string $chatId, ?string $threadId, string $messageId, string $text, ?string $replyTo, bool $fixed = false, array $parts = []): void {
         $messenger = ($this->messengerOf)($chatId);
         if ($this->place($messenger, $chatId)) {
             $from = $this->sender($chatId, $text);
-            $this->added(new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, $from['name'], self::words($text), $replyTo, [], ($this->now)(), $from['userId']));
+            $this->added(new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, $from['name'], self::words($text), $replyTo, [], ($this->now)(), $from['userId'], $fixed, $parts));
         }
     }
 
@@ -171,7 +178,7 @@ final class PlaceFeed {
         $kept = $bytes !== null && $size <= self::FILE_MAX;
         $file = ['kind' => $kind, 'name' => $name, 'mime' => A2a::mediaType('', $name), 'size' => $size, 'fileId' => $fileId ?? '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => $kept];
         $from = $this->sender($chatId, $name);
-        $entry = new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, $from['name'], self::words($caption ?? ''), null, [$file], ($this->now)(), $from['userId']);
+        $entry = new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, $from['name'], self::words($caption ?? ''), null, [$file], ($this->now)(), $from['userId'], parts: []);
         $id = $this->feed->put($entry);
         if ($kept && $id > 0) {
             $this->feed->keep($id, 0, $bytes);
@@ -185,10 +192,10 @@ final class PlaceFeed {
     }
 
     /** The bot edited its message: the entry gets the last words. */
-    public function edited(string $chatId, string $messageId, string $text): void {
+    public function edited(string $chatId, string $messageId, string $text, bool $fixed = false): void {
         $messenger = ($this->messengerOf)($chatId);
         if ($this->place($messenger, $chatId)) {
-            $entry = $this->feed->edit($messenger, $chatId, $messageId, self::words($text));
+            $entry = $this->feed->edit($messenger, $chatId, $messageId, self::words($text), $fixed);
             if ($entry !== null) {
                 $this->tell('edit', $entry);
             }
