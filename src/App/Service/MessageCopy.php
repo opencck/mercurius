@@ -48,6 +48,7 @@ final class MessageCopy {
             moved: $message->moved,
             contentSummary: $message->contentSummary,
             threadStarterId: $message->threadStarterId,
+            moreFiles: $message->moreFiles,
         );
     }
 }

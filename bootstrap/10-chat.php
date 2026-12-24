@@ -682,7 +682,8 @@ $presses = new CallbackRouter($messenger, $agentOwnerDirectory, [\OpenCCK\App\Im
 $botId = (int) explode(':', $telegram->token(), 2)[0];
 $parser = new UpdateParser($botId, allowBots: true);
 // spec: brief/channels.md#мессенджер-необязательные-возможности-и-разрезанные-тексты — a text Telegram split at 4096 characters is glued back (2 s, as hermes)
-$dispatcher = new ChatDispatcher($chat, $logger, callbacks: $presses, memberships: new \OpenCCK\App\Service\MembershipRouter([$groupGate, $publicChannelRegistry]), posts: $publicChannelRegistry, splitDelay: 2.0);
+// spec: brief/internet.md#несколько-файлов-сразу — files sent together are one message: each waits a second for the next
+$dispatcher = new ChatDispatcher($chat, $logger, callbacks: $presses, memberships: new \OpenCCK\App\Service\MembershipRouter([$groupGate, $publicChannelRegistry]), posts: $publicChannelRegistry, splitDelay: 2.0, filesDelay: 1.0, filesLimit: \OpenCCK\App\Agent\Media\AttachmentIntake::MAX_FILES);
 // spec: brief/channels.md#мессенджер-необязательные-возможности-и-разрезанные-тексты — updates taken are kept a day in the database:
 // a redelivery after a restart is not run twice
 $seenUpdates = new \OpenCCK\Infrastructure\Repository\PostgresSeenUpdates($db);

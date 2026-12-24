@@ -35,8 +35,10 @@ use function Mercurius\I18n\t;
  * spec: brief/channels.md#поток-проекта-в-нескольких-местах
  */
 final class ProjectMirror {
-    /** files of one message copied to the other places */
-    private const FILES_MAX = 5;
+    /** files of one message copied to the other places: a whole album */
+    private const FILES_MAX = 10;
+    /** the files of one message held in the memory together, bytes */
+    private const TOTAL_MAX = 100_000_000;
     /** the largest file copied, bytes */
     private const FILE_MAX = 20_000_000;
 
@@ -237,16 +239,21 @@ final class ProjectMirror {
     }
 
     /**
-     * The files of a message, taken from its messenger once for every place: up to five, each up to 20 MB; a file that
-     * cannot be taken stays only a line of the copy.
+     * The files of a message, taken from its messenger once for every place: up to ten, each up to 20 MB and
+     * 100 MB together; a file that cannot be taken stays only a line of the copy.
      *
      * @param list<\Mercurius\Messenger\Attachment> $attachments
      * @return list<array{string, string}> name and bytes
      */
     private function take(string $chatId, array $attachments): array {
         $files = [];
-        $limit = min(self::FILE_MAX, MessengerLimits::of($this->messenger, $chatId)->downloadLimitBytes);
+        $total = 0;
+        $most = min(self::FILE_MAX, MessengerLimits::of($this->messenger, $chatId)->downloadLimitBytes);
         foreach (array_slice($attachments, 0, self::FILES_MAX) as $attachment) {
+            $limit = min($most, self::TOTAL_MAX - $total);
+            if ($limit <= 0) {
+                break;
+            }
             if ($attachment->size !== null && $attachment->size > $limit) {
                 continue;
             }
@@ -257,6 +264,7 @@ final class ProjectMirror {
                 continue;
             }
             if ($bytes !== null && $bytes !== '') {
+                $total += strlen($bytes);
                 $files[] = [$attachment->fileName, $bytes];
             }
         }

@@ -146,6 +146,19 @@ final class ProjectMirrorTest extends AsyncTestCase {
         self::assertCount(1, $this->sent(), 'the line says who sent it and where from');
     }
 
+    public function testAWholeAlbumGoesToTheOtherPlaces(): void {
+        $this->project('5', '6');
+        $files = [];
+        foreach (range(1, 10) as $i) {
+            $this->messenger->downloads['f' . $i] = 'JPG';
+            $files[] = new \Mercurius\Messenger\Attachment(\Mercurius\Messenger\AttachmentKind::Photo, 'f' . $i, $i . '.jpg', 'image/jpeg', 3);
+        }
+
+        await($this->mirror->heard(new IncomingMessage('telegram', '-100', '10', null, 'Анна', 'смотри', '1', null, false, new DateTimeImmutable(), '1', '5', isForum: true, threadIsConversation: true, topicName: 'Тема 5', attachments: $files)));
+
+        self::assertCount(10, $this->messenger->files);
+    }
+
     public function testAFileThatCannotBeTakenStaysALine(): void {
         $this->project('5', '6');
         $message = new IncomingMessage('telegram', '-100', '10', null, 'Анна', '', '1', null, false, new DateTimeImmutable(), '1', '5', isForum: true, threadIsConversation: true, topicName: 'Тема 5', attachments: [new \Mercurius\Messenger\Attachment(\Mercurius\Messenger\AttachmentKind::Document, 'gone', 'plan.pdf', 'application/pdf', 3)]);

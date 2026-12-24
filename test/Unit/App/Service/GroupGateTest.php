@@ -119,6 +119,50 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertCount(0, $this->stack->llm->requests, 'opening a topic is not a question to the agent');
     }
 
+    /** Telegram sends every file of an album as a message, the words with the mention are in one of them only. */
+    public function testAnAlbumWithAMentionReachesTheAgentWhole(): void {
+        // spec: brief/internet.md#несколько-файлов-сразу
+        $this->stack(new ScriptedLlm([]));
+        $this->groups->create('telegram', self::GROUP, 'Дом');
+        $this->groups->decide('telegram', self::GROUP, Group::APPROVED, Group::MENTION);
+        $handler = new class ($this->gate) implements \Mercurius\Messenger\MessageHandler {
+            /** @var list<IncomingMessage|null> what the agent gets of each message */
+            private array $routed = [];
+
+            public function __construct(private readonly GroupGate $gate) {}
+
+            public function handle(IncomingMessage $message): void {
+                $this->routed[] = $this->gate->route($message)[1] ?? null;
+            }
+
+            /** @return list<IncomingMessage|null> */
+            public function routed(): array {
+                return $this->routed;
+            }
+        };
+        $dispatcher = new \Mercurius\Messenger\ChatDispatcher($handler, filesDelay: 0.05);
+        $parser = new \Mercurius\Messenger\Telegram\UpdateParser();
+        foreach (['один', 'два', 'три'] as $i => $name) {
+            $message = $parser->parse(['update_id' => 700 + $i, 'message' => [
+                'message_id' => 70 + $i, 'date' => 1_763_280_000, 'media_group_id' => '9',
+                'chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup'],
+                'from' => ['id' => 42, 'is_bot' => false, 'first_name' => 'Анна'],
+                'photo' => [['file_id' => $name, 'width' => 10, 'height' => 10]],
+            ] + ($i === 1 ? ['caption' => '@mrcuribot сравни'] : [])]);
+            self::assertNotNull($message);
+            $dispatcher->dispatch($message);
+        }
+        \Amp\delay(0.15);
+        $dispatcher->awaitIdle();
+
+        $routed = $handler->routed();
+        self::assertCount(1, $routed);
+        $message = $routed[0] ?? null;
+        self::assertNotNull($message);
+        self::assertSame(['один', 'два', 'три'], array_map(static fn(\Mercurius\Messenger\Attachment $file): string => $file->fileId, $message->attachments));
+        self::assertStringContainsString('сравни', $message->text);
+    }
+
     public function testTheModeOfAnApprovedGroupIsChangedWithoutACardAndToldInTheGroup(): void {
         // spec: brief/channels.md#режим-агента-в-месте
         $this->stack(new ScriptedLlm([]));
