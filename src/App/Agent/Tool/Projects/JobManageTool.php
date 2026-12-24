@@ -104,27 +104,42 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
     public function execute(array $args, ToolContext $context): ToolResult {
         $id = Args::int($args, 'id');
         $action = Args::string($args, 'action') ?? ($id === null ? 'list' : 'cancel');
+        // spec: brief/scheduler.md#список-заданий-в-запуске — a run of a job reads the jobs and changes none
+        $own = $this->jobRunning($context);
+        if ($own !== null && !in_array($action, ['list', 'runs'], true)) {
+            return ToolResult::error(t('tool.job_manage.read_only_in_run'));
+        }
         if ($action === 'runs') {
             return $this->runsOf($args, $context);
         }
         if ($action === 'list') {
-            [$list, $mine] = $this->visible($context->member);
+            [$list, $mine] = $this->visible($context);
             // spec: brief/scheduler.md#место-итога-задания — the owner of the agent picks the jobs of a member or a project
             $filtered = $this->only($list, $args, $context);
             if (is_string($filtered)) {
                 return ToolResult::error($filtered);
             }
             $list = $filtered;
-            $lines = array_map(fn(Job $j): string => self::line($j, $this->scheduler) . JobQuestionTool::line($this->questions?->waits($j->id)), $list);
+            $lines = array_map(fn(Job $j): string => self::line($j, $this->scheduler) . ($own === null ? JobQuestionTool::line($this->questions?->waits($j->id)) : ''), $list);
             // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a one-off job that ran stays in the list for a day, with its outcome
-            foreach ($this->jobs->finished($context->member->isAgentOwner() ? null : $context->member->id, $mine, new DateTimeImmutable('-1 day')) as $job) {
-                $lines[] = self::finishedLine($job);
+            // In a run of a job: of what it sees only, and without the outcome — other runs wrote it, maybe after outside
+            // data; the action runs gives it as data and marks the run
+            $whose = match (true) {
+                $own !== null => $own->projectId === null ? $own->memberId : 0,
+                default => $context->member->isAgentOwner() ? null : $context->member->id,
+            };
+            foreach ($this->jobs->finished($whose, $mine, new DateTimeImmutable('-1 day')) as $job) {
+                $lines[] = $own === null ? self::finishedLine($job) : sprintf(t('tool.job_manage.finished_bare'), $job->id, $job->title, $job->runs);
             }
             return ToolResult::ok($lines === [] ? t('tool.job_manage.zadaniy_net') : implode("\n", $lines));
         }
         $job = $id === null ? null : $this->jobs->find($id);
         if ($job === null || !$this->manages($job, $context->member) || ($job->status === Job::DONE && $job->runs === 0)) {
             return ToolResult::error(sprintf(t('tool.job_manage.zadaniya_net'), (int) $id));
+        }
+        // spec: brief/scheduler.md#завершение-задания-из-запуска — a job that ended goes on when a person says so
+        if ($job->status === Job::DONE && $action === 'resume' && !str_starts_with($job->schedule, 'once:')) {
+            return $this->resume($job);
         }
         if ($job->status === Job::DONE) {
             // a finished job is not "no such job": the answer says it ran and what came of it
@@ -160,10 +175,18 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
      * The jobs a member sees: their own (every job, for the owner of the agent) and those of the projects they work with.
      *
      * spec: brief/scheduler.md#задания-проекта — the jobs of a project are seen by everyone who works with it
+     * A run of a job of a project sees the jobs of that project, a run of any other job — those of its member.
+     *
+     * spec: brief/scheduler.md#список-заданий-в-запуске
      *
      * @return array{list<Job>, list<int>} the jobs and the projects the member works with
      */
-    private function visible(\OpenCCK\Domain\Entity\Member $member): array {
+    private function visible(ToolContext $context): array {
+        $own = $this->jobRunning($context);
+        if ($own !== null) {
+            return $own->projectId === null ? [$this->jobs->list($own->memberId), []] : [$this->jobs->ofProjects([$own->projectId]), [$own->projectId]];
+        }
+        $member = $context->member;
         $list = $this->jobs->list($member->isAgentOwner() ? null : $member->id);
         $mine = [];
         if (!$member->isAgentOwner() && $this->projects !== null) {
@@ -176,6 +199,13 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
             }
         }
         return [$list, $mine];
+    }
+
+    /** The job whose run calls the tool; null — a conversation. A run whose job is gone counts as a job with nothing. */
+    private function jobRunning(ToolContext $context): ?Job {
+        $meta = $this->conversations?->meta($context->conversationId);
+        $id = $meta === null ? null : Scheduler::jobOf($meta);
+        return $id === null ? null : ($this->jobs->find($id) ?? new Job($id, 0, '', '', '', '', Schedule::EVENT, null, 0, null, null, Job::DONE));
     }
 
     private ?\OpenCCK\Domain\Repository\JobRunRepository $log = null;
@@ -199,7 +229,7 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
         if ($this->log === null) {
             return ToolResult::error(t('tool.job_manage.runs_off'));
         }
-        [$list] = $this->visible($context->member);
+        [$list] = $this->visible($context);
         $id = Args::int($args, 'id');
         if ($id !== null) {
             $list = array_values(array_filter($list, static fn(Job $j): bool => $j->id === $id));

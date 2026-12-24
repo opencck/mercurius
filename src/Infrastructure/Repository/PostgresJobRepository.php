@@ -90,7 +90,7 @@ final class PostgresJobRepository implements JobRepository {
 
     public function finish(int $id, string $result, ?string $pendingReport): void {
         $this->db->execute(
-            "UPDATE jobs SET running = false, last_result = ?, pending_report = ?, status = CASE WHEN next_run_at IS NULL AND schedule <> 'event' THEN 'done' ELSE status END WHERE id = ?",
+            "UPDATE jobs SET running = false, last_result = ?, pending_report = ?, status = CASE WHEN next_run_at IS NULL AND schedule NOT IN ('event', 'message') THEN 'done' ELSE status END WHERE id = ?",
             [$result, $pendingReport, $id],
         );
     }

@@ -122,7 +122,7 @@ final class InMemoryJobRepository implements JobRepository {
     public function finish(int $id, string $result, ?string $pendingReport): void {
         $j = $this->jobs[$id];
         $this->running[$id] = false;
-        $this->jobs[$id] = self::with($j, lastResult: $result, pendingReport: $pendingReport, status: $j->nextRunAt === null && !$j->byEvent() ? Job::DONE : $j->status);
+        $this->jobs[$id] = self::with($j, lastResult: $result, pendingReport: $pendingReport, status: $j->nextRunAt === null && !$j->byEvent() && !$j->byMessage() ? Job::DONE : $j->status);
     }
 
     public function pendingReports(): array {

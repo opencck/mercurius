@@ -146,6 +146,8 @@ $jobQuestions = new \OpenCCK\App\Job\JobQuestions(new \OpenCCK\Infrastructure\Re
 $scheduler->useQuestions($jobQuestions);
 $jobManage->useQuestions($jobQuestions);
 $tools->register(new \OpenCCK\App\Agent\Tool\Projects\JobQuestionTool($jobQuestions, $jobRepository, $conversations, $sandbox, $browserTool));
+// spec: brief/scheduler.md#завершение-задания-из-запуска — a run ends its own job, the person is told
+$tools->register(new \OpenCCK\App\Agent\Tool\Projects\JobFinishTool($scheduler, $conversations));
 // spec: brief/internet.md#вкладки-браузера — the tabs a question handed go to the conversation of its place and back
 if ($browserTool !== null && $browserClient !== null) {
     $browserTool->useHanded(static fn(Member $member, string $chat, string $thread): array => $jobQuestions->handed($member, $chat, $thread));

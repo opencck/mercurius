@@ -52,9 +52,10 @@ final class SubagentRunner {
     /**
      * Tools a subagent never gets: no further delegation, no changes to roles and rights; no memory, history or
      * experience — a subagent has no audience of its own, and what it learns goes back in its report; no question to a
-     * person — there is nobody in its chat (spec: brief/agent-loop.md#вопрос-с-вариантами).
+     * person — there is nobody in its chat (spec: brief/agent-loop.md#вопрос-с-вариантами); no jobs — a subagent of a job
+     * run would change those its parent only reads (spec: brief/scheduler.md#список-заданий-в-запуске).
      */
-    public const FORBIDDEN = ['delegate_task', 'set_model_role', 'set_member_policy', 'ask_choice'];
+    public const FORBIDDEN = ['delegate_task', 'set_model_role', 'set_member_policy', 'ask_choice', 'job_create', 'job_manage', 'job_finish'];
 
     /**
      * Memory a subagent gets only when the orchestrator gives it (`memory`): searching the member's memory and

@@ -78,6 +78,16 @@ final class PostgresJobRepositoryTest extends AsyncTestCase {
         self::assertNull($this->jobs->find($job->id)?->hookSecret);
     }
 
+    /** spec: brief/scheduler.md#задание-по-сообщению — it has no next run by the clock, and still runs again */
+    public function testAJobByMessageStaysActiveAfterItsRun(): void {
+        $job = $this->jobs->create($this->memberId, 'telegram', '-100', 'Ответы', 'Ответь', Schedule::MESSAGE, null);
+
+        self::assertTrue($this->jobs->claimEvent($job->id));
+        $this->jobs->finish($job->id, 'ответил', null);
+
+        self::assertSame(Job::ACTIVE, $this->jobs->find($job->id)?->status);
+    }
+
     public function testAJobKeepsItsOriginAndTheTrustOfTheAgentOwner(): void {
         $job = $this->jobs->create($this->memberId, 'telegram', '42', 'Цена', 'Сообщи цену', 'every:60', new DateTimeImmutable(), 'http_request');
         self::assertSame('http_request', $job->origin);

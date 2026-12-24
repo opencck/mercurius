@@ -168,7 +168,7 @@ $skillLibrary->useMachines($machineSkillList, $machineSkills, static fn(\OpenCCK
 )));
 
 // spec: brief/agent-loop.md#редкие-инструменты--за-мостом — a run with a machine on the line has its tools in sight, a run of
-//       a job the question to a person
+//       a job the question to a person and the end of the job
 $loop->useToolSearch($toolSearch, static function (\OpenCCK\Domain\Agent\Run $run, \OpenCCK\Domain\Agent\MemberPolicy $policy) use ($machineRepository, $machineHub, $conversations): array {
     $inSight = [];
     if ($machineHub->onlineMachineIds() !== []) {
@@ -181,6 +181,7 @@ $loop->useToolSearch($toolSearch, static function (\OpenCCK\Domain\Agent\Run $ru
     }
     if ($conversations->meta($run->conversationId)?->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER) {
         $inSight[] = 'job_question';
+        $inSight[] = 'job_finish';
     }
     return $inSight;
 });

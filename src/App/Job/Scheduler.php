@@ -56,7 +56,10 @@ use function Mercurius\I18n\t;
  *      scheduler; here missed runs during a downtime catch up once and a job run has no irreversible steps
  */
 final class Scheduler implements ChatlessRuns {
-    public const JOB_TOOLS = ['job_create', 'job_manage'];
+    /** A run sets up no other job; job_manage is there to read the list, job_finish to end the run's own job. */
+    public const JOB_TOOLS = ['job_create', 'job_finish'];
+    /** spec: brief/scheduler.md#завершение-задания-из-запуска */
+    private const FINISH = 'job_finish';
     /** spec: brief/scheduler.md#разрешения-задания — nobody answers a card in a job run: no tool is asked for there */
     private const NOT_ASKED = ['request_tool'];
     /**
@@ -256,6 +259,29 @@ final class Scheduler implements ChatlessRuns {
     }
 
     /** A run of a job: its conversation is on the channel "job". */
+    /** The job whose run speaks in a conversation; null — the conversation is not a run of a job. */
+    public static function jobOf(\OpenCCK\Domain\Agent\ConversationMeta $meta): ?int {
+        return $meta->messenger === self::MESSENGER && preg_match('~^job-(\d+)-\d+$~', $meta->chatId, $m) === 1 ? (int) $m[1] : null;
+    }
+
+    /** @var array<int, string> jobs that end after their current run, and why */
+    private array $finishing = [];
+
+    /**
+     * The current run of the job asked to end it: the job is over once the run has reported. Kept in memory — a restart
+     * in between leaves the job going, never ends it without a word.
+     *
+     * spec: brief/scheduler.md#завершение-задания-из-запуска
+     */
+    public function finishAfterRun(int $jobId, string $reason): void {
+        $this->finishing[$jobId] = SecretMasker::mask($reason);
+    }
+
+    /** Whether a run may end its job: a one-off ends by itself, the agent's own jobs are settings of its owner. */
+    private static function mayFinish(Job $job): bool {
+        return !str_starts_with($job->schedule, 'once:') && !in_array($job->title, [Initiative::TITLE, 'self-review'], true);
+    }
+
     public function owns(Run $run): bool {
         return $this->conversations->meta($run->conversationId)?->messenger === self::MESSENGER;
     }
@@ -295,12 +321,18 @@ final class Scheduler implements ChatlessRuns {
                 $failed = true;
             }
             $this->report($job, $number, $text, $job->byEvent() || $job->byMessage(), $started, $failed);
+            // a job that ended itself loses its grants, as after an ordinary run
+            $ended = $this->jobs->find($job->id);
+            if ($ended !== null && $ended->status === Job::DONE && $this->needs !== null) {
+                ($this->needs)($ended);
+            }
         });
     }
 
     private function run(Job $job, ?string $event = null, string $source = 'webhook'): void {
         $number = $job->runs + 1;
         $started = ($this->now)();
+        unset($this->finishing[$job->id]);
         // spec: brief/scheduler.md#вопрос-задания — while a person has not answered, the job does not run
         if ($this->questions?->waits($job->id) !== null) {
             $this->logger->info('Job run skipped: its question waits for an answer', ['job' => $job->id]);
@@ -492,9 +524,17 @@ final class Scheduler implements ChatlessRuns {
      * @param bool $failed the run, its check or its page failed: the text says how
      */
     private function report(Job $job, int $number, ?string $text, bool $byEvent, ?DateTimeImmutable $started = null, bool $failed = false): void {
+        // spec: brief/scheduler.md#завершение-задания-из-запуска — the end is always told, silence does not hide it
+        $ending = $text === null ? null : ($this->finishing[$job->id] ?? null);
+        if ($text !== null && $ending !== null) {
+            unset($this->finishing[$job->id]);
+            $said = \OpenCCK\App\Agent\Silence::autonomous($text) ? '' : mb_substr($text, 0, self::REPORT_MAX) . "\n\n";
+            $text = $said . sprintf(t('job.finish.note'), $ending, $job->id);
+        }
         $this->logRun($job, $number, $started ?? ($this->now)(), match (true) {
             $failed => JobRun::FAILED,
             $text === null => JobRun::APPROVAL,
+            $ending !== null => JobRun::DONE,
             \OpenCCK\App\Agent\Silence::autonomous($text) => JobRun::SILENT,
             default => JobRun::DONE,
         }, $text ?? '');
@@ -505,12 +545,12 @@ final class Scheduler implements ChatlessRuns {
             return;
         }
         // spec: brief/scheduler.md#молчание-задания — the marker at the start, at the end or alone on a line
-        if (\OpenCCK\App\Agent\Silence::autonomous($text)) {
+        if ($ending === null && \OpenCCK\App\Agent\Silence::autonomous($text)) {
             // ref: references/hermes-agent/cron/scheduler.py@e96221fa:L543-L575 — [SILENT] is not delivered
             $this->jobs->finish($job->id, mb_substr($text, 0, 2000), null);
             return;
         }
-        $report = sprintf(t('job.job_scheduler.report'), $byEvent ? '⚡' : '⏰', $job->id, $job->title, $byEvent ? t('job.job_scheduler.sobytie') : t('job.job_scheduler.zapusk'), $number, mb_substr($text, 0, self::REPORT_MAX));
+        $report = sprintf(t('job.job_scheduler.report'), $byEvent ? '⚡' : '⏰', $job->id, $job->title, $byEvent ? t('job.job_scheduler.sobytie') : t('job.job_scheduler.zapusk'), $number, $ending === null ? mb_substr($text, 0, self::REPORT_MAX) : $text);
         // spec: brief/scheduler.md#инициатива-агента — quiet hours and the daily cap of initiative messages
         // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job at an hour the owner named reports then,
         // quiet hours or not: the owner asked for it at that time
@@ -519,6 +559,10 @@ final class Scheduler implements ChatlessRuns {
         $quiet = !$asked && $this->quietFor(($this->now)(), $job) && !$this->namedQuietHour($job);
         $held = $quiet || ($this->budget !== null && !$this->budget->take());
         $this->jobs->finish($job->id, mb_substr($text, 0, 2000), $held ? $report : null);
+        if ($ending !== null) {
+            $this->questions?->withdraw($job->id);
+            $this->jobs->setStatus($job->id, Job::DONE);
+        }
         if ($held) {
             return;
         }
@@ -653,6 +697,9 @@ final class Scheduler implements ChatlessRuns {
         // spec: brief/self-improvement.md#самоулучшение — the self-review has its white list and no connections
         $basePolicy = $job->title === 'self-review' ? $basePolicy->withMcpContext(null) : $basePolicy->withMcpContext($project !== null ? \OpenCCK\Domain\Agent\WorkContext::project($project->id) : \OpenCCK\Domain\Agent\WorkContext::member($member->id), open: true, holder: $project === null ? null : $this->holders?->forProject($project));
         $tools = array_values(array_diff($this->registry->names($basePolicy), self::JOB_TOOLS, self::NOT_ASKED));
+        if (self::mayFinish($job) && $this->registry->get(self::FINISH) !== null) {
+            $tools[] = self::FINISH;
+        }
         if ($job->title === 'self-review') {
             $tools = array_values(array_intersect($tools, self::SELF_REVIEW_TOOLS));
         }
@@ -711,7 +758,7 @@ final class Scheduler implements ChatlessRuns {
                 'message' => 'job.message.said',
                 default => 'job.job_scheduler.watch_changed',
             }) . UntrustedWrapper::wrap($source, $event),
-        ) . $others . "\n\n" . t('job.job_scheduler.lacking'));
+        ) . $others . "\n\n" . t('job.job_scheduler.lacking') . (in_array(self::FINISH, $policy->tools ?? [], true) ? ' ' . t('job.finish.hint') : ''));
         return $this->complete($job, $number, $this->loop->run($run, $policy, $member, new SilentObserver(), new NullCancellation()));
     }
 
