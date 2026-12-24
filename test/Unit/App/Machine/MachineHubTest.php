@@ -12,6 +12,7 @@ use Mercurius\Device\LinkParams;
 use Mercurius\Device\Session;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\Test\Support\MemoryDeviceTransport;
+use Revolt\EventLoop;
 
 use function Amp\async;
 use function Amp\delay;
@@ -20,10 +21,18 @@ use function Amp\delay;
 final class MachineHubTest extends AsyncTestCase {
     private float $now = 1000.0;
     private MachineHub $hub;
+    private string $held = '';
 
     protected function setUp(): void {
         parent::setUp();
         $this->hub = new MachineHub(fn(): float => $this->now);
+        // the timer of a wait does not hold the event loop: the server has its sockets, a test needs something of its own
+        $this->held = EventLoop::repeat(1.0, static fn() => null);
+    }
+
+    protected function tearDown(): void {
+        EventLoop::cancel($this->held);
+        parent::tearDown();
     }
 
     private static function session(): Session {
