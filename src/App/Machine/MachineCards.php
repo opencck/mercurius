@@ -161,8 +161,27 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
      *
      * spec: brief/connections.md#наблюдаемость-машин
      */
-    public static function line(Machine $m, bool $online): string {
-        return sprintf(t('machine.line'), $m->id, $m->name, self::about($m), t('machine.status.' . $m->status), $online ? t('machine.online') : t('machine.offline'));
+    public static function line(Machine $m, bool $online, int $losses = 0): string {
+        return sprintf(t('machine.line'), $m->id, $m->name, self::about($m), t('machine.status.' . $m->status), $online ? t('machine.online') : t('machine.offline')) . self::shaky($losses);
+    }
+
+    /**
+     * With which rights the client works there, for the lines and the cards; empty — a client that does not say it.
+     *
+     * spec: brief/connections.md#права-администратора-на-машине
+     */
+    public static function rights(Machine $m): string {
+        return match (true) {
+            $m->type !== Machine::TYPE_MACHINE => '',
+            $m->admin() => t('machine.rights.admin'),
+            in_array('resume', $m->capabilities, true) => t('machine.rights.user'),
+            default => '',
+        };
+    }
+
+    /** That the link of a machine is often lost: three times in ten minutes or more. */
+    public static function shaky(int $losses): string {
+        return $losses < 3 ? '' : sprintf(t('machine.shaky'), $losses);
     }
 
     private static function about(Machine $m): string {
@@ -172,7 +191,7 @@ final class MachineCards implements CallbackHandler, TakesOwnPresses {
         }
         $about = sprintf('%s/%s, %s@%s', $m->info['os'], $m->info['arch'], $m->info['user'], $m->info['host']);
         // a desktop client shares the list and the revoke of machines, but it is not one the tools work on
-        return $m->type === Machine::TYPE_CHAT ? t('machine.desktop') . ', ' . $about : $about;
+        return $m->type === Machine::TYPE_CHAT ? t('machine.desktop') . ', ' . $about : $about . self::rights($m);
     }
 
     /**

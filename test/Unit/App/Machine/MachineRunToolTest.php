@@ -45,6 +45,8 @@ final class MachineRunToolTest extends AsyncTestCase {
     private Member $roman;
     /** @var list<array{string, mixed}> what the machine was asked */
     private array $asked = [];
+    /** the machine whose link is cut */
+    private int $far = 0;
     /** @var \Closure(mixed): mixed */
     private \Closure $answer;
 
@@ -113,6 +115,144 @@ final class MachineRunToolTest extends AsyncTestCase {
         self::assertSame('exec', $this->asked[0][0]);
         self::assertIsArray($this->asked[0][1]);
         self::assertSame(['cmd', 'dir C:\Work'], [$this->asked[0][1]['shell'], $this->asked[0][1]['command']]);
+    }
+
+    /**
+     * A machine whose link is cut in the middle of a command and that comes back at once.
+     *
+     * @param \Closure(string, array<array-key, mixed>, int): mixed $serve the method, its params, the number of the link
+     */
+    private function dropping(\Closure $serve, int $links = 2, float $away = 0.01): void {
+        $m = $this->machines->add($this->agentOwner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $this->machines->seen($m->id, 'v0.9.0', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], ['exec:cmd', 'resume']);
+        $this->far = $m->id;
+        $link = function (int $n) use (&$link, $m, $serve, $links, $away): void {
+            [$server, $device] = MemoryDeviceTransport::pair();
+            $session = new Session($server, new LinkParams(), static fn() => null);
+            $machine = new Session($device, new LinkParams(), function (string $method, mixed $params) use ($serve, $n): mixed {
+                self::assertIsArray($params);
+                $this->asked[] = [$method, $params];
+                return $serve($method, $params, $n);
+            });
+            async(function () use ($session, $n, $links, $link, $m, $away): void {
+                try {
+                    $session->run();
+                } catch (\Throwable) {
+                }
+                $this->hub->detach($m->id, $session);
+                if ($n < $links) {
+                    \Amp\delay($away);
+                    /** @var \Closure(int): void $link */
+                    $link($n + 1);
+                }
+            })->ignore();
+            async($machine->run(...))->ignore();
+            $this->hub->attach($m->id, $session);
+        };
+        $link(1);
+    }
+
+    private function cut(): never {
+        $this->hub->session($this->far)?->close();
+        \Amp\delay(5);
+        throw new \LogicException('the link was cut');
+    }
+
+    private const DONE = ['exit' => 0, 'stdout' => 'made', 'stderr' => '', 'cut' => false, 'timedOut' => false, 'ms' => 7];
+
+    /** spec: brief/connections.md#работа-при-обрывах-связи — the result is taken, the command does not run twice */
+    public function testTheResultOfACommandIsTakenAfterALostLink(): void {
+        $this->dropping(function (string $method): mixed {
+            return $method === 'exec' ? $this->cut() : self::DONE;
+        });
+        $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'mkdir x']);
+        self::assertIsArray($args);
+
+        $result = $this->call($args);
+
+        self::assertFalse($result->isError, $result->content);
+        self::assertStringContainsString('made', $result->content);
+        self::assertSame(['exec', 'exec.result'], array_column($this->asked, 0));
+        $keys = array_map(static fn(array $a): mixed => is_array($a[1]) ? $a[1]['key'] ?? null : null, $this->asked);
+        self::assertIsString($keys[0]);
+        self::assertSame($keys[0], $keys[1]);
+        self::assertSame(['start', 'done'], array_column($this->audit->records, 'event'));
+    }
+
+    /**
+     * @return iterable<string, array{string, int, list<string>, bool}>
+     */
+    public static function unknown(): iterable {
+        yield 'a change, the client started after it: unknown, not repeated' => ['mkdir x', 0, ['exec', 'exec.result'], true];
+        yield 'a change the same client never got: sent again' => ['mkdir x', 60000, ['exec', 'exec.result', 'exec'], false];
+        yield 'a read is sent again anyway' => ['dir C:\Work', 0, ['exec', 'exec.result', 'exec'], false];
+    }
+
+    /**
+     * @dataProvider unknown
+     * @param list<string> $asked
+     */
+    public function testACommandTheMachineNeverHadIsRepeatedOnlyWhenSafe(string $command, int $up, array $asked, bool $error): void {
+        $this->dropping(function (string $method, array $params, int $link) use ($up): mixed {
+            if ($method === 'exec.result') {
+                return ['known' => false, 'up_ms' => $up];
+            }
+            return $link === 1 ? $this->cut() : self::DONE;
+        });
+        $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => $command]);
+        self::assertIsArray($args);
+
+        $result = $this->call($args);
+
+        self::assertSame($error, $result->isError, $result->content);
+        self::assertSame($asked, array_column($this->asked, 0));
+    }
+
+    public function testAMachineRevokedMeanwhileIsAskedNothing(): void {
+        $this->dropping(function (string $method): mixed {
+            if ($method === 'exec') {
+                $this->machines->setStatus($this->far, Machine::REVOKED);
+                $this->cut();
+            }
+            return self::DONE;
+        });
+        $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir C:\Work']);
+        self::assertIsArray($args);
+
+        self::assertTrue($this->call($args)->isError);
+        self::assertSame(['exec'], array_column($this->asked, 0));
+    }
+
+    /** stopped while the link is lost: the command is ended when the machine is back */
+    public function testAStopDuringALossReachesTheMachine(): void {
+        $this->dropping(function (string $method): mixed {
+            return $method === 'exec' ? $this->cut() : ['known' => true];
+        }, away: 0.2);
+        $args = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'mkdir x']);
+        self::assertIsArray($args);
+        $stop = new \Amp\DeferredCancellation();
+        $run = async(fn() => $this->tool->execute($args, new ToolContext(1, 1, $this->agentOwner, $stop->getCancellation(), $this->policy('member:' . $this->agentOwner->id))));
+        \Amp\delay(0.05);
+        $stop->cancel();
+        try {
+            $run->await();
+            self::fail('a stopped run ends with the cancel');
+        } catch (\Amp\CancelledException) {
+        }
+        \Amp\delay(0.4);
+        self::assertContains('exec.cancel', array_column($this->asked, 0));
+    }
+
+    /** spec: brief/connections.md#права-администратора-на-машине — a change says the rights it gets */
+    public function testTheCardOfAChangeNamesTheRightsOfAnAdministrator(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->machines->seen($m->id, 'v0.9.0', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], ['exec:cmd', 'resume', 'admin']);
+        $change = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'mkdir x', 'machine_admin' => false]);
+        $read = $this->prepare(['machine' => 'desk', 'shell' => 'cmd', 'command' => 'dir C:\Work']);
+        self::assertIsArray($change);
+        self::assertIsArray($read);
+        self::assertStringContainsString('администратора', $this->tool->describe($change), 'the word of the model about them is not taken');
+        self::assertStringNotContainsString('администратора', $this->tool->describe($read));
     }
 
     /** spec: brief/client-app.md#подробности-шага — only a client that can is asked, and only for a command that may change something */

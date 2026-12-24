@@ -68,7 +68,7 @@ final class MachineAudioTool implements Tool, GrantKeyed, PreparesCall, DecidedB
     }
 
     public function available(): bool {
-        return $this->hub->onlineMachineIds() !== [];
+        return $this->hub->reachableMachineIds() !== [];
     }
 
     public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
@@ -84,7 +84,7 @@ final class MachineAudioTool implements Tool, GrantKeyed, PreparesCall, DecidedB
         if (!str_starts_with($context, 'member:') && $context !== \OpenCCK\Domain\Agent\WorkContext::GLOBAL) {
             return t('tool.machine_audio.private_only');
         }
-        $fixed = $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
+        $fixed = $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy, $cancellation);
         if (is_string($fixed)) {
             return $fixed;
         }

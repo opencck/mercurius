@@ -10,6 +10,8 @@ final class MachineFailure extends \RuntimeException {
         string $message,
         /** the machine said no by its local policy: a refusal with a reason, not a fault */
         public readonly bool $refused = false,
+        /** the link was lost on the way: the same may be asked again when the machine is back */
+        public readonly bool $lost = false,
     ) {
         parent::__construct($message);
     }

@@ -138,6 +138,9 @@ final class DeviceEndpoint {
             try {
                 $transport->sendText(Handshake::ready((string) $fresh->id, $fresh->name, $fresh->status, $this->release?->forTarget($hello->info['os'], $hello->info['arch'])));
                 $this->machines->seen($fresh->id, $hello->client, $hello->info, $hello->capabilities, $hello->dir, $hello->projects);
+                // the news names what the machine said of itself just now
+                $fresh = $this->machines->byId($fresh->id) ?? $fresh;
+                $this->hub->ready($fresh->id);
                 $this->logger->info('Machine connected', ['machine' => $fresh->id, 'status' => $fresh->status, 'fingerprint' => $hello->fingerprint, 'new' => $new]);
                 if ($new) {
                     ($this->onEnrolled)($fresh);
@@ -171,7 +174,7 @@ final class DeviceEndpoint {
             return false;
         }
         // two that came at once: the place goes to the first
-        return $this->hub->attach($machine->id, $session, $machine->type === Machine::TYPE_CHAT);
+        return $this->hub->attach($machine->id, $session, $machine->type === Machine::TYPE_CHAT, false);
     }
 
     /**

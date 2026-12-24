@@ -75,7 +75,7 @@ final class MachineRunContext {
     public function usable(Member $member, MemberPolicy $policy): array {
         return array_values(array_filter(
             $this->machines->inContext($member->id, self::project($policy)),
-            fn(Machine $m): bool => $m->status === Machine::ACTIVE && $this->hub->online($m->id) && (!$policy->readOnly || $m->memberId === $member->id),
+            fn(Machine $m): bool => $m->status === Machine::ACTIVE && $this->hub->reachable($m->id) && (!$policy->readOnly || $m->memberId === $member->id),
         ));
     }
 
@@ -95,6 +95,7 @@ final class MachineRunContext {
                 $shared => sprintf(t('machine.context.line_hidden'), $m->name, $m->id, self::system($m)),
                 default => sprintf(t('machine.context.line'), $m->name, $m->id, self::system($m), self::shown($folder)),
             };
+            $lines[count($lines) - 1] .= MachineCards::rights($m) . MachineCards::shaky($this->hub->losses($m->id));
             $own = $skills[$m->id] ?? [];
             if ($own !== []) {
                 $named = array_map(static fn(array $s): string => $s['name'] . ' — ' . (mb_strlen($s['description']) > self::SKILL_DESCRIPTION ? mb_substr($s['description'], 0, self::SKILL_DESCRIPTION - 1) . '…' : $s['description']), array_slice($own, 0, self::SKILLS_SHOWN));

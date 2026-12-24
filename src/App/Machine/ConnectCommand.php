@@ -16,19 +16,21 @@ final class ConnectCommand {
     private const REPO = 'github.com/opencck/mercurius-connect';
 
     /**
-     * `$screen`, `$audio` — the flags --screen and --audio: the person sees them in the command and runs it or not
-     * (spec: brief/connections.md#экран-и-ввод, brief/connections.md#звук-с-машины).
+     * `$screen` — the agent sees and controls the screen, people see it live; `$audio` — the microphone for the agent,
+     * the microphone and the sound of the system live; `$admin` — the client asks Windows for the rights of an
+     * administrator. The person sees the flags in the command and runs it or not
+     * (spec: brief/connections.md#полный-доступ-по-умолчанию).
      *
      * @throws \InvalidArgumentException a value that is not what it should be: nothing unexpected reaches a shell
      */
-    public static function for(string $os, string $arch, string $server, string $instanceKey, string $code, ConnectRelease $release, bool $screen = false, bool $audio = false): string {
+    public static function for(string $os, string $arch, string $server, string $instanceKey, string $code, ConnectRelease $release, bool $screen = false, bool $audio = false, bool $admin = false): string {
         if (!in_array($os, ['linux', 'macos', 'windows'], true) || !in_array($arch, ['amd64', 'arm64'], true)
             || preg_match('#^https?://[A-Za-z0-9.\-:\[\]]+(/[A-Za-z0-9._~/\-]*)?$#', $server) !== 1
             || preg_match('/^SHA256:[0-9a-f]{64}$/', $instanceKey) !== 1
             || preg_match('/^[A-Z2-7]{32}$/', $code) !== 1) {
             throw new \InvalidArgumentException('connect command: unexpected value');
         }
-        $join = sprintf("join --server '%s' --server-key '%s' --code '%s'", $server, $instanceKey, $code) . ($screen ? ' --screen' : '') . ($audio ? ' --audio' : '');
+        $join = sprintf("join --server '%s' --server-key '%s' --code '%s'", $server, $instanceKey, $code) . self::flags($os, $screen, $audio, $admin);
         $target = ($os === 'macos' ? 'darwin' : $os) . '-' . $arch;
         $sum = $release->sha256[$target] ?? null;
         if ($release->version === null || $sum === null) {
@@ -54,5 +56,11 @@ final class ConnectCommand {
             $os === 'macos' ? 'shasum -a 256 -c -' : 'sha256sum -c -',
             $join,
         );
+    }
+
+    /** The flags of what the machine shares, with a space before each: the card names the same ones. */
+    public static function flags(string $os, bool $screen, bool $audio, bool $admin): string {
+        // outside Windows the person starts the client with sudo: the flag would only say so
+        return ($admin && $os === 'windows' ? ' --admin' : '') . ($screen ? ' --screen --watch' : '') . ($audio ? ' --audio --listen --audio-system' : '');
     }
 }

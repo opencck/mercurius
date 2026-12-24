@@ -36,7 +36,7 @@ final class MachineAudio {
      * @throws \Amp\CancelledException
      */
     public function record(Machine $machine, int $seconds, Cancellation $cancellation): string {
-        $session = $this->hub->session($machine->id) ?? throw new MachineFailure(sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
+        $session = $this->hub->await($machine->id, MachineConsole::COME_BACK, $cancellation) ?? throw new MachineFailure(sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
         try {
             $stream = $this->hub->openStream($session);
         } catch (Throwable) {

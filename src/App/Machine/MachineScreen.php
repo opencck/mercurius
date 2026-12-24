@@ -31,7 +31,24 @@ final class MachineScreen {
      * @throws MachineFailure
      */
     public function shot(Machine $machine, int $maxSide, ?array $zoom, Cancellation $cancellation, int $display = 0): array {
-        $session = $this->hub->session($machine->id) ?? throw new MachineFailure(sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
+        try {
+            return $this->shotOnce($machine, $maxSide, $zoom, $cancellation, $display);
+        } catch (MachineFailure $e) {
+            // looking changes nothing: once more when the machine is back
+            if (!$e->lost || $this->hub->await($machine->id, MachineConsole::COME_BACK, $cancellation) === null) {
+                throw $e;
+            }
+            return $this->shotOnce($machine, $maxSide, $zoom, $cancellation, $display);
+        }
+    }
+
+    /**
+     * @param array{space: array{w: int, h: int, region?: list<int>}, box: list<int>}|null $zoom
+     * @return array{png: string, width: int, height: int, space: array{w: int, h: int, region: list<int>}}
+     * @throws MachineFailure
+     */
+    private function shotOnce(Machine $machine, int $maxSide, ?array $zoom, Cancellation $cancellation, int $display): array {
+        $session = $this->hub->await($machine->id, MachineConsole::COME_BACK, $cancellation) ?? throw new MachineFailure(sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
         try {
             $stream = $this->hub->openStream($session);
         } catch (Throwable) {
@@ -44,7 +61,7 @@ final class MachineScreen {
             $stream->reset('refused');
             throw new MachineFailure(sprintf(t('machine.console.refused'), mb_substr($e->getMessage(), 0, 300)), true);
         } catch (SessionClosed) {
-            throw new MachineFailure(sprintf(t('machine.console.dropped'), $machine->name));
+            throw new MachineFailure(sprintf(t('machine.console.dropped'), $machine->name), lost: true);
         }
         $meta = self::meta($answer);
         // a shot is no bigger than its pixels allow: what a machine claims beyond that is not taken into memory
@@ -66,7 +83,7 @@ final class MachineScreen {
             $stream->closeWrite();
         } catch (Throwable $e) {
             $stream->reset('failed');
-            throw $e instanceof MachineFailure ? $e : new MachineFailure(t('machine.files.broken'));
+            throw $e instanceof MachineFailure ? $e : new MachineFailure(t('machine.files.broken'), lost: $session->isClosed());
         }
         if (strlen($png) !== $meta['size'] || hash('sha256', $png) !== $meta['sha256'] || self::pngSize($png) !== [$meta['width'], $meta['height']]) {
             throw new MachineFailure(t('machine.files.broken'));
@@ -79,7 +96,7 @@ final class MachineScreen {
      * @throws MachineFailure
      */
     public function act(Machine $machine, array $params, Cancellation $cancellation): void {
-        $session = $this->hub->session($machine->id) ?? throw new MachineFailure(sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
+        $session = $this->hub->await($machine->id, MachineConsole::COME_BACK, $cancellation) ?? throw new MachineFailure(sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
         try {
             $session->request('screen.act', $params, self::ANSWER_TIMEOUT, $cancellation);
         } catch (RpcError $e) {

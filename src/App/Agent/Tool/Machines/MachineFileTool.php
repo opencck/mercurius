@@ -88,7 +88,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
     }
 
     public function available(): bool {
-        return $this->hub->onlineMachineIds() !== [];
+        return $this->hub->reachableMachineIds() !== [];
     }
 
     /**
@@ -111,7 +111,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
             }
             $args['sandbox_path'] = $place ?? 'machines/' . self::baseName(Args::string($args, 'path') ?? '');
         }
-        $fixed = $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
+        $fixed = $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy, $cancellation);
         return is_string($fixed) ? $fixed : MachineTarget::anchor($fixed, 'path', false);
     }
 

@@ -103,7 +103,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
     }
 
     public function available(): bool {
-        return $this->hub->onlineMachineIds() !== [];
+        return $this->hub->reachableMachineIds() !== [];
     }
 
     public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
@@ -126,7 +126,7 @@ final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, Decided
         if ($action === 'type' && self::blockedText(Args::string($args, 'text') ?? '')) {
             return t('tool.machine_screen.blocked_text');
         }
-        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
+        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy, $cancellation);
     }
 
     public function danger(array $args): DangerClass {

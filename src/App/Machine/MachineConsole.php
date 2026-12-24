@@ -6,7 +6,9 @@ namespace OpenCCK\App\Machine;
 
 use Amp\Cancellation;
 use Amp\CancelledException;
+use Amp\NullCancellation;
 use Mercurius\Device\RpcError;
+use Mercurius\Device\Session;
 use Mercurius\Device\SessionClosed;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\CommandPolicy\CommandClass;
@@ -22,6 +24,7 @@ use Throwable;
 
 use OpenCCK\App\Agent\Step\FileChange;
 
+use function Amp\async;
 use function Mercurius\I18n\t;
 
 /**
@@ -45,6 +48,9 @@ final class MachineConsole {
     private const REFUSED = -32010;
     private const BUSY = -32011;
     private const NO_SHELL = -32012;
+    /** seconds a call waits for a machine lost a moment ago before the command, and for its return after a loss */
+    public const COME_BACK = 15;
+    public const RETURN_WAIT = 120;
 
     public function __construct(
         private readonly MachineRepository $machines,
@@ -120,7 +126,7 @@ final class MachineConsole {
             $this->journal(['event' => 'refused', 'error' => $class->reason] + $record);
             return [false, sprintf(t('server.server_console.eta_komanda_zapreschena_vsegda'), $class->reason)];
         }
-        $session = $this->hub->session($machine->id);
+        $session = $this->hub->await($machine->id, self::COME_BACK, $cancellation);
         $fresh = $this->machines->byId($machine->id);
         if ($session === null || $fresh === null || $fresh->type !== Machine::TYPE_MACHINE || $fresh->status !== Machine::ACTIVE) {
             return [false, sprintf(t('machine.console.not_online'), $machine->name, $machine->id)];
@@ -147,9 +153,13 @@ final class MachineConsole {
         if (!$class->isRead() && $request['cwd'] !== null && in_array('changes', $fresh->capabilities, true)) {
             $params['changes'] = true;
         }
+        // a client that keeps the results gets a key: the command outlives a lost link
+        $key = in_array('resume', $fresh->capabilities, true) ? bin2hex(random_bytes(16)) : null;
         try {
             /** @var mixed $answer */
-            $answer = $session->request('exec', $params, (float) ($timeout + 15), $cancellation);
+            $answer = $key === null
+                ? $session->request('exec', $params, (float) ($timeout + 15), $cancellation)
+                : $this->resumed($session, $machine->id, ['key' => $key] + $params, $key, $timeout, $class->isRead(), $cancellation);
         } catch (RpcError $e) {
             $reason = mb_substr(SecretMasker::mask($e->getMessage()), 0, 300);
             $this->journal(['event' => $e->getCode() === self::REFUSED ? 'refused' : 'failed', 'error' => $reason] + $record);
@@ -163,6 +173,9 @@ final class MachineConsole {
             $this->journal(['event' => 'failed', 'error' => 'connection lost'] + $record);
             return [false, sprintf(t('machine.console.dropped'), $machine->name)];
         } catch (CancelledException $e) {
+            if ($key !== null) {
+                $this->stop($machine->id, $key);
+            }
             $this->journal(['event' => 'failed', 'error' => 'cancelled'] + $record);
             throw $e;
         }
@@ -175,6 +188,79 @@ final class MachineConsole {
         $changed = self::changed($answer);
         $report = $this->report($result, $timeout, $journalled);
         return $changed === [] ? [true, $report] : [true, $report, $changed];
+    }
+
+    /**
+     * The answer of a command with a key, whatever happens to the link on the way: after a loss the machine is waited
+     * for and the result is taken by the key. A command the machine never had is sent again when it is a read, or when
+     * the client runs longer than since the first sending — the same program would know the key, so nothing ran. Else
+     * whether it ran is unknown, and it is not repeated.
+     *
+     * spec: brief/connections.md#работа-при-обрывах-связи
+     *
+     * @param array<string, mixed> $params of exec, with the key
+     * @throws SessionClosed the machine did not come back, or nobody knows whether the command ran
+     * @throws RpcError
+     * @throws CancelledException
+     */
+    private function resumed(Session $session, int $machineId, array $params, string $key, int $timeout, bool $read, Cancellation $cancellation): mixed {
+        $clock = static fn(): float => (float) hrtime(true) / 1e9;
+        $sent = $clock();
+        $until = $sent + (float) ($timeout + 15 + self::RETURN_WAIT);
+        $method = 'exec';
+        while (true) {
+            $left = max(1.0, $until - $clock());
+            /** @var mixed $answer */
+            $answer = null;
+            try {
+                /** @var mixed $answer */
+                $answer = $method === 'exec'
+                    ? $session->request('exec', $params, min($left, (float) ($timeout + 15)), $cancellation)
+                    : $session->request('exec.result', ['key' => $key], $left, $cancellation);
+            } catch (SessionClosed $e) {
+                $back = $this->hub->await($machineId, max(0.0, min((float) self::RETURN_WAIT, $until - $clock())), $cancellation);
+                // disconnected by a person meanwhile: nothing more is asked of it
+                if ($back === null || $clock() >= $until || $this->machines->byId($machineId)?->status !== Machine::ACTIVE) {
+                    throw $e;
+                }
+                $session = $back;
+                $method = 'exec.result';
+                continue;
+            }
+            if (!is_array($answer) || !array_key_exists('known', $answer)) {
+                return $answer;
+            }
+            /** @var mixed $up */
+            $up = $answer['up_ms'] ?? null;
+            $never = $answer['known'] === false && ($read || (is_int($up) && (float) $up / 1000.0 > $clock() - $sent));
+            if ($method === 'exec' || !$never) {
+                throw new SessionClosed('the outcome is unknown');
+            }
+            $method = 'exec';
+        }
+    }
+
+    /**
+     * Ends a cancelled command on the machine, also when the link is lost now: its $/cancel may not have arrived.
+     */
+    private function stop(int $machineId, string $key): void {
+        async(function () use ($machineId, $key): void {
+            for ($try = 0; $try < 3; $try++) {
+                $session = $this->hub->await($machineId, (float) self::RETURN_WAIT, new NullCancellation());
+                if ($session === null) {
+                    return;
+                }
+                try {
+                    $session->request('exec.cancel', ['key' => $key], 30.0);
+                    return;
+                } catch (SessionClosed) {
+                    continue;
+                } catch (Throwable $e) {
+                    $this->logger->warning('A cancelled command of a machine was not confirmed as ended', ['machine' => $machineId, 'error' => $e::class]);
+                    return;
+                }
+            }
+        })->ignore();
     }
 
     /**

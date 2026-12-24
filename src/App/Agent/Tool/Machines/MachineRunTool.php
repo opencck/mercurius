@@ -71,7 +71,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
 
     /** Offered while at least one machine is on the line; which one the run reaches is checked at the call. */
     public function available(): bool {
-        return $this->hub->onlineMachineIds() !== [];
+        return $this->hub->reachableMachineIds() !== [];
     }
 
     /**
@@ -82,7 +82,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
      * spec: brief/connections.md#рабочий-каталог-машины
      */
     public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
-        $fixed = (new MachineTarget($this->machines, $this->hub))->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
+        $fixed = (new MachineTarget($this->machines, $this->hub))->fix($args, Args::string($args, 'machine') ?? '', $member, $policy, $cancellation);
         return is_string($fixed) ? $fixed : MachineTarget::anchor($fixed, 'cwd', true);
     }
 
@@ -147,6 +147,9 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         $env = array_keys(self::env($args));
         $stdin = Args::string($args, 'stdin');
         $cwd = Args::string($args, 'cwd');
+        if (($args['machine_admin'] ?? false) === true && !$class->isRead()) {
+            $danger .= t('tool.machine_run.describe_admin') . "\n";
+        }
         return $danger . sprintf(
             t('tool.machine_run.describe'),
             Args::string($args, 'machine_name') ?? '',
@@ -175,7 +178,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
     }
 
     public function timeout(): int {
-        return MachineConsole::TIMEOUT_MAX + 60;
+        return MachineConsole::TIMEOUT_MAX + MachineConsole::RETURN_WAIT + 60;
     }
 
     public function execute(array $args, ToolContext $context): ToolResult {

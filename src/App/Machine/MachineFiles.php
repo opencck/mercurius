@@ -30,6 +30,9 @@ use function Mercurius\I18n\t;
  */
 final class MachineFiles {
     /** seconds for an answer: the machine sums a whole file before it answers, and files have no size limit */
+    /** a transfer over a link that is lost: so many times, waiting so many seconds for the machine */
+    private const TRIES = 3;
+    private const BACK_WAIT = 60.0;
     private const ANSWER_TIMEOUT = 3600.0;
     /** a list answers at once */
     private const LIST_TIMEOUT = 60.0;
@@ -47,7 +50,7 @@ final class MachineFiles {
      */
     public function list(Machine $machine, string $path, Cancellation $cancellation): array {
         /** @var mixed $answer */
-        $answer = $this->ask($this->session($machine), 'file.list', ['path' => $path], $cancellation, null, self::LIST_TIMEOUT);
+        $answer = $this->again($machine, $cancellation, fn(): mixed => $this->ask($this->session($machine, $cancellation), 'file.list', ['path' => $path], $cancellation, null, self::LIST_TIMEOUT));
         $entries = [];
         /** @var mixed $raw */
         $raw = is_array($answer) ? ($answer['entries'] ?? null) : null;
@@ -71,7 +74,15 @@ final class MachineFiles {
      * @throws MachineFailure
      */
     public function receive(Machine $machine, string $path, string $localFile, Cancellation $cancellation, ?\Closure $accept = null, bool $plain = false): array {
-        $session = $this->session($machine);
+        return $this->again($machine, $cancellation, fn(): array => $this->receiveOnce($machine, $path, $localFile, $cancellation, $accept, $plain));
+    }
+
+    /**
+     * @return array{size: int, sha256: string}
+     * @throws MachineFailure
+     */
+    private function receiveOnce(Machine $machine, string $path, string $localFile, Cancellation $cancellation, ?\Closure $accept, bool $plain): array {
+        $session = $this->session($machine, $cancellation);
         $stream = $this->open($session);
         /** @var mixed $answer */
         // spec: brief/skills-mcp.md#раскрытие-по-проводу — plain: no link on the way (a client older than `skills` does not get it)
@@ -110,8 +121,10 @@ final class MachineFiles {
             }
             // both ends closed: the session forgets the stream and its slot is free again
             $stream->closeWrite();
-        } catch (ResetError|SessionClosed) {
-            throw new MachineFailure(t('machine.files.broken'));
+        } catch (ResetError) {
+            throw new MachineFailure(t('machine.files.broken'), lost: $session->isClosed());
+        } catch (SessionClosed) {
+            throw new MachineFailure(t('machine.files.broken'), lost: true);
         } catch (Throwable $e) {
             // a cancel, a full disk, a broken transfer: the machine stops sending and frees its slot
             $stream->reset('failed');
@@ -140,11 +153,19 @@ final class MachineFiles {
             $reader->close();
         }
         $sum = hash_final($hash);
-        $session = $this->session($machine);
+        return $this->again($machine, $cancellation, fn(): int => $this->sendOnce($machine, $localFile, $size, $sum, $path, $overwrite, $cancellation, $dirs));
+    }
+
+    /** @throws MachineFailure */
+    private function sendOnce(Machine $machine, string $localFile, int $size, string $sum, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs): int {
+        $session = $this->session($machine, $cancellation);
         $stream = $this->open($session);
         // a client older than `skills` refuses a field it does not know: dirs goes only when asked
         $params = ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite] + ($dirs ? ['dirs' => true] : []);
         $this->ask($session, 'file.write', $params, $cancellation, $stream);
+        // once all the bytes went the machine may have put the file in its place: without overwrite the same again would
+        // be refused by the file just written
+        $whole = false;
         try {
             $file = openFile($localFile, 'r');
             try {
@@ -154,6 +175,7 @@ final class MachineFiles {
             } finally {
                 $file->close();
             }
+            $whole = true;
             $stream->closeWrite();
             $outcome = '';
             while (($chunk = $stream->read($cancellation)) !== null) {
@@ -165,7 +187,7 @@ final class MachineFiles {
         } catch (ResetError $e) {
             throw new MachineFailure(sprintf(t('machine.console.refused'), mb_substr($e->reason, 0, 64)), true);
         } catch (SessionClosed) {
-            throw new MachineFailure(sprintf(t('machine.console.dropped'), $machine->name));
+            throw new MachineFailure(sprintf(t('machine.console.dropped'), $machine->name), lost: $overwrite || !$whole);
         } catch (Throwable $e) {
             // the machine drops its temporary file and frees its slot
             $stream->reset('failed');
@@ -184,8 +206,31 @@ final class MachineFiles {
     }
 
     /** @throws MachineFailure */
-    private function session(Machine $machine): Session {
-        return $this->hub->session($machine->id) ?? throw new MachineFailure(sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
+    private function session(Machine $machine, Cancellation $cancellation): Session {
+        return $this->hub->await($machine->id, MachineConsole::COME_BACK, $cancellation) ?? throw new MachineFailure(sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
+    }
+
+    /**
+     * The same from the beginning when the link was lost on the way and the machine came back: a file lands whole or
+     * not at all, so nothing is done twice.
+     *
+     * spec: brief/connections.md#работа-при-обрывах-связи
+     *
+     * @template T
+     * @param \Closure(): T $transfer
+     * @return T
+     * @throws MachineFailure
+     */
+    private function again(Machine $machine, Cancellation $cancellation, \Closure $transfer): mixed {
+        for ($try = 1; ; $try++) {
+            try {
+                return $transfer();
+            } catch (MachineFailure $e) {
+                if (!$e->lost || $try >= self::TRIES || $this->hub->await($machine->id, self::BACK_WAIT, $cancellation) === null) {
+                    throw $e;
+                }
+            }
+        }
     }
 
     /** @throws MachineFailure */
@@ -212,7 +257,7 @@ final class MachineFiles {
             $refused = $e->getCode() === -32010;
             throw new MachineFailure(sprintf(t($refused ? 'machine.console.refused' : 'machine.console.failed'), mb_substr($e->getMessage(), 0, 300)), $refused);
         } catch (SessionClosed) {
-            throw new MachineFailure(t('machine.files.broken'));
+            throw new MachineFailure(t('machine.files.broken'), lost: true);
         } catch (CancelledException $e) {
             $stream?->reset('cancelled');
             throw $e;

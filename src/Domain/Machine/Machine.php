@@ -57,6 +57,11 @@ final class Machine {
         public readonly array $blockedProjects = [],
     ) {}
 
+    /** The client runs with the rights of an administrator (or as root), by its own word. */
+    public function admin(): bool {
+        return in_array('admin', $this->capabilities, true);
+    }
+
     /**
      * The folder commands and files without one start from: the project folder on the machine when the run is in a
      * project it has one for, else the machine working folder; null — the client named neither.

@@ -86,7 +86,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
     }
 
     public function available(): bool {
-        return $this->hub->onlineMachineIds() !== [];
+        return $this->hub->reachableMachineIds() !== [];
     }
 
     /** The machine, the context and the direction fixed before the card. */
@@ -108,7 +108,7 @@ final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByM
         $project = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
         $args['context'] = $project === null ? \OpenCCK\Domain\Agent\WorkContext::member($member->id) : \OpenCCK\Domain\Agent\WorkContext::project($project);
         $args['project'] = $project;
-        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy);
+        return $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy, $cancellation);
     }
 
     public function danger(array $args): DangerClass {

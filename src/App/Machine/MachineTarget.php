@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Machine;
 
+use Amp\Cancellation;
+use Amp\NullCancellation;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Machine\Machine;
@@ -28,7 +30,7 @@ final class MachineTarget {
      * @param array<string, mixed> $args the call's arguments
      * @return array<string, mixed>|string the arguments with the machine fixed, or why there is none
      */
-    public function fix(array $args, string $asked, Member $member, MemberPolicy $policy): array|string {
+    public function fix(array $args, string $asked, Member $member, MemberPolicy $policy, Cancellation $cancellation = new NullCancellation()): array|string {
         $place = $policy->mcpContext ?? '';
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
         $asked = trim($asked);
@@ -43,7 +45,7 @@ final class MachineTarget {
         }
         // a computer joined again keeps its name: of several machines of one name, the only one on the line is meant
         if (count($found) > 1) {
-            $online = array_values(array_filter($found, fn(Machine $m): bool => $m->status === Machine::ACTIVE && $this->hub->online($m->id)));
+            $online = array_values(array_filter($found, fn(Machine $m): bool => $m->status === Machine::ACTIVE && $this->hub->reachable($m->id)));
             $found = count($online) === 1 ? $online : $found;
         }
         if (count($found) > 1) {
@@ -58,14 +60,19 @@ final class MachineTarget {
         if ($m->status !== Machine::ACTIVE) {
             return sprintf(t('tool.machine_run.pending'), $m->name, $m->id);
         }
-        if (!$this->hub->online($m->id)) {
+        // spec: brief/connections.md#работа-при-обрывах-связи — one lost a moment ago is waited for
+        if ($this->hub->await($m->id, MachineConsole::COME_BACK, $cancellation) === null) {
             return sprintf(t('machine.console.not_online'), $m->name, $m->id);
         }
         $fixed = ['machine_id' => $m->id, 'machine_name' => $m->name, 'fingerprint' => $m->fingerprint, 'holder' => $m->memberId, 'caller' => $member->id];
+        if ($m->admin()) {
+            $fixed['machine_admin'] = true;
+        }
         $folder = $m->defaultFolder($projectId);
         if ($folder !== null) {
             $fixed['machine_folder'] = $folder;
         }
+        unset($args['machine_admin']);
         return $fixed + $args;
     }
 

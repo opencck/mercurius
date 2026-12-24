@@ -62,6 +62,12 @@ final class ConnectCommandTest extends TestCase {
         self::assertStringNotContainsStringIgnoringCase('Invoke-Expression', $cmd);
     }
 
+    public function testTheRightsOfAnAdministratorAreAskedForOnWindowsOnly(): void {
+        self::assertSame(' --admin --screen --watch', ConnectCommand::flags('windows', true, false, true));
+        self::assertSame(' --audio --listen --audio-system', ConnectCommand::flags('linux', false, true, true));
+        self::assertSame('', ConnectCommand::flags('macos', false, false, true));
+    }
+
     public function testATargetWithoutAHashFallsBackToTheSource(): void {
         $cmd = ConnectCommand::for('linux', 'arm64', self::SERVER, self::KEY, self::CODE, self::release('v0.1.0'));
 

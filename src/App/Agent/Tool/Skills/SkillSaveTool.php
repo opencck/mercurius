@@ -84,7 +84,7 @@ final class SkillSaveTool implements Tool, ChangesSandbox, \OpenCCK\App\Agent\To
         if ($asked === '') {
             return sprintf(t('tool.skill_save.no_machine'), Args::string($args, 'where') ?? '');
         }
-        $fixed = $this->machineTarget->fix($args, $asked, $member, $policy);
+        $fixed = $this->machineTarget->fix($args, $asked, $member, $policy, $cancellation);
         if (is_string($fixed)) {
             return $fixed;
         }

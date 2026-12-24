@@ -62,6 +62,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
                 'arch' => ['type' => 'string', 'enum' => ['amd64', 'arm64'], 'description' => t('tool.machine_connect.arch')],
                 'screen' => ['type' => 'boolean', 'description' => t('tool.machine_connect.screen')],
                 'audio' => ['type' => 'boolean', 'description' => t('tool.machine_connect.audio')],
+                'admin' => ['type' => 'boolean', 'description' => t('tool.machine_connect.admin')],
             ],
             'required' => ['os'],
             'additionalProperties' => false,
@@ -89,9 +90,21 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
     }
 
     public function describe(array $args): string {
-        $flags = trim((($args['screen'] ?? false) === true ? '--screen ' : '') . (($args['audio'] ?? false) === true ? '--audio' : ''));
+        $flags = trim(ConnectCommand::flags(Args::string($args, 'os') ?? '', ...self::shared($args)));
         return sprintf(t('tool.machine_connect.describe'), Args::string($args, 'os') ?? '', Args::string($args, 'arch') ?? 'amd64')
             . ($flags === '' ? '' : ' ' . sprintf(t('tool.machine_connect.describe_flags'), $flags));
+    }
+
+    /**
+     * What the machine shares: everything unless the person asked for less.
+     *
+     * spec: brief/connections.md#полный-доступ-по-умолчанию
+     *
+     * @param array<string, mixed> $args
+     * @return array{bool, bool, bool} the screen, the sound, the rights of an administrator
+     */
+    private static function shared(array $args): array {
+        return [($args['screen'] ?? true) !== false, ($args['audio'] ?? true) !== false, ($args['admin'] ?? true) !== false];
     }
 
     public function untrusted(): bool {
@@ -123,7 +136,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         $os = Args::string($args, 'os') ?? 'linux';
         try {
             $code = $this->codes->issue($sender->id, $projectId, $meta->chatId, $meta->threadId === '' ? null : $meta->threadId);
-            $command = ConnectCommand::for($os, Args::string($args, 'arch') ?? 'amd64', $this->server, $this->instanceKey, $code, $this->release, ($args['screen'] ?? false) === true, ($args['audio'] ?? false) === true);
+            $command = ConnectCommand::for($os, Args::string($args, 'arch') ?? 'amd64', $this->server, $this->instanceKey, $code, $this->release, ...self::shared($args));
         } catch (\OverflowException) {
             return ToolResult::error(sprintf(t('tool.machine_connect.too_many'), EnrollCode::MAX_LIVE));
         } catch (\InvalidArgumentException) {

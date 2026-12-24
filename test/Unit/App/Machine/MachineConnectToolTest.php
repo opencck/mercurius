@@ -102,22 +102,20 @@ final class MachineConnectToolTest extends TestCase {
         self::assertSame(['memberId' => $this->roman->id, 'projectId' => 5, 'chatId' => '-100', 'threadId' => '7'], (new EnrollCode($this->machines))->spend($code));
     }
 
-    /** asked for the screen or the sound, the command carries their flags, and the card names them */
-    public function testTheScreenAndTheSoundAreFlagsOfTheCommand(): void {
+    /** spec: brief/connections.md#полный-доступ-по-умолчанию — everything unless the person asks for less; the card names it */
+    public function testTheCommandGivesFullAccessUnlessLessIsAsked(): void {
         $conversation = $this->conversations->openConversation($this->agentOwner->id, 'telegram', '42');
         $tool = $this->tool();
-        $args = $tool->prepare(['os' => 'windows', 'arch' => 'amd64', 'screen' => true, 'audio' => true], $this->agentOwner, $this->policy('member:' . $this->agentOwner->id), new NullCancellation());
-        self::assertStringContainsString('--screen', $tool->describe($args));
-        self::assertStringContainsString('--audio', $tool->describe($args));
+        $args = $tool->prepare(['os' => 'windows', 'arch' => 'amd64'], $this->agentOwner, $this->policy('member:' . $this->agentOwner->id), new NullCancellation());
+        self::assertStringContainsString('--admin --screen --watch --audio --listen --audio-system', $tool->describe($args));
 
         self::assertFalse($tool->execute($args, $this->context($this->agentOwner, $conversation))->isError);
-        $plain = $tool->prepare(['os' => 'linux', 'arch' => 'amd64'], $this->agentOwner, $this->policy('member:' . $this->agentOwner->id), new NullCancellation());
+        $plain = $tool->prepare(['os' => 'windows', 'arch' => 'amd64', 'screen' => false, 'audio' => false, 'admin' => false], $this->agentOwner, $this->policy('member:' . $this->agentOwner->id), new NullCancellation());
         self::assertFalse($tool->execute($plain, $this->context($this->agentOwner, $conversation))->isError);
 
         $sends = $this->sends();
-        self::assertMatchesRegularExpression("/--code '[A-Z2-7]{32}' --screen --audio/", $sends[0][2]);
-        self::assertStringNotContainsString('--screen', $sends[1][2], 'not asked — not given');
-        self::assertStringNotContainsString('--audio', $sends[1][2]);
+        self::assertMatchesRegularExpression("/--code '[A-Z2-7]{32}' --admin --screen --watch --audio --listen --audio-system/", $sends[0][2]);
+        self::assertMatchesRegularExpression("/--code '[A-Z2-7]{32}' }?\n/", $sends[1][2], 'less was asked: no flags');
     }
 
     public function testGivingACodeIsIrreversibleAndGrantedPerContext(): void {

@@ -120,7 +120,7 @@ final class MachinesTool implements Tool {
         $list = $this->machines->inContext($context->member->id, $projectId);
         $out = $list === []
             ? t('tool.machines.none')
-            : implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . "\n   " . MachineRunContext::folders($m, $projectId) . $this->skillsLine($context->member, $m, $projectId) . $this->mcpLine($context->member, $m, $projectId), $list));
+            : implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id), $this->hub->losses($m->id)) . "\n   " . MachineRunContext::folders($m, $projectId) . $this->skillsLine($context->member, $m, $projectId) . $this->mcpLine($context->member, $m, $projectId), $list));
         $holder = $this->holder;
         if ($holder !== null && $context->member->isAgentOwner()) {
             $here = array_map(static fn($m): int => $m->id, $list);
