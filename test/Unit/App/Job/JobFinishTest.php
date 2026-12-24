@@ -108,6 +108,7 @@ final class JobFinishTest extends AsyncTestCase {
         self::assertStringNotContainsString('[SILENT]', $this->sent());
         self::assertSame([JobRun::DONE], array_map(static fn(JobRun $r): string => $r->outcome, $this->log->runs));
         self::assertSame([Job::DONE], $ended, 'the grants of the job end with it');
+        self::assertSame(\Mercurius\Messenger\ParseMode::Markdown, $this->stack->messenger->modes[0][2], 'the model writes Markdown');
     }
 
     public function testTheEndAtNightWaitsForTheMorningWithItsResult(): void {

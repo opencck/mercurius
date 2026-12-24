@@ -311,5 +311,6 @@ final class ProjectMirrorTest extends AsyncTestCase {
 
         self::assertSame([['-100', sprintf(t('mirror.job'), 'Telegram', 'готово')]], $this->sent());
         self::assertSame(['6'], array_values(array_filter($this->messenger->threads, static fn(?string $t): bool => $t !== null)));
+        self::assertSame(\Mercurius\Messenger\ParseMode::Markdown, $this->messenger->modes[0][2]);
     }
 }

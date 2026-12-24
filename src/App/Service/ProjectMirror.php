@@ -8,6 +8,7 @@ use Amp\Future;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingMessage;
 use Mercurius\Messenger\OutgoingMessage;
+use Mercurius\Messenger\ParseMode;
 use Mercurius\Llm\MessageRole;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Peer\ProjectEvents;
@@ -171,7 +172,7 @@ final class ProjectMirror {
             }
             $messenger = $place['messenger'];
             $label = $this->labels[self::key($messenger, $chatId, $threadId)] ?? self::messengerOf($messenger);
-            return $this->spread($messenger, $chatId, $threadId, $projectId, static fn(): string => sprintf(t('mirror.job'), $label, SecretMasker::mask(trim($text))));
+            return $this->spread($messenger, $chatId, $threadId, $projectId, static fn(): string => sprintf(t('mirror.job'), $label, SecretMasker::mask(trim($text))), mode: ParseMode::Markdown);
         } catch (Throwable $e) {
             $this->logger->warning('A job report was not copied to the places of the project', ['project' => $projectId, 'error' => $e->getMessage()]);
             return [];
@@ -182,9 +183,10 @@ final class ProjectMirror {
      * @param int|null $projectId the project the copy must come from; null — the one bound to the place
      * @param \Closure(): string $text the copy, made once for every place
      * @param list<\Mercurius\Messenger\Attachment> $attachments files of the person: taken once and sent after the line
+     * @param ParseMode $mode Markdown only for what the model wrote: the words of people go as they are
      * @return list<Future<void>>
      */
-    private function spread(string $messenger, string $chatId, string $threadId, ?int $projectId, \Closure $text, array $attachments = []): array {
+    private function spread(string $messenger, string $chatId, string $threadId, ?int $projectId, \Closure $text, array $attachments = [], ParseMode $mode = ParseMode::Plain): array {
         // spec: brief/channels.md#поток-проекта-в-нескольких-местах — a private chat with an active project is not a place
         if (!PlaceKind::shared($chatId, $threadId)) {
             return [];
@@ -211,11 +213,11 @@ final class ProjectMirror {
         $files = $this->take($chatId, $attachments);
         $deliveries = [];
         foreach ($others as $place) {
-            $deliveries[] = async(function () use ($place, $copy, $project, $files): void {
+            $deliveries[] = async(function () use ($place, $copy, $project, $files, $mode): void {
                 try {
                     $max = MessengerLimits::of($this->messenger, $place['chatId'])->maxMessageLength;
                     $line = mb_strlen($copy) > $max ? mb_substr($copy, 0, max(1, $max - 1)) . '…' : $copy;
-                    $result = $this->messenger->send(new OutgoingMessage($place['chatId'], $line, threadId: $place['threadId'] === '' ? null : $place['threadId']));
+                    $result = $this->messenger->send(new OutgoingMessage($place['chatId'], $line, parseMode: $mode, threadId: $place['threadId'] === '' ? null : $place['threadId']));
                     if (!$result->success) {
                         $this->logger->warning('A place of the project did not take the copy', ['project' => $project->id, 'channel' => $place['messenger'], 'error' => $result->errorKind?->value]);
                         return;

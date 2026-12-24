@@ -12,6 +12,7 @@ use DateTimeZone;
 use Mercurius\Llm\MessageRole;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\OutgoingMessage;
+use Mercurius\Messenger\ParseMode;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\ChatlessRuns;
 use OpenCCK\App\Agent\PromptBuilder;
@@ -908,7 +909,8 @@ final class Scheduler implements ChatlessRuns {
             return ['reason' => 'the member is not reachable now', 'permanent' => false];
         }
         // spec: brief/channels.md#форум-темы--проекты — the report goes back into the topic the job was set in
-        $result = $this->messenger->send(new OutgoingMessage($chatId, SecretMasker::mask($report), threadId: $threadId));
+        // spec: brief/channels.md#поток-ответа-и-рендер — the model writes Markdown; the messenger shows a refused one as plain text
+        $result = $this->messenger->send(new OutgoingMessage($chatId, SecretMasker::mask($report), parseMode: ParseMode::Markdown, threadId: $threadId));
         if ($result->success) {
             if ($project !== null && $this->mirror !== null) {
                 // a copy never makes a delivered report fail: it would be sent again on the next tick
