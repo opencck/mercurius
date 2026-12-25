@@ -80,6 +80,42 @@ final class AppJobsTest extends AsyncTestCase {
         self::assertNotContains($job->id, array_column($this->app->list($this->agentOwner, 'global')['items'], 'id'), 'the shared context has the jobs without a project');
     }
 
+    /** spec: brief/client-app.md#отметки-проектов */
+    public function testTheEventOfAJobNamesItsProjectAndThatARunEnded(): void {
+        $project = $this->projects->create('Отклики', 'работа', $this->ann->id);
+        $job = $this->jobs->create($this->ann->id, 'telegram', '-100', 'Отклики hh', 'Откликнись', 'every:30', new DateTimeImmutable('+30 minutes'));
+        $this->jobs->setProject($job->id, $project->id);
+        $job = $this->jobs->find($job->id) ?? $job;
+        $members = new \OpenCCK\Test\Support\InMemoryMemberRepository();
+        $rows = new \OpenCCK\Test\Support\InMemoryAppChatRepository();
+        $protocol = new \OpenCCK\App\Api\AppProtocol(
+            new \OpenCCK\App\Api\AppChats($rows, $this->projects, new \OpenCCK\Test\Support\InMemoryGroupRepository(), $members, new NullLogger()),
+            new \OpenCCK\App\Api\AppHistory(new \OpenCCK\Test\Support\InMemoryAppMessageRepository(), 'Mercurius', $rows),
+            new \Mercurius\Messenger\Websocket\WebsocketMessenger(),
+            static fn(\Mercurius\Messenger\IncomingMessage $m): bool => true,
+            new NullLogger(),
+        );
+        $people = [7 => $this->ann, 8 => $this->bob];
+        $protocol->useJobs($this->app, static fn(int $id): ?Member => $people[$id] ?? null);
+        $told = [];
+        foreach ([7, 8] as $id) {
+            $protocol->attach($id, static function (string $method, mixed $params) use (&$told, $id): bool {
+                $told[] = [$id, $method, $params];
+                return true;
+            });
+        }
+
+        $protocol->jobChanged($job);
+        $protocol->jobEnded($job);
+        \Amp\delay(1.1);
+        $protocol->jobChanged($job);
+        \Amp\delay(1.1);
+        self::assertSame([
+            [7, 'jobs.changed', ['job' => $job->id, 'project' => $project->id, 'ended' => true]],
+            [7, 'jobs.changed', ['job' => $job->id, 'project' => $project->id, 'ended' => false]],
+        ], $told, 'only who sees the job');
+    }
+
     public function testActionsGoThroughJobManageAndTellWhoWatches(): void {
         $told = [];
         $this->jobs->watch(static function (Job $job) use (&$told): void {

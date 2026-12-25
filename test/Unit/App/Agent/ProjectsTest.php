@@ -116,10 +116,10 @@ final class ProjectsTest extends AsyncTestCase {
         $commands = new ProjectCommands($this->projects);
 
         self::assertStringContainsString('Проектов пока нет', $commands->list('telegram', '42'));
-        self::assertStringContainsString('Заведён проект. «Сайт» — активный проект этого чата', $commands->project('telegram', '42', ' Сайт'));
+        self::assertStringContainsString('Заведён проект. «Сайт» — активный проект этого чата', (string) $commands->project('telegram', '42', ' Сайт'));
         self::assertStringContainsString('▶ Сайт — идёт', $commands->list('telegram', '42'));
-        self::assertStringContainsString('Активный проект: Сайт', $commands->project('telegram', '42', ''));
-        self::assertStringNotContainsString('Заведён', $commands->project('telegram', '43', 'сайт'));
+        self::assertStringContainsString('Активный проект: Сайт', (string) $commands->project('telegram', '42', ''));
+        self::assertStringNotContainsString('Заведён', (string) $commands->project('telegram', '43', 'сайт'));
         $commands->project('telegram', '42', '-');
         self::assertNull($this->projects->active('telegram', '42'));
     }

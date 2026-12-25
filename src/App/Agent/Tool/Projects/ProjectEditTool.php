@@ -95,11 +95,28 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
      *
      * @param \Closure(): ?int $agentOwner
      * @param \Closure(int): void $forget by the id of the deleted project
+     * @param (\Closure(int, int): bool)|null $busy whether the agent works in the project now, apart from a conversation
      */
-    public function useRemoval(?\OpenCCK\App\Service\ProjectFolders $folders, \Closure $agentOwner, \Closure $forget): void {
+    public function useRemoval(?\OpenCCK\App\Service\ProjectFolders $folders, \Closure $agentOwner, \Closure $forget, ?\Closure $busy = null): void {
         $this->folders = $folders;
         $this->agentOwner = $agentOwner;
         $this->forget = $forget;
+        $this->busy = $busy;
+    }
+
+    /** @param \Closure(int): void $stop by the id of a project about to be deleted, while it still exists: what runs in it stops */
+    public function useStop(\Closure $stop): void {
+        $this->stop = $stop;
+    }
+
+    /** @var (\Closure(int): void)|null */
+    private ?\Closure $stop = null;
+    /** @var (\Closure(int, int): bool)|null */
+    private ?\Closure $busy = null;
+
+    /** Whether the agent works in the project now, in a conversation other than this one (0 — in any). */
+    public function busy(int $projectId, int $conversationId = 0): bool {
+        return $this->busy !== null && ($this->busy)($projectId, $conversationId);
     }
 
     /**
@@ -406,7 +423,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
             'timezone', 'quiet' => $this->clock($project, $action, $text),
             'sleep' => $this->sleeps($project, $level, $text),
             'context' => $this->context($project, $level, $args),
-            'delete' => $this->delete($project, ($args['topics'] ?? false) === true),
+            'delete' => $this->delete($project, ($args['topics'] ?? false) === true, $context->conversationId),
             'inherit' => $this->inherit($project, $context->member, Args::string($args, 'layer'), array_key_exists('on', $args) ? ($args['on'] ?? false) === true : null),
             default => ToolResult::error(t('tool.project_edit.neizvestnoe_deystvie') . $action),
         };
@@ -573,11 +590,19 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
 
     /**
      * The project goes with what hangs on it in the base, its folder in its owner's sandbox and its MCP entries; its
-     * forum topics only when asked — otherwise they stay, no longer bound to a project.
+     * forum topics only when asked — otherwise they stay, no longer bound to a project. While the agent works in the
+     * project, in a conversation other than the one that asks, it is not deleted. The rights and the question before it
+     * are of whoever calls: the tool, the command and the client app.
      *
      * spec: brief/members.md#удаление-проекта
      */
-    private function delete(Project $project, bool $topics): ToolResult {
+    public function delete(Project $project, bool $topics, int $conversationId = 0): ToolResult {
+        if ($this->busy($project->id, $conversationId)) {
+            return ToolResult::error(sprintf(t('tool.project_edit.delete_busy'), $project->name));
+        }
+        if ($this->stop !== null) {
+            ($this->stop)($project->id);
+        }
         [$deleted, $failed] = $topics ? ($this->forum?->removeTopics($project->id) ?? [0, 0]) : [0, 0];
         $left = $topics ? 0 : count($this->projects->topicsOf($project->id));
         $notes = [];

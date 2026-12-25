@@ -109,7 +109,7 @@ final class AppPlacesTest extends TestCase {
         $this->bot = new FakeMessenger();
         $this->feedRows = new InMemoryPlaceFeedRepository();
         $this->feed = new PlaceFeed($this->feedRows, static fn(string $messenger, string $chat): bool => in_array($chat, [self::GROUP, '42', '43'], true), static fn(string $chat): string => 'telegram', fn(): DateTimeImmutable => $this->tick());
-        $places = new AppPlaces($this->feedRows, $this->bot, $this->ws, $this->members, $this->groups, $this->bot->download(...), new NullLogger(), 'Mercurius');
+        $places = $this->places = new AppPlaces($this->feedRows, $this->bot, $this->ws, $this->members, $this->groups, $this->bot->download(...), new NullLogger(), 'Mercurius');
         $this->feed->useListener($places->fed(...));
         $this->files = new AppFiles(clock: fn(): float => $this->now);
         $this->tickets = new AppFileTickets(fn(): float => $this->now);
@@ -242,10 +242,15 @@ final class AppPlacesTest extends TestCase {
         $places = fn(Member $m): array => array_values(array_filter(self::items($this->result($m, 'chats.list')), static fn(array $i): bool => ($i['kind'] ?? null) === 'place'));
         $writes = static fn(array $items): mixed => is_array($items[0] ?? null) ? ($items[0]['canWrite'] ?? null) : null;
 
-        self::assertSame([['id' => self::PLACE, 'kind' => 'place', 'messenger' => 'telegram', 'project' => $this->project->id, 'title' => 'Дом #7', 'archived' => false, 'canWrite' => true, 'canManage' => false, 'canShare' => false, 'mentionOnly' => true, 'canMode' => false]], $places($this->vera));
+        self::assertSame([['id' => self::PLACE, 'kind' => 'place', 'messenger' => 'telegram', 'project' => $this->project->id, 'title' => 'Дом #7', 'archived' => false, 'canWrite' => true, 'canManage' => false, 'canShare' => false, 'mentionOnly' => true, 'canMode' => false, 'working' => null]], $places($this->vera));
         self::assertFalse($writes($places($this->rita)), 'the level read reads only');
         self::assertTrue($writes($places($this->agentOwner)));
         self::assertSame([], $places($this->oleg));
+
+        // spec: brief/client-app.md#отметки-проектов — a client that came after the turn began knows of it
+        $this->places->status(self::GROUP, '7', \Mercurius\Messenger\SessionStatus::Working);
+        $listed = $places($this->vera)[0] ?? null;
+        self::assertSame($this->places->workingSince(self::PLACE), is_array($listed) ? ($listed['working'] ?? 'none') : 'none');
     }
 
     /** spec: brief/client-app.md#отметки-чатов — a place in the list: its unread entries and the time of the newest */
@@ -444,6 +449,7 @@ final class AppPlacesTest extends TestCase {
     }
 
     private ?\OpenCCK\App\Service\AgentOwnersBroadcast $channel = null;
+    private AppPlaces $places;
 
     /** spec: brief/client-app.md#состояние-хода-в-месте — two runs of one place: it works until the last of them ends */
     public function testAPlaceWorksUntilItsLastRunEnds(): void {
@@ -569,7 +575,7 @@ final class AppPlacesTest extends TestCase {
         try {
             $this->feed->sentFileAt(self::GROUP, '7', '4', 'film.mp4', $path, 'video', null);
             $entry = $this->feedRows->page('telegram', self::GROUP, '7', null, null, null, 10)[0];
-            $places = new AppPlaces($this->feedRows, $this->bot, $this->ws, $this->members, $this->groups, $this->bot->download(...), new NullLogger(), shelf: $shelf);
+            $places = $this->places = new AppPlaces($this->feedRows, $this->bot, $this->ws, $this->members, $this->groups, $this->bot->download(...), new NullLogger(), shelf: $shelf);
             $place = AppPlaces::parse(self::PLACE);
             self::assertNotNull($place);
             $other = AppPlaces::parse('telegram:' . self::GROUP . '#8');
@@ -594,7 +600,7 @@ final class AppPlacesTest extends TestCase {
         $this->feed->heard(new IncomingMessage('telegram', self::GROUP, '555', null, 'Гость', '', '5', null, false, new DateTimeImmutable(), 'u5', '7',
             attachments: [$video('BIG', 500_000_000), $video('GONE', 500_000_000), $video('SMALL', 1000)], isForum: true, threadIsConversation: true));
         $entry = $this->feedRows->page('telegram', self::GROUP, '7', null, null, null, 10)[0];
-        $places = new AppPlaces($this->feedRows, $this->bot, $this->ws, $this->members, $this->groups, $this->bot->download(...), new NullLogger(), shelf: $shelf);
+        $places = $this->places = new AppPlaces($this->feedRows, $this->bot, $this->ws, $this->members, $this->groups, $this->bot->download(...), new NullLogger(), shelf: $shelf);
         $place = AppPlaces::parse(self::PLACE);
         self::assertNotNull($place);
         try {

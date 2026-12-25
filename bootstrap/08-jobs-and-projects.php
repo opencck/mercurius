@@ -236,6 +236,20 @@ $projectEditTool->useRemoval(
             $mcpManager->remove($server->context, $server->name);
         }
     },
+    static function (int $projectId, int $except) use ($runQueue, $conversations, $projectRepository, $jobRepository): bool {
+        foreach ($runQueue->busyConversations() as $id) {
+            $meta = $id === $except ? null : $conversations->meta($id);
+            if ($meta === null) {
+                continue;
+            }
+            $job = \OpenCCK\App\Job\Scheduler::jobOf($meta);
+            $at = $job === null ? $projectRepository->active($meta->messenger, $meta->chatId, $meta->threadId)?->id : $jobRepository->find($job)?->projectId;
+            if ($at === $projectId || $meta->context === \OpenCCK\Domain\Agent\WorkContext::project($projectId)) {
+                return true;
+            }
+        }
+        return false;
+    },
 );
 $tools->register($projectEditTool);
 // spec: brief/members.md#политика-проекта — a run in a project works with the project's rights, never above its owner's
@@ -319,6 +333,10 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
         ],
         $logger,
     );
+    // spec: brief/members.md#удаление-проекта — the holder of a daemon is found by its project: the daemons go while it is still there
+    $projectEditTool->useStop(static function (int $projectId) use ($daemonSupervisor, $daemonRepository): void {
+        \Amp\Future\awaitAll(array_map(static fn(\OpenCCK\Domain\Daemon\Daemon $daemon): \Amp\Future => \Amp\async($daemonSupervisor->remove(...), $daemon), $daemonRepository->list(\OpenCCK\Domain\Agent\WorkContext::project($projectId))));
+    });
     $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\DaemonTool($daemonRepository, $daemonSupervisor, $projectRepository, $runs));
     if ($repoFolders !== null) {
         $daemonSupervisor->useFolders($repoFolders);

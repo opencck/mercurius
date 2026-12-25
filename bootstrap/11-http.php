@@ -727,6 +727,8 @@ $delegationRepository->watch(static function (int $conversation, int $member) us
 });
 $jobRepository->watch(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
 $jobQuestions->useChanged(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
+// spec: brief/client-app.md#отметки-проектов — a run ended: the project is marked in the list of projects
+$scheduler->onEnded($appProtocol->jobEnded(...));
 // spec: brief/client-app.md#вид-чат — the open projects of the list of chats, the same on every device of the member
 $appProtocol->useSidebarNodes(new \OpenCCK\App\Api\AppSidebarNodes(new \OpenCCK\Infrastructure\Repository\PostgresAppSidebarNodeRepository($db), $appChats));
 // spec: brief/client-app.md#голос-в-клиентском-приложении — the record button while speech is recognised: the whisper
@@ -893,7 +895,7 @@ $appProtocol->useMarks(new \OpenCCK\App\Api\AppChatMarks(
 ));
 // spec: brief/client-app.md#страница-проекта — the card of a project and its folder, read by the project's own user with
 //      the limits of its owner, as the folder moves with it (ProjectFolders)
-$appProtocol->useProjects(new \OpenCCK\App\Api\AppProjects(
+$appProtocol->useProjects($appProjects = new \OpenCCK\App\Api\AppProjects(
     $projectRepository,
     $members,
     $logger,
@@ -904,6 +906,12 @@ $appProtocol->useProjects(new \OpenCCK\App\Api\AppProjects(
         return $projectOwner === null ? null : $policies->forMember($projectOwner)->sandbox;
     },
 ));
+// spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении — the topics of a forum stay, as in the command
+$appProjects->useDeleting(static function (\OpenCCK\Domain\Project\Project $project) use ($projectEditTool): array {
+    $result = $projectEditTool->delete($project, false);
+    return ['ok' => !$result->isError, 'text' => mb_substr($result->content, 0, 2000)];
+});
+$projectRepository->watch($appProtocol->projectsChanged(...));
 // spec: brief/client-app.md#сведения-для-шапки-чата — the model and the effort of the main role, the spend of today
 $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
     $appChatRepository,

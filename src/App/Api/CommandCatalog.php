@@ -23,7 +23,7 @@ final class CommandCatalog {
         'ls' => [false, '[1-3]'],
         'link' => [false, '[code]'],
         'unlink' => [false, '<messenger>'],
-        'project' => [false, '<name|command>'],
+        'project' => [false, '[name|new <name>|delete <name>|command]'],
         'mirror' => [false, '[on|off|auto] [place]'],
         'projects' => [false, ''],
         'jobs' => [false, '[command]'],

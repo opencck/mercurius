@@ -14,9 +14,12 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Project\Project;
+use OpenCCK\Domain\Project\ProjectLevel;
 use OpenCCK\Domain\Repository\MemberRepository;
 use OpenCCK\Domain\Repository\ProjectRepository;
 use Psr\Log\LoggerInterface;
+
+use function Mercurius\I18n\t;
 
 /**
  * A project for the page of the project in the client app: its card with the people who have access, and one level of
@@ -67,6 +70,77 @@ final class AppProjects {
             $out[] = ['id' => $p->id, 'name' => $p->name, 'goal' => mb_substr($p->goal, 0, 500), 'status' => $p->status, 'access' => $this->access($m, $p)];
         }
         return $out;
+    }
+
+    /** @var (Closure(Project): array{ok: bool, text: string})|null */
+    private ?Closure $delete = null;
+
+    /**
+     * spec: brief/members.md#удаление-проекта — the same deleting as the tool and the command
+     *
+     * @param Closure(Project): array{ok: bool, text: string} $delete deletes a project and says what came of it
+     */
+    public function useDeleting(Closure $delete): void {
+        $this->delete = $delete;
+    }
+
+    public function deletes(): bool {
+        return $this->delete !== null;
+    }
+
+    /**
+     * A new project of the owners of the agent. For everyone else a project is made by the agent, with the card of the
+     * owner of the agent: the app has no card, so it refuses.
+     *
+     * spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении
+     * ref: references/hermes-agent/apps/desktop/src/store/projects.ts@e96221fa:L1113 (createProject) — a project is made
+     *      from the list of projects by its name; here the server checks the name and the right
+     *
+     * @return array{ok: bool, text: string, project?: array{id: int, name: string, goal: string, status: string, access: string}}
+     * @throws AppChatError
+     */
+    public function create(Member $m, string $name): array {
+        if (!$m->isAgentOwner() || $m->status !== MemberStatus::Active) {
+            throw new AppChatError(AppChatError::FORBIDDEN);
+        }
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > Project::NAME_MAX) {
+            return ['ok' => false, 'text' => sprintf(t('service.project_commands.imya_proekta_do_simvolov'), Project::NAME_MAX)];
+        }
+        if (!Project::nameAllowed($name)) {
+            return ['ok' => false, 'text' => t('tool.project_edit.name_one_line')];
+        }
+        try {
+            $p = $this->projects->create($name, '');
+        } catch (\DomainException $e) {
+            return ['ok' => false, 'text' => $e->getMessage()];
+        }
+        $this->logger->notice('Project created from the app', ['member' => $m->id, 'project' => $p->id]);
+        return ['ok' => true, 'text' => '', 'project' => ['id' => $p->id, 'name' => $p->name, 'goal' => $p->goal, 'status' => $p->status, 'access' => $this->access($m, $p)]];
+    }
+
+    /**
+     * Deletes a project by its number: its owner and the owners of the agent. The name the person saw in the question
+     * comes too: a project renamed meanwhile is asked about again.
+     *
+     * spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении
+     *
+     * @return array{ok: bool, text: string}
+     * @throws AppChatError
+     */
+    public function delete(Member $m, int $projectId, string $name): array {
+        $project = $this->readable($m, $projectId, 'delete');
+        if ($project->levelOf($m, $this->projects->memberLevel($projectId, $m->id)) !== ProjectLevel::Owner) {
+            throw new AppChatError(AppChatError::FORBIDDEN);
+        }
+        if ($this->delete === null) {
+            throw new AppChatError(AppChatError::NOT_FOUND);
+        }
+        if ($project->name !== $name) {
+            return ['ok' => false, 'text' => sprintf(t('app.project.renamed'), $project->name)];
+        }
+        $this->logger->notice('Project deletion asked from the app', ['member' => $m->id, 'project' => $projectId]);
+        return ($this->delete)($project);
     }
 
     private function access(Member $m, Project $project): string {

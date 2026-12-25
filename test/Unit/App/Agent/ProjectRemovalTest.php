@@ -36,6 +36,10 @@ final class ProjectRemovalTest extends AsyncTestCase {
     private Member $agentOwner;
     /** @var list<string> */
     private array $forgotten = [];
+    /** @var list<string> the project whose daemons were stopped, by its name while it existed */
+    private array $stopped = [];
+    /** the conversation the agent works in */
+    private ?int $worksIn = null;
 
     protected function setUp(): void {
         parent::setUp();
@@ -55,7 +59,11 @@ final class ProjectRemovalTest extends AsyncTestCase {
             function (int $projectId): void {
                 $this->forgotten[] = 'project:' . $projectId;
             },
+            fn(int $projectId, int $except): bool => $this->worksIn !== null && $this->worksIn !== $except,
         );
+        $this->tool->useStop(function (int $projectId): void {
+            $this->stopped[] = $this->projects->find($projectId)->name ?? 'gone';
+        });
     }
 
     private function call(string $text, bool $topics = false): \OpenCCK\App\Agent\Tool\ToolResult {
@@ -87,8 +95,23 @@ final class ProjectRemovalTest extends AsyncTestCase {
         self::assertSame([], $this->projects->topicsOf($id));
         self::assertNotEmpty(array_filter($this->sandbox->calls, static fn(string $c): bool => str_contains($c, "rm -rf 'projects/" . $id . "'")));
         self::assertSame(['project:' . $id], $this->forgotten);
+        self::assertSame(['Сайт'], $this->stopped, 'its daemons stop while the project is still there');
         self::assertSame([], $this->messenger->topics, 'the topic stays');
         self::assertStringContainsString('остались', $result->content, 'the answer says the topic stays and how to delete it');
+    }
+
+    public function testAProjectTheAgentWorksInElsewhereStaysAndItsOwnTurnDoesNotCount(): void {
+        $id = $this->project();
+        $this->worksIn = 777;
+        $result = $this->call('');
+        self::assertTrue($result->isError);
+        self::assertStringContainsString('сейчас работает', $result->content);
+        self::assertNotNull($this->projects->find($id));
+        self::assertSame([], $this->stopped);
+
+        $this->worksIn = $this->conversations->openConversation(1, 'telegram', '-100500', '500');
+        self::assertFalse($this->call('')->isError, 'the turn that deletes it is its own');
+        self::assertNull($this->projects->find($id));
     }
 
     public function testTopicsAreDeletedWhenAskedAndAFailureNamesTheRightsNeeded(): void {

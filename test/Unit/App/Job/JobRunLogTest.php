@@ -84,9 +84,15 @@ final class JobRunLogTest extends AsyncTestCase {
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Откликнулся на 2 вакансии.'), ScriptedLlm::text('[SILENT]')]));
         $job = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Отклики', 'Откликнись', 'every:10', $this->now);
         $this->jobs->setRunOptions($job->id, 'ls new', 0);
+        /** @var \ArrayObject<int, int> $ended */
+        $ended = new \ArrayObject();
+        $scheduler->onEnded(static function (\OpenCCK\Domain\Job\Job $j) use ($ended): void {
+            $ended->append($j->id);
+        });
 
         $this->sandbox->outcome = new CommandOutcome(0, '', '', false, false, 1);
         $scheduler->tick(true);
+        self::assertSame([], $ended->getArrayCopy(), 'a skipped run has nothing to look at');
         $this->later($job->id);
         $this->sandbox->outcome = new CommandOutcome(0, "vacancy-1\n", '', false, false, 1);
         $scheduler->tick(true);
@@ -98,6 +104,7 @@ final class JobRunLogTest extends AsyncTestCase {
         self::assertNotNull($this->log->runs[1]->runId);
         self::assertSame($this->stack->runs->find($this->log->runs[1]->runId ?? 0)?->tokensUsed, $this->log->runs[1]->tokens);
         self::assertSame('Откликнулся на 2 вакансии.', $this->log->runs[1]->result);
+        self::assertSame([$job->id], $ended->getArrayCopy(), 'only the run with a result is told: not the skipped, not the silent');
         self::assertSame($this->log->runs[2], $this->log->latest($job->id), 'the last that said something');
     }
 

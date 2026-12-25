@@ -1044,9 +1044,13 @@ final class ChatService implements MessageHandler {
             if (!$member->isAgentOwner()) {
                 $this->reply($message, t(self::AGENT_OWNER_ONLY));
             } else {
-                $this->reply($message, $command === '/projects'
+                $answer = $command === '/projects'
                     ? $this->projects->list($message->messenger, $message->chatId, MessageMeta::topicKey($message))
-                    : $this->projects->project($message->messenger, $message->chatId, substr($text, strlen($command)), MessageMeta::topicKey($message)));
+                    : $this->projects->project($message->messenger, $message->chatId, substr($text, strlen($command)), MessageMeta::topicKey($message));
+                // spec: brief/members.md#удаление-проекта — null: the question about deleting went with its buttons
+                if ($answer !== null) {
+                    $this->reply($message, $answer);
+                }
             }
             return;
         }

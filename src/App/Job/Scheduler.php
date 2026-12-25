@@ -422,6 +422,20 @@ final class Scheduler implements ChatlessRuns {
         $this->keepDays = $keepDays;
     }
 
+    /** the outcomes a person may want to look at: a silent or a skipped run is not one */
+    private const TOLD = [JobRun::DONE, JobRun::FAILED, JobRun::APPROVAL];
+    /** @var (\Closure(Job): void)|null */
+    private ?\Closure $ended = null;
+
+    /**
+     * spec: brief/client-app.md#отметки-проектов
+     *
+     * @param \Closure(Job): void $ended told when a run ended with something to look at
+     */
+    public function onEnded(\Closure $ended): void {
+        $this->ended = $ended;
+    }
+
     /**
      * Keeps a run in the log: its outcome, the tokens of its model run (once each) and its result. The log is a record:
      * a failure to keep it never breaks the run.
@@ -429,6 +443,9 @@ final class Scheduler implements ChatlessRuns {
      * spec: brief/scheduler.md#журнал-запусков-заданий
      */
     private function logRun(Job $job, int $number, DateTimeImmutable $started, string $outcome, string $result): void {
+        if ($this->ended !== null && in_array($outcome, self::TOLD, true)) {
+            ($this->ended)($job);
+        }
         $run = $this->spent[$job->id] ?? null;
         unset($this->spent[$job->id]);
         if ($this->log === null) {

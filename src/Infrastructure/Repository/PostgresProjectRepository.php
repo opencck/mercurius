@@ -19,6 +19,20 @@ final class PostgresProjectRepository implements ProjectRepository {
 
     public function __construct(private readonly PostgresLink $db) {}
 
+    /** @var (\Closure(): void)|null */
+    private ?\Closure $watcher = null;
+
+    /** @param \Closure(): void $watcher told when the list of projects somebody sees changed: the names, who sees them, which there are */
+    public function watch(\Closure $watcher): void {
+        $this->watcher = $watcher;
+    }
+
+    private function changed(): void {
+        if ($this->watcher !== null) {
+            ($this->watcher)();
+        }
+    }
+
     public function create(string $name, string $goal, ?int $ownerId = null): Project {
         $row = $this->db->execute('SELECT id FROM projects WHERE coalesce(owner_id, 0) = ? AND lower(name) = lower(?)', [$ownerId ?? 0, $name])->fetchRow();
         if ($row !== null) {
@@ -29,6 +43,7 @@ final class PostgresProjectRepository implements ProjectRepository {
         } catch (SqlQueryError) {
             throw new DomainException(sprintf(t('repository.postgres_project.proekt_uzhe_est'), $name));
         }
+        $this->changed();
         return self::project($row ?? throw new UnexpectedValueException('Project was not created'));
     }
 
@@ -45,6 +60,7 @@ final class PostgresProjectRepository implements ProjectRepository {
         } catch (SqlQueryError) {
             throw new DomainException(sprintf(t('repository.postgres_project.proekt_uzhe_est'), $name));
         }
+        $this->changed();
         return $row === null ? null : self::project($row);
     }
 
@@ -84,6 +100,7 @@ final class PostgresProjectRepository implements ProjectRepository {
         if ($ownerId !== null) {
             $this->unshare($projectId, $ownerId);
         }
+        $this->changed();
         return $row === null ? null : self::project($row);
     }
 
@@ -98,11 +115,14 @@ final class PostgresProjectRepository implements ProjectRepository {
     public function absorb(int $projectId, int $emptyId): void {
         $this->db->execute('UPDATE project_places SET project_id = ?, updated_at = now() WHERE project_id = ?', [$projectId, $emptyId]);
         $this->db->execute('DELETE FROM projects WHERE id = ?', [$emptyId]);
+        $this->changed();
     }
 
     public function delete(int $projectId): bool {
         // the tables of a project refer to it with ON DELETE CASCADE
-        return $this->db->execute('DELETE FROM projects WHERE id = ?', [$projectId])->getRowCount() > 0;
+        $deleted = $this->db->execute('DELETE FROM projects WHERE id = ?', [$projectId])->getRowCount() > 0;
+        $this->changed();
+        return $deleted;
     }
 
     private const TRANSFER = 'id, project_id, from_id, to_id, status';
@@ -147,10 +167,13 @@ final class PostgresProjectRepository implements ProjectRepository {
             . ' ON CONFLICT (project_id, member_id) DO UPDATE SET access = EXCLUDED.access, granted_by = EXCLUDED.granted_by',
             [$projectId, $memberId, $access, $by],
         );
+        $this->changed();
     }
 
     public function unshare(int $projectId, int $memberId): bool {
-        return $this->db->execute('DELETE FROM project_members WHERE project_id = ? AND member_id = ?', [$projectId, $memberId])->getRowCount() > 0;
+        $taken = $this->db->execute('DELETE FROM project_members WHERE project_id = ? AND member_id = ?', [$projectId, $memberId])->getRowCount() > 0;
+        $this->changed();
+        return $taken;
     }
 
     public function memberLevel(int $projectId, int $memberId): ?string {

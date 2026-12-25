@@ -49,6 +49,7 @@ final class AppProtocolChatViewTest extends TestCase {
     private InMemoryAppChatMarkRepository $markRows;
     private WebsocketMessenger $messenger;
     private AppProtocol $protocol;
+    private AppProjects $pages;
     private Member $agentOwner;
     private Member $roman;
     private Member $vera;
@@ -95,7 +96,7 @@ final class AppProtocolChatViewTest extends TestCase {
         $this->protocol = new AppProtocol($chats, $history, $this->messenger, static fn(IncomingMessage $m): bool => true, new NullLogger(), clock: fn(): float => $this->now);
         $this->markRows = new InMemoryAppChatMarkRepository();
         $this->protocol->useMarks(new AppChatMarks($this->markRows, $messages, new InMemoryPlaceFeedRepository()));
-        $this->protocol->useProjects(new AppProjects($this->projects, $this->members, new NullLogger()));
+        $this->protocol->useProjects($this->pages = new AppProjects($this->projects, $this->members, new NullLogger()));
         $this->protocol->useInfo(new AppChatInfo(
             $this->chatRows,
             $this->projects,
@@ -461,6 +462,59 @@ final class AppProtocolChatViewTest extends TestCase {
         self::assertIsArray($first);
         self::assertSame([$this->project->id, 'Work', 'read'], [$first['id'] ?? null, $first['name'] ?? null, $first['access'] ?? null]);
         self::assertSame(['items' => []], $this->result($this->person('81', 'Pavel'), 'projects.list', []), 'none of a project one is not in');
+    }
+
+    /** spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении */
+    public function testAnOwnerOfTheAgentCreatesAProjectAndNobodyElse(): void {
+        $made = $this->result($this->agentOwner, 'projects.create', ['name' => ' Garden ']);
+        self::assertTrue($made['ok'] ?? null);
+        self::assertSame('Garden', $this->projects->byName('Garden')?->name);
+        self::assertIsArray($made['project'] ?? null);
+        self::assertSame('Garden', $made['project']['name'] ?? null);
+        self::assertFalse($this->result($this->agentOwner, 'projects.create', ['name' => 'garden'])['ok'] ?? null, 'the name is taken');
+        self::assertFalse($this->result($this->agentOwner, 'projects.create', ['name' => "a\n/stop"])['ok'] ?? null, 'a name is one line');
+        self::assertFalse($this->result($this->agentOwner, 'projects.create', ['name' => str_repeat('a', 101)])['ok'] ?? null);
+        self::assertSame(-32003, $this->refusal($this->roman, 'projects.create', ['name' => 'Mine']), 'a member asks the agent: the owner decides by a card');
+        self::assertNull($this->projects->byName('Mine'));
+    }
+
+    /** spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении */
+    public function testAProjectIsDeletedByItsOwnerAndByAnOwnerOfTheAgent(): void {
+        /** @var \ArrayObject<int, int> $deleted */
+        $deleted = new \ArrayObject();
+        $this->pages->useDeleting(function (Project $p) use ($deleted): array {
+            $deleted->append($p->id);
+            $this->projects->delete($p->id);
+            return ['ok' => true, 'text' => 'gone'];
+        });
+        self::assertContains('projects.edit', (array) ($this->result($this->vera, 'app.hello')['features'] ?? []));
+        $ask = ['project' => $this->project->id, 'name' => 'Work'];
+        self::assertSame(-32004, $this->refusal($this->person('80', 'Natalia'), 'projects.delete', $ask), 'a project without access looks missing');
+        self::assertSame(-32003, $this->refusal($this->oleg, 'projects.delete', $ask));
+        self::assertSame(-32003, $this->refusal($this->vera, 'projects.delete', $ask));
+        $this->projects->share($this->project->id, $this->vera->id, 'full', $this->roman->id);
+        self::assertSame(-32003, $this->refusal($this->vera, 'projects.delete', $ask), 'the full access gives access on, it does not delete');
+        self::assertSame(-32602, $this->refusal($this->roman, 'projects.delete', ['project' => $this->project->id]));
+        self::assertFalse($this->result($this->roman, 'projects.delete', ['project' => $this->project->id, 'name' => 'Old'])['ok'] ?? null, 'renamed meanwhile');
+        self::assertSame([], $deleted->getArrayCopy());
+
+        self::assertSame(['ok' => true, 'text' => 'gone'], $this->result($this->roman, 'projects.delete', $ask));
+        self::assertSame(-32004, $this->refusal($this->roman, 'projects.delete', $ask));
+        $second = $this->projects->create('Second', '', $this->roman->id);
+        self::assertTrue($this->result($this->agentOwner, 'projects.delete', ['project' => $second->id, 'name' => 'Second'])['ok'] ?? null);
+        self::assertSame([$this->project->id, $second->id], $deleted->getArrayCopy());
+    }
+
+    /** spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении */
+    public function testEveryDeviceIsToldOnceThatTheProjectsChanged(): void {
+        $this->told = [];
+        $this->protocol->projectsChanged();
+        $this->protocol->projectsChanged();
+        \Amp\delay(1.1);
+        self::assertSame(
+            [$this->agentOwner->id, $this->roman->id, $this->vera->id, $this->oleg->id],
+            array_column(array_filter($this->told(), static fn(array $t): bool => $t[1] === 'projects.changed'), 0),
+        );
     }
 
     public function testTheProjectOfAPage(): void {

@@ -551,6 +551,8 @@ final class AppProtocol {
                 'chats.members' => $this->people($m, $deviceId, $p),
                 'projects.list' => $this->projectList($m, $deviceId),
                 'projects.get' => $this->projectGet($m, $deviceId, $p),
+                'projects.create' => $this->projectCreate($m, $deviceId, $p),
+                'projects.delete' => $this->projectDelete($m, $deviceId, $p),
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
                 'chat.settings' => $this->chatSettings($m, $deviceId, $p),
@@ -686,6 +688,8 @@ final class AppProtocol {
                 // spec: brief/client-app.md#личный-чат-становится-общим — a private chat of a project made shared
                 'share',
                 $this->projectPages !== null ? 'project' : null,
+                // spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении
+                $this->projectPages?->deletes() === true ? 'projects.edit' : null,
                 $this->info !== null ? 'info' : null,
                 // spec: brief/client-app.md#файл-настроек — `chat.settings`: the view of a chat by the settings files
                 $this->levelSettings !== null ? 'settings' : null,
@@ -814,6 +818,50 @@ final class AppProtocol {
         $pages = $this->projectPages ?? throw new MethodNotFound();
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         return ['items' => $pages->list($m)];
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function projectCreate(Member $m, int $deviceId, array $p): array {
+        $pages = $this->projectPages ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
+        return $pages->create($m, self::string($p, 'name', \OpenCCK\Domain\Project\Project::NAME_MAX * 4));
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return array{ok: bool, text: string}
+     */
+    private function projectDelete(Member $m, int $deviceId, array $p): array {
+        $pages = $this->projectPages ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'chats', self::CHATS_PER_MINUTE);
+        return $pages->delete($m, self::int($p, 'project', 1), self::string($p, 'name', \OpenCCK\Domain\Project\Project::NAME_MAX * 4));
+    }
+
+    private bool $projectsChanged = false;
+
+    /**
+     * The list of projects changed — created, deleted, renamed, given, handed over — here, by a command or by the
+     * agent: every device is told `projects.changed {}` once a second at most and reads its own list again. The event
+     * names no project, so it goes to all.
+     *
+     * spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении
+     */
+    public function projectsChanged(): void {
+        if ($this->projectsChanged) {
+            return;
+        }
+        $this->projectsChanged = true;
+        \Revolt\EventLoop::delay(1.0, function (): void {
+            $this->projectsChanged = false;
+            foreach ($this->listeners as $key => [, $notify]) {
+                if (!$notify('projects.changed', new \stdClass())) {
+                    unset($this->listeners[$key]);
+                }
+            }
+        });
     }
 
     /**
@@ -1112,7 +1160,14 @@ final class AppProtocol {
             }
         }
         // spec: brief/client-app.md#отметки-чатов — pinned and unread on each, counted for the whole list at once
-        return ['items' => $this->marks === null ? $items : $this->marks->decorate($m, $items)];
+        $items = $this->marks === null ? $items : $this->marks->decorate($m, $items);
+        // spec: brief/client-app.md#отметки-проектов — a turn that began before the client came. Read last, after the
+        // database: the answer goes at once, so it cannot pass off as ended a turn whose event was sent before it
+        $places = $this->places;
+        return ['items' => $places === null ? $items : array_map(
+            static fn(array $chat): array => [...$chat, 'working' => $places->workingSince(\OpenCCK\App\Agent\Tool\Args::string($chat, 'id') ?? '')],
+            $items,
+        )];
     }
 
     /**
@@ -1935,6 +1990,16 @@ final class AppProtocol {
     private ?\Closure $memberOf = null;
     /** @var array<int, true> jobs whose change waits to be told */
     private array $changedJobs = [];
+    /** @var array<int, true> jobs whose run ended since the last telling */
+    private array $endedJobs = [];
+
+    /** A run of the job ended with something to look at: the event of its change says so. */
+    public function jobEnded(\OpenCCK\Domain\Job\Job $job): void {
+        if ($this->jobs !== null) {
+            $this->endedJobs[$job->id] = true;
+            $this->jobChanged($job);
+        }
+    }
 
     /**
      * spec: brief/client-app.md#задания-и-службы-в-приложении
@@ -1948,7 +2013,8 @@ final class AppProtocol {
 
     /**
      * A job changed (a run, a result, a question, an action): the devices of whoever sees it are told `jobs.changed
-     * {job}` once a second at most; a client reads the list of its open panel again.
+     * {job, project, ended}` once a second at most; a client reads the list of its open panel again and marks the
+     * project when a run ended.
      *
      * spec: brief/client-app.md#задания-и-службы-в-приложении
      */
@@ -1958,11 +2024,12 @@ final class AppProtocol {
         }
         $this->changedJobs[$job->id] = true;
         \Revolt\EventLoop::delay(1.0, function () use ($job): void {
-            unset($this->changedJobs[$job->id]);
+            $ended = isset($this->endedJobs[$job->id]);
+            unset($this->changedJobs[$job->id], $this->endedJobs[$job->id]);
             $seen = [];
             foreach ($this->listeners as $key => [$memberId, $notify]) {
                 $seen[$memberId] ??= ($m = $this->memberOf === null ? null : ($this->memberOf)($memberId)) !== null && $this->jobs?->seesJob($m, $job) === true;
-                if ($seen[$memberId] && !$notify('jobs.changed', ['job' => $job->id])) {
+                if ($seen[$memberId] && !$notify('jobs.changed', ['job' => $job->id, 'project' => $job->projectId, 'ended' => $ended])) {
                     unset($this->listeners[$key]);
                 }
             }

@@ -593,6 +593,16 @@ final class RunQueue {
             || $this->runs->active($conversationId) !== null || ($this->background?->runs($conversationId) ?? false);
     }
 
+    /**
+     * The conversations a turn goes in, waits its start or waits for a decision.
+     *
+     * @return list<int>
+     */
+    public function busyConversations(): array {
+        $waiting = array_map(static fn(Run $r): int => $r->conversationId, $this->runs->waitingApproval());
+        return array_values(array_unique([...array_keys($this->pending), ...array_keys($this->active), ...$waiting]));
+    }
+
     private function stopRun(int $conversationId): bool {
         if (isset($this->pending[$conversationId])) {
             $this->pending[$conversationId]['future']->ignore();
