@@ -45,7 +45,7 @@ final class MachineConsole {
     /** files a command changed, taken from one answer */
     private const CHANGES_MAX = 20;
     /** errors of exec, as the client names them */
-    private const REFUSED = -32010;
+    public const REFUSED = -32010;
     private const BUSY = -32011;
     private const NO_SHELL = -32012;
     /** seconds a call waits for a machine lost a moment ago before the command, and for its return after a loss */

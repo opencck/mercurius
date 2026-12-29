@@ -22,6 +22,8 @@ final class AppPanesTest extends TestCase {
             'a file' => ['file:text:sandbox:member:5:/src/My File: v2.php', 'member:5'],
             'another view of it' => ['file:diff.head:sandbox:global:/a', 'global'],
             'a chat' => ['ws:c1', null],
+            'a file of a machine' => ['file:text:machine:12:project:5:/a', 'project:5'],
+            'a machine without a number' => ['file:text:machine::project:5:/a', null],
             'out of the folder' => ['file:text:sandbox:member:5:/../x', null],
             'not the shortest writing' => ['file:text:sandbox:member:5:/a//b', null],
             'the commits' => ['commits:project:3', 'project:3'],

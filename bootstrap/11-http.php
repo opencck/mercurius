@@ -140,6 +140,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Agent\Tool\Machines\MachinesTool $machinesTool
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineRepository $machineRepository
  * @var OpenCCK\App\Machine\MachineHub $machineHub
+ * @var OpenCCK\App\Machine\MachineExplorer $machineExplorer
  * @var OpenCCK\App\Machine\MachineCards $machineCards
  * @var OpenCCK\Infrastructure\Repository\PostgresMachineSkillRepository $machineSkillList
  * @var OpenCCK\Infrastructure\Repository\PostgresMcpInstallRepository $mcpInstalls
@@ -706,12 +707,8 @@ $machineChanged = static function (\OpenCCK\Domain\Machine\Machine $m) use ($app
         $appProtocol->contextChanged('skills', 'project:' . $project);
     }
     // spec: brief/client-app.md#события-панелей — the panels of machines: the context of the machine and the projects of its folders
-    $appProtocol->contextChanged('machines', $m->projectId === null ? 'member:' . $m->memberId : 'project:' . $m->projectId);
-    if ($m->projectId === null) {
-        $appProtocol->contextChanged('machines', 'global');
-    }
-    foreach ([...array_keys($m->projectFolders), ...$m->blockedProjects] as $project) {
-        $appProtocol->contextChanged('machines', 'project:' . $project);
+    foreach ([...\OpenCCK\App\Api\AppMachines::contextsOf($m), ...($m->projectId === null ? ['global'] : []), ...array_map(static fn(int $id): string => 'project:' . $id, $m->blockedProjects)] as $context) {
+        $appProtocol->contextChanged('machines', $context);
     }
 };
 $machineSkills->onChange($machineChanged);
@@ -952,6 +949,26 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\LooksInSandbox) {
         }
     };
     $toolExecutor->onChanged($filesChanged);
+    $fileExplorer->useMachines($machineExplorer);
+    // the same for the folders of a machine; its coming and going shows in the sources and in the panel of machines
+    $machineFilesChanged = static function (int $id) use ($appProtocol, $machineRepository): void {
+        $machine = $machineRepository->byId($id);
+        foreach ($machine === null ? [] : \OpenCCK\App\Api\AppMachines::contextsOf($machine) as $context) {
+            $appProtocol->contextChanged('files', $context);
+        }
+    };
+    $toolExecutor->onMachineChanged($machineFilesChanged);
+    $machineHub->onPresence(static function (int $id) use ($machineRepository, $machineChanged, $machineFilesChanged, $logger): void {
+        \Amp\async(static function () use ($id, $machineRepository, $machineChanged, $machineFilesChanged): void {
+            $machine = $machineRepository->byId($id);
+            if ($machine !== null) {
+                $machineChanged($machine);
+                $machineFilesChanged($id);
+            }
+        })->catch(static function (\Throwable $e) use ($logger): void {
+            $logger->warning('The presence of a machine was not told', ['error' => $e::class]);
+        });
+    });
     $runQueue->onWorked($filesChanged);
 }
 // spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении — the topics of a forum stay, as in the command

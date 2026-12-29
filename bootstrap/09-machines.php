@@ -93,6 +93,8 @@ if ($connectRelease === null) {
 
 // spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of the folders of machines, read by the server itself
 $machineFiles = new \OpenCCK\App\Machine\MachineFiles($machineHub, $logger);
+// spec: brief/connections.md#чтение-git-на-машине — the folders of a member's machines in the explorer of the client app
+$machineExplorer = new \OpenCCK\App\Machine\MachineExplorer($machineRepository, $machineHub, $machineFiles, $commandAudit, $logger);
 $machineSkillList = new \OpenCCK\Infrastructure\Repository\PostgresMachineSkillRepository($db);
 $machineSkills = new \OpenCCK\App\Machine\MachineSkills($machineSkillList, $machineRepository, $machineHub, $machineFiles, $logger);
 $machineCards->useOnActive($machineSkills->soon(...));

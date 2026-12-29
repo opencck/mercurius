@@ -696,6 +696,7 @@ final class AppProtocol {
                 // spec: brief/client-app.md#протокол-обозревателя — the files of a context
                 $this->explorer !== null ? 'explorer' : null,
                 $this->explorer !== null && $this->git !== null ? 'explorer.git' : null,
+                $this->explorer?->hasMachines() === true ? 'explorer.machines' : null,
                 $this->explorer !== null && $this->git !== null ? 'explorer.history' : null,
                 $this->info !== null ? 'info' : null,
                 // spec: brief/client-app.md#файл-настроек — `chat.settings`: the view of a chat by the settings files

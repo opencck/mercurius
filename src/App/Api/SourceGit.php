@@ -7,6 +7,7 @@ namespace OpenCCK\App\Api;
 use Amp\Cancellation;
 use Closure;
 use OpenCCK\App\Agent\Sandbox\FolderGit;
+use OpenCCK\App\Agent\Sandbox\GitQuestion;
 use OpenCCK\App\Agent\Sandbox\GitReading;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -42,7 +43,11 @@ final class SourceGit {
      * @throws AppChatError
      */
     public function repos(Member $m, string $source, Cancellation $cancellation): array {
-        $told = GitReading::toldRepos($this->explorer->told($m, $source, 'git.repos', GitReading::repos(), $cancellation)['out']);
+        $told = GitReading::toldRepos($this->explorer->git($m, $source, GitQuestion::repos(), $cancellation)['out']);
+        if (FileExplorer::ofMachine($source)) {
+            // a repository on a machine is made by its person there
+            return ['items' => $told['items'], 'off' => false, 'make' => false];
+        }
         [$context, $holder] = $this->explorer->place($m, $source, 'git.repos');
         return [
             'items' => $told['items'],
@@ -57,7 +62,7 @@ final class SourceGit {
      */
     public function status(Member $m, string $source, string $repo, Cancellation $cancellation): array {
         $repo = $this->path($repo, true);
-        $told = $this->inRepo($m, $source, 'git.status', GitReading::status($repo), $cancellation);
+        $told = $this->inRepo($m, $source, GitQuestion::status($repo), $cancellation);
         $status = GitReading::toldStatus($told['out']) ?? throw new AppChatError(AppChatError::FOLDER);
         $bytes = 0;
         foreach (['items', 'ignored'] as $list) {
@@ -90,7 +95,7 @@ final class SourceGit {
             return ['path' => $path, 'base' => $base, 'consent' => true];
         }
         return ['path' => $path, 'base' => $base, 'consent' => false]
-            + GitReading::toldDiff($this->inRepo($m, $source, 'git.diff', GitReading::diff($repo, $path, $base, $revision, $from), $cancellation)['out']);
+            + GitReading::toldDiff($this->inRepo($m, $source, GitQuestion::diff($repo, $path, $base, $revision, $from), $cancellation)['out']);
     }
 
     /**
@@ -106,7 +111,7 @@ final class SourceGit {
             return ['path' => $path, 'revision' => $revision, 'consent' => true];
         }
         return ['path' => $path, 'revision' => $revision, 'consent' => false]
-            + (GitReading::toldFile($this->inRepo($m, $source, 'git.file', GitReading::file($repo, $path, $revision), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FILE));
+            + (GitReading::toldFile($this->inRepo($m, $source, GitQuestion::file($repo, $path, $revision), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FILE));
     }
 
     /**
@@ -125,7 +130,7 @@ final class SourceGit {
             throw new AppChatError(AppChatError::PATH);
         }
         $by = ($o['by'] ?? '') === 'author' ? 'author' : 'text';
-        $told = GitReading::toldLog($this->inRepo($m, $source, 'git.log', GitReading::log($repo, $path, $from, $skip, $query, $by), $cancellation)['out'], $path === '' ? 0 : $skip)
+        $told = GitReading::toldLog($this->inRepo($m, $source, GitQuestion::log($repo, $path, $from, $skip, $query, $by), $cancellation)['out'], $path === '' ? 0 : $skip)
             ?? throw new AppChatError(AppChatError::FOLDER);
         $told['items'] = array_map(static fn(array $c): array => ['subject' => SecretMasker::mask($c['subject'])] + $c, $told['items']);
         $bytes = 0;
@@ -150,7 +155,7 @@ final class SourceGit {
         if (!self::hash($revision)) {
             throw new AppChatError(AppChatError::PATH);
         }
-        $told = GitReading::toldCommit($this->inRepo($m, $source, 'git.commit', GitReading::show($repo, $revision), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FOLDER);
+        $told = GitReading::toldCommit($this->inRepo($m, $source, GitQuestion::commit($repo, $revision), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FOLDER);
         $bytes = 0;
         foreach ($told['files'] as $i => $file) {
             $bytes += strlen(json_encode($file, JSON_THROW_ON_ERROR)) + 1;
@@ -219,15 +224,15 @@ final class SourceGit {
     /** @throws AppChatError */
     private function waits(Member $m, string $source, string $repo, string $path, bool $consent): bool {
         $whole = $repo === '' ? $path : $repo . '/' . $path;
-        return FileExplorer::secret($whole) && $this->explorer->waits($m, $source, $whole, $consent);
+        return $this->explorer->secretIn($m, $source, $whole) && $this->explorer->waits($m, $source, $whole, $consent);
     }
 
     /**
      * @return array{exitCode: int, out: string, cut: bool, timedOut: bool}
      * @throws AppChatError
      */
-    private function inRepo(Member $m, string $source, string $action, string $command, Cancellation $cancellation): array {
-        $told = $this->explorer->told($m, $source, $action, $command, $cancellation);
+    private function inRepo(Member $m, string $source, GitQuestion $question, Cancellation $cancellation): array {
+        $told = $this->explorer->git($m, $source, $question, $cancellation);
         // 3 — no repository there, 4 — no such file, revision or snapshot in it
         if ($told['exitCode'] === 3 || $told['exitCode'] === 4) {
             throw new AppChatError(AppChatError::FILE);

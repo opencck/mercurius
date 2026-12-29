@@ -8,7 +8,11 @@ use Amp\CancelledException;
 use Amp\DeferredCancellation;
 use Amp\NullCancellation;
 use Amp\PHPUnit\AsyncTestCase;
+use ArrayObject;
 use Mercurius\Llm\ToolCall;
+use Mercurius\Llm\ToolDefinition;
+use OpenCCK\App\Agent\Tool\Machines\ChangesMachine;
+use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolResult;
@@ -135,6 +139,48 @@ final class ToolExecutorTest extends AsyncTestCase {
 
         self::assertStringEndsWith('[обрезано: показано 50 из 60 символов]', $result->content);
         self::assertSame([], $sandbox->calls);
+    }
+
+    /** spec: brief/client-app.md#протокол-обозревателя */
+    public function testAToolThatChangedFilesOfAMachineIsToldOfByItsNumber(): void {
+        $made = static fn(DangerClass $danger): Tool => new class ($danger) implements Tool, ChangesMachine {
+            public function __construct(private readonly DangerClass $danger) {}
+
+            public function definition(): ToolDefinition {
+                return new ToolDefinition('machine_file', '', ['type' => 'object', 'properties' => []]);
+            }
+
+            public function danger(array $args): DangerClass {
+                return $this->danger;
+            }
+
+            public function untrusted(): bool {
+                return false;
+            }
+
+            public function timeout(): int {
+                return 5;
+            }
+
+            public function execute(array $args, ToolContext $context): ToolResult {
+                return ToolResult::error('half of it was written');
+            }
+        };
+        /** @var ArrayObject<int, int> $told */
+        $told = new ArrayObject();
+        $executor = new ToolExecutor();
+        $executor->onMachineChanged(static function (int $id) use ($told): void {
+            $told->append($id);
+        });
+        $run = fn(Tool $tool, int|string $machine): ToolResult => $executor->run(new ValidatedCall(new ToolCall('c1', 'machine_file'), $tool, ['machine_id' => $machine], null, DangerClass::Read), $this->context(), 5);
+
+        $run($made(DangerClass::Read), 7);
+        $run(new FakeTool('other', DangerClass::Write), 7);
+        $run($made(DangerClass::Write), 'x');
+        self::assertSame([], $told->getArrayCopy());
+
+        $run($made(DangerClass::Write), 7);
+        self::assertSame([7], $told->getArrayCopy(), 'a failure may have changed something too');
     }
 
     public function testNulBytesAreReplaced(): void {

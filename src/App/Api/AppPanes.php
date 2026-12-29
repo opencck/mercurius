@@ -21,7 +21,7 @@ final class AppPanes {
         if (preg_match('/^(?:jobs|daemons|skills|mcp|subagents|browser|machines|files|commits):(' . self::CONTEXT . ')$/D', $pane, $p) === 1) {
             return $p[1];
         }
-        if (strlen($pane) > self::FILE_MAX || preg_match('/^file:([a-z][a-z0-9.-]{0,79}):sandbox:(' . self::CONTEXT . '):\/(.*)$/sD', $pane, $p) !== 1) {
+        if (strlen($pane) > self::FILE_MAX || preg_match('/^file:([a-z][a-z0-9.-]{0,79}):(?:sandbox|machine:\d{1,10}):(' . self::CONTEXT . '):\/(.*)$/sD', $pane, $p) !== 1) {
             return null;
         }
         // a commit of the root repository has no path; else the path as the explorer takes it, written one way: the same file is the same pane

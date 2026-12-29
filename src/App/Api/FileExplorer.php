@@ -8,13 +8,17 @@ use Amp\ByteStream\ReadableStream;
 use Amp\Cancellation;
 use Amp\Sync\LocalKeyedMutex;
 use Closure;
+use OpenCCK\App\Agent\Sandbox\GitQuestion;
 use OpenCCK\App\Agent\Sandbox\LooksInSandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
+use OpenCCK\App\Machine\MachineExplorer;
+use OpenCCK\App\Machine\MachineFailure;
 use OpenCCK\App\Machine\MachinePaths;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Agent\WorkContext;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberStatus;
+use OpenCCK\Domain\Machine\Machine;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -22,7 +26,7 @@ use Psr\Log\LoggerInterface;
  * and its content, names by a text. The right is asked at every call, once more when the content goes out; a source
  * the member may not see looks missing. The sandbox reads as the user of the folder, so the kernel keeps every read
  * inside it. A place of secrets is shown by its name; its content — only to who keeps the folder, after a question
- * the app asks, and with a line in the journal.
+ * the app asks, and with a line in the journal. A folder of a machine is a source of its own member only.
  *
  * spec: brief/client-app.md#источники-файлов
  * spec: brief/client-app.md#права-обозревателя
@@ -40,6 +44,7 @@ final class FileExplorer {
     private const PREFIX = 'sandbox:';
 
     private readonly LocalKeyedMutex $one;
+    private ?MachineExplorer $machines = null;
 
     /**
      * @param Closure(Member, string): bool $sees whether a member sees a context
@@ -56,13 +61,30 @@ final class FileExplorer {
         $this->one = new LocalKeyedMutex();
     }
 
+    /** spec: brief/connections.md#чтение-git-на-машине */
+    public function useMachines(MachineExplorer $machines): void {
+        $this->machines = $machines;
+    }
+
+    public function hasMachines(): bool {
+        return $this->machines !== null;
+    }
+
     /**
-     * @return list<array{id: string, kind: string, online: bool}>
+     * `why` — why a machine is not read now: `offline`, or `old` — its client does not know how.
+     *
+     * @return list<array{id: string, kind: string, online: bool, name?: string, why?: string}>
      * @throws AppChatError
      */
     public function sources(Member $m, string $context): array {
         $this->seen($m, $context, 'sources');
-        return ($this->folder)($context) === null ? [] : [['id' => self::PREFIX . $context, 'kind' => 'sandbox', 'online' => true]];
+        $items = ($this->folder)($context) === null ? [] : [['id' => self::PREFIX . $context, 'kind' => 'sandbox', 'online' => true]];
+        foreach ($this->machines?->in($m, $context) ?? [] as [$machine]) {
+            $why = $this->machines?->why($machine);
+            $items[] = ['id' => sprintf('machine:%d:%s', $machine->id, $context), 'kind' => 'machine', 'online' => $why === null, 'name' => mb_substr(mb_scrub($machine->name), 0, 100)]
+                + ($why === null ? [] : ['why' => $why]);
+        }
+        return $items;
     }
 
     /**
@@ -82,7 +104,8 @@ final class FileExplorer {
             throw new AppChatError(AppChatError::PATH);
         }
         $context = $this->contextOf($m, $source, 'list');
-        $read = SourceShell::listed($this->look($context, SourceShell::list($asked), $cancellation)['out']);
+        $read = $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => $on->list($at, $dir, $asked, $cancellation))
+            ?? SourceShell::listed($this->look($context, SourceShell::list($asked), $cancellation)['out']);
         $out = [];
         $bytes = 0;
         foreach ($asked as $i => $path) {
@@ -124,18 +147,22 @@ final class FileExplorer {
             throw new AppChatError(AppChatError::PATH);
         }
         $context = $this->contextOf($m, $source, 'read');
-        $told = SourceShell::told($this->look($context, SourceShell::about($path), $cancellation)['out']);
+        $told = $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => $on->about($at, $dir, $path, $cancellation), AppChatError::FILE);
+        if ($told === null) {
+            $told = SourceShell::told($this->look($context, SourceShell::about($path), $cancellation)['out']);
+            $told = $told === null ? null : ['text' => self::text($told['head'], $told['size'])] + $told;
+        }
         // where the file really lies must be a path as well: the content is taken by it
         if ($told === null || AppProjects::path($told['real']) === null) {
             throw new AppChatError(AppChatError::FILE);
         }
-        $secret = self::secret($path) || self::secret($told['real']);
+        $secret = $this->secretIn($m, $source, $path) || $this->secretIn($m, $source, $told['real']);
         $waits = $secret && $this->waits($m, $source, $path, $consent);
         return [
             'path' => $path,
             'size' => $told['size'],
             'modified' => $told['modified'],
-            'kind' => $waits ? 'unknown' : (self::text($told['head'], $told['size']) ? 'text' : 'binary'),
+            'kind' => $waits ? 'unknown' : ($told['text'] ? 'text' : 'binary'),
             'secret' => $secret,
             'consent' => $waits,
             'file' => $waits ? null : $told['real'],
@@ -151,7 +178,8 @@ final class FileExplorer {
      * @throws AppChatError
      */
     public function waits(Member $m, string $source, string $path, bool $consent): bool {
-        if (!($this->keeps)($m, $this->contextOf($m, $source, 'read'))) {
+        // a machine is a source of the member who keeps it
+        if (!($this->keeps)($m, $this->contextOf($m, $source, 'read')) && !self::ofMachine($source)) {
             $this->logger->notice('App secret file refused', ['member' => $m->id, 'source' => $source, 'path' => $path]);
             throw new AppChatError(AppChatError::FORBIDDEN);
         }
@@ -162,23 +190,32 @@ final class FileExplorer {
     }
 
     /**
-     * What a command of the core prints in the root of a source, by the rights of the member.
+     * What git prints to a question about a source, by the rights of the member.
      *
      * @return array{exitCode: int, out: string, cut: bool, timedOut: bool}
      * @throws AppChatError
      */
-    public function told(Member $m, string $source, string $action, string $command, Cancellation $cancellation): array {
-        return $this->look($this->contextOf($m, $source, $action), $command, $cancellation);
+    public function git(Member $m, string $source, GitQuestion $question, Cancellation $cancellation): array {
+        $context = $this->contextOf($m, $source, 'git.' . $question->op);
+        return $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => $on->git($m, $at, $dir, $question, $cancellation), AppChatError::FILE)
+            ?? $this->look($context, $question->command, $cancellation);
+    }
+
+    public static function ofMachine(string $source): bool {
+        return str_starts_with($source, 'machine:');
     }
 
     /**
-     * The context of a source and whose folder it is.
+     * The context of a source of the sandbox and whose folder it is.
      *
      * @return array{string, int, SandboxLimits}
      * @throws AppChatError
      */
     public function place(Member $m, string $source, string $action): array {
         $context = $this->contextOf($m, $source, $action);
+        if (self::ofMachine($source)) {
+            throw new AppChatError(AppChatError::FORBIDDEN);
+        }
         return [$context, ...$this->folderOf($context)];
     }
 
@@ -191,8 +228,12 @@ final class FileExplorer {
     public function open(Member $m, string $source, string $path, Cancellation $cancellation): ?array {
         try {
             $context = $this->contextOf($m, $source, 'open');
-            if (self::secret($path) && !($this->keeps)($m, $context)) {
+            if (!self::ofMachine($source) && self::secret($path) && !($this->keeps)($m, $context)) {
                 return null;
+            }
+            $read = $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => $on->read($m, $at, $dir, $path, $cancellation));
+            if ($read !== null) {
+                return [...$read, basename($path)];
             }
             [$holder, $limits] = $this->folderOf($context);
             [$bytes, $size] = $this->sandbox->open($holder, $limits, $path, self::FILE_MAX, $cancellation);
@@ -212,7 +253,8 @@ final class FileExplorer {
             throw new AppChatError(AppChatError::PATH);
         }
         $context = $this->contextOf($m, $source, 'find');
-        $found = SourceShell::found($this->look($context, SourceShell::find($query), $cancellation)['out']);
+        $found = $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => $on->find($at, $dir, $query, $cancellation))
+            ?? SourceShell::found($this->look($context, SourceShell::find($query), $cancellation)['out']);
         return ['items' => array_map(static fn(array $e): array => $e + (self::secret($e['path']) ? ['secret' => true] : []), $found['items']), 'more' => $found['more']];
     }
 
@@ -225,6 +267,24 @@ final class FileExplorer {
     public static function secret(string $path): bool {
         $name = mb_strtolower(basename($path));
         return MachinePaths::secret('/' . $path) || (str_starts_with($name, '.env.') && preg_match('/\.(example|sample|template|dist)$/D', $name) !== 1);
+    }
+
+    /**
+     * The same for a path of a source: the folder of a machine may itself lie in a place of secrets.
+     *
+     * @throws AppChatError
+     */
+    public function secretIn(Member $m, string $source, string $path): bool {
+        if (self::secret($path)) {
+            return true;
+        }
+        $context = $this->contextOf($m, $source, 'read');
+        foreach (self::ofMachine($source) ? ($this->machines?->in($m, $context) ?? []) : [] as [$machine, $dir]) {
+            if ($source === sprintf('machine:%d:%s', $machine->id, $context) && MachinePaths::secret(rtrim($dir, '/\\') . '/' . $path)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -257,9 +317,45 @@ final class FileExplorer {
 
     /** @throws AppChatError */
     private function contextOf(Member $m, string $source, string $action): string {
-        $context = str_starts_with($source, self::PREFIX) ? substr($source, strlen(self::PREFIX)) : '';
+        $context = match (true) {
+            str_starts_with($source, self::PREFIX) => substr($source, strlen(self::PREFIX)),
+            preg_match('/^machine:\d{1,10}:(.+)$/D', $source, $p) === 1 => $p[1],
+            default => '',
+        };
         $this->seen($m, $context, $action);
         return $context;
+    }
+
+    /**
+     * The same on a machine; null — the source is not one. Whose the machine is and which folder it has in the context is
+     * asked at every call: another's looks missing.
+     *
+     * @template T of array
+     * @param Closure(MachineExplorer, Machine, string): T $do
+     * @param AppChatError::FOLDER|AppChatError::FILE $refused what a refusal of the machine means to the person
+     * @return T|null
+     * @throws AppChatError
+     */
+    private function onMachine(Member $m, string $source, string $context, Closure $do, string $refused = AppChatError::FOLDER): ?array {
+        if (!self::ofMachine($source)) {
+            return null;
+        }
+        foreach ($this->machines?->in($m, $context) ?? [] as [$machine, $dir]) {
+            if ($this->machines === null || $source !== sprintf('machine:%d:%s', $machine->id, $context)) {
+                continue;
+            }
+            if ($this->machines->why($machine) !== null) {
+                throw new AppChatError(AppChatError::MACHINE);
+            }
+            try {
+                return $do($this->machines, $machine, $dir);
+            } catch (MachineFailure $e) {
+                $this->logger->notice('App explorer: the machine did not answer', ['machine' => $machine->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+                throw new AppChatError($e->lost ? AppChatError::MACHINE : ($e->refused ? $refused : AppChatError::FOLDER));
+            }
+        }
+        $this->logger->notice('App explorer refused', ['member' => $m->id, 'source' => mb_substr(mb_scrub($source), 0, 60)]);
+        throw new AppChatError(AppChatError::NOT_FOUND);
     }
 
     /** @throws AppChatError */

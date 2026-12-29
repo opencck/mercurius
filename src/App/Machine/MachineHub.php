@@ -45,6 +45,8 @@ final class MachineHub {
     private array $tabs = [];
     /** @var array<int, true> devices that are desktop clients, not machines: no machine tool works on them */
     private array $chat = [];
+    /** @var (\Closure(int): void)|null */
+    private ?\Closure $presence = null;
     /** @var \WeakMap<Session, int> the next stream number the server opens, by session: odd ones are the server's */
     private \WeakMap $next;
 
@@ -54,6 +56,21 @@ final class MachineHub {
         /** @var \WeakMap<Session, int> $next */
         $next = new \WeakMap();
         $this->next = $next;
+    }
+
+    /**
+     * Who is told a machine came on the line or left it. A desktop client is no machine: nobody is told.
+     *
+     * @param \Closure(int): void $presence
+     */
+    public function onPresence(\Closure $presence): void {
+        $this->presence = $presence;
+    }
+
+    private function present(int $machineId): void {
+        if ($this->presence !== null && !isset($this->chat[$machineId])) {
+            ($this->presence)($machineId);
+        }
     }
 
     /**
@@ -104,6 +121,7 @@ final class MachineHub {
     public function ready(int $machineId): void {
         unset($this->settling[$machineId]);
         $this->wake($machineId);
+        $this->present($machineId);
     }
 
     /**
@@ -177,6 +195,7 @@ final class MachineHub {
             if ($next === null) {
                 unset($this->sessions[$machineId], $this->settling[$machineId]);
                 $this->lose($machineId);
+                $this->present($machineId);
             } else {
                 $this->sessions[$machineId] = $next;
             }
@@ -212,6 +231,9 @@ final class MachineHub {
         $s?->close();
         foreach ($tabs as $tab) {
             $tab->close();
+        }
+        if ($s !== null) {
+            $this->present($machineId);
         }
     }
 

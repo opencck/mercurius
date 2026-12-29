@@ -46,6 +46,18 @@ final class AppMachines {
     ) {}
 
     /**
+     * The contexts a machine has a folder in: where it was connected and the projects a folder was chosen for.
+     *
+     * @return list<string>
+     */
+    public static function contextsOf(Machine $m): array {
+        return array_values(array_unique([
+            $m->projectId === null ? 'member:' . $m->memberId : 'project:' . $m->projectId,
+            ...array_map(static fn(int $id): string => 'project:' . $id, array_keys($m->projectFolders)),
+        ]));
+    }
+
+    /**
      * @return list<array<string, mixed>>
      * @throws AppChatError not_found — a context the member does not see
      */

@@ -1,0 +1,256 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Api;
+
+use Amp\NullCancellation;
+use Amp\PHPUnit\AsyncTestCase;
+use Mercurius\Device\LinkParams;
+use Mercurius\Device\RpcError;
+use Mercurius\Device\Session;
+use OpenCCK\App\Agent\Sandbox\FolderGit;
+use OpenCCK\App\Api\AppChatError;
+use OpenCCK\App\Api\FileExplorer;
+use OpenCCK\App\Api\SourceGit;
+use OpenCCK\App\Machine\MachineExplorer;
+use OpenCCK\App\Machine\MachineFiles;
+use OpenCCK\App\Machine\MachineHub;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberType;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Domain\Machine\Machine;
+use OpenCCK\Test\Support\FakeSandbox;
+use OpenCCK\Test\Support\InMemoryCommandAuditRepository;
+use OpenCCK\Test\Support\InMemoryMachineRepository;
+use OpenCCK\Test\Support\MemoryDeviceTransport;
+use Psr\Log\NullLogger;
+
+use function Amp\async;
+use function Amp\ByteStream\buffer;
+use function Amp\delay;
+
+/**
+ * Member 2 keeps a machine with a working folder and a folder of project 5; members 1 and 3 see the project too, 1 owns it.
+ *
+ * spec: brief/client-app.md#источники-файлов
+ * spec: brief/connections.md#чтение-git-на-машине
+ */
+final class MachineSourcesTest extends AsyncTestCase {
+    private const ALL = ['explore', 'git'];
+    private MachineHub $hub;
+    private InMemoryMachineRepository $machines;
+    private InMemoryCommandAuditRepository $audit;
+    private FileExplorer $explorer;
+    private SourceGit $git;
+    private int $id;
+    /** @var list<array{string, array<array-key, mixed>}> what the machine was asked */
+    private array $asked = [];
+    /** @var array<string, mixed> what it answers, by the method; a RpcError is thrown */
+    private array $answers = [];
+    private string $bytes = '';
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->hub = new MachineHub();
+        $this->machines = new InMemoryMachineRepository();
+        $this->audit = new InMemoryCommandAuditRepository();
+        $this->id = $this->machines->add(2, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null)->id;
+        $this->machines->seen($this->id, 'mercurius-connect 0.10.0', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], self::ALL, '/home/u', [5 => '/home/u/web']);
+        $this->explorer = new FileExplorer(
+            new FakeSandbox(),
+            static fn(Member $m, string $context): bool => $context === 'project:5' || $context === 'member:' . $m->id || $m->id === 1,
+            static fn(Member $m, string $context): bool => $m->id === 1,
+            static fn(string $context): ?array => null,
+            new NullLogger(),
+        );
+        $this->explorer->useMachines(new MachineExplorer($this->machines, $this->hub, new MachineFiles($this->hub, new NullLogger()), $this->audit, new NullLogger()));
+        $this->git = new SourceGit($this->explorer, new FolderGit(new FakeSandbox()), static fn(): bool => true, new NullLogger());
+    }
+
+    private function online(): void {
+        [$server, $device] = MemoryDeviceTransport::pair();
+        $session = new Session($server, new LinkParams(), static fn() => null);
+        $fake = new Session($device, new LinkParams(), function (string $method, mixed $params, Session $s): mixed {
+            self::assertIsArray($params);
+            /** @var mixed $number */
+            $number = $params['stream'] ?? null;
+            unset($params['stream']);
+            $this->asked[] = [$method, $params];
+            $stream = is_int($number) ? $s->openStream($number) : null;
+            /** @var mixed $answer */
+            $answer = $this->answers[$method] ?? new RpcError('no such file', -32010);
+            if ($answer instanceof RpcError) {
+                $stream?->reset('refused');
+                throw $answer;
+            }
+            if ($stream !== null) {
+                $bytes = $this->bytes;
+                async(static function () use ($stream, $bytes): void {
+                    delay(0.01);
+                    if ($bytes !== '') {
+                        $stream->write($bytes);
+                    }
+                    $stream->closeWrite();
+                })->ignore();
+            }
+            return $answer;
+        });
+        async($session->run(...))->ignore();
+        async($fake->run(...))->ignore();
+        $this->hub->attach($this->id, $session);
+    }
+
+    /** @param positive-int $id */
+    private static function member(int $id): Member {
+        return new Member($id, MemberType::Human, Role::user(), null);
+    }
+
+    private function refusal(callable $call): string {
+        try {
+            $call();
+        } catch (AppChatError $e) {
+            return $e->reason;
+        }
+        self::fail('No refusal');
+    }
+
+    private function source(string $context = 'project:5'): string {
+        return sprintf('machine:%d:%s', $this->id, $context);
+    }
+
+    public function testAMachineIsASourceOfItsOwnMemberOnly(): void {
+        $row = ['id' => $this->source(), 'kind' => 'machine', 'online' => false, 'name' => 'desk', 'why' => 'offline'];
+        self::assertSame([$row], $this->explorer->sources(self::member(2), 'project:5'));
+        self::assertSame([$this->source('member:2')], array_column($this->explorer->sources(self::member(2), 'member:2'), 'id'));
+        self::assertSame([], $this->explorer->sources(self::member(3), 'project:5'), 'another member of the project');
+        self::assertSame([], $this->explorer->sources(self::member(1), 'member:2'), 'the agent owner');
+        $this->online();
+        self::assertSame(['id' => $this->source(), 'kind' => 'machine', 'online' => true, 'name' => 'desk'], $this->explorer->sources(self::member(2), 'project:5')[0]);
+
+        $no = new NullCancellation();
+        foreach ([[3, $this->source()], [1, $this->source()], [1, $this->source('member:2')], [2, 'machine:99:project:5'], [2, 'machine:x:project:5'], [2, $this->source('project:6')], [2, $this->source('member:3')]] as [$who, $source]) {
+            self::assertSame('not_found', $this->refusal(fn() => $this->explorer->list(self::member($who), $source, [''], $no)), $who . ' ' . $source);
+            self::assertSame('not_found', $this->refusal(fn() => $this->git->status(self::member($who), $source, '', $no)), $who . ' ' . $source);
+            self::assertNull($this->explorer->open(self::member($who), $source, 'a', $no));
+        }
+        self::assertSame([], $this->asked);
+
+        $this->machines->blockProject($this->id, 5, true);
+        self::assertSame('not_found', $this->refusal(fn() => $this->explorer->list(self::member(2), $this->source(), [''], $no)), 'the project took the folder away');
+    }
+
+    public function testAMachineThatDoesNotAnswerSaysWhy(): void {
+        $no = new NullCancellation();
+        self::assertSame('machine', $this->refusal(fn() => $this->explorer->list(self::member(2), $this->source(), [''], $no)));
+        $this->online();
+        $this->answers['explore.list'] = new RpcError('paused', -32010);
+        self::assertSame('folder', $this->refusal(fn() => $this->explorer->list(self::member(2), $this->source(), [''], $no)));
+        self::assertSame('file', $this->refusal(fn() => $this->explorer->about(self::member(2), $this->source(), 'a', false, $no)));
+        $this->machines->seen($this->id, 'mercurius-connect 0.9.0', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['files'], '/home/u', []);
+        self::assertSame('old', $this->explorer->sources(self::member(2), 'member:2')[0]['why'] ?? null);
+    }
+
+    public function testFoldersAndNamesOfAMachine(): void {
+        $this->online();
+        $e = static fn(string $name, string $kind = 'file'): array => ['name' => $name, 'kind' => $kind, 'size' => 3, 'modified' => 7, 'repo' => true];
+        $this->answers['explore.list'] = ['folders' => [
+            ['state' => 'ready', 'repo' => true, 'count' => 9, 'items' => [$e('src', 'folder'), $e('.env'), $e('../x'), $e('a/b'), $e("a\nb"), $e(''), $e('odd', 'pipe'), 7]],
+            ['state' => 'failed', 'items' => []],
+        ]];
+
+        $got = $this->explorer->list(self::member(2), $this->source(), ['', 'none', 'late'], new NullCancellation());
+
+        self::assertSame([['explore.list', ['dir' => '/home/u/web', 'paths' => ['', 'none', 'late']]]], $this->asked);
+        self::assertSame([
+            ['path' => '', 'state' => 'ready', 'repo' => true, 'more' => 6, 'items' => [
+                ['name' => 'src', 'kind' => 'folder', 'size' => 3, 'modified' => 7, 'repo' => true],
+                ['name' => '.env', 'kind' => 'file', 'size' => 3, 'modified' => 7, 'secret' => true],
+                ['name' => 'odd', 'kind' => 'file', 'size' => 3, 'modified' => 7],
+            ]],
+            ['path' => 'none', 'state' => 'failed'],
+            ['path' => 'late', 'state' => 'later'],
+        ], $got);
+
+        $this->answers['explore.find'] = ['items' => [['path' => 'src/a', 'kind' => 'file'], ['path' => '/etc', 'kind' => 'file']], 'more' => true];
+        self::assertSame(['items' => [['path' => 'src/a', 'kind' => 'file']], 'more' => true], $this->explorer->find(self::member(2), $this->source('member:2'), 'a', new NullCancellation()));
+        self::assertContains(['explore.find', ['dir' => '/home/u', 'query' => 'a']], $this->asked);
+        self::assertSame([], $this->audit->records, 'names are no content');
+    }
+
+    public function testTheContentOfAFileComesByItsRealPathAndIsJournalled(): void {
+        $this->online();
+        $no = new NullCancellation();
+        $this->bytes = 'one';
+        $this->answers['explore.about'] = ['real' => 'src/a.txt', 'size' => 3, 'modified' => 7, 'text' => true];
+        $this->answers['explore.read'] = ['size' => 3, 'sha256' => hash('sha256', 'one')];
+
+        self::assertSame(['path' => 'link', 'size' => 3, 'modified' => 7, 'kind' => 'text', 'secret' => false, 'consent' => false, 'file' => 'src/a.txt'], $this->explorer->about(self::member(2), $this->source(), 'link', false, $no));
+        $opened = $this->explorer->open(self::member(2), $this->source(), 'src/a.txt', $no);
+        self::assertNotNull($opened);
+        self::assertSame(['one', 3, 'a.txt'], [buffer($opened[0]), $opened[1], $opened[2]]);
+        self::assertSame(['dir' => '/home/u/web', 'path' => 'src/a.txt', 'max' => MachineExplorer::FILE_MAX], $this->asked[1][1]);
+        self::assertSame([['start', 'machine:' . $this->id, 'explorer read /home/u/web/src/a.txt'], ['done', 'machine:' . $this->id, 'explorer read /home/u/web/src/a.txt']], array_map(static fn(array $r): array => [$r['event'], $r['server'], $r['command']], $this->audit->records));
+
+        // a path the machine makes up is no path
+        foreach (['../../etc/passwd', '/etc/passwd', '', 7] as $real) {
+            $this->answers['explore.about'] = ['real' => $real, 'size' => 3, 'modified' => 7, 'text' => true];
+            self::assertSame('folder', $this->refusal(fn() => $this->explorer->about(self::member(2), $this->source(), 'link', false, $no)));
+        }
+    }
+
+    public function testAPlaceOfSecretsWaitsForTheHolderOfTheMachine(): void {
+        $this->online();
+        $no = new NullCancellation();
+        $this->answers['explore.about'] = ['real' => '.ssh/id_rsa', 'size' => 3, 'modified' => 7, 'text' => true];
+        $waits = $this->explorer->about(self::member(2), $this->source(), 'key', false, $no);
+        self::assertSame([true, null], [$waits['consent'], $waits['file']]);
+        self::assertSame('.ssh/id_rsa', $this->explorer->about(self::member(2), $this->source(), 'key', true, $no)['file']);
+
+        // the folder itself lies in such a place
+        $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], self::ALL, '/home/u/.ssh', [5 => '/home/u/web']);
+        $this->answers['explore.about'] = ['real' => 'id_new', 'size' => 3, 'modified' => 7, 'text' => true];
+        self::assertTrue($this->explorer->about(self::member(2), $this->source('member:2'), 'id_new', false, $no)['consent']);
+        self::assertSame(['path' => 'id_new', 'base' => 'index', 'consent' => true], $this->git->diff(self::member(2), $this->source('member:2'), '', 'id_new', 'index', false, $no));
+    }
+
+    public function testGitOfAMachine(): void {
+        $this->online();
+        $no = new NullCancellation();
+        $hash = str_repeat('a', 40);
+        $answer = function (string $out, int $exit = 0): void {
+            $this->bytes = $out;
+            $this->answers['git.read'] = ['exit' => $exit, 'size' => strlen($out)];
+        };
+        $answer("rrepository\tabc1234\tmain\t\0");
+        self::assertSame(['items' => [['path' => '', 'kind' => 'repository', 'branch' => 'main', 'head' => 'abc1234']], 'off' => false, 'make' => false], $this->git->repos(self::member(2), $this->source(), $no));
+        $answer("\0# branch.head main\0? new\0end0\0");
+        self::assertSame([['path' => 'new', 'index' => null, 'work' => 'untracked']], $this->git->status(self::member(2), $this->source(), '', $no)['items']);
+        self::assertSame([], $this->audit->records);
+        $answer("diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-1\n+2\n");
+        self::assertSame("@@ -1 +1 @@\n-1\n+2\n", $this->git->diff(self::member(2), $this->source(), 'web', 'a', 'parent', false, $no, $hash)['patch'] ?? null);
+        self::assertSame(['dir' => '/home/u/web', 'op' => 'diff', 'repo' => 'web', 'path' => 'a', 'base' => 'parent', 'revision' => $hash, 'from' => ''], $this->asked[2][1]);
+        self::assertSame('explorer git diff /home/u/web/web/a', $this->audit->records[0]['command'] ?? null);
+        $answer('', 4);
+        self::assertSame('file', $this->refusal(fn() => $this->git->file(self::member(2), $this->source(), '', 'a', 'HEAD', false, $no)));
+        // the size named and the bytes must agree
+        $this->bytes = 'more than said';
+        $this->answers['git.read'] = ['exit' => 0, 'size' => 3];
+        self::assertSame('folder', $this->refusal(fn() => $this->git->status(self::member(2), $this->source(), '', $no)));
+
+        self::assertSame('forbidden', $this->refusal(fn() => $this->git->create(self::member(2), $this->source(), $no)));
+        self::assertSame('forbidden', $this->refusal(fn() => $this->git->drop(self::member(2), $this->source(), true, $no)));
+
+        $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore'], '/home/u', [5 => '/home/u/web']);
+        self::assertSame([], $this->git->repos(self::member(2), $this->source(), $no)['items'], 'no git on the machine');
+    }
+
+    public function testWithoutTheJournalNothingIsRead(): void {
+        $this->online();
+        $this->audit->broken = true;
+        $this->bytes = 'one';
+        $this->answers['explore.read'] = ['size' => 3, 'sha256' => hash('sha256', 'one')];
+        self::assertNull($this->explorer->open(self::member(2), $this->source(), 'a', new NullCancellation()));
+        self::assertSame([], $this->asked);
+    }
+}

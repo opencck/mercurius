@@ -74,19 +74,31 @@ final class MachineFiles {
      * @throws MachineFailure
      */
     public function receive(Machine $machine, string $path, string $localFile, Cancellation $cancellation, ?\Closure $accept = null, bool $plain = false): array {
-        return $this->again($machine, $cancellation, fn(): array => $this->receiveOnce($machine, $path, $localFile, $cancellation, $accept, $plain));
+        // spec: brief/skills-mcp.md#раскрытие-по-проводу — plain: no link on the way (a client older than `skills` does not get it)
+        return $this->fetch($machine, 'file.read', ['path' => $path, 'max' => 0] + ($plain ? ['plain' => true] : []), $localFile, $cancellation, $accept);
     }
 
     /**
+     * What a method of the machine answers with a size and a sum and sends after the answer, into $localFile.
+     *
+     * @param array<string, mixed> $params without the stream
      * @return array{size: int, sha256: string}
      * @throws MachineFailure
      */
-    private function receiveOnce(Machine $machine, string $path, string $localFile, Cancellation $cancellation, ?\Closure $accept, bool $plain): array {
+    public function fetch(Machine $machine, string $method, array $params, string $localFile, Cancellation $cancellation, ?\Closure $accept = null): array {
+        return $this->again($machine, $cancellation, fn(): array => $this->fetchOnce($machine, $method, $params, $localFile, $cancellation, $accept));
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return array{size: int, sha256: string}
+     * @throws MachineFailure
+     */
+    private function fetchOnce(Machine $machine, string $method, array $params, string $localFile, Cancellation $cancellation, ?\Closure $accept): array {
         $session = $this->session($machine, $cancellation);
         $stream = $this->open($session);
         /** @var mixed $answer */
-        // spec: brief/skills-mcp.md#раскрытие-по-проводу — plain: no link on the way (a client older than `skills` does not get it)
-        $answer = $this->ask($session, 'file.read', ['path' => $path, 'stream' => $stream->id, 'max' => 0] + ($plain ? ['plain' => true] : []), $cancellation, $stream);
+        $answer = $this->ask($session, $method, ['stream' => $stream->id] + $params, $cancellation, $stream);
         $size = is_array($answer) ? ($answer['size'] ?? null) : null;
         $sum = is_array($answer) ? ($answer['sha256'] ?? null) : null;
         if (!is_int($size) || $size < 0 || !is_string($sum) || preg_match('/^[0-9a-f]{64}$/', $sum) !== 1) {

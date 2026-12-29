@@ -60,6 +60,13 @@ final class AppMachinesTest extends AsyncTestCase {
         self::assertSame(['screen', 'skills'], $row['shares']);
     }
 
+    public function testAMachineIsOfTheContextItWasConnectedInAndOfItsProjects(): void {
+        $m = new Machine(1, 2, null, 'pc', Machine::TYPE_MACHINE, 'f', 'k', $this->desk->info, [], Machine::ACTIVE, '1', null, '', null, '/w', [3 => '/p', 4 => '/q']);
+        self::assertSame(['member:2', 'project:3', 'project:4'], AppMachines::contextsOf($m));
+        $m = new Machine(1, 2, 3, 'pc', Machine::TYPE_MACHINE, 'f', 'k', $this->desk->info, [], Machine::ACTIVE, '1', null, '', null, '/w', [3 => '/p']);
+        self::assertSame(['project:3'], AppMachines::contextsOf($m));
+    }
+
     public function testInAProjectAnotherMembersFolderIsNotShown(): void {
         $rows = $this->panel->list($this->roman, 'project:30');
         $byName = array_column($rows, null, 'name');

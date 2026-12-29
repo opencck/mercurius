@@ -42,7 +42,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/approval_detection.py@e96221fa:L541-L558 — hermes asks before destructive
  *      Windows verbs on its own host; here every command not proven a read asks, on someone else's machine
  */
-final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall, DecidedByMember, ReadsOutside, Available {
+final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall, DecidedByMember, ReadsOutside, Available, ChangesMachine {
     public const NAME = 'machine_run';
 
     public function __construct(

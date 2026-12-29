@@ -56,7 +56,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/file_tools_write_guards.py@e96221fa:L33-L37 — hermes refuses writes into system
  *      folders of its own host; here a write onto a machine always asks, and system and autostart places are "never"
  */
-final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, Available, LongRunning {
+final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, Available, LongRunning, ChangesMachine {
     public const NAME = 'machine_file';
     /** a file of any size: the run's own time is the limit */
     private const TIMEOUT = 6 * 3600;

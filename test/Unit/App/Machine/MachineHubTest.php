@@ -62,6 +62,26 @@ final class MachineHubTest extends AsyncTestCase {
         self::assertSame($second, $waiting->await());
     }
 
+    public function testComingAndGoingOfAMachineIsTold(): void {
+        /** @var \ArrayObject<int, int> $told */
+        $told = new \ArrayObject();
+        $this->hub->onPresence(static function (int $id) use ($told): void {
+            $told->append($id);
+        });
+        $s = self::session();
+        $this->hub->attach(7, $s, ready: false);
+        self::assertSame([], $told->getArrayCopy(), 'the handshake is not over');
+        $this->hub->ready(7);
+        $this->hub->detach(7, $s);
+        self::assertSame([7, 7], $told->getArrayCopy());
+        $this->hub->attach(7, self::session());
+        $this->hub->close(7);
+        self::assertSame([7, 7, 7, 7], $told->getArrayCopy());
+        $this->hub->attach(8, self::session(), true);
+        $this->hub->close(8);
+        self::assertCount(4, $told, 'a desktop client is no machine');
+    }
+
     public function testAMachineThatIsGoneIsNotWaitedFor(): void {
         self::assertNull($this->hub->await(7, 5.0, new NullCancellation()), 'never seen');
         $s = self::session();

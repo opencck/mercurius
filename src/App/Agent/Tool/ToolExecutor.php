@@ -12,6 +12,7 @@ use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Files\CheckpointTool;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
+use OpenCCK\App\Agent\Tool\Machines\ChangesMachine;
 use OpenCCK\App\Agent\Tool\Sandbox\ChangesSandbox;
 use OpenCCK\App\Agent\Tool\Sandbox\SandboxTool;
 use OpenCCK\Domain\Agent\DangerClass;
@@ -44,6 +45,8 @@ final class ToolExecutor {
 
     /** @var (Closure(int): void)|null */
     private ?Closure $changed = null;
+    /** @var (Closure(int): void)|null */
+    private ?Closure $machineChanged = null;
 
     /**
      * Who is told a call that may have changed files of a folder ended, however it ended.
@@ -56,6 +59,15 @@ final class ToolExecutor {
      */
     public function onChanged(Closure $changed): void {
         $this->changed = $changed;
+    }
+
+    /**
+     * The same for a call that may have changed files of a machine.
+     *
+     * @param Closure(int): void $changed the number of the machine
+     */
+    public function onMachineChanged(Closure $changed): void {
+        $this->machineChanged = $changed;
     }
 
     /**
@@ -101,6 +113,11 @@ final class ToolExecutor {
         } finally {
             if ($changes && $this->changed !== null) {
                 ($this->changed)(SandboxTool::holderOf($context));
+            }
+            /** @var mixed $machine */
+            $machine = $call->args['machine_id'] ?? null;
+            if ($tool instanceof ChangesMachine && is_int($machine) && $this->machineChanged !== null && $tool->danger($call->args) !== DangerClass::Read) {
+                ($this->machineChanged)($machine);
             }
         }
 
