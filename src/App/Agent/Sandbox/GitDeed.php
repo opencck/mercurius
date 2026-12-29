@@ -104,13 +104,13 @@ final class GitDeed {
      * none; `$staged` — the print of the index.
      */
     public static function commit(string $repo, string $message, string $name, string $mail, string $head, string $branch, string $staged): string {
-        $who = '';
+        $person = '';
         foreach (['AUTHOR', 'COMMITTER'] as $as) {
-            $who .= sprintf('GIT_%s_NAME=%s GIT_%s_EMAIL=%s ', $as, GitReading::word($name), $as, GitReading::word($mail));
+            $person .= sprintf('GIT_%s_NAME=%s GIT_%s_EMAIL=%s ', $as, GitReading::word($name), $as, GitReading::word($mail));
         }
         return self::start($repo) . 'h0=$(g rev-parse -q --verify HEAD); [ "$h0" = ' . GitReading::word($head) . ' ] && [ "$(g symbolic-ref -q --short HEAD)" = ' . GitReading::word($branch) . ' ] && [ "$(mark)" = ' . GitReading::word($staged) . " ] || exit 9\n"
             . '[ -e "$gd/MERGE_HEAD" ] || ! g diff --cached --quiet --no-ext-diff --no-textconv --ignore-submodules=dirty 2>/dev/null || exit 5' . "\n"
-            . 'printf %s ' . GitReading::word($message) . ' | ' . $who . 'ch -c core.logAllRefUpdates=true commit -q --no-verify --no-gpg-sign --cleanup=whitespace -F - 2>&1 || exit 1';
+            . 'printf %s ' . GitReading::word($message) . ' | ' . $person . 'ch -c core.logAllRefUpdates=true commit -q --no-verify --no-gpg-sign --cleanup=whitespace -F - 2>&1 || exit 1';
     }
 
     /** The remote repositories: a name, an address and whether it pushes elsewhere, by NUL. */

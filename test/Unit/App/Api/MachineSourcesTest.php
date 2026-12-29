@@ -141,10 +141,10 @@ final class MachineSourcesTest extends AsyncTestCase {
         self::assertSame(['id' => $this->source(), 'kind' => 'machine', 'online' => true, 'name' => 'desk'], $this->explorer->sources(self::member(2), 'project:5')[0]);
 
         $no = new NullCancellation();
-        foreach ([[3, $this->source()], [1, $this->source()], [1, $this->source('member:2')], [2, 'machine:99:project:5'], [2, 'machine:x:project:5'], [2, $this->source('project:6')], [2, $this->source('member:3')]] as [$who, $source]) {
-            self::assertSame('not_found', $this->refusal(fn() => $this->explorer->list(self::member($who), $source, [''], $no)), $who . ' ' . $source);
-            self::assertSame('not_found', $this->refusal(fn() => $this->git->status(self::member($who), $source, '', $no)), $who . ' ' . $source);
-            self::assertNull($this->explorer->open(self::member($who), $source, 'a', $no));
+        foreach ([[3, $this->source()], [1, $this->source()], [1, $this->source('member:2')], [2, 'machine:99:project:5'], [2, 'machine:x:project:5'], [2, $this->source('project:6')], [2, $this->source('member:3')]] as [$member, $source]) {
+            self::assertSame('not_found', $this->refusal(fn() => $this->explorer->list(self::member($member), $source, [''], $no)), $member . ' ' . $source);
+            self::assertSame('not_found', $this->refusal(fn() => $this->git->status(self::member($member), $source, '', $no)), $member . ' ' . $source);
+            self::assertNull($this->explorer->open(self::member($member), $source, 'a', $no));
         }
         self::assertSame([], $this->asked);
 
@@ -341,7 +341,7 @@ final class MachineSourcesTest extends AsyncTestCase {
         $edits = new SourceEdits($this->explorer, new FakeSandbox(), static fn(): bool => false, static function (string $source, string $context) use ($changed): void {
             $changed->append($source);
         }, new NullLogger());
-        $write = fn(int $who = 2): array => $edits->write(self::member(max(1, $who)), $this->source(), 'src/a.txt', "private\n", '', false, $no);
+        $write = fn(int $member = 2): array => $edits->write(self::member(max(1, $member)), $this->source(), 'src/a.txt', "private\n", '', false, $no);
 
         self::assertFalse($edits->may(self::member(2), $this->source(), 'project:5'));
         self::assertSame('forbidden', $this->refusal($write), 'a client that edits nothing');

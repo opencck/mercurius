@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
 /**
  * The folders of a member's own machines for the explorer: which machines a context has and the folder of each, and the
  * calls that read there. The folder is one the client itself named and it is checked by the client again: the working
- * folder or the folder of the project, nothing else of the disk. What a machine answers is data of a stranger: every
+ * folder or the folder of the project, nothing else of the disk. What a machine answers is data from outside: every
  * field and path is checked. The content of a file, its changes and its old versions go into the journal of commands of
  * the machine first; no journal — no reading.
  *
