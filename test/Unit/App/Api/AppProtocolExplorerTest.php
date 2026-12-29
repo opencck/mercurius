@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Api;
+
+use Amp\PHPUnit\AsyncTestCase;
+use Mercurius\Device\MethodNotFound;
+use Mercurius\Device\RpcError;
+use Mercurius\Messenger\IncomingMessage;
+use Mercurius\Messenger\Websocket\WebsocketMessenger;
+use OpenCCK\App\Api\AppChats;
+use OpenCCK\App\Api\AppFiles;
+use OpenCCK\App\Api\AppFileTickets;
+use OpenCCK\App\Api\AppHistory;
+use OpenCCK\App\Api\AppProtocol;
+use OpenCCK\App\Api\FileExplorer;
+use OpenCCK\Domain\Agent\SandboxLimits;
+use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Entity\MemberType;
+use OpenCCK\Domain\Entity\Role;
+use OpenCCK\Test\Support\FakeSandbox;
+use OpenCCK\Test\Support\InMemoryAppChatRepository;
+use OpenCCK\Test\Support\InMemoryAppMessageRepository;
+use OpenCCK\Test\Support\InMemoryGroupRepository;
+use OpenCCK\Test\Support\InMemoryMemberRepository;
+use OpenCCK\Test\Support\InMemoryProjectRepository;
+use Psr\Log\NullLogger;
+
+/** spec: brief/client-app.md#протокол-обозревателя */
+final class AppProtocolExplorerTest extends AsyncTestCase {
+    private const SOURCE = 'sandbox:member:7';
+    private FakeSandbox $sandbox;
+    private AppFileTickets $tickets;
+    private Member $me;
+
+    protected function setUp(): void {
+        parent::setUp();
+        $this->sandbox = new FakeSandbox();
+        $this->tickets = new AppFileTickets();
+        $this->me = new Member(7, MemberType::Human, Role::user(), 'Vera');
+    }
+
+    private function protocol(bool $explorer = true): AppProtocol {
+        $chats = new AppChats(new InMemoryAppChatRepository(), new InMemoryProjectRepository(), new InMemoryGroupRepository(), new InMemoryMemberRepository(), new NullLogger());
+        $protocol = new AppProtocol($chats, new AppHistory(new InMemoryAppMessageRepository(), 'Mercurius'), new WebsocketMessenger(), static fn(IncomingMessage $m): bool => true, new NullLogger(), files: new AppFiles(), tickets: $this->tickets);
+        if ($explorer) {
+            $own = static fn(Member $m, string $context): bool => $context === 'member:' . $m->id;
+            $protocol->useExplorer(new FileExplorer($this->sandbox, $own, $own, static fn(string $context): array => [7, new SandboxLimits(100, 10, 5, 1000, 1)], new NullLogger()));
+        }
+        return $protocol;
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function ask(AppProtocol $protocol, string $method, array $params): array {
+        $result = $protocol->call($this->me, 1, $method, $params);
+        self::assertIsArray($result);
+        /** @var array<string, mixed> $result */
+        return $result;
+    }
+
+    /** @param array<string, mixed> $params */
+    private function refusal(AppProtocol $protocol, string $method, array $params): int {
+        try {
+            $protocol->call($this->me, 1, $method, $params);
+        } catch (RpcError $e) {
+            return $e->getCode();
+        }
+        self::fail('No refusal');
+    }
+
+    public function testTheFeatureIsNamedOnlyWhenServed(): void {
+        self::assertContains('explorer', (array) $this->ask($this->protocol(), 'app.hello', [])['features']);
+        self::assertNotContains('explorer', (array) $this->ask($this->protocol(false), 'app.hello', [])['features']);
+        $this->expectException(MethodNotFound::class);
+        $this->protocol(false)->call($this->me, 1, 'explorer.sources', ['context' => 'member:7']);
+    }
+
+    public function testAFileIsReadByATicketOfItsSource(): void {
+        $protocol = $this->protocol();
+        $this->sandbox->seen = [['exitCode' => 0, 'out' => "src/a.php\0" . "5 7\n<?php", 'cut' => false, 'timedOut' => false]];
+
+        $about = $this->ask($protocol, 'explorer.read', ['source' => self::SOURCE, 'path' => 'a.php']);
+
+        self::assertArrayNotHasKey('file', $about);
+        self::assertSame(['text', 5, false], [$about['kind'], $about['size'], $about['consent']]);
+        self::assertIsString($about['url']);
+        $entry = $this->tickets->take(basename($about['url']), AppFileTickets::SOURCE);
+        self::assertSame([7, self::SOURCE, 'src/a.php'], [$entry['member'] ?? null, $entry['chat'] ?? null, $entry['file'] ?? null]);
+    }
+
+    public function testASecretGetsNoTicketWithoutTheWord(): void {
+        $this->sandbox->seen = [['exitCode' => 0, 'out' => ".env\0" . "5 7\nKEY=1", 'cut' => false, 'timedOut' => false]];
+
+        $about = $this->ask($this->protocol(), 'explorer.read', ['source' => self::SOURCE, 'path' => '.env']);
+
+        self::assertSame([true, true, null, 'unknown'], [$about['secret'], $about['consent'], $about['url'], $about['kind']]);
+        self::assertStringNotContainsString('KEY', (string) json_encode($about));
+    }
+
+    public function testWhatIsNotAskedRightIsRefused(): void {
+        $protocol = $this->protocol();
+        self::assertSame(-32602, $this->refusal($protocol, 'explorer.list', ['source' => self::SOURCE, 'paths' => 'a']));
+        self::assertSame(-32602, $this->refusal($protocol, 'explorer.list', ['source' => self::SOURCE, 'paths' => ['a', 1]]));
+        self::assertSame(-32602, $this->refusal($protocol, 'explorer.list', ['source' => self::SOURCE, 'paths' => ['../a']]));
+        self::assertSame(-32004, $this->refusal($protocol, 'explorer.list', ['source' => 'sandbox:member:8', 'paths' => ['a']]));
+        self::assertSame(-32004, $this->refusal($protocol, 'explorer.sources', ['context' => 'global']));
+        self::assertSame(-32004, $this->refusal($protocol, 'explorer.read', ['source' => self::SOURCE, 'path' => 'none']));
+    }
+
+    public function testCallsAreBounded(): void {
+        $protocol = $this->protocol();
+        for ($i = 0; $i < AppProtocol::EXPLORER_PER_MINUTE; $i++) {
+            $protocol->call($this->me, 1, 'explorer.sources', ['context' => 'member:7']);
+        }
+        self::assertSame(AppProtocol::LIMIT, $this->refusal($protocol, 'explorer.sources', ['context' => 'member:7']));
+    }
+}

@@ -7,6 +7,7 @@ namespace OpenCCK\App\Agent\Tool;
 use Amp\CancelledException;
 use Amp\CompositeCancellation;
 use Amp\TimeoutCancellation;
+use Closure;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Files\CheckpointTool;
@@ -41,6 +42,22 @@ final class ToolExecutor {
         private readonly ?\OpenCCK\App\Agent\Sandbox\Checkpoints $checkpoints = null,
     ) {}
 
+    /** @var (Closure(int): void)|null */
+    private ?Closure $changed = null;
+
+    /**
+     * Who is told a call that may have changed files of a folder ended, however it ended.
+     *
+     * spec: brief/client-app.md#протокол-обозревателя
+     * ref: references/hermes-agent/apps/desktop/src/store/workspace-events.ts@e96221fa:L89-L123 (toolMayMutateFiles) — the
+     *      end of a tool that may write makes the tree read again; отступление: told by the server, once a second at most
+     *
+     * @param Closure(int): void $changed the holder of the folder
+     */
+    public function onChanged(Closure $changed): void {
+        $this->changed = $changed;
+    }
+
     /**
      * @param positive-int $timeoutSeconds
      * @param positive-int|null $maxChars the ceiling of this result in the context (by the window of the model); null — the default
@@ -52,9 +69,10 @@ final class ToolExecutor {
         $tool = $call->tool;
         $name = $call->call->name;
         $timeout = new TimeoutCancellation($timeoutSeconds);
+        $changes = ($tool instanceof SandboxTool || $tool instanceof ChangesSandbox) && $tool->danger($call->args) !== DangerClass::Read;
         // spec: brief/scheduler.md#снимки-рабочего-каталога — a snapshot before the first change a run makes in the working folder
         $limits = $context->policy?->sandbox;
-        if ($this->checkpoints !== null && $limits !== null && ($tool instanceof SandboxTool || $tool instanceof ChangesSandbox) && !$tool instanceof CheckpointTool && $tool->danger($call->args) !== DangerClass::Read
+        if ($this->checkpoints !== null && $limits !== null && $changes && !$tool instanceof CheckpointTool
             // the owners' area holds every member's folder: it has no snapshot, a restore would undo the members' work
             && !SandboxTool::worksInAgentOwnersArea($call->args) && SandboxTool::holderOf($context) !== SandboxTool::AGENT_OWNERS_AREA) {
             $this->checkpoints->ensure(SandboxTool::holderOf($context), $limits, $context->runId, $context->cancellation);
@@ -80,6 +98,10 @@ final class ToolExecutor {
             // The message may carry secrets or internals: the model and the log get the class only.
             $this->logger->error('Tool failed', ['tool' => $name, 'error' => $e::class]);
             return ToolResult::error(sprintf(t('tool.tool_executor.instrument_zavershilsya_s_oshibkoy'), $name, (new \ReflectionClass($e))->getShortName()));
+        } finally {
+            if ($changes && $this->changed !== null) {
+                ($this->changed)(SandboxTool::holderOf($context));
+            }
         }
 
         // PostgreSQL text cannot hold NUL, and a fetched body may contain it.

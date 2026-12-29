@@ -22,6 +22,8 @@ use Closure;
 final class AppFileTickets {
     public const UPLOAD = 'upload';
     public const DOWNLOAD = 'download';
+    /** a file of a source of the explorer: `chat` is the source, `file` — the path */
+    public const SOURCE = 'source';
     /** a player asks for parts of one file again and again: the ticket serves many times, until STREAM_TTL */
     public const STREAM = 'stream';
     /** seconds a ticket lives */
@@ -98,18 +100,18 @@ final class AppFileTickets {
 
     /**
      * What a ticket was given for, once; null for a ticket that is wrong, expired, spent or of the other direction. A
-     * ticket shown with the wrong direction is spent as well.
+     * ticket shown with the wrong direction is spent as well. Several directions — any of them fits.
      *
      * @return array{device: int, member: int, chat: string, direction: string, file: string, expires: float}|null
      */
-    public function take(string $ticket, string $direction): ?array {
+    public function take(string $ticket, string ...$directions): ?array {
         if (preg_match(self::PATTERN, $ticket) !== 1) {
             return null;
         }
         $hash = hash('sha256', $ticket);
         $entry = $this->tickets[$hash] ?? null;
         unset($this->tickets[$hash]);
-        if ($entry === null || $entry['expires'] <= ($this->clock)() || $entry['direction'] !== $direction) {
+        if ($entry === null || $entry['expires'] <= ($this->clock)() || !in_array($entry['direction'], $directions, true)) {
             return null;
         }
         if ($this->deviceAlive !== null && !($this->deviceAlive)($entry['device'])) {

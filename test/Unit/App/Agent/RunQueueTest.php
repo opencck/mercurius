@@ -49,6 +49,21 @@ final class RunQueueTest extends AsyncTestCase {
         self::assertSame('и ещё X', $messages[4]->content);
     }
 
+    /** spec: brief/client-app.md#протокол-обозревателя */
+    public function testTheEndOfARunIsToldWithTheFolderItWorkedIn(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ок')]));
+        $told = [];
+        $stack->scheduler->onWorked(static function (int $holder) use (&$told): void {
+            $told[] = $holder;
+        });
+        $stack->say('задача');
+        $stack->scheduler->awaitIdle();
+
+        $run = $stack->runs->find(1);
+        self::assertNotNull($run);
+        self::assertSame([$run->memberId], $told);
+    }
+
     /** spec: brief/agent-loop.md#отзыв-дописки */
     public function testAWaitingNoteIsWithdrawnAndTheOthersReachTheModel(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'slow', '{}')), ScriptedLlm::text('ок')]));

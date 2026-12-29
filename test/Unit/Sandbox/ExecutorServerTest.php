@@ -72,6 +72,10 @@ final class ExecutorServerTest extends AsyncTestCase {
                 return [];
             }
 
+            public function look(int $memberId, SandboxLimits $limits, string $command, string $cwd, int $timeoutSeconds, int $maxBytes): array {
+                return ['exitCode' => 0, 'out' => "a\xff\0" . $command . '@' . $cwd . ' ' . $timeoutSeconds . ' ' . $maxBytes, 'cut' => true, 'timedOut' => false];
+            }
+
             public function usage(int $memberId): int {
                 return 42;
             }
@@ -205,6 +209,16 @@ final class ExecutorServerTest extends AsyncTestCase {
 
     public function testHealthNeedsNoToken(): void {
         self::assertSame(200, $this->server()->handleRequest($this->request('/health', [], null, 'GET'))->getStatus());
+    }
+
+    /** spec: brief/agent-loop.md#чтение-папки-для-человека — bytes that are not text come whole, the bounds are the executor's */
+    public function testALookGivesTheBytesACommandPrinted(): void {
+        $ask = fn(int $timeout, int $bytes): \Amp\Http\Server\Response => $this->server()->handleRequest($this->request('/v1/look', ['member_id' => 7, 'limits' => self::LIMITS, 'command' => 'find .', 'cwd' => 'src', 'timeout' => $timeout, 'max_bytes' => $bytes]));
+        $body = json_decode(buffer($ask(5, 100)->getBody()), true);
+
+        self::assertSame(['ok' => true, 'exit_code' => 0, 'out' => base64_encode("a\xff\0find .@src 5 100"), 'cut' => true, 'timed_out' => false], $body);
+        self::assertSame(400, $ask(61, 100)->getStatus());
+        self::assertSame(400, $ask(5, 100_000_000)->getStatus());
     }
 
     public function testUsage(): void {

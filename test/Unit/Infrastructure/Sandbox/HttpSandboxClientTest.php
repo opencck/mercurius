@@ -74,6 +74,15 @@ final class HttpSandboxClientTest extends AsyncTestCase {
         self::assertSame(['path' => 'video/a.mp4', 'max_bytes' => 100], array_intersect_key($this->http->sent[0][2], ['path' => 1, 'max_bytes' => 1]));
     }
 
+    /** spec: brief/agent-loop.md#чтение-папки-для-человека */
+    public function testALookComesAsBytes(): void {
+        $client = $this->client(static fn(string $path): array => [200, json_encode(['ok' => true, 'exit_code' => 0, 'out' => base64_encode("\xff\0b"), 'cut' => true, 'timed_out' => false], JSON_THROW_ON_ERROR)]);
+
+        self::assertSame(['exitCode' => 0, 'out' => "\xff\0b", 'cut' => true, 'timedOut' => false], $client->look(-7, self::limits(), 'find .', 'src', 5, 100, new NullCancellation()));
+        self::assertSame('/v1/look', $this->http->sent[0][0]);
+        self::assertSame(['command' => 'find .', 'cwd' => 'src', 'timeout' => 5, 'max_bytes' => 100], array_intersect_key($this->http->sent[0][2], ['command' => 1, 'cwd' => 1, 'timeout' => 1, 'max_bytes' => 1]));
+    }
+
     public function testAFetchTheExecutorRefusesKeepsItsWords(): void {
         $client = $this->client(static fn(string $path): array => [413, '{"ok":false,"error":"Не удалось прочитать a: bigger than 100 bytes"}']);
 

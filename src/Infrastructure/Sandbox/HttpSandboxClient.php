@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/agent-loop.md#исполнитель — executor behind a token
  */
-final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons {
+final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\LooksInSandbox, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons {
     private const FILE_TIMEOUT = 60;
     private const EXTRA_SECONDS = 10;
     /** the archive of all working folders: an hour, up to 8 GB */
@@ -81,6 +81,27 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
 
     public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new, Cancellation $cancellation): void {
         $this->call('replace', $memberId, $limits, ['path' => $path, 'old' => $old, 'new' => $new], self::FILE_TIMEOUT, $cancellation);
+    }
+
+    public function look(int $holder, SandboxLimits $limits, string $command, string $cwd, int $timeoutSeconds, int $maxBytes, Cancellation $cancellation): array {
+        $body = $this->call('look', $holder, $limits, ['command' => $command, 'cwd' => $cwd, 'timeout' => $timeoutSeconds, 'max_bytes' => $maxBytes], $timeoutSeconds + self::EXTRA_SECONDS, $cancellation);
+        $out = base64_decode(self::string($body, 'out'), true);
+        if ($out === false) {
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_vernula_neponyatnyy_otvet'));
+        }
+        return ['exitCode' => self::int($body, 'exit_code'), 'out' => $out, 'cut' => ($body['cut'] ?? false) === true, 'timedOut' => ($body['timed_out'] ?? false) === true];
+    }
+
+    public function open(int $holder, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): array {
+        try {
+            $response = $this->http->request($this->streamFetchRequest($holder, $limits, $path, $maxBytes), $cancellation);
+            if ($response->getStatus() !== 200) {
+                throw new SandboxFailure(self::error(buffer($response->getBody(), $cancellation)));
+            }
+        } catch (HttpException) {
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+        }
+        return [$response->getBody(), max(0, (int) ($response->getHeader('content-length') ?? '0'))];
     }
 
     public function usage(int $memberId, SandboxLimits $limits, Cancellation $cancellation): int {

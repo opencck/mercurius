@@ -111,6 +111,38 @@ final class AppFilesHandlerTest extends AsyncTestCase {
         })());
     }
 
+    /** spec: brief/client-app.md#протокол-обозревателя */
+    public function testAFileOfTheExplorerIsPassedOnByTheRightsOfNow(): void {
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $sandbox->files[7] = ['src/страница.html' => '<script>alert(1)</script>'];
+        $sees = true;
+        $explorer = new \OpenCCK\App\Api\FileExplorer(
+            $sandbox,
+            static function () use (&$sees): bool {
+                return $sees;
+            },
+            static fn(): bool => false,
+            static fn(): array => [7, new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1)],
+            new NullLogger(),
+        );
+        $chats = new AppChats(new InMemoryAppChatRepository(), new InMemoryProjectRepository(), new InMemoryGroupRepository(), $this->members, new NullLogger());
+        $handler = new AppFilesHandler($this->tickets, $this->files, $this->messenger, $chats, $this->members, new NullLogger(), clock: fn(): float => $this->now, explorer: $explorer);
+        $issue = fn(string $path): string => $this->tickets->issue(1, $this->vera->id, 'sandbox:member:7', AppFileTickets::SOURCE, $path);
+
+        $ticket = $issue('src/страница.html');
+        $answer = $this->request('GET', $ticket, handler: $handler);
+        self::assertSame([200, '25', '<script>alert(1)</script>'], [$answer->getStatus(), $answer->getHeader('content-length'), \Amp\ByteStream\buffer($answer->getBody())]);
+        self::assertSame(['sandbox', 'nosniff'], [$answer->getHeader('content-security-policy'), $answer->getHeader('x-content-type-options')]);
+        self::assertStringStartsWith('attachment', (string) $answer->getHeader('content-disposition'));
+        self::assertNotSame('text/html', $answer->getHeader('content-type'));
+        self::assertSame(404, $this->request('GET', $ticket, handler: $handler)->getStatus(), 'once');
+        self::assertSame(404, $this->request('GET', $issue('.env'), handler: $handler)->getStatus(), 'a secret of another keeper');
+        self::assertSame(404, $this->request('GET', $issue('src/страница.html'))->getStatus(), 'no explorer — no file');
+        self::assertSame(404, $this->request('PUT', $issue('src/страница.html'), 'x', handler: $handler)->getStatus());
+        $sees = false;
+        self::assertSame(404, $this->request('GET', $issue('src/страница.html'), handler: $handler)->getStatus());
+    }
+
     /** spec: brief/client-app.md#видео-в-чате */
     public function testAPlayerReadsAFileByPartsWithOneTicket(): void {
         $this->files->keep($this->chat, 'm1', 'a.mp4', null, '0123456789');

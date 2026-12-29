@@ -65,6 +65,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresMemberRepository $members
  * @var OpenCCK\App\Agent\Tool\Messaging\Recipients $recipients
  * @var OpenCCK\App\Agent\RunQueue $runQueue
+ * @var OpenCCK\App\Agent\Tool\ToolExecutor $toolExecutor
  * @var OpenCCK\App\Agent\ConversationAudience $audience
  * @var OpenCCK\Infrastructure\Services\ServiceModules $serviceModules
  * @var OpenCCK\Infrastructure\Config\MediaSettings $mediaSettings
@@ -906,6 +907,42 @@ $appProtocol->useProjects($appProjects = new \OpenCCK\App\Api\AppProjects(
         return $projectOwner === null ? null : $policies->forMember($projectOwner)->sandbox;
     },
 ));
+// spec: brief/client-app.md#обозреватель-файлов — the files of a context: who sees it is the rule of jobs, the folder and
+//      its limits are those the agent works with there
+$fileExplorer = null;
+if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\LooksInSandbox) {
+    $appProtocol->useExplorer($fileExplorer = new \OpenCCK\App\Api\FileExplorer(
+        $sandbox,
+        $appJobs->sees(...),
+        static function (\OpenCCK\Domain\Entity\Member $m, string $context) use ($projectRepository): bool {
+            if (preg_match('/^project:(\d+)$/D', $context, $x) !== 1) {
+                return $context === \OpenCCK\Domain\Agent\WorkContext::member($m->id) || ($context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL && $m->isAgentOwner());
+            }
+            return $projectRepository->find((int) $x[1])?->levelOf($m, null) === \OpenCCK\Domain\Project\ProjectLevel::Owner;
+        },
+        static function (string $context) use ($projectRepository, $sandboxHolders, $members, $policies, $agentOwnerDirectory): ?array {
+            $project = preg_match('/^project:(\d+)$/D', $context, $x) === 1 ? $projectRepository->find((int) $x[1]) : null;
+            $keeper = match (true) {
+                $project !== null => $project->ownerId === null ? $agentOwnerDirectory->member() : $members->find($project->ownerId),
+                preg_match('/^member:(\d+)$/D', $context, $x) === 1 => $members->find((int) $x[1]),
+                $context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL => $agentOwnerDirectory->member(),
+                default => null,
+            };
+            $holder = $project !== null ? $sandboxHolders->forProject($project) : ($context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL ? \OpenCCK\Sandbox\Workspace::AGENT_OWNERS : $keeper?->id);
+            $limits = $keeper === null ? null : $policies->forMember($keeper)->sandbox;
+            return $holder === null || $limits === null ? null : [$holder, $limits];
+        },
+        $logger,
+    ));
+    // a call that may have changed files ended, or a run stopped: the trees of the folder and of those around it read again
+    $filesChanged = static function (int $holder) use ($appProtocol): void {
+        foreach (\OpenCCK\App\Api\FileExplorer::contextsOf($holder) as $context) {
+            $appProtocol->contextChanged('files', $context);
+        }
+    };
+    $toolExecutor->onChanged($filesChanged);
+    $runQueue->onWorked($filesChanged);
+}
 // spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении — the topics of a forum stay, as in the command
 $appProjects->useDeleting(static function (\OpenCCK\Domain\Project\Project $project) use ($projectEditTool): array {
     $result = $projectEditTool->delete($project, false);
@@ -1103,7 +1140,7 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
     $chat->useAppInvite(static fn(\OpenCCK\Domain\Entity\Member $m): string => $appDevices->invite($m)['line']);
 }
 $deviceChat->useProtocol($appProtocol);
-$appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $appChats, $members, $logger);
+$appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $appChats, $members, $logger, explorer: $fileExplorer);
 foreach (['GET', 'PUT'] as $appFilesMethod) {
     $routes[] = [$appFilesMethod, '/api/app/files/{ticket:[A-Za-z0-9_-]{43}}', $appFilesHandler];
 }

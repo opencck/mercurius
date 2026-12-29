@@ -1323,6 +1323,20 @@ final class RunQueue {
         $this->launch($run, $member, $observer);
     }
 
+    /** @var (Closure(int): void)|null */
+    private ?Closure $worked = null;
+
+    /**
+     * Who is told a run stopped working in a folder: a program it started may have written there past its tools.
+     *
+     * spec: brief/client-app.md#протокол-обозревателя
+     *
+     * @param Closure(int): void $worked the holder of the folder
+     */
+    public function onWorked(Closure $worked): void {
+        $this->worked = $worked;
+    }
+
     private function launch(Run $run, Member $member, MessengerRunObserver $observer): void {
         $conversationId = $run->conversationId;
         $cancellation = new DeferredCancellation();
@@ -1338,6 +1352,9 @@ final class RunQueue {
                     return;
                 } finally {
                     unset($this->caps[$run->id]);
+                    if ($this->worked !== null) {
+                        ($this->worked)($policy->holder ?? $member->id);
+                    }
                     // Only our own entry: a newer run of the conversation may have started meanwhile.
                     if (($this->active[$conversationId]['cancellation'] ?? null) === $cancellation) {
                         unset($this->active[$conversationId], $this->stopping[$conversationId]);

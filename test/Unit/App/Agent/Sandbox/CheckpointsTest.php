@@ -63,6 +63,26 @@ final class CheckpointsTest extends AsyncTestCase {
         self::assertLessThan($written, $first, 'the snapshot comes before the change');
     }
 
+    /** spec: brief/client-app.md#протокол-обозревателя */
+    public function testTheEndOfAChangingCallIsToldAndOfAReadingOneIsNot(): void {
+        /** @var \ArrayObject<int, int> $told */
+        $told = new \ArrayObject();
+        $executor = new ToolExecutor(sandbox: $this->sandbox);
+        $executor->onChanged(static function (int $holder) use ($told): void {
+            $told->append($holder);
+        });
+        $write = new WriteFileTool($this->sandbox);
+        $read = new \OpenCCK\App\Agent\Tool\Files\ReadFileTool($this->sandbox);
+
+        $executor->run(new ValidatedCall(new ToolCall('c1', 'write_file', '{}'), $write, ['path' => 'a.txt', 'content' => 'x'], null, DangerClass::Write), self::context(), 10);
+        $executor->run(new ValidatedCall(new ToolCall('c2', 'read_file', '{}'), $read, ['path' => 'a.txt'], null, DangerClass::Read), self::context(), 10);
+        self::assertSame([1], $told->getArrayCopy());
+
+        $this->sandbox->failure = 'gone';
+        $executor->run(new ValidatedCall(new ToolCall('c3', 'write_file', '{}'), $write, ['path' => 'a.txt', 'content' => 'x'], null, DangerClass::Write), self::context(), 10);
+        self::assertSame([1, 1], $told->getArrayCopy(), 'a call that failed may have changed something too');
+    }
+
     public function testASkillWrittenIntoTheFolderGetsASnapshotFirst(): void {
         $checkpoints = new Checkpoints($this->sandbox);
         $executor = new ToolExecutor(sandbox: $this->sandbox, checkpoints: $checkpoints);

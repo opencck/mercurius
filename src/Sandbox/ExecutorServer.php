@@ -177,6 +177,26 @@ final class ExecutorServer implements RequestHandler {
     }
 
     /**
+     * The output is bytes, not text: names of files are any bytes.
+     *
+     * spec: brief/agent-loop.md#чтение-папки-для-человека
+     *
+     * @return array<string, mixed>
+     * @throws SandboxError
+     */
+    private function look(Request $request): array {
+        $seen = $this->files->look(
+            $request->memberId,
+            $request->limits,
+            $request->string('command'),
+            $request->string('cwd', '.'),
+            max(1, $request->int('timeout', 30, 1, 60)),
+            max(1, $request->int('max_bytes', Files::LOOK_MAX, 1, Files::LOOK_MAX)),
+        );
+        return ['exit_code' => $seen['exitCode'], 'out' => base64_encode($seen['out']), 'cut' => $seen['cut'], 'timed_out' => $seen['timedOut']];
+    }
+
+    /**
      * @return array<string, mixed>
      * @throws SandboxError
      */
@@ -189,6 +209,7 @@ final class ExecutorServer implements RequestHandler {
             'write' => $this->write($request),
             'replace' => $this->replace($request),
             'list' => ['entries' => $this->files->list($id, $limits, $request->string('path', '.'), $request->int('depth', 1, 1, Files::DEPTH_MAX))],
+            'look' => $this->look($request),
             'usage' => ['bytes' => $this->files->usage($id)],
             'fetch' => ['content' => base64_encode($this->files->fetch($id, $limits, $request->string('path'), $request->int('max_bytes', 5_000_000, 1, Files::FETCH_MAX)))],
             'cancel' => ['cancelled' => $this->cancel($request->callId)],

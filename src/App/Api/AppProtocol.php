@@ -554,6 +554,8 @@ final class AppProtocol {
                 'projects.create' => $this->projectCreate($m, $deviceId, $p),
                 'projects.delete' => $this->projectDelete($m, $deviceId, $p),
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
+                // spec: brief/client-app.md#протокол-обозревателя
+                'explorer.sources', 'explorer.list', 'explorer.read', 'explorer.find' => $this->explorerCall($m, $deviceId, $method, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
                 'chat.settings' => $this->chatSettings($m, $deviceId, $p),
                 'chat.suggest' => $this->chatSuggest($m, $deviceId, $p),
@@ -690,6 +692,8 @@ final class AppProtocol {
                 $this->projectPages !== null ? 'project' : null,
                 // spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении
                 $this->projectPages?->deletes() === true ? 'projects.edit' : null,
+                // spec: brief/client-app.md#протокол-обозревателя — the files of a context
+                $this->explorer !== null ? 'explorer' : null,
                 $this->info !== null ? 'info' : null,
                 // spec: brief/client-app.md#файл-настроек — `chat.settings`: the view of a chat by the settings files
                 $this->levelSettings !== null ? 'settings' : null,
@@ -887,6 +891,49 @@ final class AppProtocol {
         $project = self::int($p, 'project', 1);
         $path = array_key_exists('path', $p) && $p['path'] !== null ? self::string($p, 'path', AppProjects::PATH_MAX, true) : '';
         return $pages->files($m, $project, $path, new \Amp\TimeoutCancellation(self::FOLDER_SECONDS));
+    }
+
+    /** calls of the explorer a device makes a minute: a tree opened anew asks for its folders by sixteen */
+    public const EXPLORER_PER_MINUTE = 240;
+    private ?FileExplorer $explorer = null;
+
+    /** spec: brief/client-app.md#обозреватель-файлов */
+    public function useExplorer(FileExplorer $explorer): void {
+        $this->explorer = $explorer;
+    }
+
+    /**
+     * spec: brief/client-app.md#протокол-обозревателя
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function explorerCall(Member $m, int $deviceId, string $method, array $p): array {
+        $explorer = $this->explorer ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'explorer', self::EXPLORER_PER_MINUTE);
+        if ($method === 'explorer.sources') {
+            return ['items' => $explorer->sources($m, self::string($p, 'context', 40))];
+        }
+        $source = self::string($p, 'source', 80);
+        $time = new \Amp\TimeoutCancellation(self::FOLDER_SECONDS);
+        if ($method === 'explorer.find') {
+            return $explorer->find($m, $source, self::string($p, 'query', FileExplorer::QUERY_MAX), $time);
+        }
+        if ($method === 'explorer.list') {
+            /** @var mixed $given */
+            $given = $p['paths'] ?? null;
+            $paths = [];
+            /** @var mixed $path */
+            foreach (is_array($given) ? $given : [null] as $path) {
+                $paths[] = is_string($path) ? $path : throw new RpcError('paths: a list of strings', self::INVALID_PARAMS);
+            }
+            return ['folders' => $explorer->list($m, $source, $paths, $time)];
+        }
+        $tickets = $this->tickets ?? throw new MethodNotFound();
+        $about = $explorer->about($m, $source, self::string($p, 'path', AppProjects::PATH_MAX), self::bool($p, 'consent', false), $time);
+        $file = $about['file'];
+        unset($about['file']);
+        return $about + ['url' => $file === null ? null : self::FILES_PATH . $tickets->issue($deviceId, $m->id, $source, AppFileTickets::SOURCE, $file)];
     }
 
     /**
@@ -2037,7 +2084,7 @@ final class AppProtocol {
     }
 
     /** the events of the panels of a context, by the kind of the panel */
-    private const PANEL_EVENTS = ['daemons' => 'daemons.changed', 'subagents' => 'subagents.changed', 'browser' => 'browser.tabs.changed', 'skills' => 'skills.changed', 'mcp' => 'mcp.changed', 'machines' => 'machines.changed'];
+    private const PANEL_EVENTS = ['daemons' => 'daemons.changed', 'subagents' => 'subagents.changed', 'browser' => 'browser.tabs.changed', 'skills' => 'skills.changed', 'mcp' => 'mcp.changed', 'machines' => 'machines.changed', 'files' => 'explorer.changed'];
     /** @var (\Closure(Member, string): bool)|null whether a member sees a context */
     private ?\Closure $panelSees = null;
     /** @var array<string, true> changes of a context waiting to be told, `kind|context` */
@@ -2053,7 +2100,7 @@ final class AppProtocol {
     }
 
     /**
-     * Something a panel of a context shows changed: daemons, subagents, browser tabs, skills or MCP. The devices of
+     * Something a panel of a context shows changed: daemons, subagents, browser tabs, skills, MCP or files. The devices of
      * whoever sees the context are told `<kind>.changed {context}` once a second at most; the event carries no
      * content — a client reads the list again, and the read checks the rights.
      *

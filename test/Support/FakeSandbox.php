@@ -14,7 +14,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 /**
  * Files in memory per member; commands answer with $outcome. $failure makes every call fail.
  */
-final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons {
+final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\LooksInSandbox, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons {
     /** @var array<string, string> the environment of the last command that had one */
     public array $env = [];
     /** @var array<int, array<string, string>> */
@@ -70,6 +70,22 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
         $bytes = (string) file_get_contents($localFile);
         $this->record(sprintf('putfrom %d %s %d', $memberId, $path, strlen($bytes)));
         $this->files[$memberId][$path] = $bytes;
+    }
+
+    /** @var list<array{int, string, string}> holder, command and folder of every look */
+    public array $looks = [];
+    /** @var list<array{exitCode: int, out: string, cut: bool, timedOut: bool}> answers of the next looks in turn */
+    public array $seen = [];
+
+    public function look(int $holder, SandboxLimits $limits, string $command, string $cwd, int $timeoutSeconds, int $maxBytes, Cancellation $cancellation): array {
+        $this->record(sprintf('look %d', $holder));
+        $this->looks[] = [$holder, $command, $cwd];
+        return array_shift($this->seen) ?? ['exitCode' => 0, 'out' => '', 'cut' => false, 'timedOut' => false];
+    }
+
+    public function open(int $holder, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): array {
+        $bytes = $this->fetch($holder, $limits, $path, $maxBytes, $cancellation);
+        return [new \Amp\ByteStream\ReadableBuffer($bytes), strlen($bytes)];
     }
 
     public function fetch(int $memberId, SandboxLimits $limits, string $path, int $maxBytes, Cancellation $cancellation): string {

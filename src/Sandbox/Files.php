@@ -26,6 +26,8 @@ final class Files implements FileStore {
      * would cut the middle out of a 7.8 MB video, and its base64 would come back broken.
      */
     public const READ_WINDOW = 16_700_000;
+    /** the longest output of a look: below the read window, so its beginning is never cut in the middle */
+    public const LOOK_MAX = 8_000_000;
     // Below the read window, so a file read for replace always comes back whole.
     private const REPLACE_MAX = 4_000_000;
     private const TIMEOUT = 60;
@@ -143,6 +145,13 @@ final class Files implements FileStore {
         return $entries;
     }
 
+    /** spec: brief/agent-loop.md#чтение-папки-для-человека */
+    public function look(int $memberId, SandboxLimits $limits, string $command, string $cwd, int $timeoutSeconds, int $maxBytes): array {
+        $result = $this->asUser($memberId, $limits, $command, null, $this->workspace->resolve($memberId, $cwd), $timeoutSeconds);
+        $cut = strlen($result->stdout) > $maxBytes;
+        return ['exitCode' => $result->exitCode, 'out' => $cut ? substr($result->stdout, 0, $maxBytes) : $result->stdout, 'cut' => $cut, 'timedOut' => $result->timedOut];
+    }
+
     public function usage(int $memberId): int {
         $result = $this->proc->run(['du', '-sb', '--', $this->workspace->home($memberId)], '/', 60);
         return (int) strtok($result->stdout, "\t");
@@ -230,15 +239,16 @@ final class Files implements FileStore {
         }
     }
 
-    private function asUser(int $memberId, SandboxLimits $limits, string $command, ?string $stdin = null): CommandResult {
+    /** @param positive-int $timeoutSeconds */
+    private function asUser(int $memberId, SandboxLimits $limits, string $command, ?string $stdin = null, ?string $cwd = null, int $timeoutSeconds = self::TIMEOUT): CommandResult {
         $this->users->ensure($memberId);
         if ($this->runner === null) {
             throw new SandboxError(t('sandbox.files.ispolnitel_ne_nastroen'), 500);
         }
         return $this->proc->run(
-            $this->runner->argv($memberId, $limits, $this->workspace->home($memberId)),
+            $this->runner->argv($memberId, $limits, $cwd ?? $this->workspace->home($memberId)),
             $this->workspace->home($memberId),
-            self::TIMEOUT,
+            $timeoutSeconds,
             CommandRunner::input($command, $stdin),
             new NullCancellation(),
         );

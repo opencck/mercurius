@@ -19,6 +19,7 @@ use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\App\Api\AppChats;
 use OpenCCK\App\Api\AppFiles;
 use OpenCCK\App\Api\AppFileTickets;
+use OpenCCK\App\Api\FileExplorer;
 use OpenCCK\App\Api\FileShelf;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\MemberRepository;
@@ -58,6 +59,8 @@ final class AppFilesHandler implements RequestHandler {
     private const SNIFF = 65_536;
     /** bytes of a file read from the disk at once */
     private const CHUNK = 262_144;
+    /** seconds a file of the explorer may take */
+    private const SOURCE_TIMEOUT = 3600;
     /** seconds the body of a big upload may be silent */
     public const BIG_IDLE = 120.0;
 
@@ -81,6 +84,8 @@ final class AppFilesHandler implements RequestHandler {
         private readonly float $readTimeout = self::READ_TIMEOUT,
         ?Closure $clock = null,
         private readonly float $bigIdle = self::BIG_IDLE,
+        /** the files of the explorer; null — it is not served */
+        private readonly ?FileExplorer $explorer = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
     }
@@ -267,8 +272,11 @@ final class AppFilesHandler implements RequestHandler {
 
     private function get(Request $request, string $ticket): Response {
         $player = $this->tickets->watched($ticket);
-        $entry = $player ?? $this->tickets->take($ticket, AppFileTickets::DOWNLOAD);
+        $entry = $player ?? $this->tickets->take($ticket, AppFileTickets::DOWNLOAD, AppFileTickets::SOURCE);
         $member = $entry === null ? null : $this->members->find($entry['member']);
+        if ($entry !== null && $entry['direction'] === AppFileTickets::SOURCE) {
+            return $member === null ? self::status(404) : $this->source($member, $entry['chat'], $entry['file']);
+        }
         if ($entry === null || !$member instanceof Member || !$this->chats->canRead($member, $entry['chat'])) {
             return self::status(404);
         }
@@ -288,6 +296,34 @@ final class AppFilesHandler implements RequestHandler {
             $more + self::headers(self::type($file['bytes']), $file['name']),
             $length === $size ? $file['bytes'] : substr($file['bytes'], $start, $length),
         );
+    }
+
+    /**
+     * A file of the explorer, passed on as the sandbox reads it. The explorer asks the right once more.
+     *
+     * spec: brief/client-app.md#протокол-обозревателя
+     */
+    private function source(Member $member, string $source, string $path): Response {
+        $opened = $this->explorer?->open($member, $source, $path, new TimeoutCancellation(self::SOURCE_TIMEOUT));
+        if ($opened === null) {
+            $this->refused($member->id, 'source');
+            return self::status(404);
+        }
+        [$bytes, $size, $name] = $opened;
+        try {
+            $head = $bytes->read() ?? '';
+        } catch (StreamException) {
+            return self::status(404);
+        }
+        $body = new ReadableIterableStream((static function () use ($head, $bytes): \Generator {
+            yield $head;
+            while (($chunk = $bytes->read()) !== null) {
+                yield $chunk;
+            }
+        })());
+        $response = new Response(200, ['content-length' => (string) $size] + self::headers(self::type($head), AppFiles::cleanName($name) ?? 'file'), $body);
+        $response->onDispose($bytes->close(...));
+        return $response;
     }
 
     /**

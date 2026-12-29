@@ -28,6 +28,18 @@ interface FileStore {
      */
     public function list(int $memberId, SandboxLimits $limits, string $path, int $depth): array;
 
+    /**
+     * What a command of the core prints, whole up to $maxBytes: for reading the folder for a person, not for the agent.
+     * Neither the quota nor the number of commands at once is counted.
+     *
+     * @param string $cwd relative to the home or absolute inside it
+     * @param positive-int $timeoutSeconds
+     * @param positive-int $maxBytes
+     * @return array{exitCode: int, out: string, cut: bool, timedOut: bool}
+     * @throws SandboxError
+     */
+    public function look(int $memberId, SandboxLimits $limits, string $command, string $cwd, int $timeoutSeconds, int $maxBytes): array;
+
     public function usage(int $memberId): int;
 
     /**
