@@ -6,4 +6,4 @@ references/
 packages/memory/resources/
 # Временные документы: планы и дорожные карты удаляются, когда задача закрыта.
 plans/
-ROADMAP_*.md
+ROADMAP*.md
