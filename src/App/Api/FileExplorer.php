@@ -213,11 +213,48 @@ final class FileExplorer {
         return $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => $on->act($m, $at, $dir, $op, $fields, $seconds, $cancellation), AppChatError::FORBIDDEN);
     }
 
+    /**
+     * The same for an edit of a file: the state it ended with.
+     *
+     * @param array<string, string> $fields
+     * @throws AppChatError
+     */
+    public function edit(Member $m, string $source, string $op, array $fields, float $seconds, Cancellation $cancellation): ?string {
+        $context = $this->contextOf($m, $source, 'edit.' . $op);
+        $told = $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => [$on->edit($m, $at, $dir, $op, $fields, $seconds, $cancellation)], AppChatError::FORBIDDEN);
+        return $told[0] ?? null;
+    }
+
+    /**
+     * The folders of a machine a device shows: a change there is told as `explorer.changed`. In the sandbox a change is
+     * told anyway.
+     *
+     * @param list<string> $paths
+     * @return int seconds it goes; 0 — there is nothing to watch
+     * @throws AppChatError
+     */
+    public function watch(Member $m, string $source, int $device, array $paths, Cancellation $cancellation): int {
+        $asked = [];
+        foreach ($paths as $path) {
+            $asked[] = AppProjects::path($path) ?? throw new AppChatError(AppChatError::PATH);
+        }
+        if (count($asked) > MachineExplorer::WATCH_FOLDERS) {
+            throw new AppChatError(AppChatError::PATH);
+        }
+        $context = $this->contextOf($m, $source, 'watch');
+        return $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => [$on->watch($at, $dir, $device, $asked, $cancellation)])[0] ?? 0;
+    }
+
     /** Whether the client of a machine does deeds of git. */
     public function acts(Member $m, string $source): bool {
-        foreach ($this->machines?->in($m, $this->contextOf($m, $source, 'git.act')) ?? [] as [$machine]) {
+        return $this->can($m, $source, 'git.act');
+    }
+
+    /** Whether the client of a machine says it does something. */
+    public function can(Member $m, string $source, string $capability): bool {
+        foreach ($this->machines?->in($m, $this->contextOf($m, $source, $capability)) ?? [] as [$machine]) {
             if (str_starts_with($source, 'machine:' . $machine->id . ':')) {
-                return in_array('git.act', $machine->capabilities, true);
+                return in_array($capability, $machine->capabilities, true);
             }
         }
         return false;

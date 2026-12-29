@@ -561,8 +561,9 @@ final class AppProtocol {
                 'projects.delete' => $this->projectDelete($m, $deviceId, $p),
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
                 // spec: brief/client-app.md#протокол-обозревателя
-                'explorer.sources', 'explorer.list', 'explorer.read', 'explorer.find' => $this->explorerCall($m, $deviceId, $method, $p),
+                'explorer.sources', 'explorer.list', 'explorer.read', 'explorer.find', 'explorer.watch' => $this->explorerCall($m, $deviceId, $method, $p),
                 'git.repos', 'git.status', 'git.diff', 'git.file', 'git.log', 'git.commit', 'git.create', 'git.drop' => $this->gitCall($m, $deviceId, $method, $p),
+                'explorer.write', 'explorer.make', 'explorer.move', 'explorer.drop' => $this->explorerEdit($m, $deviceId, $method, $p),
                 'git.act' => $this->gitAct($m, $deviceId, $p),
                 'git.author' => $this->gitAuthor($m, $deviceId, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
@@ -708,6 +709,8 @@ final class AppProtocol {
                 $this->explorer !== null && $this->git !== null ? 'explorer.history' : null,
                 // spec: brief/client-app.md#действия-git-и-удалённые-репозитории
                 $this->explorer !== null && $this->git !== null && $this->deeds !== null ? 'explorer.act' : null,
+                // spec: brief/client-app.md#правка-файлов
+                $this->explorer !== null && $this->edits !== null ? 'explorer.edit' : null,
                 $this->info !== null ? 'info' : null,
                 // spec: brief/client-app.md#файл-настроек — `chat.settings`: the view of a chat by the settings files
                 $this->levelSettings !== null ? 'settings' : null,
@@ -926,12 +929,16 @@ final class AppProtocol {
         $explorer = $this->explorer ?? throw new MethodNotFound();
         $this->bound($deviceId, 'explorer', self::EXPLORER_PER_MINUTE);
         if ($method === 'explorer.sources') {
-            return ['items' => $explorer->sources($m, self::string($p, 'context', 40))];
+            $context = self::string($p, 'context', 40);
+            return ['items' => array_map(fn(array $s): array => $s + ['edit' => $this->edits?->may($m, $s['id'], $context) === true], $explorer->sources($m, $context))];
         }
         $source = self::string($p, 'source', 80);
         $time = new \Amp\TimeoutCancellation(self::FOLDER_SECONDS);
         if ($method === 'explorer.find') {
             return $explorer->find($m, $source, self::string($p, 'query', FileExplorer::QUERY_MAX), $time);
+        }
+        if ($method === 'explorer.watch') {
+            return ['for' => $explorer->watch($m, $source, $deviceId, ($p['paths'] ?? null) === [] ? [] : self::paths($p), $time)];
         }
         if ($method === 'explorer.list') {
             /** @var mixed $given */
@@ -948,6 +955,38 @@ final class AppProtocol {
         $file = $about['file'];
         unset($about['file']);
         return $about + ['url' => $file === null ? null : self::FILES_PATH . $tickets->issue($deviceId, $m->id, $source, AppFileTickets::SOURCE, $file)];
+    }
+
+    private ?SourceEdits $edits = null;
+
+    /** spec: brief/client-app.md#правка-файлов */
+    public function useEdits(SourceEdits $edits): void {
+        $this->edits = $edits;
+    }
+
+    /**
+     * A person edits the files of a source.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function explorerEdit(Member $m, int $deviceId, string $method, array $p): array {
+        $edits = $this->edits ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
+        $source = self::string($p, 'source', 80);
+        $path = self::string($p, 'path', AppProjects::PATH_MAX);
+        $consent = self::bool($p, 'consent', false);
+        $time = new \Amp\TimeoutCancellation(self::DEED_SECONDS);
+        return match ($method) {
+            'explorer.write' => $edits->write($m, $source, $path, self::string($p, 'text', SourceEdits::TEXT_MAX, true), self::string($p, 'sha256', 64, true), $consent, $time),
+            'explorer.make' => match (self::string($p, 'kind', 10)) {
+                'folder' => $edits->folder($m, $source, $path, $time),
+                'file' => $edits->write($m, $source, $path, '', '', $consent, $time),
+                default => throw new RpcError('kind: file or folder', self::INVALID_PARAMS),
+            },
+            'explorer.move' => $edits->move($m, $source, $path, self::string($p, 'to', AppProjects::PATH_MAX), $consent, $time),
+            default => $edits->drop($m, $source, $path, self::bool($p, 'agreed', false), self::bool($p, 'forever', false), $time),
+        };
     }
 
     private ?SourceDeeds $deeds = null;

@@ -13,6 +13,7 @@ use OpenCCK\App\Agent\Sandbox\FolderGit;
 use OpenCCK\App\Api\AppChatError;
 use OpenCCK\App\Api\FileExplorer;
 use OpenCCK\App\Api\SourceDeeds;
+use OpenCCK\App\Api\SourceEdits;
 use OpenCCK\App\Api\SourceGit;
 use OpenCCK\App\Machine\MachineExplorer;
 use OpenCCK\App\Machine\MachineFiles;
@@ -47,6 +48,7 @@ final class MachineSourcesTest extends AsyncTestCase {
     private InMemoryCommandAuditRepository $audit;
     private FileExplorer $explorer;
     private SourceGit $git;
+    private MachineExplorer $onMachine;
     private int $id;
     /** @var list<array{string, array<array-key, mixed>}> what the machine was asked */
     private array $asked = [];
@@ -68,7 +70,8 @@ final class MachineSourcesTest extends AsyncTestCase {
             static fn(string $context): ?array => null,
             new NullLogger(),
         );
-        $this->explorer->useMachines(new MachineExplorer($this->machines, $this->hub, new MachineFiles($this->hub, new NullLogger()), $this->audit, new NullLogger()));
+        $this->onMachine = new MachineExplorer($this->machines, $this->hub, new MachineFiles($this->hub, new NullLogger()), $this->audit, new NullLogger());
+        $this->explorer->useMachines($this->onMachine);
         $this->git = new SourceGit($this->explorer, new FolderGit(new FakeSandbox()), static fn(): bool => true, new NullLogger());
     }
 
@@ -108,6 +111,11 @@ final class MachineSourcesTest extends AsyncTestCase {
     /** @param positive-int $id */
     private static function member(int $id): Member {
         return new Member($id, MemberType::Human, Role::user(), null);
+    }
+
+    /** @return list<array{string, array<array-key, mixed>}> the last thing the machine was asked */
+    private function wasAsked(): array {
+        return array_slice($this->asked, -1);
     }
 
     private function refusal(callable $call): string {
@@ -295,6 +303,81 @@ final class MachineSourcesTest extends AsyncTestCase {
         $before = count($this->asked);
         self::assertNotSame('', $this->refusal($commit));
         self::assertCount($before, $this->asked, 'without the journal nothing is done');
+    }
+
+    /** spec: brief/connections.md#правка-и-слежение-на-машине */
+    public function testFilesOfAMachineAreEdited(): void {
+        $this->online();
+        $no = new NullCancellation();
+        /** @var \ArrayObject<int, string> $changed */
+        $changed = new \ArrayObject();
+        $edits = new SourceEdits($this->explorer, new FakeSandbox(), static fn(): bool => false, static function (string $source, string $context) use ($changed): void {
+            $changed->append($source);
+        }, new NullLogger());
+        $write = fn(int $who = 2): array => $edits->write(self::member(max(1, $who)), $this->source(), 'src/a.txt', "private\n", '', false, $no);
+
+        self::assertFalse($edits->may(self::member(2), $this->source(), 'project:5'));
+        self::assertSame('forbidden', $this->refusal($write), 'a client that edits nothing');
+        self::assertSame([], $this->asked);
+        $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore', 'git', 'explore.edit', 'explore.watch'], '/home/u', [5 => '/home/u/web']);
+        self::assertTrue($edits->may(self::member(2), $this->source(), 'project:5'), 'whose the machine is, whatever the right in the project');
+
+        $this->answers['explore.write'] = ['state' => 'done'];
+        self::assertSame(['state' => 'done', 'sha256' => hash('sha256', "private\n")], $write());
+        self::assertSame([['explore.write', ['dir' => '/home/u/web', 'path' => 'src/a.txt', 'text' => base64_encode("private\n"), 'sha256' => '']]], $this->wasAsked());
+        self::assertSame('explorer write /home/u/web/src/a.txt', $this->audit->records[0]['command'] ?? '');
+        self::assertSame([$this->source()], $changed->getArrayCopy());
+
+        self::assertSame('not_found', $this->refusal(static fn() => $write(3)));
+        self::assertSame('not_found', $this->refusal(static fn() => $write(1)));
+        self::assertSame(['state' => 'asks'], $edits->write(self::member(2), $this->source(), '.ssh/config', 'x', '', false, $no));
+        $this->answers['explore.write'] = ['state' => 'rm -rf'];
+        self::assertSame('folder', $this->refusal($write), 'a state nobody knows');
+        $this->answers['explore.drop'] = ['state' => 'unkept'];
+        self::assertSame(['state' => 'unkept'], $edits->drop(self::member(2), $this->source(), 'a', true, true, $no));
+        $this->audit->broken = true;
+        $before = count($this->asked);
+        self::assertNotSame('', $this->refusal($write));
+        self::assertCount($before, $this->asked, 'without the journal nothing is done');
+    }
+
+    /** spec: brief/connections.md#правка-и-слежение-на-машине */
+    public function testFoldersOfAllDevicesAreWatchedTogether(): void {
+        $this->online();
+        $no = new NullCancellation();
+        self::assertSame(0, $this->explorer->watch(self::member(2), $this->source(), 1, [''], $no), 'a client that does not know how');
+        $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore', 'explore.watch'], '/home/u', [5 => '/home/u/web']);
+        $this->answers['explore.watch'] = ['for' => 90];
+        /** @var \ArrayObject<int, int> $told */
+        $told = new \ArrayObject();
+        $this->onMachine->onWatched(static function (int $id) use ($told): void {
+            $told->append($id);
+        });
+        $machine = $this->machines->byId($this->id);
+        self::assertNotNull($machine);
+        [$server] = MemoryDeviceTransport::pair();
+        $session = new Session($server, new LinkParams(), static fn() => null);
+        $handler = $this->onMachine->handler($machine, static fn(string $method): string => 'next ' . $method);
+        self::assertSame('next skills.changed', $handler('skills.changed', null, $session));
+        $handler('explore.changed', ['dir' => '/home/u/web'], $session);
+        delay(0.4);
+        self::assertCount(0, $told, 'nobody watches');
+
+        self::assertSame(90, $this->explorer->watch(self::member(2), $this->source(), 1, ['', 'src'], $no));
+        $this->explorer->watch(self::member(2), $this->source(), 2, ['src', 'docs'], $no);
+        $last = $this->wasAsked()[0] ?? null;
+        self::assertSame(['explore.watch', ['dir' => '/home/u/web', 'paths' => ['src', 'docs', ''], 'for' => 90]], $last);
+        for ($i = 0; $i < 5; $i++) {
+            $handler('explore.changed', ['dir' => '/home/u/web'], $session);
+        }
+        delay(0.4);
+        self::assertSame([$this->id], $told->getArrayCopy(), 'one word for many');
+
+        $this->explorer->watch(self::member(2), $this->source(), 2, [], $no);
+        $last = $this->wasAsked()[0] ?? null;
+        self::assertSame(['', 'src'], $last[1]['paths'] ?? null);
+        self::assertSame('path', $this->refusal(fn() => $this->explorer->watch(self::member(2), $this->source(), 2, ['../x'], $no)));
+        self::assertSame('not_found', $this->refusal(fn() => $this->explorer->watch(self::member(3), $this->source(), 3, [''], $no)));
     }
 
     public function testWithoutTheJournalNothingIsRead(): void {

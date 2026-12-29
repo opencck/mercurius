@@ -957,6 +957,19 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\LooksInSandbox) {
         }
     };
     $toolExecutor->onMachineChanged($machineFilesChanged);
+    $machineExplorer->onWatched($machineFilesChanged);
+    $sourceChanged = static function (string $source, string $context) use ($machineFilesChanged, $filesChanged, $contextFolder): void {
+        if (preg_match('/^machine:(\d+):/', $source, $x) === 1) {
+            $machineFilesChanged((int) $x[1]);
+            return;
+        }
+        $place = $contextFolder($context);
+        if ($place !== null) {
+            $filesChanged($place[0]);
+        }
+    };
+    // spec: brief/client-app.md#правка-файлов
+    $appProtocol->useEdits(new \OpenCCK\App\Api\SourceEdits($fileExplorer, $sandbox, $mayChange, $sourceChanged, $logger));
     // spec: brief/client-app.md#действия-git-и-удалённые-репозитории — what a person does to a repository
     $appProtocol->useDeeds(new \OpenCCK\App\Api\SourceDeeds(
         $fileExplorer,
@@ -966,16 +979,7 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\LooksInSandbox) {
         $sshKeys,
         $gitPeople,
         $mayChange,
-        static function (string $source, string $context) use ($machineFilesChanged, $filesChanged, $contextFolder): void {
-            if (preg_match('/^machine:(\d+):/', $source, $x) === 1) {
-                $machineFilesChanged((int) $x[1]);
-                return;
-            }
-            $place = $contextFolder($context);
-            if ($place !== null) {
-                $filesChanged($place[0]);
-            }
-        },
+        $sourceChanged,
         $logger,
     ));
     $machineHub->onPresence(static function (int $id) use ($machineRepository, $machineChanged, $machineFilesChanged, $logger): void {

@@ -132,6 +132,31 @@ final class AppProtocolExplorerTest extends AsyncTestCase {
         }
     }
 
+    /** spec: brief/client-app.md#правка-файлов */
+    public function testEditsAreAsked(): void {
+        $protocol = $this->protocol();
+        self::assertNotContains('explorer.edit', (array) $this->ask($protocol, 'app.hello', [])['features']);
+        self::assertSame([false], array_column((array) $this->ask($protocol, 'explorer.sources', ['context' => 'member:7'])['items'], 'edit'));
+        $own = static fn(Member $m, string $context): bool => $context === 'member:' . $m->id;
+        $explorer = new FileExplorer($this->sandbox, $own, $own, static fn(string $context): array => [7, new SandboxLimits(100, 10, 5, 1000, 1)], new NullLogger());
+        $protocol->useEdits(new \OpenCCK\App\Api\SourceEdits($explorer, $this->sandbox, $own, static function (): void {}, new NullLogger()));
+        self::assertContains('explorer.edit', (array) $this->ask($protocol, 'app.hello', [])['features']);
+        self::assertSame([true], array_column((array) $this->ask($protocol, 'explorer.sources', ['context' => 'member:7'])['items'], 'edit'));
+
+        $file = ['source' => self::SOURCE, 'path' => 'a'];
+        self::assertSame(['state' => 'done', 'sha256' => hash('sha256', '')], $this->ask($protocol, 'explorer.write', $file + ['text' => '', 'sha256' => str_repeat('a', 64)]));
+        self::assertSame('done', $this->ask($protocol, 'explorer.make', $file + ['kind' => 'file'])['state']);
+        self::assertSame(['state' => 'done'], $this->ask($protocol, 'explorer.make', $file + ['kind' => 'folder']));
+        self::assertSame(['state' => 'done'], $this->ask($protocol, 'explorer.move', $file + ['to' => 'b']));
+        self::assertSame(['state' => 'done'], $this->ask($protocol, 'explorer.drop', $file + ['agreed' => true]));
+        self::assertSame(['for' => 0], $this->ask($protocol, 'explorer.watch', ['source' => self::SOURCE, 'paths' => ['']]), 'in the sandbox a change is told anyway');
+        self::assertSame(-32602, $this->refusal($protocol, 'explorer.make', $file + ['kind' => 'link']));
+        self::assertSame(-32602, $this->refusal($protocol, 'explorer.write', $file + ['text' => 'x']));
+        self::assertSame(-32602, $this->refusal($protocol, 'explorer.write', ['path' => '.git/config', 'source' => self::SOURCE, 'text' => 'x', 'sha256' => '']));
+        self::assertLessThan(0, $this->refusal($protocol, 'explorer.drop', $file), 'without a consent');
+        self::assertSame(-32004, $this->refusal($protocol, 'explorer.move', ['source' => 'sandbox:member:8', 'path' => 'a', 'to' => 'b']));
+    }
+
     public function testAFileIsReadByATicketOfItsSource(): void {
         $protocol = $this->protocol();
         $this->sandbox->seen = [['exitCode' => 0, 'out' => "src/a.php\0" . "5 7\n<?php", 'cut' => false, 'timedOut' => false]];

@@ -205,7 +205,7 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
         $logger,
         release: $connectRelease,
         chat: $deviceChat,
-        machineHandler: static fn(\OpenCCK\Domain\Machine\Machine $m): \Closure => $machineWatch->handler($m, $machineMcp->handler($m, $machineSkills->handler($m))),
+        machineHandler: static fn(\OpenCCK\Domain\Machine\Machine $m): \Closure => $machineWatch->handler($m, $machineMcp->handler($m, $machineExplorer->handler($m, $machineSkills->handler($m)))),
     );
     $deviceHandler = new \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler($deviceEndpoint, $machineHub, new HandshakeLimiter(), $linkParams, $logger, chat: $deviceChat, onMachine: static function (int $id) use ($machineSkills, $machineMcp): void {
         $machineSkills->soon($id);

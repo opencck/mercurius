@@ -8,7 +8,9 @@ use Amp\ByteStream\ReadableStream;
 use Amp\Cancellation;
 use Amp\Sync\LocalKeyedMutex;
 use Amp\Sync\LocalKeyedSemaphore;
+use Closure;
 use Mercurius\Device\RpcError;
+use Mercurius\Device\Session;
 use Mercurius\Device\SessionClosed;
 use OpenCCK\App\Agent\Sandbox\GitQuestion;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -18,6 +20,7 @@ use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\CommandAuditRepository;
 use OpenCCK\Domain\Repository\MachineRepository;
 use Psr\Log\LoggerInterface;
+use Revolt\EventLoop;
 use Throwable;
 
 use function Amp\File\openFile;
@@ -41,6 +44,17 @@ final class MachineExplorer {
     private const SECONDS = 40.0;
     /** bytes git may print: the bound of the client and what stands around it */
     private const GIT_MAX = 4_300_000;
+
+    /** folders of one machine watched at once, and for how long */
+    public const WATCH_FOLDERS = 64;
+    private const WATCH_SECONDS = 90;
+
+    /** @var array<string, array<int, array{list<string>, int}>> machine and folder => device => what it shows and till when */
+    private array $watched = [];
+    /** @var array<int, true> */
+    private array $soon = [];
+    /** @var Closure(int): void|null */
+    private ?Closure $told = null;
 
     private readonly LocalKeyedSemaphore $looks;
     private readonly LocalKeyedMutex $one;
@@ -243,6 +257,96 @@ final class MachineExplorer {
             }
         }
         return $this->journalled($m, $machine, mb_substr('explorer git ' . $op . ' ' . (MachineTarget::resolve($repo, $dir) ?? $repo) . ' ' . implode(' ', $about), 0, 2000), $ask, 'write');
+    }
+
+    /** states of an edit a client may tell */
+    private const EDITED = ['done', 'changed', 'exists', 'repository', 'unkept', 'denied', 'gone', 'failed'];
+
+    /**
+     * Changes a file there: `write`, `folder`, `move` or `drop`. The line in the journal goes first, without the text.
+     *
+     * spec: brief/connections.md#правка-и-слежение-на-машине
+     *
+     * @param array<string, string> $fields
+     * @return string the state it ended with
+     * @throws MachineFailure
+     */
+    public function edit(Member $m, Machine $machine, string $dir, string $op, array $fields, float $seconds, Cancellation $cancellation): string {
+        if (!in_array('explore.edit', $machine->capabilities, true)) {
+            throw new MachineFailure(t('machine.console.bad_answer'), true);
+        }
+        $names = [];
+        foreach (['path', 'to'] as $key) {
+            if (isset($fields[$key])) {
+                $names[] = MachineTarget::resolve($fields[$key], $dir) ?? $fields[$key];
+            }
+        }
+        return $this->journalled($m, $machine, mb_substr('explorer ' . $op . ' ' . implode(' -> ', $names), 0, 2000), function () use ($machine, $dir, $op, $fields, $seconds, $cancellation): string {
+            /** @var mixed $state */
+            $state = $this->ask($machine, 'explore.' . $op, ['dir' => $dir] + $fields, $cancellation, $seconds)['state'] ?? null;
+            return is_string($state) && in_array($state, self::EDITED, true) ? $state : throw new MachineFailure(t('machine.console.bad_answer'));
+        }, 'write');
+    }
+
+    /**
+     * Asks a machine to tell for a while when something changes in folders a device shows; no folders — it shows none. The
+     * folders of all devices go together. The machine tells that something changed, never what.
+     *
+     * spec: brief/connections.md#правка-и-слежение-на-машине
+     *
+     * @param list<string> $paths
+     * @return int seconds it goes; 0 — the client of the machine does not know how
+     * @throws MachineFailure
+     */
+    public function watch(Machine $machine, string $dir, int $device, array $paths, Cancellation $cancellation): int {
+        if (!in_array('explore.watch', $machine->capabilities, true)) {
+            return 0;
+        }
+        $key = $machine->id . "\0" . $dir;
+        $all = array_filter($this->watched[$key] ?? [], static fn(array $w): bool => $w[1] > time());
+        unset($all[$device], $this->watched[$key]);
+        $folders = $paths;
+        foreach ($all as [$theirs]) {
+            array_push($folders, ...$theirs);
+        }
+        if ($paths !== []) {
+            $all[$device] = [$paths, time() + self::WATCH_SECONDS];
+        }
+        if ($all !== []) {
+            $this->watched[$key] = $all;
+        }
+        $this->ask($machine, 'explore.watch', ['dir' => $dir, 'paths' => array_slice(array_values(array_unique($folders)), 0, self::WATCH_FOLDERS), 'for' => self::WATCH_SECONDS], $cancellation);
+        return self::WATCH_SECONDS;
+    }
+
+    /** @param Closure(int): void $told the folders of a machine changed */
+    public function onWatched(Closure $told): void {
+        $this->told = $told;
+    }
+
+    /**
+     * The handler of the session of a machine: what its client tells of the folders is served here, the rest by the next
+     * one. However often it tells, one word goes on in a while, and only when somebody watches.
+     *
+     * @param Closure(string, mixed, Session): mixed $next
+     * @return Closure(string, mixed, Session): mixed
+     */
+    public function handler(Machine $machine, Closure $next): Closure {
+        $id = $machine->id;
+        return function (string $method, mixed $params, Session $s) use ($id, $next): mixed {
+            if ($method !== 'explore.changed') {
+                return $next($method, $params, $s);
+            }
+            $watched = array_filter(array_keys($this->watched), static fn(string $key): bool => str_starts_with($key, $id . "\0"));
+            if ($watched !== [] && !isset($this->soon[$id])) {
+                $this->soon[$id] = true;
+                EventLoop::delay(0.3, function () use ($id): void {
+                    unset($this->soon[$id]);
+                    ($this->told)?->__invoke($id);
+                });
+            }
+            return null;
+        };
     }
 
     /**
