@@ -215,7 +215,7 @@ final class GitToolTest extends AsyncTestCase {
     }
 
     /** @return array<string, array{0: list<string>, 1?: int}> */
-    public function settingsThatReachTheToken(): array {
+    public static function settingsThatReachTheToken(): array {
         return [
             'a program at the other end' => [["remote.origin.uploadpack 'env > taken; git-upload-pack'"]],
             'a transport that is a program' => [['protocol.ext.allow always', "remote.origin.url 'ext::sh -c env%>taken'"], 128],
