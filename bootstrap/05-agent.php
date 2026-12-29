@@ -294,6 +294,8 @@ $a2aServer = null;
 $checkpoints = $sandbox === null ? null : new \OpenCCK\App\Agent\Sandbox\Checkpoints($sandbox, $logger);
 $recipients = new \OpenCCK\App\Agent\Tool\Messaging\Recipients($members, $homeMessenger);
 $sshKeys = null;
+// spec: brief/client-app.md#автор-коммитов-участника
+$gitPeople = new \OpenCCK\Infrastructure\Repository\PostgresGitPersonRepository($db);
 $repoFolders = null;
 if ($sandbox !== null && $checkpoints !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\CheckpointTool($sandbox, $checkpoints));
@@ -307,6 +309,10 @@ if ($sandbox !== null && $checkpoints !== null) {
     // spec: brief/servers.md#ключи-ssh-в-песочнице — keys of the member's ~/.ssh, the private part stays in the sandbox
     $sshKeys = new \OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository($db);
     $tools->register($gitTool = new \OpenCCK\App\Agent\Tool\Sandbox\GitTool($sandbox, $sandbox, $vault, $agentSettings->toolTimeout, $sshKeys));
+    // spec: brief/client-app.md#автор-коммитов-участника — a commit the agent makes has the name of the member who asked
+    $commitIdentity = new \OpenCCK\App\Agent\Sandbox\CommitIdentity($gitPeople);
+    $gitTool->useIdentity($commitIdentity);
+    $runCommandTool->useIdentity($sandbox, $commitIdentity);
     $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\SshKeyTool($sandbox, $sandbox, $sshKeys, $vault));
     // spec: brief/agent-loop.md#разрешение-на-папку-скриптов — a grant of the scripts of a folder of a repository, checked
     //       against the remote branch by the application

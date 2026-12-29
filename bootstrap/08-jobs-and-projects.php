@@ -26,6 +26,7 @@ use Mercurius\Memory\Domain\ContentScreen;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\Domain\Repository\GitPersonRepository $gitPeople
  * @var OpenCCK\App\Agent\Tool\Guard\AddressGuard $addressGuard
  * @var Closure(): Amp\Http\Client\HttpClient $webHttp
  * @var string $homeMessenger
@@ -93,7 +94,7 @@ $memberClock = new \OpenCCK\App\Job\MemberClock($memberPrefs, $agentOwnerZone, $
 // spec: brief/scheduler.md#часовой-пояс-проекта — a project keeps its own clock, the environment's by default
 $projectPrefs = new \OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository($db);
 $memberClock->useProjects($projectPrefs);
-$tools->register(new \OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool($memberPrefs, $memberClock, $contextLimitRepository));
+$tools->register(new \OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool($memberPrefs, $memberClock, $contextLimitRepository, $gitPeople));
 $scheduler = new Scheduler($jobRepository, $loop, $runs, $transcript, $conversations, $members, $policies, $tools, $messenger, $llmSettings->model, $agentOwnerZone, $quietHours, $logger, tokenBudget: $jobTokens, budget: $proactiveBudget, clock: $memberClock, fetch: static function (string $url) use ($jobWatchHttp, $jobWatchText): string {
     $request = new \Amp\Http\Client\Request($url);
     $request->setTransferTimeout(30);

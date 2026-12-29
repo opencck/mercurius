@@ -110,6 +110,12 @@ final class AppProtocol {
     public const STEPS_PER_MINUTE = 120;
     /** the longest a folder of a project is read in the sandbox */
     private const FOLDER_SECONDS = 45;
+    /** a deed that talks to a remote repository, seconds */
+    private const REMOTE_SECONDS = 170;
+    /** a deed ends by itself: cut short from here it would leave the lock of git behind */
+    private const DEED_SECONDS = 100;
+    /** files named in one deed of git */
+    private const PATHS_MAX = 1000;
 
     private ?AppChatMarks $marks = null;
     private ?AppProjects $projectPages = null;
@@ -557,6 +563,8 @@ final class AppProtocol {
                 // spec: brief/client-app.md#протокол-обозревателя
                 'explorer.sources', 'explorer.list', 'explorer.read', 'explorer.find' => $this->explorerCall($m, $deviceId, $method, $p),
                 'git.repos', 'git.status', 'git.diff', 'git.file', 'git.log', 'git.commit', 'git.create', 'git.drop' => $this->gitCall($m, $deviceId, $method, $p),
+                'git.act' => $this->gitAct($m, $deviceId, $p),
+                'git.author' => $this->gitAuthor($m, $deviceId, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
                 'chat.settings' => $this->chatSettings($m, $deviceId, $p),
                 'chat.suggest' => $this->chatSuggest($m, $deviceId, $p),
@@ -698,6 +706,8 @@ final class AppProtocol {
                 $this->explorer !== null && $this->git !== null ? 'explorer.git' : null,
                 $this->explorer?->hasMachines() === true ? 'explorer.machines' : null,
                 $this->explorer !== null && $this->git !== null ? 'explorer.history' : null,
+                // spec: brief/client-app.md#действия-git-и-удалённые-репозитории
+                $this->explorer !== null && $this->git !== null && $this->deeds !== null ? 'explorer.act' : null,
                 $this->info !== null ? 'info' : null,
                 // spec: brief/client-app.md#файл-настроек — `chat.settings`: the view of a chat by the settings files
                 $this->levelSettings !== null ? 'settings' : null,
@@ -938,6 +948,82 @@ final class AppProtocol {
         $file = $about['file'];
         unset($about['file']);
         return $about + ['url' => $file === null ? null : self::FILES_PATH . $tickets->issue($deviceId, $m->id, $source, AppFileTickets::SOURCE, $file)];
+    }
+
+    private ?SourceDeeds $deeds = null;
+
+    /** spec: brief/client-app.md#действия-git-и-удалённые-репозитории */
+    public function useDeeds(SourceDeeds $deeds): void {
+        $this->deeds = $deeds;
+    }
+
+    /**
+     * What a person does to a repository, by the name of the deed.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function gitAct(Member $m, int $deviceId, array $p): array {
+        $deeds = $this->deeds ?? throw new MethodNotFound();
+        $op = self::string($p, 'op', 20);
+        // the names of what there is change nothing
+        $this->bound($deviceId, $op === 'remotes' || $op === 'accesses' ? 'explorer' : 'writes', $op === 'remotes' || $op === 'accesses' ? self::EXPLORER_PER_MINUTE : self::WRITES_PER_MINUTE);
+        $source = self::string($p, 'source', 80);
+        $time = new \Amp\TimeoutCancellation(in_array($op, ['fetch', 'pull', 'push'], true) ? self::REMOTE_SECONDS : self::DEED_SECONDS);
+        if ($op === 'accesses') {
+            return $deeds->accesses($m, $source);
+        }
+        $url = static fn(): string => self::string($p, 'url', 1000);
+        if ($op === 'access') {
+            return $deeds->setAccess($m, $source, $url(), self::string($p, 'kind', 10, true), self::string($p, 'name', 256, true), self::string($p, 'user', 400, true));
+        }
+        $repo = self::string($p, 'repo', AppProjects::PATH_MAX, true);
+        $agreed = self::bool($p, 'agreed', false);
+        $name = static fn(): string => self::string($p, 'name', 64);
+        return match ($op) {
+            'stage' => $deeds->index($m, $source, $repo, true, ($p['paths'] ?? null) === null ? null : self::paths($p), $agreed, $time),
+            'unstage' => $deeds->index($m, $source, $repo, false, ($p['paths'] ?? null) === null ? null : self::paths($p), $agreed, $time),
+            'restore' => $deeds->restore($m, $source, $repo, self::paths($p), self::bool($p, 'head', false), $agreed, $time),
+            'commit' => $deeds->commit($m, $source, $repo, self::string($p, 'message', \OpenCCK\App\Agent\Sandbox\GitDeed::MESSAGE_MAX), self::string($p, 'head', 64, true), self::string($p, 'branch', 200, true), self::string($p, 'staged', 64), $agreed, $time),
+            'remotes' => $deeds->remotes($m, $source, $repo, $time),
+            'remote.set' => $deeds->setRemote($m, $source, $repo, $name(), $url(), $time),
+            'remote.drop' => $deeds->dropRemote($m, $source, $repo, $name(), $agreed, $time),
+            'fetch', 'pull' => $deeds->net($m, $source, $repo, $op, $name(), $url(), '', '', false, $time),
+            'push' => $deeds->net($m, $source, $repo, 'push', $name(), $url(), self::string($p, 'branch', 200), self::string($p, 'head', 64), $agreed, $time),
+            default => throw new RpcError('op: a deed of git', self::INVALID_PARAMS),
+        };
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @return list<string>
+     * @throws RpcError
+     */
+    private static function paths(array $p): array {
+        $given = $p['paths'] ?? null;
+        $paths = is_array($given) ? array_values(array_filter($given, static fn(mixed $path): bool => is_string($path) && strlen($path) <= AppProjects::PATH_MAX)) : [];
+        if (!is_array($given) || $paths === [] || count($paths) !== count($given) || count($paths) > self::PATHS_MAX) {
+            throw new RpcError('paths: files of the repository', self::INVALID_PARAMS);
+        }
+        return $paths;
+    }
+
+    /**
+     * Whose name stands in the commits of the member; with `name` and `mail` — sets it.
+     *
+     * spec: brief/client-app.md#автор-коммитов-участника
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function gitAuthor(Member $m, int $deviceId, array $p): array {
+        $deeds = $this->deeds ?? throw new MethodNotFound();
+        if (!isset($p['name']) && !isset($p['mail'])) {
+            $this->bound($deviceId, 'explorer', self::EXPLORER_PER_MINUTE);
+            return $deeds->author($m);
+        }
+        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
+        return $deeds->setAuthor($m, self::string($p, 'name', 400, true), self::string($p, 'mail', 200, true));
     }
 
     private ?SourceGit $git = null;

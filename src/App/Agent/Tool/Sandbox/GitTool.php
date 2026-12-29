@@ -48,7 +48,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
     /** settings off for a read: the repository's own config could start a program with them */
     private const READ_HARDENED = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'diff.external=', 'core.pager=cat', 'log.showSignature=false'];
     /** settings of the repository that start a program in a read and cannot be turned off from the command line */
-    private const READ_PROGRAMS = '^(filter\..*\.(clean|smudge|process)|diff\..*\.(textconv|command))$';
+    private const READ_PROGRAMS = '^(hook\..*\.command|filter\..*\.(clean|smudge|process)|diff\..*\.(textconv|command))$';
     /** options that make git start a program the command names */
     private const REFUSED = '~^(-c|--config-env|--exec-path|--upload-pack|--receive-pack|--exec)(=|$)|^-c.~';
     /** commands where -u is --upload-pack: a short cluster with u (-u sh, -ush, -qush) starts a program there */
@@ -66,7 +66,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
      */
     private const SECRET_SETTINGS = '^(http\.(.*\.)?(proxy.*|ssl.*|curloptresolve|cookiefile|savecookies|followredirects|extraheader|delegation|emptyauth|pinnedpubkey)'
         . '|core\.(sshcommand|gitproxy|askpass|editor|alternaterefscommand)|sequence\.editor|credential\..*|gpg\..*'
-        . '|remote\..*\.(uploadpack|receivepack|vcs|proxy.*)|submodule\..*\.update|merge\..*\.driver|filter\..*\.(clean|smudge|process)|diff\..*\.(textconv|command))$';
+        . '|remote\..*\.(uploadpack|receivepack|vcs|proxy.*)|hook\..*\.command|submodule\..*\.update|merge\..*\.driver|filter\..*\.(clean|smudge|process)|diff\..*\.(textconv|command))$';
     /** secrets of the agent's own settings (`/set`): never a token for git */
     private const SETTING_PREFIX = 'setting.';
 
@@ -80,6 +80,13 @@ final class GitTool extends SandboxTool implements GrantKeyed {
         private readonly ?\OpenCCK\Domain\Repository\SshKeyRepository $keys = null,
     ) {
         parent::__construct($sandbox);
+    }
+
+    private ?\OpenCCK\App\Agent\Sandbox\CommitIdentity $identity = null;
+
+    /** spec: brief/client-app.md#автор-коммитов-участника */
+    public function useIdentity(\OpenCCK\App\Agent\Sandbox\CommitIdentity $identity): void {
+        $this->identity = $identity;
     }
 
     public function definition(): ToolDefinition {
@@ -215,7 +222,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
                     : sprintf(t('tool.git.no_key'), $keyName));
             }
             $passphrase = $key->passphraseSecret === null ? null : $this->vault->reveal($key->passphraseSecret, $context->member);
-            $env['GIT_SSH_COMMAND'] = 'ssh -i "$HOME/.ssh/' . $key->name . '" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=' . ($passphrase === null ? 'yes' : 'no');
+            $env['GIT_SSH_COMMAND'] = 'ssh -i "$HOME/.ssh/' . $key->name . '" -o IdentitiesOnly=yes ' . \OpenCCK\App\Agent\Sandbox\GitDeed::KEY_ONLY . ' -o StrictHostKeyChecking=accept-new -o BatchMode=' . ($passphrase === null ? 'yes' : 'no');
             if ($passphrase !== null && $passphrase !== '') {
                 $env += ['MERCURIUS_KEY_PASSPHRASE' => $passphrase, 'SSH_ASKPASS' => '/usr/local/bin/mercurius-askpass', 'SSH_ASKPASS_REQUIRE' => 'force'];
                 $hidden[] = $passphrase;
@@ -235,6 +242,10 @@ final class GitTool extends SandboxTool implements GrantKeyed {
             $check = "if git config --get-regexp '" . self::READ_PROGRAMS . "' >/dev/null 2>&1; then echo '"
                 . str_replace("'", "'\\''", t('tool.git.read_programs')) . "' >&2; exit 3; fi; ";
         }
+        // a call with a secret or a key fills the bound of the environment and makes no commit but a merge
+        if ($hardened === []) {
+            $env += $this->identity?->env($context->member, 'git') ?? [];
+        }
         $outcome = $this->env->execEnv(
             $this->holder($args, $context),
             $limits,
@@ -252,6 +263,9 @@ final class GitTool extends SandboxTool implements GrantKeyed {
         }
         if ($outcome->stderr !== '') {
             $parts[] = "stderr:\n" . rtrim($hide($outcome->stderr), "\n");
+        }
+        if (\OpenCCK\App\Agent\Sandbox\CommitIdentity::unknown($outcome->stderr)) {
+            $parts[] = t('tool.git.no_author');
         }
         if ($outcome->timedOut) {
             $parts[] = t('tool.run_command.komanda_ne_ulozhilas_v_otvedennoe');

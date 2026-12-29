@@ -54,21 +54,22 @@ final class GitReading {
     private const SETTINGS = [
         'safe.directory=*',
         'core.fsmonitor=false', 'core.hooksPath=/dev/null', 'core.pager=cat', 'core.untrackedCache=false', 'core.logAllRefUpdates=false',
-        'diff.external=', 'log.showSignature=false', 'commit.gpgSign=false', 'submodule.recurse=false', 'color.ui=false', 'gc.auto=0', 'maintenance.auto=false',
+        'core.alternateRefsCommand=true', 'diff.external=', 'log.showSignature=false', 'commit.gpgSign=false', 'submodule.recurse=false', 'color.ui=false', 'gc.auto=0', 'maintenance.auto=false',
     ];
 
     /**
      * What every command starts with: `$h` — the root, `g` — git without programs, `enter <folder>` — goes into a
      * repository, false when it is none, is broken, lies outside or is reached through a link: the path asked for is the one
-     * judged as a place of secrets; `$gd` — its git folder.
+     * judged as a place of secrets; `$gd` — its git folder; `mark` — a print of what is in the index and not in the commit.
      */
     public static function prelude(): string {
         $settings = implode(' ', array_map(static fn(string $s): string => "-c '$s'", self::SETTINGS));
         return <<<SH
-            h=\$(pwd -P); for v in "\${!GIT_@}"; do unset "\$v"; done
+            h=\$(pwd -P); limit=; for v in "\${!GIT_@}"; do unset "\$v"; done
             export PATH=/usr/local/bin:/usr/bin:/bin LC_ALL=C.UTF-8 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1 GIT_OPTIONAL_LOCKS=0 \\
               GIT_LITERAL_PATHSPECS=1 GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none GIT_NO_REPLACE_OBJECTS=1
-            g() { git {$settings} "\$@"; }
+            g() { \$limit git {$settings} "\$@"; }
+            mark() { g diff --cached --raw -z --no-renames --no-abbrev --no-ext-diff --no-textconv --ignore-submodules=dirty 2>/dev/null | sha256sum | cut -c 1-64; }
             inside() { case "\$1/" in "\${h%/}"/*) ;; *) return 1;; esac; }
             enter() {
               [ "\$1" != . ] || set -- ''
@@ -78,9 +79,10 @@ final class GitReading {
               gd=\$(realpath -- "\$(g rev-parse --absolute-git-dir 2>/dev/null)" 2>/dev/null) && inside "\$gd" || return 1
               c=\$(realpath -- "\$(g rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" 2>/dev/null) && inside "\$c" || return 1
               while IFS= read -r -d '' k; do
-                case "\$k" in *.clean|*.smudge|*.process) v=;; *.required) v=false;; *) continue;; esac
+                # a hook may be a setting too: core.hooksPath is not about those
+                case "\$k" in hook.*.*) k=\${k%.*}.enabled v=false;; hook.*) continue;; *.clean|*.smudge|*.process) v=;; *.required) v=false;; *) continue;; esac
                 export "GIT_CONFIG_KEY_\$n=\$k" "GIT_CONFIG_VALUE_\$n=\$v"; n=\$((n + 1)); [ \$n -le 200 ] || return 1
-              done < <(g config --name-only -z --get-regexp '^filter\\.' 2>/dev/null)
+              done < <(g config --name-only -z --get-regexp '^(filter|hook)\\.' 2>/dev/null)
               export GIT_CONFIG_COUNT=\$n
             }
 
@@ -145,7 +147,7 @@ final class GitReading {
      */
     public static function status(string $repo): string {
         return self::prelude() . sprintf(
-            "enter %s || exit 3\ng for-each-ref --format='%%(refname:lstrip=3)%%09%%(creatordate:unix)%%09%%(contents:subject)' %s 2>/dev/null | sort -rn | head -n 20; printf '\\0'\n"
+            "enter %s || exit 3\ng for-each-ref --format='%%(refname:lstrip=3)%%09%%(creatordate:unix)%%09%%(contents:subject)' %s 2>/dev/null | sort -rn | head -n 20; printf '\\0# index %%s\\0' \"\$(mark)\"\n"
             . "timeout %d git %s status --porcelain=v2 -z --branch --untracked-files=all --ignored=matching --ignore-submodules=dirty --find-renames 2>/dev/null | head -z -n %d; printf 'end%%s\\0' \"\${PIPESTATUS[0]}\"",
             self::word($repo),
             self::SNAPSHOTS,
@@ -156,9 +158,10 @@ final class GitReading {
     }
 
     /**
-     * @return array{branch: string, head: string, upstream: string, ahead: int, behind: int, more: bool, ignored: list<string>,
+     * @return array{branch: string, head: string, upstream: string, ahead: int, behind: int, more: bool, ignored: list<string>, staged: string,
      *     snapshots: list<array{id: int, at: int, reason: string}>,
-     *     items: list<array{path: string, index: ?string, work: ?string, from?: string}>}|null null — git did not answer
+     *     items: list<array{path: string, index: ?string, work: ?string, from?: string}>}|null null — git did not answer;
+     *     `staged` — the print a commit is asked for with
      */
     public static function toldStatus(string $out): ?array {
         $parts = explode("\0", $out, 2);
@@ -170,7 +173,7 @@ final class GitReading {
                 $snapshots[] = ['id' => (int) $parts[0], 'at' => (int) $parts[1], 'reason' => self::line($parts[2], 200)];
             }
         }
-        $told = ['branch' => '', 'head' => '', 'upstream' => '', 'ahead' => 0, 'behind' => 0];
+        $told = ['branch' => '', 'head' => '', 'upstream' => '', 'ahead' => 0, 'behind' => 0, 'staged' => ''];
         $items = [];
         $ignored = [];
         $code = null;
@@ -180,6 +183,10 @@ final class GitReading {
             if (preg_match('/^end(\d+)$/D', $value, $m) === 1) {
                 $code = (int) $m[1];
                 break;
+            }
+            if (preg_match('/^# index ([0-9a-f]{64})$/D', $value, $m) === 1) {
+                $told['staged'] = $m[1];
+                continue;
             }
             if (str_starts_with($value, '# branch.')) {
                 [$name, $text] = explode(' ', substr($value, 9), 2) + [1 => ''];

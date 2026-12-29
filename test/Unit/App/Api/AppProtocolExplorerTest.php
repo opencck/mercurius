@@ -105,6 +105,33 @@ final class AppProtocolExplorerTest extends AsyncTestCase {
         self::assertSame('not_here', $this->ask($protocol, 'git.create', ['source' => self::SOURCE])['state'], 'only in the folder of a project');
     }
 
+    /** spec: brief/client-app.md#действия-git-и-удалённые-репозитории */
+    public function testDeedsOfGitAreAsked(): void {
+        $protocol = $this->protocol(git: true);
+        self::assertNotContains('explorer.act', (array) $this->ask($protocol, 'app.hello', [])['features']);
+        $own = static fn(Member $m, string $context): bool => $context === 'member:' . $m->id;
+        $explorer = new FileExplorer($this->sandbox, $own, $own, static fn(string $context): array => [7, new SandboxLimits(100, 10, 5, 1000, 1)], new NullLogger());
+        $git = new \OpenCCK\App\Api\SourceGit($explorer, new \OpenCCK\App\Agent\Sandbox\FolderGit($this->sandbox), $own, new NullLogger());
+        $vault = new \OpenCCK\App\Vault\Vault(new \OpenCCK\Test\Support\InMemorySecretRepository(), random_bytes(32));
+        $protocol->useDeeds(new \OpenCCK\App\Api\SourceDeeds($explorer, $git, $this->sandbox, $vault, null, new \OpenCCK\Test\Support\InMemoryGitPersonRepository(), $own, static function (): void {}, new NullLogger()));
+        self::assertContains('explorer.act', (array) $this->ask($protocol, 'app.hello', [])['features']);
+        $act = ['source' => self::SOURCE, 'repo' => ''];
+
+        self::assertSame(['name' => '', 'mail' => ''], $this->ask($protocol, 'git.author', []));
+        self::assertSame('author', $this->ask($protocol, 'git.act', $act + ['op' => 'commit', 'message' => 'one', 'head' => '', 'branch' => 'main', 'staged' => str_repeat('a', 64), 'agreed' => true])['state']);
+        self::assertSame(['name' => 'Ann', 'mail' => 'ann@example.org'], $this->ask($protocol, 'git.author', ['name' => 'Ann', 'mail' => 'ann@example.org']));
+        self::assertSame('done', $this->ask($protocol, 'git.act', $act + ['op' => 'commit', 'message' => 'one', 'head' => '', 'branch' => 'main', 'staged' => str_repeat('a', 64), 'agreed' => true])['state']);
+        self::assertSame(['secrets' => [], 'keys' => []], $this->ask($protocol, 'git.act', ['source' => self::SOURCE, 'op' => 'accesses']));
+
+        self::assertSame(-32602, $this->refusal($protocol, 'git.act', $act + ['op' => 'reset']));
+        self::assertSame(-32602, $this->refusal($protocol, 'git.act', $act + ['op' => 'stage', 'paths' => []]));
+        self::assertSame(-32602, $this->refusal($protocol, 'git.act', $act + ['op' => 'stage', 'paths' => ['a', 5]]));
+        self::assertSame(-32004, $this->refusal($protocol, 'git.act', ['source' => 'sandbox:member:8', 'repo' => '', 'op' => 'stage']));
+        foreach ([['op' => 'commit', 'message' => 'one', 'head' => '', 'branch' => 'main', 'staged' => str_repeat('a', 64)], ['op' => 'restore', 'paths' => ['a']], ['op' => 'remote.drop', 'name' => 'origin'], ['op' => 'push', 'name' => 'origin', 'url' => 'https://git.test/r.git', 'branch' => 'main', 'head' => str_repeat('a', 40)]] as $unasked) {
+            self::assertLessThan(0, $this->refusal($protocol, 'git.act', $act + $unasked), $unasked['op'] . ' without a consent');
+        }
+    }
+
     public function testAFileIsReadByATicketOfItsSource(): void {
         $protocol = $this->protocol();
         $this->sandbox->seen = [['exitCode' => 0, 'out' => "src/a.php\0" . "5 7\n<?php", 'cut' => false, 'timedOut' => false]];

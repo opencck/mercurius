@@ -12,17 +12,21 @@ use Mercurius\Device\Session;
 use OpenCCK\App\Agent\Sandbox\FolderGit;
 use OpenCCK\App\Api\AppChatError;
 use OpenCCK\App\Api\FileExplorer;
+use OpenCCK\App\Api\SourceDeeds;
 use OpenCCK\App\Api\SourceGit;
 use OpenCCK\App\Machine\MachineExplorer;
 use OpenCCK\App\Machine\MachineFiles;
 use OpenCCK\App\Machine\MachineHub;
+use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Test\Support\FakeSandbox;
 use OpenCCK\Test\Support\InMemoryCommandAuditRepository;
+use OpenCCK\Test\Support\InMemoryGitPersonRepository;
 use OpenCCK\Test\Support\InMemoryMachineRepository;
+use OpenCCK\Test\Support\InMemorySecretRepository;
 use OpenCCK\Test\Support\MemoryDeviceTransport;
 use Psr\Log\NullLogger;
 
@@ -223,7 +227,7 @@ final class MachineSourcesTest extends AsyncTestCase {
             $this->answers['git.read'] = ['exit' => $exit, 'size' => strlen($out)];
         };
         $answer("rrepository\tabc1234\tmain\t\0");
-        self::assertSame(['items' => [['path' => '', 'kind' => 'repository', 'branch' => 'main', 'head' => 'abc1234']], 'off' => false, 'make' => false], $this->git->repos(self::member(2), $this->source(), $no));
+        self::assertSame(['items' => [['path' => '', 'kind' => 'repository', 'branch' => 'main', 'head' => 'abc1234']], 'off' => false, 'make' => false, 'act' => false], $this->git->repos(self::member(2), $this->source(), $no));
         $answer("\0# branch.head main\0? new\0end0\0");
         self::assertSame([['path' => 'new', 'index' => null, 'work' => 'untracked']], $this->git->status(self::member(2), $this->source(), '', $no)['items']);
         self::assertSame([], $this->audit->records);
@@ -243,6 +247,54 @@ final class MachineSourcesTest extends AsyncTestCase {
 
         $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore'], '/home/u', [5 => '/home/u/web']);
         self::assertSame([], $this->git->repos(self::member(2), $this->source(), $no)['items'], 'no git on the machine');
+    }
+
+    /** spec: brief/connections.md#действия-git-на-машине */
+    public function testDeedsOfGitOnAMachine(): void {
+        $this->online();
+        $no = new NullCancellation();
+        $vault = new Vault(new InMemorySecretRepository(), random_bytes(32));
+        $people = new InMemoryGitPersonRepository();
+        /** @var \ArrayObject<int, string> $changed */
+        $changed = new \ArrayObject();
+        $deeds = new SourceDeeds($this->explorer, $this->git, new FakeSandbox(), $vault, null, $people, static fn(): bool => true, static function (string $source, string $context) use ($changed): void {
+            $changed->append($context);
+        }, new NullLogger());
+        $head = str_repeat('a', 40);
+        $commit = fn(): array => $deeds->commit(self::member(2), $this->source(), 'web', 'fix: one', $head, 'main', $head . str_repeat('b', 24), true, $no);
+
+        self::assertSame('forbidden', $this->refusal($commit), 'a client that does no deeds');
+        self::assertSame([], $this->asked);
+        $changed->exchangeArray([]);
+
+        $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore', 'git', 'git.act'], '/home/u', [5 => '/home/u/web']);
+        $this->bytes = "rrepository\tabc1234\tmain\t\0";
+        $this->answers['git.read'] = ['exit' => 0, 'size' => strlen($this->bytes)];
+        self::assertTrue($this->git->repos(self::member(2), $this->source(), $no)['act']);
+        $before = count($this->asked);
+
+        $this->answers['git.act'] = ['exit' => 0, 'out' => ''];
+        self::assertSame(['state' => 'done', 'text' => ''], $commit());
+        self::assertSame([['git.act', ['dir' => '/home/u/web', 'op' => 'commit', 'repo' => 'web', 'message' => 'fix: one', 'head' => $head, 'branch' => 'main', 'staged' => $head . str_repeat('b', 24)]]], array_slice($this->asked, $before));
+        self::assertStringStartsWith('explorer git commit /home/u/web/web', $this->audit->records[0]['command'] ?? '');
+        self::assertSame(['project:5'], $changed->getArrayCopy());
+
+        // the name of the member goes along for a machine that has none
+        $deeds->setAuthor(self::member(2), 'Ann', 'ann@example.org');
+        $this->answers['git.act'] = ['exit' => 11, 'out' => ''];
+        self::assertSame('author', $commit()['state']);
+        [$last] = array_slice($this->asked, -1);
+        self::assertSame(['Ann', 'ann@example.org'], [$last[1]['author'] ?? null, $last[1]['mail'] ?? null]);
+
+        self::assertSame('forbidden', $this->refusal(fn() => $deeds->commit(self::member(2), $this->source(), '', 'x', $head, 'main', $head . str_repeat('b', 24), false, $no)));
+        self::assertSame('not_found', $this->refusal(fn() => $deeds->commit(self::member(3), $this->source(), '', 'x', $head, 'main', $head . str_repeat('b', 24), true, $no)), 'another member of the project');
+        // a machine that answers in another way did nothing we may believe in
+        $this->answers['git.act'] = ['exit' => 'fine'];
+        self::assertSame('folder', $this->refusal($commit));
+        $this->audit->broken = true;
+        $before = count($this->asked);
+        self::assertNotSame('', $this->refusal($commit));
+        self::assertCount($before, $this->asked, 'without the journal nothing is done');
     }
 
     public function testWithoutTheJournalNothingIsRead(): void {

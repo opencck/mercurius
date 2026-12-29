@@ -201,6 +201,37 @@ final class FileExplorer {
             ?? $this->look($context, $question->command, $cancellation);
     }
 
+    /**
+     * A deed of git on a machine, by the rights of the member; null — the source is not one.
+     *
+     * @param array<string, mixed> $fields
+     * @return array{code: int, out: string}|null
+     * @throws AppChatError
+     */
+    public function act(Member $m, string $source, string $op, array $fields, float $seconds, Cancellation $cancellation): ?array {
+        $context = $this->contextOf($m, $source, 'git.' . $op);
+        return $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => $on->act($m, $at, $dir, $op, $fields, $seconds, $cancellation), AppChatError::FORBIDDEN);
+    }
+
+    /** Whether the client of a machine does deeds of git. */
+    public function acts(Member $m, string $source): bool {
+        foreach ($this->machines?->in($m, $this->contextOf($m, $source, 'git.act')) ?? [] as [$machine]) {
+            if (str_starts_with($source, 'machine:' . $machine->id . ':')) {
+                return in_array('git.act', $machine->capabilities, true);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The context of a source the member sees.
+     *
+     * @throws AppChatError
+     */
+    public function context(Member $m, string $source, string $action): string {
+        return $this->contextOf($m, $source, $action);
+    }
+
     public static function ofMachine(string $source): bool {
         return str_starts_with($source, 'machine:');
     }
@@ -332,7 +363,7 @@ final class FileExplorer {
      *
      * @template T of array
      * @param Closure(MachineExplorer, Machine, string): T $do
-     * @param AppChatError::FOLDER|AppChatError::FILE $refused what a refusal of the machine means to the person
+     * @param AppChatError::FOLDER|AppChatError::FILE|AppChatError::FORBIDDEN $refused what a refusal of the machine means to the person
      * @return T|null
      * @throws AppChatError
      */

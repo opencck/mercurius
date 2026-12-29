@@ -29,6 +29,8 @@ final class MyPreferencesTool implements Tool {
         private readonly MemberClock $clock,
         /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the limits of the context in the member's private chats */
         private readonly ?\OpenCCK\Domain\Repository\ContextLimitRepository $limits = null,
+        /** spec: brief/client-app.md#автор-коммитов-участника — whose name stands in the member's commits */
+        private readonly ?\OpenCCK\Domain\Repository\GitPersonRepository $people = null,
     ) {}
 
     public function definition(): ToolDefinition {
@@ -38,6 +40,8 @@ final class MyPreferencesTool implements Tool {
                 'timezone' => ['type' => 'string', 'maxLength' => 64, 'description' => t('tool.my_preferences.timezone')],
                 'quiet_hours' => ['type' => 'string', 'maxLength' => 16, 'description' => t('tool.my_preferences.quiet')],
                 'context_tokens' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10_000_000, 'description' => t('tool.my_preferences.context_tokens')],
+                'commit_name' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.my_preferences.commit_name')],
+                'commit_mail' => ['type' => 'string', 'maxLength' => 200, 'description' => t('tool.my_preferences.commit_mail')],
                 'compact_percent' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 95, 'description' => t('tool.my_preferences.compact_percent')],
             ],
             'additionalProperties' => false,
@@ -88,6 +92,22 @@ final class MyPreferencesTool implements Tool {
         if ($askedZone !== null || $askedQuiet !== null) {
             $this->prefs->save($id, $zone, $quiet);
         }
+        $commits = '';
+        if ($this->people !== null) {
+            $askedName = Args::string($args, 'commit_name');
+            $askedMail = Args::string($args, 'commit_mail');
+            if ($askedName !== null || $askedMail !== null) {
+                $now = $this->people->author($id);
+                [$name, $mail] = [trim($askedName ?? $now->name ?? ''), trim($askedMail ?? $now->mail ?? '')];
+                $author = \OpenCCK\Domain\Git\CommitAuthor::of($name, $mail);
+                if ($author === null && $name . $mail !== '') {
+                    return ToolResult::error(t('tool.my_preferences.bad_author'));
+                }
+                $this->people->saveAuthor($id, $author);
+            }
+            $author = $this->people->author($id);
+            $commits = "\n" . ($author === null ? t('tool.my_preferences.no_author') : sprintf(t('tool.my_preferences.author'), $author->name, $author->mail));
+        }
         $context = '';
         if ($this->limits !== null) {
             [$tokens, $percent] = $this->limits->get(\OpenCCK\Domain\Repository\ContextLimitRepository::MEMBER, $id);
@@ -111,16 +131,11 @@ final class MyPreferencesTool implements Tool {
             $context = "\n" . \OpenCCK\App\Agent\Context\ContextLimits::describe($tokens, $percent);
         }
         $hours = $this->clock->quiet($id);
-        return ToolResult::ok($context === '' ? sprintf(
+        return ToolResult::ok(sprintf(
             t('tool.my_preferences.now'),
             $this->clock->zone($id)->getName(),
             $hours === null ? t('tool.my_preferences.no_quiet') : sprintf('%d–%d', $hours[0], $hours[1]),
             $zone === null && $quiet === null ? t('tool.my_preferences.defaults') : '',
-        ) : sprintf(
-            t('tool.my_preferences.now'),
-            $this->clock->zone($id)->getName(),
-            $hours === null ? t('tool.my_preferences.no_quiet') : sprintf('%d–%d', $hours[0], $hours[1]),
-            $zone === null && $quiet === null ? t('tool.my_preferences.defaults') : '',
-        ) . $context);
+        ) . $context . $commits);
     }
 }

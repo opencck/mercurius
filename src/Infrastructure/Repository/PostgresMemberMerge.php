@@ -27,6 +27,8 @@ final class PostgresMemberMerge implements MemberMerge {
     private const YIELD = [
         'member_policies' => [],
         'member_prefs' => [],
+        'commit_authors' => [],
+        'git_accesses' => ['context', 'origin'],
         'paired_peer_keys' => [],
         'media_prefs' => ['kind'],
         'project_relations' => ['project_id'],

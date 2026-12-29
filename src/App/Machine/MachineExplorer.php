@@ -206,6 +206,46 @@ final class MachineExplorer {
     }
 
     /**
+     * Changes a repository there: the client knows the deeds by their names and makes the commands itself. The line in the
+     * journal goes first; what git printed is told as it is.
+     *
+     * spec: brief/client-app.md#действия-git-и-удалённые-репозитории
+     *
+     * @param array<string, mixed> $fields
+     * @return array{code: int, out: string}
+     * @throws MachineFailure
+     */
+    public function act(Member $m, Machine $machine, string $dir, string $op, array $fields, float $seconds, Cancellation $cancellation): array {
+        if (!in_array('git.act', $machine->capabilities, true)) {
+            throw new MachineFailure(t('machine.console.bad_answer'), true);
+        }
+        $ask = function () use ($machine, $dir, $op, $fields, $seconds, $cancellation): array {
+            $answer = $this->ask($machine, 'git.act', ['dir' => $dir, 'op' => $op] + $fields, $cancellation, $seconds);
+            /** @var mixed $out */
+            $out = $answer['out'] ?? null;
+            $code = self::number($answer, 'exit', -1);
+            if ($code < 0 || !is_string($out) || strlen($out) > 200_000) {
+                throw new MachineFailure(t('machine.console.bad_answer'));
+            }
+            return ['code' => $code, 'out' => $out];
+        };
+        if ($op === 'remotes') {
+            return $ask();
+        }
+        /** @var mixed $repo */
+        $repo = $fields['repo'] ?? '';
+        $repo = is_string($repo) ? $repo : '';
+        $about = [];
+        foreach (['name', 'url', 'branch', 'paths'] as $key) {
+            /** @var mixed $one */
+            foreach (array_slice((array) ($fields[$key] ?? []), 0, 20) as $one) {
+                $about[] = is_string($one) ? $one : '';
+            }
+        }
+        return $this->journalled($m, $machine, mb_substr('explorer git ' . $op . ' ' . (MachineTarget::resolve($repo, $dir) ?? $repo) . ' ' . implode(' ', $about), 0, 2000), $ask, 'write');
+    }
+
+    /**
      * @return array{exitCode: int, out: string, cut: bool, timedOut: bool}
      * @throws MachineFailure
      */
@@ -256,11 +296,11 @@ final class MachineExplorer {
      * @return array<array-key, mixed>
      * @throws MachineFailure
      */
-    private function ask(Machine $machine, string $method, array $params, Cancellation $cancellation): array {
+    private function ask(Machine $machine, string $method, array $params, Cancellation $cancellation, float $seconds = self::SECONDS): array {
         $lock = $this->looks->acquire((string) $machine->id);
         try {
             /** @var mixed $answer */
-            $answer = $this->session($machine)->request($method, $params, self::SECONDS, $cancellation);
+            $answer = $this->session($machine)->request($method, $params, $seconds, $cancellation);
             return is_array($answer) ? $answer : throw new MachineFailure(t('machine.console.bad_answer'));
         } catch (RpcError $e) {
             throw self::refusal($e);
@@ -293,8 +333,8 @@ final class MachineExplorer {
      * @return T
      * @throws MachineFailure
      */
-    private function journalled(Member $m, Machine $machine, string $what, \Closure $read): mixed {
-        $record = ['member' => $m->id, 'run' => null, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask($what), 'class' => 'read', 'exit' => null, 'ms' => null, 'error' => null];
+    private function journalled(Member $m, Machine $machine, string $what, \Closure $read, string $class = 'read'): mixed {
+        $record = ['member' => $m->id, 'run' => null, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask($what), 'class' => $class, 'exit' => null, 'ms' => null, 'error' => null];
         try {
             $this->audit->append(['event' => 'start'] + $record);
         } catch (Throwable $e) {

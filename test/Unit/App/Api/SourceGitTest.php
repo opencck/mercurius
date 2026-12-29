@@ -68,8 +68,8 @@ final class SourceGitTest extends AsyncTestCase {
     public function testRepositoriesSayWhoMayMakeOne(): void {
         $this->sees("none\0");
         $this->sees('');
-        self::assertSame(['items' => [], 'off' => true, 'make' => true], $this->git->repos(self::member(1), self::SOURCE, new NullCancellation()));
-        self::assertSame(['items' => [], 'off' => false, 'make' => false], $this->git->repos(self::member(2), self::SOURCE, new NullCancellation()));
+        self::assertSame(['items' => [], 'off' => true, 'make' => true, 'act' => true], $this->git->repos(self::member(1), self::SOURCE, new NullCancellation()));
+        self::assertSame(['items' => [], 'off' => false, 'make' => false, 'act' => false], $this->git->repos(self::member(2), self::SOURCE, new NullCancellation()));
         self::assertSame('not_found', $this->refusal(fn() => $this->git->repos(self::member(3), self::SOURCE, new NullCancellation())));
     }
 

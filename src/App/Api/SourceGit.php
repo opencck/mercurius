@@ -38,26 +38,27 @@ final class SourceGit {
     ) {}
 
     /**
-     * @return array{items: list<array<string, mixed>>, off: bool, make: bool} `off` — the folder is marked to have none;
-     *         `make` — the member may make a repository here
+     * @return array{items: list<array<string, mixed>>, off: bool, make: bool, act: bool} `off` — the folder is marked to
+     *         have none; `make` — the member may make a repository here; `act` — may change those that are
      * @throws AppChatError
      */
     public function repos(Member $m, string $source, Cancellation $cancellation): array {
         $told = GitReading::toldRepos($this->explorer->git($m, $source, GitQuestion::repos(), $cancellation)['out']);
         if (FileExplorer::ofMachine($source)) {
             // a repository on a machine is made by its person there
-            return ['items' => $told['items'], 'off' => false, 'make' => false];
+            return ['items' => $told['items'], 'off' => false, 'make' => false, 'act' => $this->explorer->acts($m, $source)];
         }
         [$context, $holder] = $this->explorer->place($m, $source, 'git.repos');
         return [
             'items' => $told['items'],
             'off' => $told['none'],
             'make' => \OpenCCK\Sandbox\Workspace::isProject($holder) && ($this->changes)($m, $context),
+            'act' => ($this->changes)($m, $context),
         ];
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{items: list<array{path: string, index: ?string, work: ?string, from?: string}>, more: bool, ...<string, mixed>}
      * @throws AppChatError
      */
     public function status(Member $m, string $source, string $repo, Cancellation $cancellation): array {
@@ -65,18 +66,25 @@ final class SourceGit {
         $told = $this->inRepo($m, $source, GitQuestion::status($repo), $cancellation);
         $status = GitReading::toldStatus($told['out']) ?? throw new AppChatError(AppChatError::FOLDER);
         $bytes = 0;
-        foreach (['items', 'ignored'] as $list) {
-            foreach ($status[$list] as $i => $one) {
-                $bytes += strlen(json_encode($one, JSON_THROW_ON_ERROR)) + 1;
-                if ($bytes > self::ANSWER_MAX) {
-                    $status[$list] = array_slice($status[$list], 0, $i);
-                    $status['more'] = true;
-                    break;
-                }
+        $fits = static function (mixed $one) use (&$bytes): bool {
+            $bytes += strlen(json_encode($one, JSON_THROW_ON_ERROR)) + 1;
+            return $bytes <= self::ANSWER_MAX;
+        };
+        [$items, $ignored] = [[], []];
+        foreach ($status['items'] as $one) {
+            if (!$fits($one)) {
+                break;
             }
+            $items[] = $one;
         }
-        $status['more'] = $status['more'] || $told['cut'];
-        return $status;
+        foreach ($status['ignored'] as $one) {
+            if (!$fits($one)) {
+                break;
+            }
+            $ignored[] = $one;
+        }
+        $more = $status['more'] || $told['cut'] || count($items) < count($status['items']) || count($ignored) < count($status['ignored']);
+        return ['items' => $items, 'ignored' => $ignored, 'more' => $more] + $status;
     }
 
     /**

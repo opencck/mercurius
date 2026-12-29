@@ -30,6 +30,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\App\Agent\Tool\Web\BrowserTool|null $browserTool
  * @var OpenCCK\Infrastructure\Browser\BrowserClient|null $browserClient
  * @var OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository|null $sshKeys
+ * @var OpenCCK\Domain\Repository\GitPersonRepository $gitPeople
  * @var OpenCCK\App\Mcp\WatchedMcpServers $mcpServers
  * @var OpenCCK\App\Agent\Tool\Projects\ProjectEditTool $projectEditTool
  * @var 262144|28000000 $a2aFrameMax
@@ -908,6 +909,18 @@ $appProtocol->useProjects($appProjects = new \OpenCCK\App\Api\AppProjects(
 //      its limits are those the agent works with there
 $fileExplorer = null;
 if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\LooksInSandbox) {
+    $contextFolder = static function (string $context) use ($projectRepository, $sandboxHolders, $members, $policies, $agentOwnerDirectory): ?array {
+        $project = preg_match('/^project:(\d+)$/D', $context, $x) === 1 ? $projectRepository->find((int) $x[1]) : null;
+        $keeper = match (true) {
+            $project !== null => $project->ownerId === null ? $agentOwnerDirectory->member() : $members->find($project->ownerId),
+            preg_match('/^member:(\d+)$/D', $context, $x) === 1 => $members->find((int) $x[1]),
+            $context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL => $agentOwnerDirectory->member(),
+            default => null,
+        };
+        $holder = $project !== null ? $sandboxHolders->forProject($project) : ($context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL ? \OpenCCK\Sandbox\Workspace::AGENT_OWNERS : $keeper?->id);
+        $limits = $keeper === null ? null : $policies->forMember($keeper)->sandbox;
+        return $holder === null || $limits === null ? null : [$holder, $limits];
+    };
     $appProtocol->useExplorer($fileExplorer = new \OpenCCK\App\Api\FileExplorer(
         $sandbox,
         $appJobs->sees(...),
@@ -917,31 +930,17 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\LooksInSandbox) {
             }
             return $projectRepository->find((int) $x[1])?->levelOf($m, null) === \OpenCCK\Domain\Project\ProjectLevel::Owner;
         },
-        static function (string $context) use ($projectRepository, $sandboxHolders, $members, $policies, $agentOwnerDirectory): ?array {
-            $project = preg_match('/^project:(\d+)$/D', $context, $x) === 1 ? $projectRepository->find((int) $x[1]) : null;
-            $keeper = match (true) {
-                $project !== null => $project->ownerId === null ? $agentOwnerDirectory->member() : $members->find($project->ownerId),
-                preg_match('/^member:(\d+)$/D', $context, $x) === 1 => $members->find((int) $x[1]),
-                $context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL => $agentOwnerDirectory->member(),
-                default => null,
-            };
-            $holder = $project !== null ? $sandboxHolders->forProject($project) : ($context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL ? \OpenCCK\Sandbox\Workspace::AGENT_OWNERS : $keeper?->id);
-            $limits = $keeper === null ? null : $policies->forMember($keeper)->sandbox;
-            return $holder === null || $limits === null ? null : [$holder, $limits];
-        },
+        $contextFolder,
         $logger,
     ));
-    $appProtocol->useGit(new \OpenCCK\App\Api\SourceGit(
-        $fileExplorer,
-        new \OpenCCK\App\Agent\Sandbox\FolderGit($sandbox),
-        static function (\OpenCCK\Domain\Entity\Member $m, string $context) use ($projectRepository): bool {
-            $project = preg_match('/^project:(\d+)$/D', $context, $x) === 1 ? $projectRepository->find((int) $x[1]) : null;
-            return $project !== null
-                ? $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true
-                : $context === \OpenCCK\Domain\Agent\WorkContext::member($m->id);
-        },
-        $logger,
-    ));
+    $mayChange = static function (\OpenCCK\Domain\Entity\Member $m, string $context) use ($projectRepository): bool {
+        $project = preg_match('/^project:(\d+)$/D', $context, $x) === 1 ? $projectRepository->find((int) $x[1]) : null;
+        return $project !== null
+            ? $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true
+            : $context === \OpenCCK\Domain\Agent\WorkContext::member($m->id);
+    };
+    $sourceGit = new \OpenCCK\App\Api\SourceGit($fileExplorer, new \OpenCCK\App\Agent\Sandbox\FolderGit($sandbox), $mayChange, $logger);
+    $appProtocol->useGit($sourceGit);
     // a call that may have changed files ended, or a run stopped: the trees of the folder and of those around it read again
     $filesChanged = static function (int $holder) use ($appProtocol): void {
         foreach (\OpenCCK\App\Api\FileExplorer::contextsOf($holder) as $context) {
@@ -958,6 +957,27 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\LooksInSandbox) {
         }
     };
     $toolExecutor->onMachineChanged($machineFilesChanged);
+    // spec: brief/client-app.md#действия-git-и-удалённые-репозитории — what a person does to a repository
+    $appProtocol->useDeeds(new \OpenCCK\App\Api\SourceDeeds(
+        $fileExplorer,
+        $sourceGit,
+        $sandbox,
+        $vault,
+        $sshKeys,
+        $gitPeople,
+        $mayChange,
+        static function (string $source, string $context) use ($machineFilesChanged, $filesChanged, $contextFolder): void {
+            if (preg_match('/^machine:(\d+):/', $source, $x) === 1) {
+                $machineFilesChanged((int) $x[1]);
+                return;
+            }
+            $place = $contextFolder($context);
+            if ($place !== null) {
+                $filesChanged($place[0]);
+            }
+        },
+        $logger,
+    ));
     $machineHub->onPresence(static function (int $id) use ($machineRepository, $machineChanged, $machineFilesChanged, $logger): void {
         \Amp\async(static function () use ($id, $machineRepository, $machineChanged, $machineFilesChanged): void {
             $machine = $machineRepository->byId($id);

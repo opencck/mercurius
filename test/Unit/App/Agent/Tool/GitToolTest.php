@@ -71,7 +71,7 @@ final class GitToolTest extends AsyncTestCase {
         $result = $tool->execute(['args' => ['clone', 'git@github.com:opencck/private.git'], 'ssh_key' => 'deploy'], $this->context());
 
         self::assertFalse($result->isError, $result->content);
-        self::assertSame('ssh -i "$HOME/.ssh/deploy" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes', $this->sandbox->env['GIT_SSH_COMMAND'] ?? null);
+        self::assertSame('ssh -i "$HOME/.ssh/deploy" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o StrictHostKeyChecking=accept-new -o BatchMode=yes', $this->sandbox->env['GIT_SSH_COMMAND'] ?? null);
         self::assertArrayNotHasKey('MERCURIUS_KEY_PASSPHRASE', $this->sandbox->env);
 
         $this->vault->put('deploy-pass', 'password', 'hunter22', $this->agentOwner);

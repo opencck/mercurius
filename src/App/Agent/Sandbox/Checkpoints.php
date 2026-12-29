@@ -124,6 +124,11 @@ final class Checkpoints {
         );
     }
 
+    /** The commands that keep the entered repository as it is now, or end with 8: for a deed that takes something back. */
+    public static function before(string $reason): string {
+        return self::snap() . 'snap ' . GitReading::word(self::reason($reason)) . ' >/dev/null || exit 8';
+    }
+
     /** A path inside a repository: relative, without `..`, not the git folder. */
     public static function validPath(string $path): bool {
         return $path !== '' && !str_starts_with($path, '/') && !str_contains($path, '\\') && !str_contains($path, "\0")
@@ -144,7 +149,7 @@ final class Checkpoints {
      * `tree` — the tree of the working folder, written through a copy of the index: the time marks in it spare reading what
      * has not changed. `snap <reason>` — a snapshot of it, its number printed; a tree like the last one makes none.
      */
-    private static function snap(): string {
+    public static function snap(): string {
         $excludes = implode("\n", self::EXCLUDES);
         $refs = GitReading::SNAPSHOTS;
         $keep = self::KEEP;

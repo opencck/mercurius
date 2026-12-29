@@ -39,10 +39,17 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
     private ?\OpenCCK\App\Agent\Sandbox\SandboxEnv $env = null;
     /** @var (\Closure(string, ToolContext): ?string)|null */
     private ?\Closure $secret = null;
+    private ?\OpenCCK\App\Agent\Sandbox\CommitIdentity $identity = null;
 
     /** @param positive-int $defaultTimeout seconds when the model gives none (AGENT_TOOL_TIMEOUT) */
     public function __construct(Sandbox $sandbox, private readonly int $defaultTimeout) {
         parent::__construct($sandbox);
+    }
+
+    /** spec: brief/client-app.md#автор-коммитов-участника */
+    public function useIdentity(\OpenCCK\App\Agent\Sandbox\SandboxEnv $env, \OpenCCK\App\Agent\Sandbox\CommitIdentity $identity): void {
+        $this->env = $env;
+        $this->identity = $identity;
     }
 
     /**
@@ -162,9 +169,12 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
         $command = Args::string($args, 'command') ?? '';
         $cwd = Args::string($args, 'cwd') ?? '.';
         $timeout = max(1, Args::int($args, 'timeout') ?? $this->defaultTimeout);
-        $outcome = $env === [] || $this->env === null
+        // an environment has a bound of its own: what the call asked for goes first
+        $who = $this->identity?->env($context->member, $command) ?? [];
+        $all = count($env) + count($who) > \OpenCCK\Sandbox\CommandRunner::ENV_MAX ? $env : $env + $who;
+        $outcome = $all === [] || $this->env === null
             ? $this->sandbox->exec($this->holder($args, $context), $limits, $context->callId, $command, $cwd, $timeout, $context->cancellation)
-            : $this->env->execEnv($this->holder($args, $context), $limits, $context->callId, $command, $cwd, $timeout, $env, $context->cancellation);
+            : $this->env->execEnv($this->holder($args, $context), $limits, $context->callId, $command, $cwd, $timeout, $all, $context->cancellation);
         // the values put in are masked whatever their length: the command may print them
         $values = array_values($env);
         usort($values, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
