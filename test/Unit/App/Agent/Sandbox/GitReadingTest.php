@@ -60,6 +60,52 @@ final class GitReadingTest extends TestCase {
         self::assertNull(GitReading::toldFile(''));
     }
 
+    public function testCommitsAreTold(): void {
+        [$a, $b] = [str_repeat('a', 40), str_repeat('b', 40)];
+        $told = GitReading::toldLog("from$a\0$a\0$b $a\0Ann\0ann@x\0" . "1700000000\0HEAD -> refs/heads/main, tag: refs/tags/v1, refs/remotes/origin/main, refs/mercurius/snapshots/1\0one\u{202e}\0\nold name.txt\0"
+            . "$b\0\0Bob\0\0" . "1600000000\0\0\0end0\0");
+
+        self::assertNotNull($told);
+        self::assertSame([$a, false], [$told['from'], $told['more']]);
+        self::assertSame(['hash' => $a, 'parents' => [$b, $a], 'author' => 'Ann', 'mail' => 'ann@x', 'at' => 1700000000,
+            'refs' => [['kind' => 'head', 'name' => 'main'], ['kind' => 'tag', 'name' => 'v1'], ['kind' => 'remote', 'name' => 'origin/main']], 'subject' => 'one ', 'path' => 'old name.txt'], $told['items'][0]);
+        self::assertSame([$b, [], '', ''], [$told['items'][1]['hash'], $told['items'][1]['parents'], $told['items'][1]['mail'], $told['items'][1]['subject']]);
+        self::assertArrayNotHasKey('path', $told['items'][1]);
+    }
+
+    public function testCommitsCutOrFailed(): void {
+        $a = str_repeat('a', 40);
+        $one = "$a\0\0A\0a\0" . "1\0\0s\0";
+        self::assertNull(GitReading::toldLog("from$a\0end128\0"));
+        self::assertSame(['from' => '', 'more' => false, 'items' => []], GitReading::toldLog("from\0end0\0"), 'no commits yet');
+        $late = GitReading::toldLog("from$a\0$one$one" . 'end124' . "\0");
+        self::assertSame([true, 1], [$late['more'] ?? false, count($late['items'] ?? [])], 'the last one may be half told');
+        $many = GitReading::toldLog("from$a\0" . str_repeat($one, GitReading::PAGE + 1) . "end0\0");
+        self::assertSame([true, GitReading::PAGE], [$many['more'] ?? false, count($many['items'] ?? [])]);
+    }
+
+    public function testACommitIsTold(): void {
+        [$a, $b] = [str_repeat('a', 40), str_repeat('b', 40)];
+        $told = GitReading::toldCommit("$a\0$b\0Ann\0ann@x\0" . "17\0\0subject\0" . "subject\n\nbody\u{202e}\n\tmore\n\0"
+            . ":100644 100644 $a $b M\0a.txt\0:100644 100644 $a $b R090\0old\0new\0:000000 100644 $a $b A\0bin\0:100644 000000 $a $b D\0.env\0"
+            . "3\t1\ta.txt\0" . "1\t0\t\0old\0new\0" . "-\t-\tbin\0" . "0\t9\t.env\0");
+
+        self::assertNotNull($told);
+        self::assertSame(["subject\n\nbody\n\tmore", false, false], [$told['message'], $told['cut'], $told['more']]);
+        self::assertSame([
+            ['path' => 'a.txt', 'state' => 'modified', 'added' => 3, 'removed' => 1],
+            ['path' => 'new', 'state' => 'renamed', 'from' => 'old', 'added' => 1, 'removed' => 0],
+            ['path' => 'bin', 'state' => 'added', 'added' => null, 'removed' => null],
+            ['path' => '.env', 'state' => 'deleted', 'added' => 0, 'removed' => 9],
+        ], $told['files']);
+        self::assertNull(GitReading::toldCommit(''));
+    }
+
+    public function testChangesOfTwoFilesAreThoseOfTheNewOne(): void {
+        $told = GitReading::toldDiff("diff --git a/a b/a\ndeleted file mode 100644\n--- a/a\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\ndiff --git a/b b/b\nnew file mode 100644\n--- /dev/null\n+++ b/b\n@@ -0,0 +1 @@\n+y\n");
+        self::assertSame(['added', "@@ -0,0 +1 @@\n+y\n"], [$told['state'], $told['patch']]);
+    }
+
     public function testARevisionIsAHashOrANumber(): void {
         self::assertTrue(GitReading::commit('HEAD'));
         self::assertTrue(GitReading::commit(str_repeat('a', 40)));

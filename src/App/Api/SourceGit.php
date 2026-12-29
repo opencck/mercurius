@@ -9,6 +9,7 @@ use Closure;
 use OpenCCK\App\Agent\Sandbox\FolderGit;
 use OpenCCK\App\Agent\Sandbox\GitReading;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
+use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\Domain\Entity\Member;
 use Psr\Log\LoggerInterface;
 
@@ -22,6 +23,8 @@ use Psr\Log\LoggerInterface;
 final class SourceGit {
     /** bytes of a state in one answer */
     private const ANSWER_MAX = 700_000;
+    /** commits a page may stand from the first one */
+    private const SKIP_MAX = 100_000;
 
     /** @param Closure(Member, string): bool $changes whether a member may change the files of a context */
     public function __construct(
@@ -73,16 +76,19 @@ final class SourceGit {
      * @return array<string, mixed> `consent` — the changes of a place of secrets wait for the member's word
      * @throws AppChatError
      */
-    public function diff(Member $m, string $source, string $repo, string $path, string $base, bool $consent, Cancellation $cancellation): array {
-        [$repo, $path] = [$this->path($repo, true), $this->path($path)];
-        if (!in_array($base, ['index', 'staged', 'head'], true) && GitReading::snapshot($base) === null) {
+    public function diff(Member $m, string $source, string $repo, string $path, string $base, bool $consent, Cancellation $cancellation, string $revision = '', string $from = ''): array {
+        [$repo, $path, $from] = [$this->path($repo, true), $this->path($path), $from === '' ? '' : $this->path($from)];
+        $known = $base === 'parent' ? self::hash($revision) : in_array($base, ['index', 'staged', 'head'], true) || GitReading::snapshot($base) !== null || self::hash($base);
+        if (!$known) {
             throw new AppChatError(AppChatError::PATH);
         }
-        if ($this->waits($m, $source, $repo, $path, $consent)) {
+        // the name it had before tells of a place of secrets as well as the one it has
+        $waits = $this->waits($m, $source, $repo, $path, $consent);
+        if (($from !== '' && $this->waits($m, $source, $repo, $from, $consent)) || $waits) {
             return ['path' => $path, 'base' => $base, 'consent' => true];
         }
         return ['path' => $path, 'base' => $base, 'consent' => false]
-            + GitReading::toldDiff($this->inRepo($m, $source, 'git.diff', GitReading::diff($repo, $path, $base), $cancellation)['out']);
+            + GitReading::toldDiff($this->inRepo($m, $source, 'git.diff', GitReading::diff($repo, $path, $base, $revision, $from), $cancellation)['out']);
     }
 
     /**
@@ -99,6 +105,55 @@ final class SourceGit {
         }
         return ['path' => $path, 'revision' => $revision, 'consent' => false]
             + (GitReading::toldFile($this->inRepo($m, $source, 'git.file', GitReading::file($repo, $path, $revision), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FILE));
+    }
+
+    /**
+     * Commits, the newest first, by pages.
+     *
+     * spec: brief/client-app.md#панель-истории
+     *
+     * @param array{path?: string, from?: string, skip?: int, query?: string, by?: string} $o
+     * @return array<string, mixed>
+     * @throws AppChatError
+     */
+    public function log(Member $m, string $source, string $repo, array $o, Cancellation $cancellation): array {
+        [$repo, $path] = [$this->path($repo, true), $this->path($o['path'] ?? '', true)];
+        [$from, $skip, $query] = [$o['from'] ?? '', $o['skip'] ?? 0, trim($o['query'] ?? '')];
+        if (($from !== '' && !self::hash($from)) || $skip < 0 || $skip > self::SKIP_MAX || mb_strlen($query) > 200 || preg_match('/[\p{Cc}]/u', $query) !== 0) {
+            throw new AppChatError(AppChatError::PATH);
+        }
+        $by = ($o['by'] ?? '') === 'author' ? 'author' : 'text';
+        $told = GitReading::toldLog($this->inRepo($m, $source, 'git.log', GitReading::log($repo, $path, $from, $skip, $query, $by), $cancellation)['out'])
+            ?? throw new AppChatError(AppChatError::FOLDER);
+        $told['items'] = array_map(static fn(array $c): array => ['subject' => SecretMasker::mask($c['subject'])] + $c, $told['items']);
+        return $told;
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @throws AppChatError
+     */
+    public function commit(Member $m, string $source, string $repo, string $revision, Cancellation $cancellation): array {
+        $repo = $this->path($repo, true);
+        if (!self::hash($revision)) {
+            throw new AppChatError(AppChatError::PATH);
+        }
+        $told = GitReading::toldCommit($this->inRepo($m, $source, 'git.commit', GitReading::show($repo, $revision), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FOLDER);
+        $bytes = 0;
+        foreach ($told['files'] as $i => $file) {
+            $bytes += strlen(json_encode($file, JSON_THROW_ON_ERROR)) + 1;
+            if ($bytes > self::ANSWER_MAX) {
+                $told['files'] = array_slice($told['files'], 0, $i);
+                $told['more'] = true;
+                break;
+            }
+        }
+        return ['subject' => SecretMasker::mask($told['subject']), 'message' => SecretMasker::mask($told['message'])] + $told;
+    }
+
+    /** A commit is asked for by its whole hash. */
+    private static function hash(string $text): bool {
+        return $text !== 'HEAD' && GitReading::commit($text);
     }
 
     /**

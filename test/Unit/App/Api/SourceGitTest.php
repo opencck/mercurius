@@ -84,6 +84,35 @@ final class SourceGitTest extends AsyncTestCase {
         self::assertSame("@@ -1 +1 @@\n-A=1\n+A=2\n", $this->git->diff(self::member(1), self::SOURCE, 'web', '.env', 'index', true, $no)['patch']);
     }
 
+    public function testAFormerNameThatIsAPlaceOfSecretsWaitsToo(): void {
+        $no = new NullCancellation();
+        $hash = str_repeat('a', 40);
+        self::assertTrue($this->git->diff(self::member(1), self::SOURCE, '', 'a.txt', 'parent', false, $no, $hash, '.env')['consent']);
+        self::assertSame('forbidden', $this->refusal(fn() => $this->git->diff(self::member(2), self::SOURCE, '', 'a.txt', 'parent', true, $no, $hash, '.env')));
+        self::assertSame([], $this->sandbox->looks);
+    }
+
+    public function testCommitsAreReadByWhoSeesTheFolder(): void {
+        $no = new NullCancellation();
+        $hash = str_repeat('a', 40);
+        $token = 'ghp_' . str_repeat('a1B2', 9);
+        $this->sees("from$hash\0$hash\0\0Ann\0ann@x\0" . "17\0\0key $token\0end0\0");
+        $log = $this->git->log(self::member(2), self::SOURCE, '', [], $no);
+        self::assertSame($hash, $log['from']);
+        self::assertStringNotContainsString($token, json_encode($log, JSON_THROW_ON_ERROR), 'a secret in a message is masked');
+        $this->sees("$hash\0\0Ann\0ann@x\0" . "17\0\0s\0" . "s\n\n$token\n\0");
+        self::assertStringNotContainsString($token, json_encode($this->git->commit(self::member(2), self::SOURCE, '', $hash, $no), JSON_THROW_ON_ERROR));
+        self::assertSame('not_found', $this->refusal(fn() => $this->git->log(self::member(3), self::SOURCE, '', [], $no)));
+        self::assertSame('not_found', $this->refusal(fn() => $this->git->commit(self::member(3), self::SOURCE, '', $hash, $no)));
+        foreach ([['from' => 'main'], ['from' => '--all'], ['path' => '../x'], ['skip' => 100_001], ['skip' => -1], ['query' => "a\nb"], ['query' => str_repeat('a', 201)]] as $bad) {
+            self::assertSame('path', $this->refusal(fn() => $this->git->log(self::member(1), self::SOURCE, '', $bad, $no)));
+        }
+        foreach (['HEAD', 'main', 'abcdef1', ''] as $bad) {
+            self::assertSame('path', $this->refusal(fn() => $this->git->commit(self::member(1), self::SOURCE, '', $bad, $no)));
+        }
+        self::assertSame('path', $this->refusal(fn() => $this->git->diff(self::member(1), self::SOURCE, '', 'a', 'parent', false, $no)), 'the parent of no commit');
+    }
+
     public function testWhatIsNotAPathOrARevisionIsRefused(): void {
         $no = new NullCancellation();
         self::assertSame('path', $this->refusal(fn() => $this->git->diff(self::member(1), self::SOURCE, '../x', 'a', 'index', false, $no)));

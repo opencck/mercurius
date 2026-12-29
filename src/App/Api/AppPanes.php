@@ -18,14 +18,14 @@ final class AppPanes {
 
     /** The context of a pane; null — it is no panel and no file, or a wrong one. */
     public static function contextOf(string $pane): ?string {
-        if (preg_match('/^(?:jobs|daemons|skills|mcp|subagents|browser|machines|files):(' . self::CONTEXT . ')$/D', $pane, $p) === 1) {
+        if (preg_match('/^(?:jobs|daemons|skills|mcp|subagents|browser|machines|files|commits):(' . self::CONTEXT . ')$/D', $pane, $p) === 1) {
             return $p[1];
         }
-        if (strlen($pane) > self::FILE_MAX || preg_match('/^file:[a-z][a-z0-9.-]{0,63}:sandbox:(' . self::CONTEXT . '):\/(.+)$/sD', $pane, $p) !== 1) {
+        if (strlen($pane) > self::FILE_MAX || preg_match('/^file:([a-z][a-z0-9.-]{0,79}):sandbox:(' . self::CONTEXT . '):\/(.*)$/sD', $pane, $p) !== 1) {
             return null;
         }
-        // the path as the explorer takes it, written one way: the same file is the same pane
-        return AppProjects::path($p[2]) === $p[2] ? $p[1] : null;
+        // a commit of the root repository has no path; else the path as the explorer takes it, written one way: the same file is the same pane
+        return AppProjects::path($p[3]) === $p[3] && ($p[3] !== '' || str_starts_with($p[1], 'commit.')) ? $p[2] : null;
     }
 
     /** The longest text a pane may have: a file is named by its path, the rest is short. */

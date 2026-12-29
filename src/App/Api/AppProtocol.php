@@ -556,7 +556,7 @@ final class AppProtocol {
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
                 // spec: brief/client-app.md#протокол-обозревателя
                 'explorer.sources', 'explorer.list', 'explorer.read', 'explorer.find' => $this->explorerCall($m, $deviceId, $method, $p),
-                'git.repos', 'git.status', 'git.diff', 'git.file', 'git.create', 'git.drop' => $this->gitCall($m, $deviceId, $method, $p),
+                'git.repos', 'git.status', 'git.diff', 'git.file', 'git.log', 'git.commit', 'git.create', 'git.drop' => $this->gitCall($m, $deviceId, $method, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
                 'chat.settings' => $this->chatSettings($m, $deviceId, $p),
                 'chat.suggest' => $this->chatSuggest($m, $deviceId, $p),
@@ -696,6 +696,7 @@ final class AppProtocol {
                 // spec: brief/client-app.md#протокол-обозревателя — the files of a context
                 $this->explorer !== null ? 'explorer' : null,
                 $this->explorer !== null && $this->git !== null ? 'explorer.git' : null,
+                $this->explorer !== null && $this->git !== null ? 'explorer.history' : null,
                 $this->info !== null ? 'info' : null,
                 // spec: brief/client-app.md#файл-настроек — `chat.settings`: the view of a chat by the settings files
                 $this->levelSettings !== null ? 'settings' : null,
@@ -967,10 +968,21 @@ final class AppProtocol {
         if ($method === 'git.status') {
             return $git->status($m, $source, $repo, $time);
         }
+        if ($method === 'git.commit') {
+            return $git->commit($m, $source, $repo, self::string($p, 'revision', 64), $time);
+        }
+        if ($method === 'git.log') {
+            $skip = $p['skip'] ?? 0;
+            return $git->log($m, $source, $repo, [
+                'path' => isset($p['path']) ? self::string($p, 'path', AppProjects::PATH_MAX, true) : '', 'from' => isset($p['from']) ? self::string($p, 'from', 64) : '',
+                'skip' => is_int($skip) ? $skip : throw new RpcError('skip: a number', self::INVALID_PARAMS),
+                'query' => isset($p['query']) ? self::string($p, 'query', 800, true) : '', 'by' => isset($p['by']) ? self::string($p, 'by', 10) : '',
+            ], $time);
+        }
         $path = self::string($p, 'path', AppProjects::PATH_MAX);
         $consent = self::bool($p, 'consent', false);
         return $method === 'git.diff'
-            ? $git->diff($m, $source, $repo, $path, self::string($p, 'base', 20), $consent, $time)
+            ? $git->diff($m, $source, $repo, $path, self::string($p, 'base', 64), $consent, $time, isset($p['revision']) ? self::string($p, 'revision', 64) : '', isset($p['from']) ? self::string($p, 'from', AppProjects::PATH_MAX) : '')
             : $git->file($m, $source, $repo, $path, self::string($p, 'revision', 64), $consent, $time);
     }
 

@@ -42,12 +42,46 @@ final class GitReadingShellTest extends SandboxTestCase {
         self::assertSame(3, $this->look(GitReading::status('web'))['exitCode'], 'a folder of a repository is not one');
     }
 
+    public function testCommitsAreRead(): void {
+        $this->made();
+        $done = $this->sh(7, "git stash -q -u && git mv a.txt b.txt && git commit -qm 'move it' && echo more >> b.txt && git commit -qam 'Third [x' -m 'the body' && git tag v1 && git checkout -qb side HEAD~1"
+            . " && echo z > z && git add z && git commit -qm side && git checkout -q main && git merge -q -m merged side && git update-ref refs/mercurius/snapshots/3 \$(git commit-tree -m snap HEAD^{tree}) && git rev-parse HEAD HEAD^1");
+        self::assertSame(0, $done->exitCode, $done->stderr);
+        [$merge, $third] = explode("\n", trim($done->stdout));
+
+        $log = GitReading::toldLog($this->look(GitReading::log('', '', '', 0, '', 'text'))['out']);
+        self::assertNotNull($log);
+        self::assertSame([$merge, false, 5, 'merged'], [$log['from'], $log['more'], count($log['items']), $log['items'][0]['subject']]);
+        self::assertSame([['kind' => 'head', 'name' => 'main']], $log['items'][0]['refs'], 'a snapshot is no mark');
+        self::assertCount(2, $log['items'][0]['parents']);
+        $next = GitReading::toldLog($this->look(GitReading::log('', '', $third, 1, '', 'text'))['out']);
+        self::assertSame(['move it', 'first'], array_column($next['items'] ?? [], 'subject'));
+        $file = GitReading::toldLog($this->look(GitReading::log('', 'b.txt', '', 0, '', 'text'))['out']);
+        self::assertSame(['b.txt', 'b.txt', 'a.txt'], array_column($file['items'] ?? [], 'path'), 'the names it had');
+        foreach ([['THIRD [', 'text', 1], ['the body', 'text', 1], ['A@A', 'author', 5], ['nobody', 'author', 0], [substr($third, 0, 8), 'text', 1], ['--all', 'text', 0]] as [$query, $by, $count]) {
+            self::assertCount($count, GitReading::toldLog($this->look(GitReading::log('', '', '', 0, $query, $by))['out'])['items'] ?? [0, 0, 0, 0, 0, 0, 0], $query);
+        }
+
+        $commit = GitReading::toldCommit($this->look(GitReading::show('', $third))['out']);
+        self::assertSame("Third [x\n\nthe body", $commit['message'] ?? null);
+        self::assertSame([['path' => 'b.txt', 'state' => 'modified', 'added' => 1, 'removed' => 0]], $commit['files']);
+        $moved = GitReading::toldCommit($this->look(GitReading::show('', $file['items'][1]['hash'] ?? ''))['out']);
+        self::assertSame(['renamed', 'a.txt'], [$moved['files'][0]['state'] ?? '', $moved['files'][0]['from'] ?? '']);
+        self::assertSame(['added', 'added', 'added'], array_column(GitReading::toldCommit($this->look(GitReading::show('', $file['items'][2]['hash'] ?? ''))['out'])['files'] ?? [], 'state'), 'the first one, against nothing');
+        self::assertSame(['z'], array_column(GitReading::toldCommit($this->look(GitReading::show('', $merge))['out'])['files'] ?? [], 'path'), 'a merge — against its first parent');
+        self::assertSame(4, $this->look(GitReading::show('', str_repeat('1', 40)))['exitCode']);
+
+        self::assertSame("@@ -1,2 +1,3 @@\n one\n two\n+more\n", GitReading::toldDiff($this->look(GitReading::diff('', 'b.txt', 'parent', $third))['out'])['patch']);
+        $since = GitReading::toldDiff($this->look(GitReading::diff('', 'b.txt', $file['items'][2]['hash'] ?? '', '', 'a.txt'))['out']);
+        self::assertSame(['modified', "@@ -1,2 +1,3 @@\n one\n two\n+more\n"], [$since['state'], $since['patch']], 'the file of now against one under a former name');
+    }
+
     public function testAHostileRepositoryStartsNothingAndLeadsNowhere(): void {
         $this->made();
-        $this->sh(7, "git config filter.x.clean 'touch PWNED; cat' && git config diff.x.textconv 'touch PWNED; cat' && git config diff.x.command 'touch PWNED' && git config core.fsmonitor 'touch PWNED' && git config core.pager 'touch PWNED'"
+        $this->sh(7, "git config filter.x.clean 'touch PWNED; cat' && git config diff.x.textconv 'touch PWNED; cat' && git config diff.x.command 'touch PWNED' && git config core.fsmonitor 'touch PWNED' && git config core.pager 'touch PWNED' && git config log.showSignature true && git config gpg.program 'touch PWNED'"
             . " && printf '* filter=x diff=x\n' > .gitattributes && ln -s web/api link && mkdir out && printf 'gitdir: /etc\n' > out/.git && mkdir tree && git -C tree init -q && git -C tree config core.worktree /");
 
-        foreach ([GitReading::repos(), GitReading::status(''), GitReading::diff('', 'a.txt', 'index'), GitReading::diff('', 'a.txt', 'head'), GitReading::file('', 'a.txt', 'HEAD')] as $command) {
+        foreach ([GitReading::repos(), GitReading::status(''), GitReading::diff('', 'a.txt', 'index'), GitReading::diff('', 'a.txt', 'head'), GitReading::log('', '', '', 0, '', 'text'), GitReading::log('', 'a.txt', '', 0, 'x', 'author'), GitReading::file('', 'a.txt', 'HEAD')] as $command) {
             $this->look($command);
         }
         self::assertSame("no\n", $this->sh(7, '[ -e PWNED ] && echo yes || echo no')->stdout);
