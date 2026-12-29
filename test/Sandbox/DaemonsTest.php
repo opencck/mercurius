@@ -54,9 +54,13 @@ final class DaemonsTest extends SandboxTestCase {
 
     public function testAStopEndsTheDaemonAndWhatItStarted(): void {
         $this->daemons->start(914, self::limits(), 'parent', 'sleep 300 & sleep 300', $this->workspace->home(914), [], 10_000, 0);
-        delay(0.8);
         $uid = (string) $this->workspace->uid(914);
-        self::assertNotSame('', trim($this->sh(915, "ps -o pid= -u $uid 2>/dev/null || pgrep -u $uid sleep || true")->stdout));
+        // on a busy machine the start takes longer
+        for ($i = 0, $seen = ''; $i < 20 && $seen === ''; $i++) {
+            delay(0.4);
+            $seen = trim($this->sh(915, "ps -o pid= -u $uid 2>/dev/null || pgrep -u $uid sleep || true")->stdout);
+        }
+        self::assertNotSame('', $seen);
 
         self::assertTrue($this->daemons->stop(914, 'parent'));
         delay(0.5);

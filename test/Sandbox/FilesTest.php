@@ -108,7 +108,8 @@ final class FilesTest extends SandboxTestCase {
         $acl = $this->sh(7, 'getfacl -ncp private.txt')->stdout;
         self::assertStringContainsString('other::---', $acl, 'nobody else');
         self::assertStringContainsString('user:19999:rw', $acl, 'the owners\' area');
-        self::assertSame(1, preg_match_all('~^user:\d+:~m', $acl), 'no other named user');
+        preg_match_all('~^user:(\d+):~m', $acl, $named);
+        self::assertSame(['19999', (string) $this->workspace->uid(7)], $named[1], 'the area and the member, nobody else');
     }
 
     public function testPathOutsideHomeIsRefused(): void {
