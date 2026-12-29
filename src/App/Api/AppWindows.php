@@ -104,13 +104,14 @@ final class AppWindows {
     }
 
     /**
-     * A chat the member reads, or a panel of a context they see: jobs, daemons, skills, MCP, subagents, browser tabs or machines of it.
+     * A chat the member reads, or a panel of a context they see: jobs, daemons, skills, MCP, subagents, browser tabs, machines or files of it, or one of its files.
      *
      * spec: brief/client-app.md#задания-и-службы-в-приложении
      */
     private function readable(Member $m, string $chat): bool {
-        if (preg_match('/^(jobs|daemons|skills|mcp|subagents|browser|machines):((?:member|project):\d{1,10}|global)$/D', $chat, $p) === 1) {
-            return $this->jobs !== null && ($this->jobs)($m, $p[2]);
+        $context = AppPanes::contextOf($chat);
+        if ($context !== null) {
+            return $this->jobs !== null && ($this->jobs)($m, $context);
         }
         return $this->chats->canRead($m, $chat);
     }
@@ -133,7 +134,7 @@ final class AppWindows {
         $given = isset($p['chats']) && is_array($p['chats']) ? array_slice($p['chats'], 0, self::MAX_TABS) : [];
         /** @var mixed $chat */
         foreach ($given as $chat) {
-            if (is_string($chat) && strlen($chat) <= 200 && !in_array($chat, $chats, true) && $this->readable($m, $chat)) {
+            if (is_string($chat) && strlen($chat) <= AppPanes::bound($chat, 200) && !in_array($chat, $chats, true) && $this->readable($m, $chat)) {
                 $chats[] = $chat;
             }
         }

@@ -74,6 +74,8 @@ final class AppProtocolTest extends TestCase {
             $history->sent($chat, $frame);
             $this->files->recorded($chat, $frame);
         });
+        $layouts = new \OpenCCK\App\Api\AppLayouts(new \OpenCCK\Test\Support\InMemoryAppLayoutRepository(), $this->chats, new NullLogger());
+        $layouts->useJobs(static fn(Member $m, string $context): bool => $context === 'member:' . $m->id);
         $this->protocol = new AppProtocol(
             $this->chats,
             $history,
@@ -89,7 +91,7 @@ final class AppProtocolTest extends TestCase {
             },
             fn(string $chat): ?int => $this->startedBy,
             fn(): float => $this->now,
-            new \OpenCCK\App\Api\AppLayouts(new \OpenCCK\Test\Support\InMemoryAppLayoutRepository(), $this->chats, new NullLogger()),
+            $layouts,
             $this->files,
             $this->tickets,
         );
@@ -846,6 +848,13 @@ final class AppProtocolTest extends TestCase {
         $machines = 'machines:member:' . $this->vera->id;
         $jobs = $this->result($this->vera, 'windows.put', ['window' => ['id' => 'w4', 'view' => 'console', 'chats' => [$own, 'jobs:global', $machines]]]);
         self::assertSame([$own, $machines], is_array($jobs['window'] ?? null) ? $jobs['window']['chats'] ?? null : null, 'a context of jobs one does not see is not kept; a panel of machines is kept');
+        $file = 'file:text:sandbox:member:' . $this->vera->id . ':/' . str_repeat('a-long-name-of-a-folder/', 10) . 'App.php';
+        $files = $this->result($this->vera, 'windows.put', ['window' => ['id' => 'w4', 'view' => 'console', 'chats' => [$file, 'file:text:sandbox:global:/MEMORY.md']]]);
+        self::assertSame([$file], is_array($files['window'] ?? null) ? $files['window']['chats'] ?? null : null, 'a file of a context one does not see is not kept');
+        $this->result($this->vera, 'layout.put', ['project' => null, 'layout' => ['schema' => 1, 'panes' => [['id' => 'p1', 'chat' => $file]], 'tree' => ['root' => []]]]);
+        /** @var mixed $layout */
+        $layout = $this->result($this->vera, 'layout.get', ['project' => null])['layout'] ?? null;
+        self::assertSame([['id' => 'p1', 'chat' => $file]], is_array($layout) ? $layout['panes'] ?? null : null, 'a file is a pane of the layout');
         $this->call($this->vera, 'windows.remove', ['id' => 'w4']);
         $this->call($this->vera, 'windows.put', ['window' => ['id' => 'main', 'view' => 'chat']]);
         self::assertSame(['main', 'w2'], array_column(self::items($this->result($this->vera, 'windows.list')), 'id'), 'the first window first');

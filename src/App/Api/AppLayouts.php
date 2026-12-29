@@ -45,13 +45,14 @@ final class AppLayouts {
     }
 
     /**
-     * A chat the member reads, or a panel of a context they see: jobs, daemons, skills, MCP, subagents, browser tabs or machines of it.
+     * A chat the member reads, or a panel of a context they see: jobs, daemons, skills, MCP, subagents, browser tabs, machines or files of it, or one of its files.
      *
      * spec: brief/client-app.md#задания-и-службы-в-приложении
      */
     private function readable(Member $m, string $chat): bool {
-        if (preg_match('/^(jobs|daemons|skills|mcp|subagents|browser|machines):((?:member|project):\d{1,10}|global)$/D', $chat, $p) === 1) {
-            return $this->jobs !== null && ($this->jobs)($m, $p[2]);
+        $context = AppPanes::contextOf($chat);
+        if ($context !== null) {
+            return $this->jobs !== null && ($this->jobs)($m, $context);
         }
         return $this->chats->canRead($m, $chat);
     }
@@ -144,7 +145,7 @@ final class AppLayouts {
             $id = is_array($pane) ? ($pane['id'] ?? null) : null;
             /** @var mixed $chat */
             $chat = is_array($pane) ? ($pane['chat'] ?? null) : null;
-            if (!is_string($id) || preg_match(self::PANE_ID, $id) !== 1 || isset($ids[$id]) || !is_string($chat) || strlen($chat) > 80) {
+            if (!is_string($id) || preg_match(self::PANE_ID, $id) !== 1 || isset($ids[$id]) || !is_string($chat) || strlen($chat) > AppPanes::bound($chat, 80)) {
                 throw new AppChatError(AppChatError::LAYOUT);
             }
             if (!$this->readable($m, $chat)) {
