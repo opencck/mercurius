@@ -235,7 +235,7 @@ final class MachineSourcesTest extends AsyncTestCase {
             $this->answers['git.read'] = ['exit' => $exit, 'size' => strlen($out)];
         };
         $answer("rrepository\tabc1234\tmain\t\0");
-        self::assertSame(['items' => [['path' => '', 'kind' => 'repository', 'branch' => 'main', 'head' => 'abc1234']], 'off' => false, 'make' => false, 'act' => false], $this->git->repos(self::member(2), $this->source(), $no));
+        self::assertSame(['items' => [['path' => '', 'kind' => 'repository', 'branch' => 'main', 'head' => 'abc1234']], 'off' => false, 'make' => false, 'act' => false, 'branches' => false], $this->git->repos(self::member(2), $this->source(), $no));
         $answer("\0# branch.head main\0? new\0end0\0");
         self::assertSame([['path' => 'new', 'index' => null, 'work' => 'untracked']], $this->git->status(self::member(2), $this->source(), '', $no)['items']);
         self::assertSame([], $this->audit->records);
@@ -255,6 +255,33 @@ final class MachineSourcesTest extends AsyncTestCase {
 
         $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore'], '/home/u', [5 => '/home/u/web']);
         self::assertSame([], $this->git->repos(self::member(2), $this->source(), $no)['items'], 'no git on the machine');
+    }
+
+    /** spec: brief/connections.md#чтение-git-на-машине */
+    public function testBranchesAndAuthorsOnAMachine(): void {
+        $this->online();
+        $no = new NullCancellation();
+        [$a, $b] = [str_repeat('a', 40), str_repeat('b', 40)];
+        $questions = [
+            fn(): array => $this->git->branches(self::member(2), $this->source(), '', $no), fn(): array => $this->git->compare(self::member(2), $this->source(), '', $a, $b, $no),
+            fn(): array => $this->git->blame(self::member(2), $this->source(), '', 'a.txt', false, $no), fn(): array => $this->git->diff(self::member(2), $this->source(), '', 'a.txt', $a, false, $no, $b),
+            fn(): array => $this->git->log(self::member(2), $this->source(), '', ['all' => true], $no), fn(): array => $this->git->log(self::member(2), $this->source(), '', ['without' => $a], $no),
+        ];
+        foreach ($questions as $ask) {
+            self::assertContains($this->refusal($ask), ['folder', 'file']);
+        }
+        self::assertSame([], $this->asked, 'an older client is not asked what it would take for something else');
+
+        $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore', 'git', 'git.branches'], '/home/u', [5 => '/home/u/web']);
+        $this->bytes = "$a 1 1 1\nauthor Ann\nend0\n";
+        $this->answers['git.read'] = ['exit' => 0, 'size' => strlen($this->bytes)];
+        self::assertSame([[1, 1, 0]], $questions[2]()['lines']);
+        self::assertSame([['dir' => '/home/u/web', 'op' => 'blame', 'repo' => '', 'path' => 'a.txt']], array_column($this->asked, 1));
+        self::assertSame('explorer git blame /home/u/web/a.txt', $this->audit->records[0]['command'] ?? null);
+        $this->bytes = "from$b\0end0\0";
+        $this->answers['git.read'] = ['exit' => 0, 'size' => strlen($this->bytes)];
+        $questions[5]();
+        self::assertSame($a, $this->asked[1][1]['without'] ?? null);
     }
 
     /** spec: brief/connections.md#действия-git-на-машине */

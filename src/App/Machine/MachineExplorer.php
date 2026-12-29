@@ -211,11 +211,14 @@ final class MachineExplorer {
             // no git there: the folder has no repositories for a person, and nothing else is asked
             return ['exitCode' => $question->op === 'repos' ? 0 : 3, 'out' => '', 'cut' => false, 'timedOut' => false];
         }
+        if ($question->later && !in_array('git.branches', $machine->capabilities, true)) {
+            throw new MachineFailure(t('machine.console.bad_answer'), true);
+        }
         $ask = fn(): array => $this->printed($machine, $dir, $question, $cancellation);
         if (!$question->content) {
             return $ask();
         }
-        $path = ltrim(($question->fields['repo'] ?? '') . '/' . ($question->fields['path'] ?? ''), '/');
+        $path = ltrim((string) ($question->fields['repo'] ?? '') . '/' . (string) ($question->fields['path'] ?? ''), '/');
         return $this->journalled($m, $machine, 'explorer git ' . $question->op . ' ' . (MachineTarget::resolve($path, $dir) ?? $path), $ask);
     }
 

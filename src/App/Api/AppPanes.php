@@ -21,11 +21,11 @@ final class AppPanes {
         if (preg_match('/^(?:jobs|daemons|skills|mcp|subagents|browser|machines|files|commits):(' . self::CONTEXT . ')$/D', $pane, $p) === 1) {
             return $p[1];
         }
-        if (strlen($pane) > self::FILE_MAX || preg_match('/^file:([a-z][a-z0-9.-]{0,79}):(?:sandbox|machine:\d{1,10}):(' . self::CONTEXT . '):\/(.*)$/sD', $pane, $p) !== 1) {
+        if (strlen($pane) > self::FILE_MAX || preg_match('/^file:([a-z][a-z0-9.-]{0,139}):(?:sandbox|machine:\d{1,10}):(' . self::CONTEXT . '):\/(.*)$/sD', $pane, $p) !== 1) {
             return null;
         }
-        // a commit of the root repository has no path; else the path as the explorer takes it, written one way: the same file is the same pane
-        return AppProjects::path($p[3]) === $p[3] && ($p[3] !== '' || str_starts_with($p[1], 'commit.')) ? $p[2] : null;
+        // a commit or a comparison of the root repository has no path; else the path as the explorer takes it, written one way: the same file is the same pane
+        return AppProjects::path($p[3]) === $p[3] && ($p[3] !== '' || str_starts_with($p[1], 'commit.') || str_starts_with($p[1], 'compare.')) ? $p[2] : null;
     }
 
     /** The longest text a pane may have: a file is named by its path, the rest is short. */

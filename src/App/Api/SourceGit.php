@@ -38,15 +38,16 @@ final class SourceGit {
     ) {}
 
     /**
-     * @return array{items: list<array<string, mixed>>, off: bool, make: bool, act: bool} `off` — the folder is marked to
-     *         have none; `make` — the member may make a repository here; `act` — may change those that are
+     * @return array{items: list<array<string, mixed>>, off: bool, make: bool, act: bool, branches: bool} `off` — the folder
+     *         is marked to have none; `make` — the member may make a repository here; `act` — may change those that are;
+     *         `branches` — branches, comparison and authors of lines can be asked for
      * @throws AppChatError
      */
     public function repos(Member $m, string $source, Cancellation $cancellation): array {
         $told = GitReading::toldRepos($this->explorer->git($m, $source, GitQuestion::repos(), $cancellation)['out']);
         if (FileExplorer::ofMachine($source)) {
             // a repository on a machine is made by its person there
-            return ['items' => $told['items'], 'off' => false, 'make' => false, 'act' => $this->explorer->acts($m, $source)];
+            return ['items' => $told['items'], 'off' => false, 'make' => false, 'act' => $this->explorer->acts($m, $source), 'branches' => $this->explorer->can($m, $source, 'git.branches')];
         }
         [$context, $holder] = $this->explorer->place($m, $source, 'git.repos');
         return [
@@ -54,6 +55,7 @@ final class SourceGit {
             'off' => $told['none'],
             'make' => \OpenCCK\Sandbox\Workspace::isProject($holder) && ($this->changes)($m, $context),
             'act' => ($this->changes)($m, $context),
+            'branches' => true,
         ];
     }
 
@@ -94,7 +96,8 @@ final class SourceGit {
     public function diff(Member $m, string $source, string $repo, string $path, string $base, bool $consent, Cancellation $cancellation, string $revision = '', string $from = ''): array {
         [$repo, $path, $from] = [$this->path($repo, true), $this->path($path), $from === '' ? '' : $this->path($from)];
         $known = $base === 'parent' ? self::hash($revision) : in_array($base, ['index', 'staged', 'head'], true) || GitReading::snapshot($base) !== null || self::hash($base);
-        if (!$known) {
+        // between two commits: both are hashes
+        if (!$known || ($revision !== '' && $base !== 'parent' && (!self::hash($base) || !self::hash($revision)))) {
             throw new AppChatError(AppChatError::PATH);
         }
         // the name it had before tells of a place of secrets as well as the one it has
@@ -127,18 +130,20 @@ final class SourceGit {
      *
      * spec: brief/client-app.md#панель-истории
      *
-     * @param array{path?: string, from?: string, skip?: int, query?: string, by?: string} $o
+     * @param array{path?: string, from?: string, skip?: int, query?: string, by?: string, all?: bool, without?: string} $o `all` — of every branch;
+     *        `without` — a commit: what it has behind it is left out
      * @return array<string, mixed>
      * @throws AppChatError
      */
     public function log(Member $m, string $source, string $repo, array $o, Cancellation $cancellation): array {
         [$repo, $path] = [$this->path($repo, true), $this->path($o['path'] ?? '', true)];
         [$from, $skip, $query] = [$o['from'] ?? '', $o['skip'] ?? 0, trim($o['query'] ?? '')];
-        if (($from !== '' && !self::hash($from)) || $skip < 0 || $skip > ($path === '' ? self::SKIP_MAX : self::SKIP_PATH_MAX) || mb_strlen($query) > 200 || preg_match('/[\p{Cc}]/u', $query) !== 0) {
+        [$all, $without] = [$o['all'] ?? false, $o['without'] ?? ''];
+        if (($from !== '' && !self::hash($from)) || ($without !== '' && !self::hash($without)) || ($all && ($without !== '' || $path !== '')) || $skip < 0 || $skip > ($path === '' ? self::SKIP_MAX : self::SKIP_PATH_MAX) || mb_strlen($query) > 200 || preg_match('/[\p{Cc}]/u', $query) !== 0) {
             throw new AppChatError(AppChatError::PATH);
         }
         $by = ($o['by'] ?? '') === 'author' ? 'author' : 'text';
-        $told = GitReading::toldLog($this->inRepo($m, $source, GitQuestion::log($repo, $path, $from, $skip, $query, $by), $cancellation)['out'], $path === '' ? 0 : $skip)
+        $told = GitReading::toldLog($this->inRepo($m, $source, GitQuestion::log($repo, $path, $from, $skip, $query, $by, $all, $without), $cancellation)['out'], $path === '' ? 0 : $skip)
             ?? throw new AppChatError(AppChatError::FOLDER);
         $told['items'] = array_map(static fn(array $c): array => ['subject' => SecretMasker::mask($c['subject'])] + $c, $told['items']);
         $bytes = 0;
@@ -164,16 +169,76 @@ final class SourceGit {
             throw new AppChatError(AppChatError::PATH);
         }
         $told = GitReading::toldCommit($this->inRepo($m, $source, GitQuestion::commit($repo, $revision), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FOLDER);
+        [$told['files'], $cut] = self::fitting($told['files']);
+        $told['more'] = $told['more'] || $cut;
+        return ['subject' => SecretMasker::mask($told['subject']), 'message' => SecretMasker::mask($told['message'])] + $told;
+    }
+
+    /**
+     * The branches and tags of a repository, the latest first.
+     *
+     * spec: brief/client-app.md#ветки-и-сравнение
+     *
+     * @return array<string, mixed>
+     * @throws AppChatError
+     */
+    public function branches(Member $m, string $source, string $repo, Cancellation $cancellation): array {
+        $told = GitReading::toldBranches($this->inRepo($m, $source, GitQuestion::branches($this->path($repo, true)), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FOLDER);
+        return ['items' => array_map(static fn(array $b): array => ['subject' => SecretMasker::mask($b['subject'])] + $b, $told['items'])] + $told;
+    }
+
+    /**
+     * What `$to` got since it went its own way from `$from`, both whole hashes.
+     *
+     * @return array<string, mixed>
+     * @throws AppChatError
+     */
+    public function compare(Member $m, string $source, string $repo, string $from, string $to, Cancellation $cancellation): array {
+        $repo = $this->path($repo, true);
+        if (!self::hash($from) || !self::hash($to)) {
+            throw new AppChatError(AppChatError::PATH);
+        }
+        $told = GitReading::toldCompare($this->inRepo($m, $source, GitQuestion::compare($repo, $from, $to), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FOLDER);
+        [$told['files'], $cut] = self::fitting($told['files']);
+        $told['more'] = $told['more'] || $cut;
+        return $told;
+    }
+
+    /**
+     * Who wrote each line of a file of the working folder.
+     *
+     * spec: brief/client-app.md#авторы-строк
+     *
+     * @return array<string, mixed>
+     * @throws AppChatError
+     */
+    public function blame(Member $m, string $source, string $repo, string $path, bool $consent, Cancellation $cancellation): array {
+        [$repo, $path] = [$this->path($repo, true), $this->path($path)];
+        if ($this->waits($m, $source, $repo, $path, $consent)) {
+            return ['consent' => true];
+        }
+        $told = GitReading::toldBlame($this->inRepo($m, $source, GitQuestion::blame($repo, $path), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FILE);
+        $told['commits'] = array_map(static fn(array $c): array => ['subject' => mb_substr(SecretMasker::mask($c['subject']), 0, 300)] + $c, $told['commits']);
+        if (strlen(json_encode($told, JSON_THROW_ON_ERROR)) > self::ANSWER_MAX) {
+            throw new AppChatError(AppChatError::LIMIT);
+        }
+        return ['consent' => false] + $told;
+    }
+
+    /**
+     * @template T of array<string, mixed>
+     * @param list<T> $items
+     * @return array{list<T>, bool} those that fit into an answer; whether some did not
+     */
+    private static function fitting(array $items): array {
         $bytes = 0;
-        foreach ($told['files'] as $i => $file) {
-            $bytes += strlen(json_encode($file, JSON_THROW_ON_ERROR)) + 1;
+        foreach ($items as $i => $one) {
+            $bytes += strlen(json_encode($one, JSON_THROW_ON_ERROR)) + 1;
             if ($bytes > self::ANSWER_MAX) {
-                $told['files'] = array_slice($told['files'], 0, $i);
-                $told['more'] = true;
-                break;
+                return [array_slice($items, 0, $i), true];
             }
         }
-        return ['subject' => SecretMasker::mask($told['subject']), 'message' => SecretMasker::mask($told['message'])] + $told;
+        return [$items, false];
     }
 
     /** A commit is asked for by its whole hash. */

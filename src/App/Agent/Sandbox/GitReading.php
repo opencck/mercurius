@@ -30,6 +30,10 @@ final class GitReading {
     public const FILES_MAX = 5000;
     private const MESSAGE_MAX = 16_384;
     private const PARENTS_MAX = 50;
+    /** branches and tags in one answer */
+    public const BRANCHES_MAX = 300;
+    /** runs of lines with one commit */
+    public const RUNS_MAX = 20_000;
     /** the last second a date of the client app may have: a commit names any */
     private const TIME_MAX = 8_640_000_000_000;
     /** what is told of a commit: hash, parents, author, address, time, marks, the first line */
@@ -240,7 +244,7 @@ final class GitReading {
     /**
      * The changes of one file as a patch. `$base`: `index` — the working folder against the index, `staged` — the index
      * against HEAD, `head` — the working folder against HEAD, a number — against that snapshot, a hash — against that
-     * commit, `parent` — what the commit `$revision` changed. `$from` — the name the file had on the old side: it counts
+     * commit, or that commit against the commit `$revision`, `parent` — what the commit `$revision` changed. `$from` — the name the file had on the old side: it counts
      * only while git takes the two for one file. A path that means more than the file asked for, a folder first of all, is
      * no file: what lies in it was not judged as a place of secrets.
      *
@@ -252,12 +256,15 @@ final class GitReading {
             'staged' => '--cached "$head"',
             'head' => '"$head"',
             'parent' => '"$p" "$c"',
-            default => self::snapshot($base) === null ? '"$c"' : '',
+            default => self::snapshot($base) !== null ? '' : ($revision === '' ? '"$c"' : '"$b" "$c"'),
         };
         $prepare = self::snapshot($base) === null ? '' : 'ref=' . self::SNAPSHOTS . $base . '; g rev-parse -q --verify "$ref" >/dev/null || exit 4; t=$(mktemp -d) || exit 4; '
             . 'trap \'rm -rf -- "$t"\' EXIT; export GIT_INDEX_FILE=$t/index; g read-tree "$ref" || exit 4' . "\n";
         if ($base === 'parent' || str_contains($against, '$c')) {
-            $prepare = self::asked($base === 'parent' ? $revision : $base);
+            $prepare = self::asked($revision === '' ? $base : $revision);
+        }
+        if (str_contains($against, '$b')) {
+            $prepare .= 'b=$(g rev-parse -q --verify ' . self::word($base . '^{commit}') . ") || exit 4\n";
         }
         return self::prelude() . 'enter ' . self::word($repo) . " || exit 3\n" . $prepare
             // before the first commit everything is new: the empty tree stands for HEAD
@@ -301,16 +308,19 @@ final class GitReading {
      * then moves nothing; `$path` — only those that changed it, a file with the names it had before; `$query` — a part of
      * the message or of the author (`$by`), or the beginning of a hash. git skips by the commits it walks, not by those it
      * shows, and may skip the change of the name itself: under a path the list is told from its beginning and `toldLog`
-     * leaves out the first ones.
+     * leaves out the first ones. `$all` — down from every branch and tag; `$without` — not what this commit has behind it.
      *
      * spec: brief/client-app.md#панель-истории
      */
-    public static function log(string $repo, string $path, string $from, int $skip, string $query, string $by): string {
+    public static function log(string $repo, string $path, string $from, int $skip, string $query, string $by, bool $all = false, string $without = ''): string {
         $git = 'timeout ' . self::SECONDS . ' git ' . implode(' ', array_map(static fn(string $s): string => "-c '$s'", self::SETTINGS));
         $only = $query === '' ? '' : ' -i --fixed-strings ' . self::word(($by === 'author' ? '--author=' : '--grep=') . $query);
         return self::prelude() . 'enter ' . self::word($repo) . " || exit 3\n"
             . 'f=$(g rev-parse -q --verify ' . self::word(($from === '' ? 'HEAD' : $from) . '^{commit}') . ') || ' . ($from === '' ? "{ printf 'from\\0end0\\0'; exit 0; }" : 'exit 4') . "\n"
             . "printf 'from%s\\0' \"\$f\"; s=(\"\$f\" " . ($path === '' ? "--skip=$skip -n " . (self::PAGE + 1) : '-n ' . ($skip + self::PAGE + 1)) . "$only); n=()\n"
+            . ($all ? "s+=(HEAD --branches --remotes --tags)\n" : '')
+            . ($without === '' ? '' : 'w=$(g rev-parse -q --verify ' . self::word($without . '^{commit}') . ") || exit 4; s+=(\"^\$w\")\n")
+            // a commit asked for by its hash is found whatever else the list is of
             . (preg_match('/^[0-9a-f]{7,64}$/D', $query) === 1 ? 'c=$(g rev-parse -q --verify ' . self::word($query . '^{commit}') . " 2>/dev/null) && s=(" . ($path === '' ? "\"\$c\" -n 1 --skip=$skip" : '"$c^!"') . ")\n" : '')
             . ($path === '' ? '' : '[ -d ' . self::word($path) . " ] || n=(--follow --name-only)\n")
             . $git . ' log -z --format=' . self::word(self::FIELDS) . ' ' . self::MARKS . ' ' . self::PLAIN . ' "${s[@]}" "${n[@]}"' . ($path === '' ? '' : ' -- ' . self::word($path))
@@ -381,6 +391,17 @@ final class GitReading {
             return null;
         }
         $message = (string) array_shift($values);
+        return $one + [
+            'message' => trim((string) preg_replace('/[^\P{C}\n\t]+/u', '', mb_scrub(substr($message, 0, self::MESSAGE_MAX)))),
+            'cut' => strlen($message) > self::MESSAGE_MAX,
+        ] + self::toldFiles($values, strlen($out) > 4_000_000);
+    }
+
+    /**
+     * @param list<string> $values what `diff-tree` printed
+     * @return array{more: bool, files: list<array{path: string, state: string, from?: string, added: ?int, removed: ?int}>}
+     */
+    private static function toldFiles(array $values, bool $cut): array {
         $files = [];
         $counts = [];
         while (($value = array_shift($values)) !== null) {
@@ -398,10 +419,8 @@ final class GitReading {
                 $counts[$m[3]] = [$m[1] === '-' ? null : (int) $m[1], $m[2] === '-' ? null : (int) $m[2]];
             }
         }
-        return $one + [
-            'message' => trim((string) preg_replace('/[^\P{C}\n\t]+/u', '', mb_scrub(substr($message, 0, self::MESSAGE_MAX)))),
-            'cut' => strlen($message) > self::MESSAGE_MAX,
-            'more' => count($files) > self::FILES_MAX || strlen($out) > 4_000_000,
+        return [
+            'more' => $cut || count($files) > self::FILES_MAX,
             'files' => array_map(static fn(array $f): array => $f + ['added' => $counts[$f['path']][0] ?? null, 'removed' => $counts[$f['path']][1] ?? null], array_slice($files, 0, self::FILES_MAX)),
         ];
     }
@@ -428,6 +447,132 @@ final class GitReading {
             'hash' => $values[0], 'parents' => array_slice(array_values(array_filter(explode(' ', $values[1]), self::commit(...))), 0, self::PARENTS_MAX),
             'author' => self::line($values[2], 200), 'mail' => self::line($values[3], 200), 'at' => max(0, min(self::TIME_MAX, (int) $values[4])), 'refs' => $refs, 'subject' => self::line($values[6], 300),
         ];
+    }
+
+    /**
+     * Branches and tags, the latest first. A name is only shown: what is asked for next is a hash. A tag stands for its
+     * commit.
+     *
+     * spec: brief/client-app.md#ветки-и-сравнение
+     */
+    public static function branches(string $repo): string {
+        return self::prelude() . 'enter ' . self::word($repo) . " || exit 3\n"
+            . "g for-each-ref --sort=-creatordate --count=" . (self::BRANCHES_MAX + 1)
+            . " --format='%(refname)%00%(if)%(*objectname)%(then)%(*objectname)%00%(*objecttype)%00%(*committerdate:unix)%00%(*contents:subject)%(else)%(objectname)%00%(objecttype)%00%(committerdate:unix)%00%(contents:subject)%(end)%00%(HEAD)%00'"
+            . " refs/heads refs/remotes refs/tags 2>/dev/null | head -c 1000000; printf 'end%s\\0' \"\${PIPESTATUS[0]}\"";
+    }
+
+    /** @return array{more: bool, items: list<array{kind: 'branch'|'remote'|'tag', name: string, hash: string, at: int, subject: string, head: bool}>}|null */
+    public static function toldBranches(string $out): ?array {
+        $items = [];
+        $code = null;
+        $count = 0;
+        $values = explode("\0", $out);
+        for ($i = 0; $i < count($values); $i += 6) {
+            $name = ltrim($values[$i], "\n");
+            if (preg_match('/^end(\d+)$/D', $name, $m) === 1) {
+                $code = (int) $m[1];
+                break;
+            }
+            $count++;
+            foreach (['refs/heads/' => 'branch', 'refs/remotes/' => 'remote', 'refs/tags/' => 'tag'] as $under => $kind) {
+                // origin/HEAD is another name of a branch that is told itself
+                if (str_starts_with($name, $under) && ($values[$i + 2] ?? '') === 'commit' && isset($values[$i + 5]) && self::commit($values[$i + 1]) && !($kind === 'remote' && str_ends_with($name, '/HEAD'))) {
+                    $items[] = [
+                        'kind' => $kind, 'name' => self::line(substr($name, strlen($under)), 200), 'hash' => $values[$i + 1],
+                        'at' => max(0, min(self::TIME_MAX, (int) $values[$i + 3])), 'subject' => self::line($values[$i + 4], 200), 'head' => $values[$i + 5] === '*',
+                    ];
+                }
+            }
+        }
+        $cut = $code === null || $code === 141 || $code === 124;
+        return $cut || $code === 0 ? ['more' => $cut || $count > self::BRANCHES_MAX, 'items' => array_slice($items, 0, self::BRANCHES_MAX)] : null;
+    }
+
+    /** What came to `$to` since it went its own way from `$from`: the commit both have, how many each has alone, the files. */
+    public static function compare(string $repo, string $from, string $to): string {
+        $git = 'timeout ' . self::SECONDS . ' git ' . implode(' ', array_map(static fn(string $s): string => "-c '$s'", self::SETTINGS));
+        return self::prelude() . 'enter ' . self::word($repo) . " || exit 3\n"
+            . 'a=$(g rev-parse -q --verify ' . self::word($from . '^{commit}') . ') && c=$(g rev-parse -q --verify ' . self::word($to . '^{commit}') . ") || exit 4\n"
+            . "p=\$(limit='timeout " . self::SECONDS . "'; g merge-base \"\$a\" \"\$c\" 2>/dev/null) || [ \$? = 1 ] || exit 4\n"
+            . "printf '%s\\0%s\\0' \"\$p\" \"\$(limit='timeout " . self::SECONDS . "'; g rev-list --left-right --count \"\$a...\$c\" 2>/dev/null)\"\n"
+            . $git . ' diff-tree -r -z -M -l400 --raw --numstat --no-commit-id ' . self::PLAIN . ' --ignore-submodules=dirty "${p:-$a}" "$c" 2>/dev/null | head -c 4000000';
+    }
+
+    /** @return array{base: ?string, ahead: ?int, behind: ?int, more: bool, files: list<array{path: string, state: string, from?: string, added: ?int, removed: ?int}>}|null `base` null — they have no commit in common */
+    public static function toldCompare(string $out): ?array {
+        $values = explode("\0", $out);
+        [$base, $counts] = [$values[0], $values[1] ?? ''];
+        if ($base !== '' && !self::commit($base)) {
+            return null;
+        }
+        $known = preg_match('/^(\d+)\t(\d+)$/D', $counts, $m) === 1;
+        return ['base' => $base === '' ? null : $base, 'ahead' => $known ? (int) $m[2] : null, 'behind' => $known ? (int) $m[1] : null] + self::toldFiles(array_slice($values, 2), strlen($out) > 4_000_000);
+    }
+
+    /**
+     * Who wrote each line of a file as it lies in the working folder. A list of commits to pass over and a list of names
+     * may be files anywhere: both settings are off.
+     *
+     * spec: brief/client-app.md#авторы-строк
+     */
+    public static function blame(string $repo, string $path): string {
+        $git = 'timeout ' . self::SECONDS . ' git ' . implode(' ', array_map(static fn(string $s): string => "-c '$s'", [...self::SETTINGS, 'blame.ignoreRevsFile=', 'mailmap.file=/dev/null', 'mailmap.blob=']));
+        $file = self::word($path);
+        return self::prelude() . 'enter ' . self::word($repo) . " || exit 3\n"
+            . "[ -f $file ] && [ ! -L $file ] && [ \"\$(realpath -- $file)\" = \"\$(pwd -P)/\"$file ] && [ \"\$(stat -c %s -- $file)\" -le " . self::TEXT_MAX . " ] || exit 4\n"
+            . "g ls-files --error-unmatch -- $file >/dev/null 2>&1 || exit 4\n"
+            . $git . " blame --incremental --no-textconv -- $file 2>/dev/null | head -c 4000000; printf 'end%s\\n' \"\${PIPESTATUS[0]}\"";
+    }
+
+    /**
+     * @return array{late: bool, commits: list<array{hash: string, author: string, mail: string, at: int, subject: string}>, lines: list<array{int, int, int}>}|null
+     *         a run of lines: the first one from 1, how many, which commit; -1 — it is not in a commit yet
+     */
+    public static function toldBlame(string $out): ?array {
+        /** @var array<int, array{hash: string, author: string, mail: string, at: int, subject: string}> $commits */
+        $commits = [];
+        /** @var array<string, int> $known */
+        $known = [];
+        $lines = [];
+        $code = null;
+        $hash = '';
+        foreach (explode("\n", $out) as $row) {
+            if (preg_match('/^end(\d+)$/D', $row, $m) === 1) {
+                $code = (int) $m[1];
+                break;
+            }
+            if (preg_match('/^([0-9a-f]{40}|[0-9a-f]{64}) \d+ ([1-9]\d{0,8}) ([1-9]\d{0,8})$/D', $row, $m) === 1) {
+                $hash = $m[1];
+                $new = trim($hash, '0') === '';
+                if (!$new && !isset($known[$hash])) {
+                    $known[$hash] = count($commits);
+                    $commits[] = ['hash' => $hash, 'author' => '', 'mail' => '', 'at' => 0, 'subject' => ''];
+                }
+                $lines[] = [(int) $m[2], (int) $m[3], $new ? -1 : $known[$hash]];
+                continue;
+            }
+            [$word, $text] = explode(' ', $row, 2) + [1 => ''];
+            $at = $known[$hash] ?? null;
+            if ($at === null) {
+                continue;
+            }
+            $commits[$at] = match ($word) {
+                'author' => array_merge($commits[$at], ['author' => self::line($text, 200)]),
+                'author-mail' => array_merge($commits[$at], ['mail' => self::line(trim($text, '<>'), 200)]),
+                'author-time' => array_merge($commits[$at], ['at' => max(0, min(self::TIME_MAX, (int) $text))]),
+                'summary' => array_merge($commits[$at], ['subject' => self::line($text, 300)]),
+                default => $commits[$at],
+            };
+        }
+        $late = $code === null || $code === 124 || $code === 141;
+        if (!$late && $code !== 0) {
+            return null;
+        }
+        $late = $late || count($lines) > self::RUNS_MAX;
+        $lines = array_slice($lines, 0, self::RUNS_MAX);
+        sort($lines);
+        return ['late' => $late, 'commits' => array_values($commits), 'lines' => $lines];
     }
 
     /** A file as it was: in the index, in HEAD, in a commit or in a snapshot. */

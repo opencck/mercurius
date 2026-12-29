@@ -29,6 +29,7 @@ final class AppPanesTest extends TestCase {
             'the commits' => ['commits:project:3', 'project:3'],
             'the commits of a file' => ['file:history:sandbox:member:5:/a', 'member:5'],
             'a commit of the root' => ['file:commit.' . str_repeat('a', 64) . ':sandbox:member:5:/', 'member:5'],
+            'a comparison' => ['file:compare.' . str_repeat('a', 64) . '.' . str_repeat('b', 64) . ':sandbox:member:5:/', 'member:5'],
             'a commit and a file of it' => ['file:commit.' . str_repeat('a', 40) . ':sandbox:member:5:/web/a', 'member:5'],
             'the commits of no file' => ['file:history:sandbox:member:5:/', null],
             'no path' => ['file:text:sandbox:member:5:/', null],

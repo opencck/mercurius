@@ -562,7 +562,7 @@ final class AppProtocol {
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
                 // spec: brief/client-app.md#протокол-обозревателя
                 'explorer.sources', 'explorer.list', 'explorer.read', 'explorer.find', 'explorer.watch' => $this->explorerCall($m, $deviceId, $method, $p),
-                'git.repos', 'git.status', 'git.diff', 'git.file', 'git.log', 'git.commit', 'git.create', 'git.drop' => $this->gitCall($m, $deviceId, $method, $p),
+                'git.repos', 'git.status', 'git.diff', 'git.file', 'git.log', 'git.commit', 'git.branches', 'git.compare', 'git.blame', 'git.create', 'git.drop' => $this->gitCall($m, $deviceId, $method, $p),
                 'explorer.write', 'explorer.make', 'explorer.move', 'explorer.drop' => $this->explorerEdit($m, $deviceId, $method, $p),
                 'git.act' => $this->gitAct($m, $deviceId, $p),
                 'git.author' => $this->gitAuthor($m, $deviceId, $p),
@@ -707,6 +707,8 @@ final class AppProtocol {
                 $this->explorer !== null && $this->git !== null ? 'explorer.git' : null,
                 $this->explorer?->hasMachines() === true ? 'explorer.machines' : null,
                 $this->explorer !== null && $this->git !== null ? 'explorer.history' : null,
+                // spec: brief/client-app.md#ветки-и-сравнение
+                $this->explorer !== null && $this->git !== null ? 'explorer.branches' : null,
                 // spec: brief/client-app.md#действия-git-и-удалённые-репозитории
                 $this->explorer !== null && $this->git !== null && $this->deeds !== null ? 'explorer.act' : null,
                 // spec: brief/client-app.md#правка-файлов
@@ -1094,6 +1096,12 @@ final class AppProtocol {
         if ($method === 'git.status') {
             return $git->status($m, $source, $repo, $time);
         }
+        if ($method === 'git.branches') {
+            return $git->branches($m, $source, $repo, $time);
+        }
+        if ($method === 'git.compare') {
+            return $git->compare($m, $source, $repo, self::string($p, 'from', 64), self::string($p, 'to', 64), $time);
+        }
         if ($method === 'git.commit') {
             return $git->commit($m, $source, $repo, self::string($p, 'revision', 64), $time);
         }
@@ -1105,10 +1113,14 @@ final class AppProtocol {
                 'path' => isset($p['path']) ? self::string($p, 'path', AppProjects::PATH_MAX, true) : '', 'from' => isset($p['from']) ? self::string($p, 'from', 64) : '',
                 'skip' => isset($p['skip']) ? $p['skip'] : 0,
                 'query' => isset($p['query']) ? self::string($p, 'query', 800, true) : '', 'by' => isset($p['by']) ? self::string($p, 'by', 10) : '',
+                'all' => self::bool($p, 'all', false), 'without' => isset($p['without']) ? self::string($p, 'without', 64) : '',
             ], $time);
         }
         $path = self::string($p, 'path', AppProjects::PATH_MAX);
         $consent = self::bool($p, 'consent', false);
+        if ($method === 'git.blame') {
+            return $git->blame($m, $source, $repo, $path, $consent, $time);
+        }
         return $method === 'git.diff'
             ? $git->diff($m, $source, $repo, $path, self::string($p, 'base', 64), $consent, $time, isset($p['revision']) ? self::string($p, 'revision', 64) : '', isset($p['from']) ? self::string($p, 'from', AppProjects::PATH_MAX) : '')
             : $git->file($m, $source, $repo, $path, self::string($p, 'revision', 64), $consent, $time);

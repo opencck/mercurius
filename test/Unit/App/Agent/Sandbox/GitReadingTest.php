@@ -114,6 +114,41 @@ final class GitReadingTest extends TestCase {
         self::assertSame([true, true, []], array_values(array_diff_key(GitReading::toldLog("from\0end141\0") ?? [], ['from' => 0])));
     }
 
+    public function testBranchesAreTold(): void {
+        [$a, $b] = [str_repeat('a', 40), str_repeat('b', 40)];
+        $one = static fn(string $ref, string $type = 'commit', string $head = ' '): string => "$ref\0$a\0$type\0" . "17\0s\u{202e}\0$head\0\n";
+        $out = $one('refs/heads/main', head: '*') . $one('refs/remotes/origin/HEAD') . $one('refs/remotes/origin/x') . $one('refs/tags/v1') . $one('refs/tags/tree', 'tree') . $one('refs/mercurius/snapshots/1');
+        $told = GitReading::toldBranches($out . "end0\0");
+        self::assertNotNull($told);
+        self::assertSame([false, [['branch', 'main', true], ['remote', 'origin/x', false], ['tag', 'v1', false]]], [$told['more'], array_map(static fn(array $i): array => [$i['kind'], $i['name'], $i['head']], $told['items'])]);
+        self::assertSame([$a, 17, 's '], [$told['items'][0]['hash'], $told['items'][0]['at'], $told['items'][0]['subject']]);
+        self::assertTrue(GitReading::toldBranches($one('refs/heads/a') . "refs/heads/b\0$b")['more'] ?? false, 'cut');
+        self::assertCount(1, GitReading::toldBranches($one('refs/heads/a') . "refs/heads/b\0$b\0commit")['items'] ?? [], 'half a branch is none');
+        self::assertNull(GitReading::toldBranches("end128\0"));
+        self::assertTrue(GitReading::toldBranches(str_repeat($one('refs/heads/a'), GitReading::BRANCHES_MAX + 1) . "end0\0")['more'] ?? false);
+    }
+
+    public function testAComparisonIsTold(): void {
+        [$a, $b] = [str_repeat('a', 40), str_repeat('b', 40)];
+        $told = GitReading::toldCompare("$a\0" . "2\t5\0:100644 100644 $a $b M\0a.txt\0" . "1\t2\ta.txt\0");
+        self::assertSame(['base' => $a, 'ahead' => 5, 'behind' => 2, 'more' => false, 'files' => [['path' => 'a.txt', 'state' => 'modified', 'added' => 1, 'removed' => 2]]], $told);
+        self::assertSame([null, null], [GitReading::toldCompare("\0\0")['base'] ?? null, GitReading::toldCompare("\0\0")['ahead'] ?? null], 'nothing in common, not counted');
+        self::assertNull(GitReading::toldCompare("fatal\0\0"));
+    }
+
+    public function testAuthorsOfLinesAreTold(): void {
+        [$a, $b, $new] = [str_repeat('a', 40), str_repeat('b', 40), str_repeat('0', 40)];
+        $out = "$new 3 3 1\nauthor Not Committed Yet\nsummary x\nfilename a\n$a 1 1 2\nauthor Ann\u{202e}\nauthor-mail <ann@x>\nauthor-time 17\nsummary one\nfilename a\n"
+            . "$b 9 4 1\nauthor Bob\nauthor-mail <b@x>\nauthor-time 18\nsummary $a 1 1 1\nfilename a\n$a 7 5 1\nfilename a\nend0\n";
+        $told = GitReading::toldBlame($out);
+        self::assertNotNull($told);
+        self::assertSame([false, [[1, 2, 0], [3, 1, -1], [4, 1, 1], [5, 1, 0]]], [$told['late'], $told['lines']]);
+        self::assertSame(['hash' => $a, 'author' => 'Ann ', 'mail' => 'ann@x', 'at' => 17, 'subject' => 'one'], $told['commits'][0]);
+        self::assertCount(2, $told['commits']);
+        self::assertNull(GitReading::toldBlame("end128\n"));
+        self::assertTrue(GitReading::toldBlame("$a 1 1 2\nend124\n")['late'] ?? false);
+    }
+
     public function testARevisionIsAHashOrANumber(): void {
         self::assertTrue(GitReading::commit('HEAD'));
         self::assertTrue(GitReading::commit(str_repeat('a', 40)));

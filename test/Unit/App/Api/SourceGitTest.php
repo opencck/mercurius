@@ -68,8 +68,8 @@ final class SourceGitTest extends AsyncTestCase {
     public function testRepositoriesSayWhoMayMakeOne(): void {
         $this->sees("none\0");
         $this->sees('');
-        self::assertSame(['items' => [], 'off' => true, 'make' => true, 'act' => true], $this->git->repos(self::member(1), self::SOURCE, new NullCancellation()));
-        self::assertSame(['items' => [], 'off' => false, 'make' => false, 'act' => false], $this->git->repos(self::member(2), self::SOURCE, new NullCancellation()));
+        self::assertSame(['items' => [], 'off' => true, 'make' => true, 'act' => true, 'branches' => true], $this->git->repos(self::member(1), self::SOURCE, new NullCancellation()));
+        self::assertSame(['items' => [], 'off' => false, 'make' => false, 'act' => false, 'branches' => true], $this->git->repos(self::member(2), self::SOURCE, new NullCancellation()));
         self::assertSame('not_found', $this->refusal(fn() => $this->git->repos(self::member(3), self::SOURCE, new NullCancellation())));
     }
 
@@ -90,6 +90,32 @@ final class SourceGitTest extends AsyncTestCase {
         self::assertTrue($this->git->diff(self::member(1), self::SOURCE, '', 'a.txt', 'parent', false, $no, $hash, '.env')['consent']);
         self::assertSame('forbidden', $this->refusal(fn() => $this->git->diff(self::member(2), self::SOURCE, '', 'a.txt', 'parent', true, $no, $hash, '.env')));
         self::assertSame([], $this->sandbox->looks);
+    }
+
+    public function testBranchesComparisonAndAuthorsAreReadByWhoSeesTheFolder(): void {
+        $no = new NullCancellation();
+        [$a, $b] = [str_repeat('a', 40), str_repeat('b', 40)];
+        $token = 'ghp_' . str_repeat('a1B2', 9);
+        $this->sees("refs/heads/main\0$a\0commit\0" . "17\0key $token\0*\0\nend0\0");
+        $told = $this->git->branches(self::member(2), self::SOURCE, '', $no);
+        self::assertStringNotContainsString($token, json_encode($told, JSON_THROW_ON_ERROR));
+        $this->sees("$a\0" . "0\t1\0:000000 100644 $a $b A\0.env\0" . "1\t0\t.env\0");
+        self::assertSame(['.env'], array_column((array) $this->git->compare(self::member(2), self::SOURCE, '', $a, $b, $no)['files'], 'path'), 'a name is no secret');
+        $this->sees("$a 1 1 1\nauthor Ann\nsummary $token\nend0\n");
+        $blame = $this->git->blame(self::member(2), self::SOURCE, '', 'a.txt', false, $no);
+        self::assertSame([[1, 1, 0]], $blame['lines']);
+        self::assertStringNotContainsString($token, json_encode($blame, JSON_THROW_ON_ERROR));
+
+        $asked = count($this->sandbox->looks);
+        self::assertSame(['consent' => true], $this->git->blame(self::member(1), self::SOURCE, '', '.env', false, $no));
+        self::assertSame('forbidden', $this->refusal(fn() => $this->git->blame(self::member(2), self::SOURCE, '', '.env', true, $no)));
+        self::assertSame('forbidden', $this->refusal(fn() => $this->git->diff(self::member(2), self::SOURCE, '', '.env', $a, true, $no, $b)));
+        foreach ([fn(): array => $this->git->compare(self::member(1), self::SOURCE, '', '--output=x', $b, $no), fn(): array => $this->git->compare(self::member(1), self::SOURCE, '', $a, 'main', $no), fn(): array => $this->git->blame(self::member(1), self::SOURCE, '', '../x', false, $no),
+            fn(): array => $this->git->diff(self::member(1), self::SOURCE, '', 'a', 'head', false, $no, $b), fn(): array => $this->git->log(self::member(1), self::SOURCE, '', ['without' => 'main'], $no), fn(): array => $this->git->log(self::member(1), self::SOURCE, '', ['all' => true, 'path' => 'a'], $no)] as $bad) {
+            self::assertSame('path', $this->refusal($bad));
+        }
+        self::assertSame('not_found', $this->refusal(fn() => $this->git->branches(self::member(3), self::SOURCE, '', $no)));
+        self::assertCount($asked, $this->sandbox->looks, 'nothing of these was asked');
     }
 
     public function testCommitsAreReadByWhoSeesTheFolder(): void {

@@ -80,6 +80,39 @@ final class GitReadingShellTest extends SandboxTestCase {
         self::assertSame([], GitReading::toldLog($this->look(GitReading::log('', 'b.txt', '', 0, substr($merge, 0, 12), 'text'))['out'])['items'] ?? [0], 'a commit that did not change the file');
     }
 
+    public function testBranchesAreReadAndCompared(): void {
+        $this->made();
+        $done = $this->sh(7, "git stash -q -u && git checkout -qb side && printf 'one\ntwo\nthree\n' > a.txt && git commit -qam on-side && git checkout -q main && echo m > m && git add m && git commit -qm on-main && git tag -a -m note v1 && git tag tree HEAD^{tree} && git update-ref refs/mercurius/snapshots/1 HEAD && git rev-parse main side main~1");
+        self::assertSame(0, $done->exitCode, $done->stderr);
+        [$main, $side, $first] = explode("\n", trim($done->stdout));
+
+        $told = GitReading::toldBranches($this->look(GitReading::branches(''))['out']);
+        $names = array_map(static fn(array $b): array => [$b['kind'], $b['name'], $b['hash'], $b['head']], $told['items'] ?? []);
+        sort($names);
+        self::assertSame([['branch', 'main', $main, true], ['branch', 'side', $side, false], ['tag', 'v1', $main, false]], $names);
+        $compared = GitReading::toldCompare($this->look(GitReading::compare('', $main, $side))['out']);
+        self::assertSame(['base' => $first, 'ahead' => 1, 'behind' => 1, 'more' => false, 'files' => [['path' => 'a.txt', 'state' => 'modified', 'added' => 1, 'removed' => 0]]], $compared);
+        self::assertSame("@@ -1,2 +1,3 @@\n one\n two\n+three\n", GitReading::toldDiff($this->look(GitReading::diff('', 'a.txt', $first, $side))['out'])['patch']);
+        self::assertSame(['on-side'], array_column(GitReading::toldLog($this->look(GitReading::log('', '', $side, 0, '', 'text', false, $main))['out'])['items'] ?? [], 'subject'));
+        self::assertSame([$first], array_column(GitReading::toldLog($this->look(GitReading::log('', '', '', 0, $first, 'text', true))['out'])['items'] ?? [], 'hash'));
+        self::assertSame([$first], array_column(GitReading::toldLog($this->look(GitReading::log('', '', $side, 0, $first, 'text', false, $main))['out'])['items'] ?? [], 'hash'));
+        self::assertCount(3, GitReading::toldLog($this->look(GitReading::log('', '', '', 0, '', 'text', true))['out'])['items'] ?? [], 'every branch, no snapshot and no stash');
+        self::assertSame(4, $this->look(GitReading::compare('', $main, str_repeat('1', 40)))['exitCode']);
+    }
+
+    public function testAuthorsOfLinesAreRead(): void {
+        $this->made();
+        $this->sh(7, "git commit -qam second && printf 'one\n2\nthree\nfour\n' > a.txt && ln -s a.txt link; echo o > other; git config mailmap.file /etc/passwd");
+        $told = GitReading::toldBlame($this->look(GitReading::blame('', 'a.txt'))['out']);
+        $names = array_map(/** @param array{int, int, int} $run */ static fn(array $run): string => $told['commits'][$run[2]]['subject'] ?? '', $told['lines'] ?? []);
+        self::assertSame([false, [[1, 1], [2, 2], [4, 1]]], [$told['late'] ?? true, array_map(static fn(array $l): array => [$l[0], $l[1]], $told['lines'] ?? [])]);
+        self::assertSame(-1, $told['lines'][2][2] ?? 0);
+        self::assertSame(['first', 'second'], array_slice($names, 0, 2));
+        foreach (['link', 'other', 'none', 'web'] as $path) {
+            self::assertSame(4, $this->look(GitReading::blame('', $path))['exitCode'], $path);
+        }
+    }
+
     public function testChangesAreThoseOfOneFileAlone(): void {
         $this->made();
         $done = $this->sh(7, 'mkdir conf && echo KEY=1 > conf/.env && echo o > conf/o && git add conf && git commit -qm conf && git rev-parse HEAD && git mv a.txt c.txt && git commit -qm move && echo other > a.txt && git add a.txt && git commit -qm other');
