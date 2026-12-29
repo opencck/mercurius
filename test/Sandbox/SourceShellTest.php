@@ -23,7 +23,12 @@ final class SourceShellTest extends SandboxTestCase {
 
         $folders = SourceShell::listed($this->look(SourceShell::list(['', 'src', "src/it's", 'src/out', 'inner', 'none'])));
         self::assertCount(6, $folders);
-        [$root, $src, $quoted, $out, $inner, $none] = $folders + array_fill(0, 6, null);
+        $root = $folders[0] ?? null;
+        $src = $folders[1] ?? null;
+        $quoted = $folders[2] ?? null;
+        $out = $folders[3] ?? null;
+        $inner = $folders[4] ?? null;
+        $none = $folders[5] ?? null;
 
         self::assertNotNull($root);
         self::assertFalse($root['repo']);
