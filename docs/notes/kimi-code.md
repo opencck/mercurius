@@ -4,7 +4,7 @@ type: repository
 source: https://github.com/MoonshotAI/kimi-code
 local: references/kimi-code/
 commit: a6ac07d
-reviewed: 2026-11-28
+reviewed: 2026-12-29
 ---
 
 # kimi-code — официальный клиент Kimi Code
@@ -277,7 +277,27 @@ reviewed: 2026-11-28
 - Не прочитано: `src/renderer/`, `src/main/browser/` (встроенный браузер и его MCP), `screenshot/`, `terminal/`,
   `native/`, пакеты `app-*` и `klient`.
 
-## 12. Не прочитано
+## 12. Дерево файлов и git в приложении (`packages/app-components`, `agent-core-v2`)
+
+Прочитано 2026-12-29 для [обозревателя файлов](../../brief/client-app.md#обозреватель-файлов).
+
+- **Дерево на Vue** — `packages/app-components/src/FileTree.vue` (385 строк): шевроны, линии отступа, ошибка папки
+  со строкой «повторить», метка ссылки; обычный `v-for`, без виртуального списка. Поиск по именам —
+  `FileTreeSidebar.vue`.
+- **Изменённые файлы и diff** — `packages/app-components/src/chat/DiffView.vue` (690 строк): списком или деревом,
+  рядом diff файла; сравнения «бок о бок» нет. Истории коммитов нет.
+- **Значок по имени** — `packages/app-core/src/lib/fileTypeIcon.ts:L148-L159 (fileTypeIcon)`: сначала имя целиком,
+  затем начало имени, затем расширение.
+- **Границы корня** — `packages/agent-core-v2/src/project/projectFs/fsService.ts:L182-L190 (isWithinWorkspace)`,
+  `L928`, `L942`: часть пути `.`, `..` и каталоги систем версий отклоняются по написанию, затем реальный путь
+  существующего начала сверяется с корнем. Это строже, чем у Hermes.
+- **Договор списка** — `packages/agent-core-v2/src/project/projectFs/fs.ts:L99-L116`: глубина 1–10, предел 1–1000 (по
+  умолчанию 200), ответ несёт `truncated`.
+- **Git** — `packages/agent-core-v2/src/app/git/gitService.ts`: `L34 (status)`, `L88-L136 (diff)` — diff режется на
+  1 МБ (`L14 (DIFF_MAX_BYTES)`) с признаком обрезки; у каждой команды предел времени (L199-L200).
+- **Берём:** порядок проверки пути, предел и признак обрезки у списка и у diff, порядок поиска значка.
+
+## 13. Не прочитано
 
 `files.ts` (загрузка файлов `ms://`), путь Anthropic (`kimiAnthropicProtocol`, `L177-L192`) и Responses, обновление
 OAuth-токена, `refreshProviderModels.ts` сверх разбора записей, сервер ACP. Чего не хватает в разделах 9–11 —
