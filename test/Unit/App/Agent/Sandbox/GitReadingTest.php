@@ -77,7 +77,7 @@ final class GitReadingTest extends TestCase {
         $a = str_repeat('a', 40);
         $one = "$a\0\0A\0a\0" . "1\0\0s\0";
         self::assertNull(GitReading::toldLog("from$a\0end128\0"));
-        self::assertSame(['from' => '', 'more' => false, 'items' => []], GitReading::toldLog("from\0end0\0"), 'no commits yet');
+        self::assertSame(['from' => '', 'more' => false, 'late' => false, 'items' => []], GitReading::toldLog("from\0end0\0"), 'no commits yet');
         $late = GitReading::toldLog("from$a\0$one$one" . 'end124' . "\0");
         self::assertSame([true, 1], [$late['more'] ?? false, count($late['items'] ?? [])], 'the last one may be half told');
         $many = GitReading::toldLog("from$a\0" . str_repeat($one, GitReading::PAGE + 1) . "end0\0");
@@ -101,9 +101,17 @@ final class GitReadingTest extends TestCase {
         self::assertNull(GitReading::toldCommit(''));
     }
 
-    public function testChangesOfTwoFilesAreThoseOfTheNewOne(): void {
-        $told = GitReading::toldDiff("diff --git a/a b/a\ndeleted file mode 100644\n--- a/a\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\ndiff --git a/b b/b\nnew file mode 100644\n--- /dev/null\n+++ b/b\n@@ -0,0 +1 @@\n+y\n");
-        self::assertSame(['added', "@@ -0,0 +1 @@\n+y\n"], [$told['state'], $told['patch']]);
+    public function testAPageUnderAPathLeavesOutTheFirstOnes(): void {
+        $row = static fn(string $c, string $at): string => str_repeat($c, 40) . "\0\0A\0a@x\0$at\0\0s$c\0\nname $c\0";
+        $told = GitReading::toldLog('from' . str_repeat('a', 40) . "\0" . $row('a', '1') . $row('b', '99999999999999') . $row('c', '-5') . "end0\0", 1);
+
+        self::assertNotNull($told);
+        self::assertSame(['name b', 'name c'], array_column($told['items'], 'path'));
+        self::assertSame([8_640_000_000_000, 0], array_column($told['items'], 'at'), 'a date every client can show');
+    }
+
+    public function testALogCutByItsRoomIsLate(): void {
+        self::assertSame([true, true, []], array_values(array_diff_key(GitReading::toldLog("from\0end141\0") ?? [], ['from' => 0])));
     }
 
     public function testARevisionIsAHashOrANumber(): void {

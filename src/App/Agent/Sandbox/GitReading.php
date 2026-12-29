@@ -29,6 +29,9 @@ final class GitReading {
     /** files told of one commit, bytes of its message */
     public const FILES_MAX = 5000;
     private const MESSAGE_MAX = 16_384;
+    private const PARENTS_MAX = 50;
+    /** the last second a date of the client app may have: a commit names any */
+    private const TIME_MAX = 8_640_000_000_000;
     /** what is told of a commit: hash, parents, author, address, time, marks, the first line */
     private const FIELDS = '%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s';
     /** marks are branches, tags and HEAD: a snapshot is none; names are those of the commit, not of a .mailmap */
@@ -230,7 +233,11 @@ final class GitReading {
     /**
      * The changes of one file as a patch. `$base`: `index` — the working folder against the index, `staged` — the index
      * against HEAD, `head` — the working folder against HEAD, a number — against that snapshot, a hash — against that
-     * commit, `parent` — what the commit `$revision` changed. `$from` — the name the file had on the old side.
+     * commit, `parent` — what the commit `$revision` changed. `$from` — the name the file had on the old side: it counts
+     * only while git takes the two for one file. A path that means more than the file asked for, a folder first of all, is
+     * no file: what lies in it was not judged as a place of secrets.
+     *
+     * spec: brief/client-app.md#места-секретов-в-обозревателе
      */
     public static function diff(string $repo, string $path, string $base, string $revision = '', string $from = ''): string {
         $against = match ($base) {
@@ -248,9 +255,13 @@ final class GitReading {
         return self::prelude() . 'enter ' . self::word($repo) . " || exit 3\n" . $prepare
             // before the first commit everything is new: the empty tree stands for HEAD
             . "head=\$(g rev-parse -q --verify HEAD) || head=\$(g hash-object -t tree /dev/null)\n"
-            . 'timeout ' . self::SECONDS . ' git ' . implode(' ', array_map(static fn(string $s): string => "-c '$s'", self::SETTINGS))
-            . ' diff ' . self::PLAIN . ' ' . ($from === '' ? '--no-renames' : '-M -l400') . ' --no-relative --submodule=short --ignore-submodules=dirty --src-prefix=a/ --dst-prefix=b/ -U3 --inter-hunk-context=0 '
-            . $against . ' -- ' . ($from === '' ? '' : self::word($from) . ' ') . self::word($path) . ' 2>/dev/null | head -c ' . (self::TEXT_MAX + 1);
+            . 'd() { timeout ' . self::SECONDS . ' git ' . implode(' ', array_map(static fn(string $s): string => "-c '$s'", self::SETTINGS))
+            . ' diff ' . self::PLAIN . ' ' . ($from === '' ? '--no-renames' : '-M -l400') . ' --no-relative --submodule=short --ignore-submodules=dirty --src-prefix=a/ --dst-prefix=b/ -U3 --inter-hunk-context=0 "$@" '
+            . $against . ' -- "${f[@]}" ' . self::word($path) . " 2>/dev/null; }\n"
+            . 'f=(' . ($from === '' ? '' : self::word($from)) . "); n=0\n"
+            . 'while IFS= read -r -d \'\' x; do [ "$x" = ' . self::word($path) . ' ]' . ($from === '' ? '' : ' || [ "$x" = ' . self::word($from) . ' ]') . " || exit 4; n=\$((n + 1)); done < <(d --name-only -z)\n"
+            . "[ \$n -le 1 ] || f=()\n"
+            . 'd | head -c ' . (self::TEXT_MAX + 1);
     }
 
     /**
@@ -258,12 +269,6 @@ final class GitReading {
      *         first `@@`; nothing in it when the file is binary or too much changed
      */
     public static function toldDiff(string $out): array {
-        // two files: git did not take one for the other under a new name, and what is asked for is the new one
-        $two = strpos($out, "\ndiff --git ");
-        if ($two !== false && strlen($out) <= self::TEXT_MAX) {
-            $parts = [substr($out, 0, $two + 1), substr($out, $two + 1)];
-            $out = str_contains(explode("\n@@ ", $parts[0], 2)[0], "\ndeleted file mode ") ? $parts[1] : $parts[0];
-        }
         $at = str_starts_with($out, '@@ ') ? 0 : strpos($out, "\n@@ ");
         $head = $at === false ? $out : substr($out, 0, $at);
         $state = match (true) {
@@ -287,7 +292,9 @@ final class GitReading {
     /**
      * A page of commits from HEAD down, the newest first. `$from` — the hash the first page began with: a commit made since
      * then moves nothing; `$path` — only those that changed it, a file with the names it had before; `$query` — a part of
-     * the message or of the author (`$by`), or the beginning of a hash.
+     * the message or of the author (`$by`), or the beginning of a hash. git skips by the commits it walks, not by those it
+     * shows, and may skip the change of the name itself: under a path the list is told from its beginning and `toldLog`
+     * leaves out the first ones.
      *
      * spec: brief/client-app.md#панель-истории
      */
@@ -296,18 +303,20 @@ final class GitReading {
         $only = $query === '' ? '' : ' -i --fixed-strings ' . self::word(($by === 'author' ? '--author=' : '--grep=') . $query);
         return self::prelude() . 'enter ' . self::word($repo) . " || exit 3\n"
             . 'f=$(g rev-parse -q --verify ' . self::word(($from === '' ? 'HEAD' : $from) . '^{commit}') . ') || ' . ($from === '' ? "{ printf 'from\\0end0\\0'; exit 0; }" : 'exit 4') . "\n"
-            . "printf 'from%s\\0' \"\$f\"; s=(\"\$f\" --skip=$skip -n " . (self::PAGE + 1) . "$only); n=()\n"
-            . (preg_match('/^[0-9a-f]{7,64}$/D', $query) === 1 ? 'c=$(g rev-parse -q --verify ' . self::word($query . '^{commit}') . " 2>/dev/null) && s=(\"\$c\" -n 1 --skip=$skip)\n" : '')
+            . "printf 'from%s\\0' \"\$f\"; s=(\"\$f\" " . ($path === '' ? "--skip=$skip -n " . (self::PAGE + 1) : '-n ' . ($skip + self::PAGE + 1)) . "$only); n=()\n"
+            . (preg_match('/^[0-9a-f]{7,64}$/D', $query) === 1 ? 'c=$(g rev-parse -q --verify ' . self::word($query . '^{commit}') . " 2>/dev/null) && s=(" . ($path === '' ? "\"\$c\" -n 1 --skip=$skip" : '"$c^!"') . ")\n" : '')
             . ($path === '' ? '' : '[ -d ' . self::word($path) . " ] || n=(--follow --name-only)\n")
             . $git . ' log -z --format=' . self::word(self::FIELDS) . ' ' . self::MARKS . ' ' . self::PLAIN . ' "${s[@]}" "${n[@]}"' . ($path === '' ? '' : ' -- ' . self::word($path))
             . " 2>/dev/null | head -c 4000000; printf 'end%s\\0' \"\${PIPESTATUS[0]}\"";
     }
 
     /**
-     * @return array{from: string, more: bool, items: list<array{hash: string, parents: list<string>, author: string, mail: string, at: int,
-     *     refs: list<array{kind: 'head'|'branch'|'remote'|'tag', name: string}>, subject: string, path?: string}>}|null null — git did not answer
+     * @param int $before how many of the first ones were told already
+     * @return array{from: string, more: bool, late: bool, items: list<array{hash: string, parents: list<string>, author: string, mail: string, at: int,
+     *     refs: list<array{kind: 'head'|'branch'|'remote'|'tag', name: string}>, subject: string, path?: string}>}|null `late` — git did not get to the end;
+     *     null — it did not answer
      */
-    public static function toldLog(string $out): ?array {
+    public static function toldLog(string $out, int $before = 0): ?array {
         $values = explode("\0", $out);
         $from = substr(array_shift($values), 4);
         $items = [];
@@ -331,18 +340,18 @@ final class GitReading {
                 $items[] = $one;
             }
         }
-        // the time ran out: the last one may be told by half
-        $late = $code === null || $code === 124;
+        // the time or the room ran out (141 — the pipe was closed on git): the last one may be told by half
+        $late = $code === null || $code === 124 || $code === 141;
         if ($late) {
             array_pop($items);
         } elseif ($code !== 0) {
             return null;
         }
         $told = [];
-        foreach (array_slice($items, 0, self::PAGE) as $i => $one) {
+        foreach (array_slice($items, $before, self::PAGE, true) as $i => $one) {
             $told[] = isset($paths[$i]) ? $one + ['path' => $paths[$i]] : $one;
         }
-        return ['from' => $from, 'more' => $late || count($items) > self::PAGE, 'items' => $told];
+        return ['from' => $from, 'more' => $late || count($items) > $before + self::PAGE, 'late' => $late, 'items' => $told];
     }
 
     /** One commit: what is told of it in the list, its message, the files it changed against its first parent. */
@@ -409,8 +418,8 @@ final class GitReading {
             }
         }
         return [
-            'hash' => $values[0], 'parents' => array_values(array_filter(explode(' ', $values[1]), self::commit(...))),
-            'author' => self::line($values[2], 200), 'mail' => self::line($values[3], 200), 'at' => (int) $values[4], 'refs' => $refs, 'subject' => self::line($values[6], 300),
+            'hash' => $values[0], 'parents' => array_slice(array_values(array_filter(explode(' ', $values[1]), self::commit(...))), 0, self::PARENTS_MAX),
+            'author' => self::line($values[2], 200), 'mail' => self::line($values[3], 200), 'at' => max(0, min(self::TIME_MAX, (int) $values[4])), 'refs' => $refs, 'subject' => self::line($values[6], 300),
         ];
     }
 

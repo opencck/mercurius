@@ -75,6 +75,24 @@ final class GitReadingShellTest extends SandboxTestCase {
         self::assertSame("@@ -1,2 +1,3 @@\n one\n two\n+more\n", GitReading::toldDiff($this->look(GitReading::diff('', 'b.txt', 'parent', $third))['out'])['patch']);
         $since = GitReading::toldDiff($this->look(GitReading::diff('', 'b.txt', $file['items'][2]['hash'] ?? '', '', 'a.txt'))['out']);
         self::assertSame(['modified', "@@ -1,2 +1,3 @@\n one\n two\n+more\n"], [$since['state'], $since['patch']], 'the file of now against one under a former name');
+        $second = GitReading::toldLog($this->look(GitReading::log('', 'b.txt', '', 1, '', 'text'))['out'], 1);
+        self::assertSame(['b.txt', 'a.txt'], array_column($second['items'] ?? [], 'path'), 'the next page goes on where the first one ended');
+        self::assertSame([], GitReading::toldLog($this->look(GitReading::log('', 'b.txt', '', 0, substr($merge, 0, 12), 'text'))['out'])['items'] ?? [0], 'a commit that did not change the file');
+    }
+
+    public function testChangesAreThoseOfOneFileAlone(): void {
+        $this->made();
+        $done = $this->sh(7, 'mkdir conf && echo KEY=1 > conf/.env && echo o > conf/o && git add conf && git commit -qm conf && git rev-parse HEAD && git mv a.txt c.txt && git commit -qm move && echo other > a.txt && git add a.txt && git commit -qm other');
+        self::assertSame(0, $done->exitCode, $done->stderr);
+        $conf = trim($done->stdout);
+
+        foreach ([GitReading::diff('', 'conf', 'parent', $conf), GitReading::diff('', 'conf/o', 'parent', $conf, 'conf'), GitReading::diff('', 'conf', $conf . '')] as $i => $command) {
+            $told = $this->look($command);
+            self::assertStringNotContainsString('KEY', $told['out'], (string) $i);
+        }
+        self::assertSame(4, $this->look(GitReading::diff('', 'conf', 'parent', $conf))['exitCode'], 'a folder is no file');
+        // a.txt is another file by now: what is told is c.txt
+        self::assertStringNotContainsString('other', $this->look(GitReading::diff('', 'c.txt', $conf, '', 'a.txt'))['out']);
     }
 
     public function testAHostileRepositoryStartsNothingAndLeadsNowhere(): void {

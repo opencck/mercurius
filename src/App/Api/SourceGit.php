@@ -25,6 +25,8 @@ final class SourceGit {
     private const ANSWER_MAX = 700_000;
     /** commits a page may stand from the first one */
     private const SKIP_MAX = 100_000;
+    /** the same under a path, where the list is made from its beginning every time */
+    private const SKIP_PATH_MAX = 5_000;
 
     /** @param Closure(Member, string): bool $changes whether a member may change the files of a context */
     public function __construct(
@@ -119,13 +121,23 @@ final class SourceGit {
     public function log(Member $m, string $source, string $repo, array $o, Cancellation $cancellation): array {
         [$repo, $path] = [$this->path($repo, true), $this->path($o['path'] ?? '', true)];
         [$from, $skip, $query] = [$o['from'] ?? '', $o['skip'] ?? 0, trim($o['query'] ?? '')];
-        if (($from !== '' && !self::hash($from)) || $skip < 0 || $skip > self::SKIP_MAX || mb_strlen($query) > 200 || preg_match('/[\p{Cc}]/u', $query) !== 0) {
+        if (($from !== '' && !self::hash($from)) || $skip < 0 || $skip > ($path === '' ? self::SKIP_MAX : self::SKIP_PATH_MAX) || mb_strlen($query) > 200 || preg_match('/[\p{Cc}]/u', $query) !== 0) {
             throw new AppChatError(AppChatError::PATH);
         }
         $by = ($o['by'] ?? '') === 'author' ? 'author' : 'text';
-        $told = GitReading::toldLog($this->inRepo($m, $source, 'git.log', GitReading::log($repo, $path, $from, $skip, $query, $by), $cancellation)['out'])
+        $told = GitReading::toldLog($this->inRepo($m, $source, 'git.log', GitReading::log($repo, $path, $from, $skip, $query, $by), $cancellation)['out'], $path === '' ? 0 : $skip)
             ?? throw new AppChatError(AppChatError::FOLDER);
         $told['items'] = array_map(static fn(array $c): array => ['subject' => SecretMasker::mask($c['subject'])] + $c, $told['items']);
+        $bytes = 0;
+        foreach ($told['items'] as $i => $one) {
+            $bytes += strlen(json_encode($one, JSON_THROW_ON_ERROR)) + 1;
+            if ($bytes > self::ANSWER_MAX) {
+                $told['items'] = array_slice($told['items'], 0, $i);
+                $told['more'] = true;
+                break;
+            }
+        }
+        $told['more'] = $told['more'] && ($path === '' || $skip + count($told['items']) <= self::SKIP_PATH_MAX);
         return $told;
     }
 
