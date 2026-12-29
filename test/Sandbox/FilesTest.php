@@ -105,7 +105,7 @@ final class FilesTest extends SandboxTestCase {
     public function testNewFilesAreTheMembersAndTheAgentOwnersOnly(): void {
         $this->files->write(7, self::limits(), 'private.txt', 'x');
 
-        $acl = $this->sh(7, 'getfacl -cp private.txt')->stdout;
+        $acl = $this->sh(7, 'getfacl -ncp private.txt')->stdout;
         self::assertStringContainsString('other::---', $acl, 'nobody else');
         self::assertStringContainsString('user:19999:rw', $acl, 'the owners\' area');
         self::assertSame(1, preg_match_all('~^user:\d+:~m', $acl), 'no other named user');

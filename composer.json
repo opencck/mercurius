@@ -71,7 +71,7 @@
         ],
         "test-sandbox": [
             "@putenv XDEBUG_MODE=off",
-            "php -d zend.assertions=1 -d assert.exception=1 vendor/bin/phpunit --group sandbox"
+            "php -d memory_limit=512M -d zend.assertions=1 -d assert.exception=1 vendor/bin/phpunit --group sandbox"
         ],
         "phpstan": "phpstan analyse --no-progress --memory-limit=1G",
         "psalm": "psalm --no-progress --show-info=false",
