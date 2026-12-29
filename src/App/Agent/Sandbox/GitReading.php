@@ -262,7 +262,7 @@ final class GitReading {
         $two = strpos($out, "\ndiff --git ");
         if ($two !== false && strlen($out) <= self::TEXT_MAX) {
             $parts = [substr($out, 0, $two + 1), substr($out, $two + 1)];
-            $out = str_contains(substr($parts[0], 0, (int) (strpos($parts[0], "\n@@ ") ?: strlen($parts[0]))), "\ndeleted file mode ") ? $parts[1] : $parts[0];
+            $out = str_contains(explode("\n@@ ", $parts[0], 2)[0], "\ndeleted file mode ") ? $parts[1] : $parts[0];
         }
         $at = str_starts_with($out, '@@ ') ? 0 : strpos($out, "\n@@ ");
         $head = $at === false ? $out : substr($out, 0, $at);
@@ -309,7 +309,7 @@ final class GitReading {
      */
     public static function toldLog(string $out): ?array {
         $values = explode("\0", $out);
-        $from = substr((string) array_shift($values), 4);
+        $from = substr(array_shift($values), 4);
         $items = [];
         /** @var array<int, string> $paths */
         $paths = [];

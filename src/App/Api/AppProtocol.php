@@ -972,10 +972,12 @@ final class AppProtocol {
             return $git->commit($m, $source, $repo, self::string($p, 'revision', 64), $time);
         }
         if ($method === 'git.log') {
-            $skip = $p['skip'] ?? 0;
+            if (isset($p['skip']) && !is_int($p['skip'])) {
+                throw new RpcError('skip: a number', self::INVALID_PARAMS);
+            }
             return $git->log($m, $source, $repo, [
                 'path' => isset($p['path']) ? self::string($p, 'path', AppProjects::PATH_MAX, true) : '', 'from' => isset($p['from']) ? self::string($p, 'from', 64) : '',
-                'skip' => is_int($skip) ? $skip : throw new RpcError('skip: a number', self::INVALID_PARAMS),
+                'skip' => isset($p['skip']) ? $p['skip'] : 0,
                 'query' => isset($p['query']) ? self::string($p, 'query', 800, true) : '', 'by' => isset($p['by']) ? self::string($p, 'by', 10) : '',
             ], $time);
         }

@@ -63,7 +63,8 @@ final class GitReadingShellTest extends SandboxTestCase {
         }
 
         $commit = GitReading::toldCommit($this->look(GitReading::show('', $third))['out']);
-        self::assertSame("Third [x\n\nthe body", $commit['message'] ?? null);
+        self::assertNotNull($commit);
+        self::assertSame("Third [x\n\nthe body", $commit['message']);
         self::assertSame([['path' => 'b.txt', 'state' => 'modified', 'added' => 1, 'removed' => 0]], $commit['files']);
         $moved = GitReading::toldCommit($this->look(GitReading::show('', $file['items'][1]['hash'] ?? ''))['out']);
         self::assertSame(['renamed', 'a.txt'], [$moved['files'][0]['state'] ?? '', $moved['files'][0]['from'] ?? '']);
