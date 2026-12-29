@@ -130,14 +130,7 @@ final class FileExplorer {
             throw new AppChatError(AppChatError::FILE);
         }
         $secret = self::secret($path) || self::secret($told['real']);
-        if ($secret && !($this->keeps)($m, $context)) {
-            $this->logger->notice('App secret file refused', ['member' => $m->id, 'source' => $source, 'path' => $path]);
-            throw new AppChatError(AppChatError::FORBIDDEN);
-        }
-        $waits = $secret && !$consent;
-        if ($secret && $consent) {
-            $this->logger->notice('App secret file read', ['member' => $m->id, 'source' => $source, 'path' => $path]);
-        }
+        $waits = $secret && $this->waits($m, $source, $path, $consent);
         return [
             'path' => $path,
             'size' => $told['size'],
@@ -147,6 +140,46 @@ final class FileExplorer {
             'consent' => $waits,
             'file' => $waits ? null : $told['real'],
         ];
+    }
+
+    /**
+     * The content of a place of secrets is asked for: a refusal to who does not keep the folder, true — it waits for the
+     * word of who does, false — the word is given, and the journal has a line.
+     *
+     * spec: brief/client-app.md#места-секретов-в-обозревателе
+     *
+     * @throws AppChatError
+     */
+    public function waits(Member $m, string $source, string $path, bool $consent): bool {
+        if (!($this->keeps)($m, $this->contextOf($m, $source, 'read'))) {
+            $this->logger->notice('App secret file refused', ['member' => $m->id, 'source' => $source, 'path' => $path]);
+            throw new AppChatError(AppChatError::FORBIDDEN);
+        }
+        if ($consent) {
+            $this->logger->notice('App secret file read', ['member' => $m->id, 'source' => $source, 'path' => $path]);
+        }
+        return !$consent;
+    }
+
+    /**
+     * What a command of the core prints in the root of a source, by the rights of the member.
+     *
+     * @return array{exitCode: int, out: string, cut: bool, timedOut: bool}
+     * @throws AppChatError
+     */
+    public function told(Member $m, string $source, string $action, string $command, Cancellation $cancellation): array {
+        return $this->look($this->contextOf($m, $source, $action), $command, $cancellation);
+    }
+
+    /**
+     * The context of a source and whose folder it is.
+     *
+     * @return array{string, int, SandboxLimits}
+     * @throws AppChatError
+     */
+    public function place(Member $m, string $source, string $action): array {
+        $context = $this->contextOf($m, $source, $action);
+        return [$context, ...$this->folderOf($context)];
     }
 
     /**

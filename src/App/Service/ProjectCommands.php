@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Service;
 
+use Amp\TimeoutCancellation;
+use Closure;
 use DomainException;
 use OpenCCK\App\Agent\ProjectContext;
+use OpenCCK\App\Agent\Sandbox\FolderGit;
+use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
+use OpenCCK\Domain\Agent\SandboxLimits;
 use OpenCCK\Domain\Project\Project;
 use OpenCCK\Domain\Repository\ProjectRepository;
 
@@ -49,7 +54,8 @@ final class ProjectCommands {
 
     /**
      * "/project" shows the chat's project, "/project <name>" binds the chat to it (creating it), "/project -" unbinds,
-     * "/project new <name>" creates one and leaves the chat as it is, "/project delete <name>" asks and deletes one.
+     * "/project new <name>" creates one and leaves the chat as it is, "/project delete <name>" asks and deletes one,
+     * "/project git on|off" makes the repository of the chat's project folder and takes it away.
      *
      * @return ?string the answer; null — a question with buttons went to the chat
      */
@@ -60,6 +66,9 @@ final class ProjectCommands {
         if ($sub === 'new' || $sub === 'delete') {
             $of = trim($words[1] ?? '');
             return $sub === 'new' ? $this->create($of) : $this->ask($of, $chatId, $threadId);
+        }
+        if ($sub === 'git' && in_array(mb_strtolower(trim($words[1] ?? '')), ['', 'on', 'off', 'off yes'], true)) {
+            return $this->git($this->projects->active($messenger, $chatId, $threadId), mb_strtolower(trim($words[1] ?? '')));
         }
         if ($name === '') {
             $project = $this->projects->active($messenger, $chatId, $threadId);
@@ -94,6 +103,44 @@ final class ProjectCommands {
         }
         $this->projects->activate($messenger, $chatId, $project->id, $threadId);
         return sprintf(t('service.project_commands.active_project_set'), $created ? t('service.project_commands.zaveden_proekt') : '', $project->name);
+    }
+
+    private ?FolderGit $folders = null;
+    /** @var (Closure(Project): ?array{int, SandboxLimits})|null whose the folder of a project is and its limits */
+    private ?Closure $folderOf = null;
+
+    /**
+     * spec: brief/scheduler.md#репозиторий-папки-проекта
+     *
+     * @param Closure(Project): ?array{int, SandboxLimits} $folderOf
+     */
+    public function useGit(FolderGit $folders, Closure $folderOf): void {
+        $this->folders = $folders;
+        $this->folderOf = $folderOf;
+    }
+
+    private function git(?Project $project, string $word): string {
+        if ($project === null) {
+            return t('service.project_commands.u_etogo_chata_net_proekta');
+        }
+        $folder = $this->folderOf === null ? null : ($this->folderOf)($project);
+        if ($word === '' || $this->folders === null || $folder === null) {
+            return t('service.project_commands.git_usage');
+        }
+        [$holder, $limits] = $folder;
+        try {
+            if ($word === 'on') {
+                return t($this->folders->create($holder, $limits, new TimeoutCancellation(60)) === FolderGit::DONE ? 'service.project_commands.git_made' : 'service.project_commands.git_there');
+            }
+            $done = $this->folders->drop($holder, $limits, $word === 'off yes', new TimeoutCancellation(60));
+        } catch (SandboxFailure $e) {
+            return $e->getMessage();
+        }
+        return match ($done['state']) {
+            FolderGit::DONE => t('service.project_commands.git_gone'),
+            FolderGit::ASKS => sprintf(t('service.project_commands.git_asks'), $done['commits'] ?? '?', $done['remotes']),
+            default => t('service.project_commands.git_not_ours'),
+        };
     }
 
     private function create(string $name): string {

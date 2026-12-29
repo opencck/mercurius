@@ -298,7 +298,7 @@ $chat = new ChatService(
     new MemoryCommands($memoryStore, $memoryProposals, $memoryContext, $consolidation, $memoryAliases, $lossGuard, $sleeps, $memoryProbes),
     $projectCommands = new ProjectCommands($projectRepository),
     $serverCommands = new ServerCommands($vault, $sshEntries, $commandAudit, $sshHostKeys),
-    new SkillCommands($skillLibrary, static fn(string $messenger, string $chatId, string $thread): ?\OpenCCK\Domain\Project\Project => $skillProjects->active($messenger, $chatId, $thread), $skillImporter, $checkpoints, $skillProjects->find(...)),
+    new SkillCommands($skillLibrary, static fn(string $messenger, string $chatId, string $thread): ?\OpenCCK\Domain\Project\Project => $skillProjects->active($messenger, $chatId, $thread), $skillImporter, $skillProjects->find(...)),
     $mcpCommands = new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
     new JobCommands($jobRepository, $scheduler, $vault, $config->appUrl),
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation
@@ -681,6 +681,15 @@ if (!(new \OpenCCK\App\Job\Initiative($jobRepository, $agentOwnerZone, title: 's
 // spec: brief/members.md#удаление-проекта — `/project delete`: the question and its buttons
 $projectRemovalCards = new \OpenCCK\App\Service\ProjectRemovalCards($projectRepository, $messenger, static fn(\OpenCCK\Domain\Project\Project $project): string => $projectEditTool->delete($project, false)->content, $logger);
 $projectCommands->useRemoval($projectRemovalCards);
+// spec: brief/scheduler.md#репозиторий-папки-проекта — `/project git on|off`
+if ($sandbox !== null) {
+    $projectCommands->useGit(new \OpenCCK\App\Agent\Sandbox\FolderGit($sandbox), static function (\OpenCCK\Domain\Project\Project $project) use ($members, $policies, $agentOwnerDirectory, $sandboxHolders): ?array {
+        $keeper = $project->ownerId === null ? $agentOwnerDirectory->member() : $members->find($project->ownerId);
+        $limits = $keeper === null ? null : $policies->forMember($keeper)->sandbox;
+        $holder = $sandboxHolders->forProject($project);
+        return $holder === null || $limits === null ? null : [$holder, $limits];
+    });
+}
 $presses = new CallbackRouter($messenger, $agentOwnerDirectory, [\OpenCCK\App\Improve\Improvements::PREFIX => $improvements, 'ap' => $approvals, 'pg' => $approvals, 'gn' => $approvals, \OpenCCK\App\Agent\BanList::PREFIX => $banList, 'pv' => $visitors, \OpenCCK\App\Peer\AgentKnocks::PREFIX => $agentKnocks, \OpenCCK\App\Machine\MachineCards::PREFIX => $machineCards, \OpenCCK\App\Machine\MachineSkillCards::PREFIX => $machineSkillCards, \OpenCCK\App\Machine\MachineMcpCards::PREFIX => $machineMcpCards, \OpenCCK\App\Machine\MachineWatchCards::PREFIX => $machineWatchCards, 'gr' => $groupGate, MemoryCards::PREFIX => $memoryCards, MemoryCards::FORGET => $memoryCards, ...($rulesNotice === null ? [] : [\OpenCCK\App\Agent\MemoryRulesNotice::PREFIX => $rulesNotice]), HostKeyCards::PREFIX => $hostKeyCards, ...($mcpCards === null ? [] : [\OpenCCK\App\Mcp\McpEntryCards::PREFIX => $mcpCards]), \OpenCCK\App\Mcp\McpElicitations::PREFIX => $mcpElicitations, \OpenCCK\App\Agent\ChoiceQuestions::PREFIX => $choiceQuestions, \OpenCCK\App\Service\AgentOwnershipTransfer::PREFIX => $agentOwnership, \OpenCCK\App\Service\ProjectTransfers::PREFIX => $projectTransfers, \OpenCCK\App\Service\ContextCommands::PREFIX => $contextCommands, \OpenCCK\App\Service\ProjectRemovalCards::PREFIX => $projectRemovalCards, \OpenCCK\App\Service\AccountLinks::PREFIX => $accountLinks, \OpenCCK\App\Agent\RunFeedback::PREFIX => new \OpenCCK\App\Agent\RunFeedback($runs, $members, $runFeedbackStore, $messenger, $logger), ...($botLogin === null ? [] : [\OpenCCK\App\Api\BotLogin::PREFIX => $botLogin])], ['p' . $apiAgentOwner->id], [\OpenCCK\App\Api\BotLogin::PREFIX, \OpenCCK\App\Agent\RunFeedback::PREFIX, MemoryCards::PREFIX, \OpenCCK\App\Mcp\McpElicitations::PREFIX, \OpenCCK\App\Agent\ChoiceQuestions::PREFIX, 'pv', \OpenCCK\App\Agent\BanList::PREFIX, \OpenCCK\App\Service\ProjectTransfers::PREFIX, \OpenCCK\App\Agent\MemoryRulesNotice::PREFIX, \OpenCCK\App\Service\ContextCommands::PREFIX]);
 
 $botId = (int) explode(':', $telegram->token(), 2)[0];

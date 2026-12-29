@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\App\Api;
+
+use Amp\Cancellation;
+use Closure;
+use OpenCCK\App\Agent\Sandbox\FolderGit;
+use OpenCCK\App\Agent\Sandbox\GitReading;
+use OpenCCK\App\Agent\Sandbox\SandboxFailure;
+use OpenCCK\Domain\Entity\Member;
+use Psr\Log\LoggerInterface;
+
+/**
+ * git of a source for a person in the client app: its repositories, the state of the files, what changed in one, a file
+ * as it was; making and taking away the repository of a project's folder. The rights are those of the explorer, asked at
+ * every call; a place of secrets keeps its rule for changes and for old versions too.
+ *
+ * spec: brief/client-app.md#чтение-git-в-песочнице
+ */
+final class SourceGit {
+    /** bytes of a state in one answer */
+    private const ANSWER_MAX = 700_000;
+
+    /** @param Closure(Member, string): bool $changes whether a member may change the files of a context */
+    public function __construct(
+        private readonly FileExplorer $explorer,
+        private readonly FolderGit $folders,
+        private readonly Closure $changes,
+        private readonly LoggerInterface $logger,
+    ) {}
+
+    /**
+     * @return array{items: list<array<string, mixed>>, off: bool, make: bool} `off` — the folder is marked to have none;
+     *         `make` — the member may make a repository here
+     * @throws AppChatError
+     */
+    public function repos(Member $m, string $source, Cancellation $cancellation): array {
+        $told = GitReading::toldRepos($this->explorer->told($m, $source, 'git.repos', GitReading::repos(), $cancellation)['out']);
+        [$context, $holder] = $this->explorer->place($m, $source, 'git.repos');
+        return [
+            'items' => $told['items'],
+            'off' => $told['none'],
+            'make' => \OpenCCK\Sandbox\Workspace::isProject($holder) && ($this->changes)($m, $context),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @throws AppChatError
+     */
+    public function status(Member $m, string $source, string $repo, Cancellation $cancellation): array {
+        $repo = $this->path($repo, true);
+        $told = $this->inRepo($m, $source, 'git.status', GitReading::status($repo), $cancellation);
+        $status = GitReading::toldStatus($told['out']) ?? throw new AppChatError(AppChatError::FOLDER);
+        $bytes = 0;
+        foreach (['items', 'ignored'] as $list) {
+            foreach ($status[$list] as $i => $one) {
+                $bytes += strlen(json_encode($one, JSON_THROW_ON_ERROR)) + 1;
+                if ($bytes > self::ANSWER_MAX) {
+                    $status[$list] = array_slice($status[$list], 0, $i);
+                    $status['more'] = true;
+                    break;
+                }
+            }
+        }
+        $status['more'] = $status['more'] || $told['cut'];
+        return $status;
+    }
+
+    /**
+     * @return array<string, mixed> `consent` — the changes of a place of secrets wait for the member's word
+     * @throws AppChatError
+     */
+    public function diff(Member $m, string $source, string $repo, string $path, string $base, bool $consent, Cancellation $cancellation): array {
+        [$repo, $path] = [$this->path($repo, true), $this->path($path)];
+        if (!in_array($base, ['index', 'staged', 'head'], true) && GitReading::snapshot($base) === null) {
+            throw new AppChatError(AppChatError::PATH);
+        }
+        if ($this->waits($m, $source, $repo, $path, $consent)) {
+            return ['path' => $path, 'base' => $base, 'consent' => true];
+        }
+        return ['path' => $path, 'base' => $base, 'consent' => false]
+            + GitReading::toldDiff($this->inRepo($m, $source, 'git.diff', GitReading::diff($repo, $path, $base), $cancellation)['out']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @throws AppChatError
+     */
+    public function file(Member $m, string $source, string $repo, string $path, string $revision, bool $consent, Cancellation $cancellation): array {
+        [$repo, $path] = [$this->path($repo, true), $this->path($path)];
+        if ($revision !== 'index' && GitReading::snapshot($revision) === null && !GitReading::commit($revision)) {
+            throw new AppChatError(AppChatError::PATH);
+        }
+        if ($this->waits($m, $source, $repo, $path, $consent)) {
+            return ['path' => $path, 'revision' => $revision, 'consent' => true];
+        }
+        return ['path' => $path, 'revision' => $revision, 'consent' => false]
+            + (GitReading::toldFile($this->inRepo($m, $source, 'git.file', GitReading::file($repo, $path, $revision), $cancellation)['out']) ?? throw new AppChatError(AppChatError::FILE));
+    }
+
+    /**
+     * Makes the repository of a project's folder; takes the mark "none here" away.
+     *
+     * spec: brief/scheduler.md#репозиторий-папки-проекта
+     *
+     * @return array{state: string}
+     * @throws AppChatError
+     */
+    public function create(Member $m, string $source, Cancellation $cancellation): array {
+        [$context, $holder, $limits] = $this->changed($m, $source, 'git.create');
+        try {
+            $state = $this->folders->create($holder, $limits, $cancellation);
+        } catch (SandboxFailure) {
+            throw new AppChatError(AppChatError::FOLDER);
+        }
+        $this->logger->notice('App made a repository', ['member' => $m->id, 'context' => $context, 'state' => $state]);
+        return ['state' => $state];
+    }
+
+    /**
+     * Takes away a repository the application made; without $agreed one that holds something answers `asks`.
+     *
+     * @return array{state: string, commits: ?int, remotes: int}
+     * @throws AppChatError
+     */
+    public function drop(Member $m, string $source, bool $agreed, Cancellation $cancellation): array {
+        [$context, $holder, $limits] = $this->changed($m, $source, 'git.drop');
+        try {
+            $done = $this->folders->drop($holder, $limits, $agreed, $cancellation);
+        } catch (SandboxFailure) {
+            throw new AppChatError(AppChatError::FOLDER);
+        }
+        $this->logger->notice('App took a repository away', ['member' => $m->id, 'context' => $context] + $done);
+        return $done;
+    }
+
+    /**
+     * @return array{string, int, \OpenCCK\Domain\Agent\SandboxLimits}
+     * @throws AppChatError
+     */
+    private function changed(Member $m, string $source, string $action): array {
+        $place = $this->explorer->place($m, $source, $action);
+        if (!($this->changes)($m, $place[0])) {
+            throw new AppChatError(AppChatError::FORBIDDEN);
+        }
+        return $place;
+    }
+
+    /** @throws AppChatError */
+    private function waits(Member $m, string $source, string $repo, string $path, bool $consent): bool {
+        $whole = $repo === '' ? $path : $repo . '/' . $path;
+        return FileExplorer::secret($whole) && $this->explorer->waits($m, $source, $whole, $consent);
+    }
+
+    /**
+     * @return array{exitCode: int, out: string, cut: bool, timedOut: bool}
+     * @throws AppChatError
+     */
+    private function inRepo(Member $m, string $source, string $action, string $command, Cancellation $cancellation): array {
+        $told = $this->explorer->told($m, $source, $action, $command, $cancellation);
+        // 3 — no repository there, 4 — no such file, revision or snapshot in it
+        if ($told['exitCode'] === 3 || $told['exitCode'] === 4) {
+            throw new AppChatError(AppChatError::FILE);
+        }
+        return $told;
+    }
+
+    /** @throws AppChatError */
+    private function path(string $path, bool $root = false): string {
+        $good = AppProjects::path($path);
+        return $good === null || ($good === '' && !$root) ? throw new AppChatError(AppChatError::PATH) : $good;
+    }
+}

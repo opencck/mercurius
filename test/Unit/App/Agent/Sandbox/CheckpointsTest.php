@@ -52,7 +52,7 @@ final class CheckpointsTest extends AsyncTestCase {
         $executor->run($call('b.txt'), self::context(), 10);
         $executor->run($call('c.txt'), self::context(4), 10);
 
-        $snapshots = array_values(array_filter($this->commands(), static fn(string $c): bool => str_contains($c, 'commit')));
+        $snapshots = array_values(array_filter($this->commands(), static fn(string $c): bool => str_contains($c, 'commit-tree')));
         self::assertCount(2, $snapshots, 'one per run, before its first change');
         self::assertStringContainsString('.checkpoints', $snapshots[0]);
         self::assertStringContainsString('inbox/', $snapshots[0], 'incoming files are not copied into snapshots');
@@ -108,10 +108,10 @@ final class CheckpointsTest extends AsyncTestCase {
             }
         };
 
-        // spec: brief/scheduler.md#снимки-рабочего-каталога — a snapshot before a skill is written
+        // spec: brief/scheduler.md#снимки-в-настоящем-репозитории — a snapshot before a skill is written
         $executor->run(new ValidatedCall(new ToolCall('s1', 'skill_save', '{}'), $save, [], null, DangerClass::Write), self::context(), 10);
 
-        self::assertCount(1, array_filter($this->commands(), static fn(string $c): bool => str_contains($c, 'commit')));
+        self::assertCount(1, array_filter($this->commands(), static fn(string $c): bool => str_contains($c, 'commit-tree')));
     }
 
     /** spec: brief/agent-loop.md#раскладка-каталогов — the owners' area is every member's folder: no snapshot of it */
@@ -137,40 +137,60 @@ final class CheckpointsTest extends AsyncTestCase {
         self::assertSame([], $this->commands());
     }
 
-    public function testTheToolListsDiffsAndRestoresAfterASnapshotOfNow(): void {
+    public function testTheToolListsAndRestoresARepositoryByNumber(): void {
         $tool = new CheckpointTool($this->sandbox, new Checkpoints($this->sandbox));
 
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'list']));
-        self::assertSame(DangerClass::Write, $tool->danger(['action' => 'restore', 'id' => 'abc1234']));
-        $tool->execute(['action' => 'list'], self::context());
-        self::assertStringContainsString('log', $this->commands()[0]);
+        self::assertSame(DangerClass::Write, $tool->danger(['action' => 'restore', 'id' => '3']));
+        self::assertFalse($tool->execute(['action' => 'list'], self::context())->isError);
 
-        $result = $tool->execute(['action' => 'restore', 'id' => 'abc1234', 'path' => 'src/app.php'], self::context());
+        $result = $tool->execute(['action' => 'restore', 'repo' => './web/', 'id' => '#3', 'path' => 'src/app.php'], self::context());
+
         self::assertFalse($result->isError, $result->content);
+        self::assertStringContainsString('web/src/app.php', $result->content);
+        $command = $this->commands()[1];
+        self::assertStringContainsString("enter 'web'", $command);
+        self::assertStringContainsString('ref=refs/mercurius/snapshots/3;', $command);
+        self::assertLessThan(strpos($command, 'g restore'), strpos($command, "snap 'before restore of 3'"), 'what is there now is kept first: the restore can be undone');
+        self::assertStringContainsString("--source=\"\$c\" -- 'src/app.php'", $command);
+    }
+
+    /** spec: brief/scheduler.md#репозиторий-папки-проекта */
+    public function testOnlyTheFolderOfAProjectGetsARepositoryByItself(): void {
+        $checkpoints = new Checkpoints($this->sandbox);
+        $limits = new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4);
+
+        $checkpoints->take(1, $limits, 'x', new NullCancellation());
+        $checkpoints->take(\OpenCCK\Sandbox\Workspace::AGENT_OWNERS, $limits, 'x', new NullCancellation());
+        $checkpoints->take(\OpenCCK\Sandbox\Workspace::projectHolder(5, 1), $limits, 'x', new NullCancellation());
+
         $commands = $this->commands();
-        self::assertStringContainsString('commit', $commands[1], 'what is there now is kept first: the restore can be undone');
-        self::assertStringContainsString("checkout 'abc1234' -- 'src/app.php'", $commands[2]);
+        self::assertStringNotContainsString('init -q', $commands[0]);
+        self::assertStringNotContainsString('init -q', $commands[1]);
+        self::assertStringContainsString('init -q', $commands[2]);
+        self::assertStringContainsString('-path ./projects', $commands[0], 'the folders of projects are not the member\'s repositories');
     }
 
     public function testSnapshotsRunWithoutSettingsThatStartPrograms(): void {
         $tool = new CheckpointTool($this->sandbox, new Checkpoints($this->sandbox));
 
-        $tool->execute(['action' => 'restore', 'id' => 'abc1234', 'path' => 'a.txt'], self::context());
+        $tool->execute(['action' => 'restore', 'id' => '3', 'path' => 'a.txt'], self::context());
         $tool->execute(['action' => 'list'], self::context());
 
-        // spec: brief/scheduler.md#снимки-рабочего-каталога — the member writes the folder of the snapshots too: its
-        //       config is written anew before every command, and git takes no settings from elsewhere
+        // spec: brief/scheduler.md#снимки-в-настоящем-репозитории — the member writes the settings of the repository
         foreach ($this->commands() as $command) {
-            self::assertStringContainsString('GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.external= -c core.pager=cat', $command);
-            self::assertStringContainsString("> .checkpoints/config", $command, 'filters and the like of the old config are gone');
+            foreach (['GIT_CONFIG_NOSYSTEM=1', 'GIT_CONFIG_GLOBAL=/dev/null', "'core.fsmonitor=false'", "'core.hooksPath=/dev/null'", "'diff.external='", "'core.pager=cat'", '*.clean|*.smudge|*.process'] as $off) {
+                self::assertStringContainsString($off, $command);
+            }
         }
     }
 
     public function testABadIdOrPathIsRefused(): void {
         $tool = new CheckpointTool($this->sandbox, new Checkpoints($this->sandbox));
 
-        self::assertTrue($tool->execute(['action' => 'restore', 'id' => 'abc; rm -rf /'], self::context())->isError);
-        self::assertTrue($tool->execute(['action' => 'restore', 'id' => 'abc1234', 'path' => '../etc/passwd'], self::context())->isError);
+        foreach ([['id' => '1; rm -rf /'], ['id' => 'abc1234'], ['id' => '0'], ['id' => '1', 'path' => '../etc/passwd'], ['id' => '1', 'path' => '.git/config'], ['id' => '1', 'repo' => '../other']] as $args) {
+            self::assertTrue($tool->execute(['action' => 'restore'] + $args, self::context())->isError, json_encode($args, JSON_THROW_ON_ERROR));
+        }
         self::assertTrue($tool->execute(['action' => 'diff', 'id' => '--output=x'], self::context())->isError);
         self::assertSame([], $this->commands());
     }

@@ -250,7 +250,7 @@ final class SkillLibraryMachineTest extends AsyncTestCase {
     public function testASkillOfAMachineIsNotChangedHere(): void {
         $this->machineHas($this->mine, 'work', [['lint', 'Линтер']]);
         $library = $this->library();
-        self::assertStringContainsString('на машине', (string) $library->remove($this->user, null, 'lint', static function (): void {}, new NullCancellation()));
+        self::assertStringContainsString('на машине', (string) $library->remove($this->user, null, 'lint', new NullCancellation()));
         self::assertStringContainsString('на машине', (string) $library->rollback($this->user, null, 'lint', 1, new NullCancellation()));
         self::assertSame([], $library->history($this->user, null, 'lint'));
         self::assertTrue($library->pin($this->user, null, 'lint', true), 'its holder pins it');

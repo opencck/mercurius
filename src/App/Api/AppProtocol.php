@@ -556,6 +556,7 @@ final class AppProtocol {
                 'projects.files' => $this->projectFiles($m, $deviceId, $p),
                 // spec: brief/client-app.md#протокол-обозревателя
                 'explorer.sources', 'explorer.list', 'explorer.read', 'explorer.find' => $this->explorerCall($m, $deviceId, $method, $p),
+                'git.repos', 'git.status', 'git.diff', 'git.file', 'git.create', 'git.drop' => $this->gitCall($m, $deviceId, $method, $p),
                 'chat.info' => $this->chatInfo($m, $deviceId, $p),
                 'chat.settings' => $this->chatSettings($m, $deviceId, $p),
                 'chat.suggest' => $this->chatSuggest($m, $deviceId, $p),
@@ -694,6 +695,7 @@ final class AppProtocol {
                 $this->projectPages?->deletes() === true ? 'projects.edit' : null,
                 // spec: brief/client-app.md#протокол-обозревателя — the files of a context
                 $this->explorer !== null ? 'explorer' : null,
+                $this->explorer !== null && $this->git !== null ? 'explorer.git' : null,
                 $this->info !== null ? 'info' : null,
                 // spec: brief/client-app.md#файл-настроек — `chat.settings`: the view of a chat by the settings files
                 $this->levelSettings !== null ? 'settings' : null,
@@ -934,6 +936,42 @@ final class AppProtocol {
         $file = $about['file'];
         unset($about['file']);
         return $about + ['url' => $file === null ? null : self::FILES_PATH . $tickets->issue($deviceId, $m->id, $source, AppFileTickets::SOURCE, $file)];
+    }
+
+    private ?SourceGit $git = null;
+
+    /** spec: brief/client-app.md#чтение-git-в-песочнице */
+    public function useGit(SourceGit $git): void {
+        $this->git = $git;
+    }
+
+    /**
+     * spec: brief/client-app.md#протокол-обозревателя
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function gitCall(Member $m, int $deviceId, string $method, array $p): array {
+        $git = $this->git ?? throw new MethodNotFound();
+        $this->bound($deviceId, 'explorer', self::EXPLORER_PER_MINUTE);
+        $source = self::string($p, 'source', 80);
+        $time = new \Amp\TimeoutCancellation(self::FOLDER_SECONDS);
+        if ($method === 'git.repos') {
+            return $git->repos($m, $source, $time);
+        }
+        if ($method === 'git.create' || $method === 'git.drop') {
+            $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
+            return $method === 'git.create' ? $git->create($m, $source, $time) : $git->drop($m, $source, self::bool($p, 'agreed', false), $time);
+        }
+        $repo = self::string($p, 'repo', AppProjects::PATH_MAX, true);
+        if ($method === 'git.status') {
+            return $git->status($m, $source, $repo, $time);
+        }
+        $path = self::string($p, 'path', AppProjects::PATH_MAX);
+        $consent = self::bool($p, 'consent', false);
+        return $method === 'git.diff'
+            ? $git->diff($m, $source, $repo, $path, self::string($p, 'base', 20), $consent, $time)
+            : $git->file($m, $source, $repo, $path, self::string($p, 'revision', 64), $consent, $time);
     }
 
     /**

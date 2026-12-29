@@ -32,7 +32,6 @@ final class SkillCommands {
         private readonly SkillLibrary $library,
         private readonly Closure $projectOf,
         private readonly ?SkillImporter $importer = null,
-        private readonly ?\OpenCCK\App\Agent\Sandbox\Checkpoints $checkpoints = null,
         private readonly ?Closure $projectById = null,
     ) {}
 
@@ -132,11 +131,8 @@ final class SkillCommands {
             return $why ?? sprintf(t('service.skill_commands.rolled_back'), $name, $id);
         }
         if ($action === 'remove') {
-            $checkpoints = $this->checkpoints;
-            $why = $this->library->remove($sender, $project, $name, static function (int $holder, \OpenCCK\Domain\Agent\SandboxLimits $limits) use ($checkpoints, $name): void {
-                $checkpoints?->take($holder, $limits, 'before removing skill ' . $name, new TimeoutCancellation(60));
-            }, new TimeoutCancellation(60));
-            return $why ?? sprintf(t('service.skill_commands.removed_now'), $name);
+            $why = $this->library->remove($sender, $project, $name, new TimeoutCancellation(60));
+            return $why ?? sprintf(t('service.skill_commands.removed_now'), $name, $name);
         }
         if ($action === 'pin' || $action === 'unpin') {
             if (!$this->library->counts()) {

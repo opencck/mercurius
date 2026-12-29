@@ -485,14 +485,12 @@ final class SkillLibrary {
     }
 
     /**
-     * Removes a skill's folder after $before took a snapshot of the owner's working folder; null when removed, else why
-     * not. A built-in skill is in the code and can only be turned off.
+     * Removes a skill: its folder goes to `.mercurius/removed/<name>`, in place of one removed there before; null when
+     * removed, else why not. A built-in skill is in the code and can only be turned off.
      *
-     * spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — /skill <name> remove, through a snapshot
-     *
-     * @param Closure(int, SandboxLimits): void $before
+     * spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — /skill <name> remove
      */
-    public function remove(Member $sender, ?Project $project, string $name, Closure $before, Cancellation $cancellation): ?string {
+    public function remove(Member $sender, ?Project $project, string $name, Cancellation $cancellation): ?string {
         $skill = $this->catalog($sender, $project, $cancellation)[$name] ?? null;
         if ($skill === null) {
             return sprintf(t('service.skill_commands.skilla_net_skills_spisok'), $name);
@@ -507,8 +505,7 @@ final class SkillLibrary {
         if ($skill['dir'] === null || $skill['owner'] === null || $limits === null || $this->sandbox === null) {
             return sprintf(t('skill.library.builtin_off_only'), $name);
         }
-        $before($skill['owner'], $limits);
-        $outcome = $this->sandbox->exec($skill['owner'], $limits, 'skill-remove-' . $skill['owner'], "rm -rf -- '" . str_replace("'", '', $skill['dir']) . "'", '.', 30, $cancellation);
+        $outcome = $this->sandbox->exec($skill['owner'], $limits, 'skill-remove-' . $skill['owner'], sprintf("mkdir -p .mercurius/removed && rm -rf -- '.mercurius/removed/%1\$s' && mv -- '%2\$s' '.mercurius/removed/%1\$s'", basename(str_replace("'", '', $skill['dir'])), str_replace("'", '', $skill['dir'])), '.', 30, $cancellation);
         if ($outcome->exitCode !== 0) {
             return trim($outcome->stderr);
         }

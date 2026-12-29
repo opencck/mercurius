@@ -594,13 +594,13 @@ final class SkillLibraryTest extends AsyncTestCase {
         self::assertStringContainsString('notes', substr($report, (int) strpos($report, \Mercurius\I18n\t('tool.trace_review.unused_skills'))));
     }
 
-    public function testASkillIsTurnedOffAndRemovedAfterASnapshot(): void {
-        // spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — /skill <name> off hides it from the index, remove takes a snapshot first
+    public function testASkillIsTurnedOffAndRemovedIntoTheFolderOfRemovedOnes(): void {
+        // spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — /skill <name> off hides it from the index, remove keeps the folder aside
         $this->sandbox->files[1]['.mercurius/skills/notes/SKILL.md'] = self::skill('notes', 'Заметки владельца');
         $usage = new InMemorySkillUsageRepository();
         $library = $this->library();
         $library->useUsage($usage);
-        $commands = new SkillCommands($library, fn(string $c, string $chat, string $t): ?Project => null, null, new \OpenCCK\App\Agent\Sandbox\Checkpoints($this->sandbox));
+        $commands = new SkillCommands($library, fn(string $c, string $chat, string $t): ?Project => null, null);
         $message = new IncomingMessage('telegram', '42', '42', null, 'Owner', '/skill', '1', null, true, new DateTimeImmutable(), 'u1');
 
         self::assertStringContainsString('выключен', $commands->skill($this->agentOwner, $message, 'notes off'));
@@ -612,11 +612,7 @@ final class SkillLibraryTest extends AsyncTestCase {
         self::assertStringContainsString('off', $commands->skill($this->agentOwner, $message, 'deploy remove'), 'a built-in one is only turned off');
         $commands->skill($this->agentOwner, $message, 'notes remove');
         $calls = implode("\n", $this->sandbox->calls);
-        $snapshot = strpos($calls, 'commit');
-        $removal = strpos($calls, "rm -rf -- '.mercurius/skills/notes'");
-        self::assertNotFalse($snapshot);
-        self::assertNotFalse($removal);
-        self::assertLessThan($removal, $snapshot, 'the snapshot first');
+        self::assertStringContainsString("mv -- '.mercurius/skills/notes' '.mercurius/removed/notes'", $calls);
     }
     public function testEveryEditOfASkillIsJournalledAndOneIsRolledBack(): void {
         // spec: brief/skills-mcp.md#учёт-использования-журнал-правок-и-обновление-скиллов — a journal of skill edits; one edit is rolled back, and the rollback is an edit too
@@ -717,7 +713,7 @@ description: Отчёт
         }
         self::assertTrue($library->turn($this->agentOwner, null, 'skill-creator', false), 'off everywhere');
         self::assertStringContainsString('- skill-creator', $library->index($this->user, $project), 'the choice of the project is nearer');
-        self::assertStringContainsString('не ваш', (string) $library->remove($this->user, $project, 'sources', static function (): void {}, new NullCancellation()));
+        self::assertStringContainsString('не ваш', (string) $library->remove($this->user, $project, 'sources', new NullCancellation()));
         self::assertTrue($library->turn($this->user, $project, 'digest', false), 'a skill of the project is changed with write');
 
         $this->sandbox->outcome = new \OpenCCK\App\Agent\Sandbox\CommandOutcome(0, 'packed', '', false, false, 1);

@@ -41,12 +41,17 @@ final class AppProtocolExplorerTest extends AsyncTestCase {
         $this->me = new Member(7, MemberType::Human, Role::user(), 'Vera');
     }
 
-    private function protocol(bool $explorer = true): AppProtocol {
+    private function protocol(bool $explorer = true, bool $git = false): AppProtocol {
         $chats = new AppChats(new InMemoryAppChatRepository(), new InMemoryProjectRepository(), new InMemoryGroupRepository(), new InMemoryMemberRepository(), new NullLogger());
         $protocol = new AppProtocol($chats, new AppHistory(new InMemoryAppMessageRepository(), 'Mercurius'), new WebsocketMessenger(), static fn(IncomingMessage $m): bool => true, new NullLogger(), files: new AppFiles(), tickets: $this->tickets);
         if ($explorer) {
             $own = static fn(Member $m, string $context): bool => $context === 'member:' . $m->id;
             $protocol->useExplorer(new FileExplorer($this->sandbox, $own, $own, static fn(string $context): array => [7, new SandboxLimits(100, 10, 5, 1000, 1)], new NullLogger()));
+        }
+        if ($git) {
+            $own = static fn(Member $m, string $context): bool => $context === 'member:' . $m->id;
+            $explorer = new FileExplorer($this->sandbox, $own, $own, static fn(string $context): array => [7, new SandboxLimits(100, 10, 5, 1000, 1)], new NullLogger());
+            $protocol->useGit(new \OpenCCK\App\Api\SourceGit($explorer, new \OpenCCK\App\Agent\Sandbox\FolderGit($this->sandbox), $own, new NullLogger()));
         }
         return $protocol;
     }
@@ -77,6 +82,27 @@ final class AppProtocolExplorerTest extends AsyncTestCase {
         self::assertNotContains('explorer', (array) $this->ask($this->protocol(false), 'app.hello', [])['features']);
         $this->expectException(MethodNotFound::class);
         $this->protocol(false)->call($this->me, 1, 'explorer.sources', ['context' => 'member:7']);
+    }
+
+    /** spec: brief/client-app.md#чтение-git-в-песочнице */
+    public function testGitOfASourceIsAsked(): void {
+        self::assertNotContains('explorer.git', (array) $this->ask($this->protocol(), 'app.hello', [])['features']);
+        $protocol = $this->protocol(git: true);
+        self::assertContains('explorer.git', (array) $this->ask($protocol, 'app.hello', [])['features']);
+        $this->sandbox->seen = [
+            ['exitCode' => 0, 'out' => "rrepository\tabc\tmain\t\0", 'cut' => false, 'timedOut' => false],
+            ['exitCode' => 0, 'out' => "\0? a\0end0\0", 'cut' => false, 'timedOut' => false],
+            ['exitCode' => 0, 'out' => '', 'cut' => false, 'timedOut' => false],
+            ['exitCode' => 0, 'out' => "2\na\n", 'cut' => false, 'timedOut' => false],
+        ];
+
+        self::assertSame([['path' => '', 'kind' => 'repository', 'branch' => 'main', 'head' => 'abc']], $this->ask($protocol, 'git.repos', ['source' => self::SOURCE])['items']);
+        self::assertSame([['path' => 'a', 'index' => null, 'work' => 'untracked']], $this->ask($protocol, 'git.status', ['source' => self::SOURCE, 'repo' => ''])['items']);
+        self::assertSame('same', $this->ask($protocol, 'git.diff', ['source' => self::SOURCE, 'repo' => '', 'path' => 'a', 'base' => 'index'])['state']);
+        self::assertSame("a\n", $this->ask($protocol, 'git.file', ['source' => self::SOURCE, 'repo' => '', 'path' => 'a', 'revision' => 'HEAD'])['text']);
+        self::assertSame(-32602, $this->refusal($protocol, 'git.diff', ['source' => self::SOURCE, 'repo' => '', 'path' => 'a', 'base' => 'main']));
+        self::assertSame(-32004, $this->refusal($protocol, 'git.repos', ['source' => 'sandbox:member:8']));
+        self::assertSame('not_here', $this->ask($protocol, 'git.create', ['source' => self::SOURCE])['state'], 'only in the folder of a project');
     }
 
     public function testAFileIsReadByATicketOfItsSource(): void {

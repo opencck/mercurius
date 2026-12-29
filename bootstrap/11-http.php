@@ -934,6 +934,17 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\LooksInSandbox) {
         },
         $logger,
     ));
+    $appProtocol->useGit(new \OpenCCK\App\Api\SourceGit(
+        $fileExplorer,
+        new \OpenCCK\App\Agent\Sandbox\FolderGit($sandbox),
+        static function (\OpenCCK\Domain\Entity\Member $m, string $context) use ($projectRepository): bool {
+            $project = preg_match('/^project:(\d+)$/D', $context, $x) === 1 ? $projectRepository->find((int) $x[1]) : null;
+            return $project !== null
+                ? $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true
+                : $context === \OpenCCK\Domain\Agent\WorkContext::member($m->id);
+        },
+        $logger,
+    ));
     // a call that may have changed files ended, or a run stopped: the trees of the folder and of those around it read again
     $filesChanged = static function (int $holder) use ($appProtocol): void {
         foreach (\OpenCCK\App\Api\FileExplorer::contextsOf($holder) as $context) {

@@ -128,7 +128,7 @@ final class GitToolTest extends AsyncTestCase {
         //       it start a program: settings that would are off, and a config with filters or diff programs stops it
         self::assertFalse($result->isError, $result->content);
         $command = $this->sandbox->calls[0] ?? '';
-        self::assertStringContainsString("git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.external= -c core.pager=cat 'status' '--short'", $command);
+        self::assertStringContainsString("git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.external= -c core.pager=cat -c log.showSignature=false 'status' '--short'", $command);
         self::assertStringContainsString('git config --get-regexp', $command);
         self::assertStringContainsString('filter', $command);
         self::assertStringContainsString('textconv', $command);

@@ -480,7 +480,7 @@ $loop = new AgentLoop(
     $conversations,
     $llmCalls,
     $tools,
-    // spec: brief/scheduler.md#снимки-рабочего-каталога — a snapshot of the working folder before the first change of each run
+    // spec: brief/scheduler.md#снимки-в-настоящем-репозитории — a snapshot of the working folder before the first change of each run
     $toolExecutor = new ToolExecutor(logger: $logger, sandbox: $sandbox, checkpoints: $checkpoints),
     $llmSettings->maxTokens,
     $llmSettings->reasoningEffort === 'none' ? null : $llmSettings->reasoningEffort,

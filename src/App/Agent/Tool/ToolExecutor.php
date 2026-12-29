@@ -70,7 +70,7 @@ final class ToolExecutor {
         $name = $call->call->name;
         $timeout = new TimeoutCancellation($timeoutSeconds);
         $changes = ($tool instanceof SandboxTool || $tool instanceof ChangesSandbox) && $tool->danger($call->args) !== DangerClass::Read;
-        // spec: brief/scheduler.md#снимки-рабочего-каталога — a snapshot before the first change a run makes in the working folder
+        // spec: brief/scheduler.md#снимки-в-настоящем-репозитории — a snapshot before the first change a run makes in the working folder
         $limits = $context->policy?->sandbox;
         if ($this->checkpoints !== null && $limits !== null && $changes && !$tool instanceof CheckpointTool
             // the owners' area holds every member's folder: it has no snapshot, a restore would undo the members' work

@@ -46,7 +46,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
     /** options that make a read start a program or write a file: such a read waits for a card */
     private const PROGRAM_OPTIONS = '~^(-O|--open-files-in-pager|--output|--ext-diff$|--textconv$|--extcmd|-x$)~';
     /** settings off for a read: the repository's own config could start a program with them */
-    private const READ_HARDENED = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'diff.external=', 'core.pager=cat'];
+    private const READ_HARDENED = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'diff.external=', 'core.pager=cat', 'log.showSignature=false'];
     /** settings of the repository that start a program in a read and cannot be turned off from the command line */
     private const READ_PROGRAMS = '^(filter\..*\.(clean|smudge|process)|diff\..*\.(textconv|command))$';
     /** options that make git start a program the command names */
@@ -217,7 +217,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
             // spec: brief/scheduler.md#git-с-доступом-из-хранилища — a read runs without a card: the settings of the
             //       repository and of the member that start programs are off, and filters or diff programs in
             //       the repository config stop it (they cannot be turned off from the command line)
-            $env += ['GIT_CONFIG_NOSYSTEM' => '1', 'GIT_CONFIG_GLOBAL' => '/dev/null'];
+            $env += ['GIT_CONFIG_NOSYSTEM' => '1', 'GIT_CONFIG_GLOBAL' => '/dev/null', 'GIT_NO_LAZY_FETCH' => '1', 'GIT_ALLOW_PROTOCOL' => 'none', 'GIT_TERMINAL_PROMPT' => '0'];
             $hardened = self::READ_HARDENED;
             $check = "if git config --get-regexp '" . self::READ_PROGRAMS . "' >/dev/null 2>&1; then echo '"
                 . str_replace("'", "'\\''", t('tool.git.read_programs')) . "' >&2; exit 3; fi; ";
