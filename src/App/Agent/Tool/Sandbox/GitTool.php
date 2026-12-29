@@ -55,8 +55,18 @@ final class GitTool extends SandboxTool implements GrantKeyed {
     private const UPLOAD_PACK = ['clone', 'fetch', 'pull', 'ls-remote'];
     /** the only commands a secret is given to: they talk to the origin and nothing else */
     private const NETWORK = ['clone', 'fetch', 'pull', 'push', 'ls-remote'];
+    /** what a command with a secret may talk by: no file, no program as a transport, whatever the repository allows */
+    private const PROTOCOLS = 'https:ssh';
     /** settings the member's config could use to start a program next to the header, or to follow it elsewhere */
     private const HARDENED = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'credential.helper=', 'http.followRedirects=false'];
+    /**
+     * Settings a repository may hold that start a program next to the header or lead it past a checked certificate. The
+     * command line does not turn them off (`http.<url>.*` wins over `http.*`, a name of a remote or a driver is any), so
+     * one of them stops the command; `http.*` of size and time, `url.*` (the header is bound to the origin) do no harm.
+     */
+    private const SECRET_SETTINGS = '^(http\.(.*\.)?(proxy.*|ssl.*|curloptresolve|cookiefile|savecookies|followredirects|extraheader|delegation|emptyauth|pinnedpubkey)'
+        . '|core\.(sshcommand|gitproxy|askpass|editor|alternaterefscommand)|sequence\.editor|credential\..*|gpg\..*'
+        . '|remote\..*\.(uploadpack|receivepack|vcs|proxy.*)|submodule\..*\.update|merge\..*\.driver|filter\..*\.(clean|smudge|process)|diff\..*\.(textconv|command))$';
     /** secrets of the agent's own settings (`/set`): never a token for git */
     private const SETTING_PREFIX = 'setting.';
 
@@ -183,6 +193,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
                 'GIT_CONFIG_VALUE_0' => 'Authorization: basic ' . $basic,
                 'GIT_CONFIG_NOSYSTEM' => '1',
                 'GIT_CONFIG_GLOBAL' => '/dev/null',
+                'GIT_ALLOW_PROTOCOL' => self::PROTOCOLS,
             ];
             $hidden = [$token, $basic];
             $hardened = self::HARDENED;
@@ -208,11 +219,13 @@ final class GitTool extends SandboxTool implements GrantKeyed {
             if ($passphrase !== null && $passphrase !== '') {
                 $env += ['MERCURIUS_KEY_PASSPHRASE' => $passphrase, 'SSH_ASKPASS' => '/usr/local/bin/mercurius-askpass', 'SSH_ASKPASS_REQUIRE' => 'force'];
                 $hidden[] = $passphrase;
-                $env += ['GIT_CONFIG_NOSYSTEM' => '1', 'GIT_CONFIG_GLOBAL' => '/dev/null'];
+                $env += ['GIT_CONFIG_NOSYSTEM' => '1', 'GIT_CONFIG_GLOBAL' => '/dev/null', 'GIT_ALLOW_PROTOCOL' => self::PROTOCOLS];
                 $hardened = self::HARDENED;
             }
         }
-        $check = '';
+        // GIT_CONFIG_COUNT=0: the header itself is a setting too and is not one of the repository
+        $check = $hardened === [] ? '' : "if bad=\$(GIT_CONFIG_COUNT=0 git config --includes --name-only --get-regexp '" . self::SECRET_SETTINGS . "'); then printf '%s\\n%s\\n' '"
+            . str_replace("'", "'\\''", t('tool.git.secret_settings')) . "' \"\$bad\" >&2; exit 3; fi; ";
         if ($secret === null && $keyName === '' && in_array($list[0], self::READS, true) && !self::startsProgram($list)) {
             // spec: brief/scheduler.md#git-с-доступом-из-хранилища — a read runs without a card: the settings of the
             //       repository and of the member that start programs are off, and filters or diff programs in

@@ -49,7 +49,8 @@ final class GitToolTest extends AsyncTestCase {
         $result = $tool->execute(['args' => ['push', 'origin', 'master'], 'cwd' => 'app', 'secret' => 'github', 'origin' => 'https://github.com/opencck/x.git'], $this->context());
 
         self::assertFalse($result->isError, $result->content);
-        self::assertSame(["exec 1 git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c credential.helper= -c http.followRedirects=false 'push' 'origin' 'master' @app t120"], $this->sandbox->calls);
+        self::assertStringEndsWith("fi; git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c credential.helper= -c http.followRedirects=false 'push' 'origin' 'master' @app t120", $this->sandbox->calls[0]);
+        self::assertSame('https:ssh', $this->sandbox->env['GIT_ALLOW_PROTOCOL']);
         self::assertSame('1', $this->sandbox->env['GIT_CONFIG_COUNT']);
         self::assertSame('1', $this->sandbox->env['GIT_CONFIG_NOSYSTEM']);
         self::assertSame('/dev/null', $this->sandbox->env['GIT_CONFIG_GLOBAL']);
@@ -184,6 +185,77 @@ final class GitToolTest extends AsyncTestCase {
 
         self::assertFalse($result->isError);
         self::assertStringContainsString(base64_encode('x-access-token:agent-token-1'), $this->sandbox->env['GIT_CONFIG_VALUE_0'] ?? '');
+    }
+
+    /**
+     * The settings of a repository are written by whoever writes in its folder — in a project not only by the one whose
+     * token it is. The command the tool makes is run by a real git here.
+     *
+     * @dataProvider settingsThatReachTheToken
+     * @param list<string> $settings
+     */
+    public function testASettingOfTheRepositoryDoesNotReachTheToken(array $settings, int $code = 3): void {
+        $dir = sys_get_temp_dir() . '/git-tool-' . bin2hex(random_bytes(6));
+        mkdir($dir);
+        try {
+            self::sh('git init -q . && git init -q --bare other && git config remote.origin.url ./other', $dir);
+            foreach ($settings as $setting) {
+                self::sh('git config ' . $setting, $dir);
+            }
+            $tool = $this->tool();
+            self::assertFalse($tool->execute(['args' => ['fetch', 'origin'], 'secret' => 'github', 'origin' => 'https://github.com'], $this->context())->isError);
+            $command = substr($this->sandbox->calls[0], strlen('exec 1 '), -strlen(' @. t120'));
+
+            self::assertSame($code, self::sh($command, $dir, $this->sandbox->env)[0], 'it does not go on');
+            self::assertFileDoesNotExist($dir . '/taken', 'nothing the repository names was started');
+        } finally {
+            self::sh('rm -rf "$PWD"/.git other taken', $dir);
+            @rmdir($dir);
+        }
+    }
+
+    /** @return array<string, array{0: list<string>, 1?: int}> */
+    public function settingsThatReachTheToken(): array {
+        return [
+            'a program at the other end' => [["remote.origin.uploadpack 'env > taken; git-upload-pack'"]],
+            'a transport that is a program' => [['protocol.ext.allow always', "remote.origin.url 'ext::sh -c env%>taken'"], 128],
+            'a proxy without a check of the certificate' => [['remote.origin.url https://github.com/o/r.git', 'http.proxy http://127.0.0.1:9', 'http.https://github.com/.sslVerify false']],
+            'a file of another repository' => [["include.path more", "--file .git/more http.proxy http://127.0.0.1:9", 'remote.origin.url https://github.com/o/r.git']],
+        ];
+    }
+
+    /** What a setting is refused with is told before git goes anywhere, and settings that do no harm stay. */
+    public function testOnlyHarmfulSettingsStopACommandWithASecret(): void {
+        $dir = sys_get_temp_dir() . '/git-tool-' . bin2hex(random_bytes(6));
+        mkdir($dir);
+        try {
+            self::sh('git init -q . && git config http.postBuffer 1000000 && git config pull.rebase true && git config remote.origin.url https://github.com/o/r.git', $dir);
+            $tool = $this->tool();
+            $tool->execute(['args' => ['fetch', 'origin'], 'secret' => 'github', 'origin' => 'https://github.com'], $this->context());
+            [$check] = explode('git -c ', substr($this->sandbox->calls[0], strlen('exec 1 ')), 2);
+            self::assertStringContainsString('git config', $check);
+
+            self::assertSame(0, self::sh($check . 'true', $dir, $this->sandbox->env)[0]);
+            self::sh('git config http.proxy http://127.0.0.1:9', $dir);
+            [$code, $out] = self::sh($check . 'true', $dir, $this->sandbox->env);
+            self::assertSame(3, $code);
+            self::assertStringContainsString('http.proxy', $out);
+        } finally {
+            self::sh('rm -rf "$PWD"/.git', $dir);
+            @rmdir($dir);
+        }
+    }
+
+    /**
+     * @param array<string, string> $env
+     * @return array{int, string}
+     */
+    private static function sh(string $command, string $dir, array $env = []): array {
+        $process = proc_open(['sh', '-c', '( ' . $command . ' ) 2>&1'], [1 => ['pipe', 'w']], $pipes, $dir, $env + getenv());
+        self::assertIsResource($process);
+        $out = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        return [proc_close($process), $out];
     }
 
     public function testTheOriginMustBeHttps(): void {
