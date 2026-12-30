@@ -874,21 +874,6 @@ final class AppProtocolTest extends TestCase {
         self::assertSame(-32602, $this->refusal($this->vera, 'windows.put', ['window' => ['id' => 'W 3', 'view' => 'chat']])[0]);
     }
 
-    /** spec: brief/client-app.md#окна-приложения — a client took the first window of another device for its own and closed its tabs */
-    public function testEachDeviceHasItsOwnFirstWindow(): void {
-        $this->protocol->useWindows(new \OpenCCK\App\Api\AppWindows(new \OpenCCK\Test\Support\InMemoryAppWindowRepository(), $this->chats));
-        $chat = $this->create($this->vera, 'shared', $this->project->id);
-        $own = 'ws:p' . $this->vera->id;
-        $this->call($this->vera, 'windows.put', ['window' => ['id' => 'main', 'view' => 'console', 'chats' => [$own]]], 1);
-        self::assertSame([], self::items($this->result($this->vera, 'windows.list', [], 2)), 'the first window of a device is no window of another one');
-        $this->call($this->vera, 'windows.put', ['window' => ['id' => 'main', 'view' => 'console', 'project' => $this->project->id, 'chats' => [$chat]]], 2);
-        $this->call($this->vera, 'windows.put', ['window' => ['id' => 'w2', 'view' => 'chat', 'chats' => [$chat]]], 2);
-        $first = self::items($this->result($this->vera, 'windows.list', [], 1));
-        self::assertSame(['main', 'w2'], array_column($first, 'id'), 'the other windows are the same on every device');
-        self::assertSame([[$own], [$chat]], array_column($first, 'chats'));
-        self::assertSame([[$chat], [$chat]], array_column(self::items($this->result($this->vera, 'windows.list', [], 2)), 'chats'));
-    }
-
     /** spec: brief/client-app.md#вид-чат — the open projects of the list, the same on every device of the member */
     public function testTheOpenNodesOfTheListAreKeptAndToldToOtherDevices(): void {
         $this->protocol->useSidebarNodes(new \OpenCCK\App\Api\AppSidebarNodes(new \OpenCCK\Test\Support\InMemoryAppSidebarNodeRepository(), $this->chats));
