@@ -51,13 +51,14 @@ final class McpPreinstall {
     ) {}
 
     /**
-     * The print of the environments of the sandbox image; null — the sandbox did not answer.
+     * The print of the environments of the sandbox image; null — the sandbox did not answer. Node is asked by its path
+     * in the image: `node` of the PATH follows the version a file of the folder names.
      *
      * spec: brief/skills-mcp.md#установка-и-обновление
      */
     public function environment(): ?string {
         try {
-            $outcome = $this->sandbox->exec(0, McpSources::limits(), 'mcp-install', "node -v 2>/dev/null; python3 -V 2>&1; php -r 'echo PHP_VERSION, PHP_EOL;'; go version 2>/dev/null", '.', 30, new NullCancellation());
+            $outcome = $this->sandbox->exec(0, McpSources::limits(), 'mcp-install', "/opt/node/default/bin/node -v 2>/dev/null; python3 -V 2>&1; php -r 'echo PHP_VERSION, PHP_EOL;'; go version 2>/dev/null", '.', 30, new NullCancellation());
         } catch (SandboxFailure) {
             return null;
         }

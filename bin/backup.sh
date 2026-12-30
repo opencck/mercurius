@@ -43,7 +43,8 @@ docker compose run --rm --no-deps -T --user 0 --entrypoint tar -v "$PWD/storage/
 # как в архиве агента (spec: brief/operations.md#экспорт-и-импорт-агента).
 docker compose run --rm --no-deps -T --user 0 --entrypoint tar -v "$PWD/storage/workspace:/w:ro" app -czf - \
     --exclude=node_modules --exclude=__pycache__ --exclude=.venv --exclude=venv --exclude=site-packages --exclude=.cache \
-    --exclude=.npm --exclude='./p8?????/releases/*/vendor' --warning=no-file-changed -C /w . \
+    --exclude=.npm --exclude='./p8?????/releases/*/vendor' --no-wildcards-match-slash --exclude=./.node --exclude='./p*/.node' \
+    --exclude='./p*/projects/*/.node' --warning=no-file-changed -C /w . \
     > "$DIR/workspace.tar.gz" || [ $? -eq 1 ]
 cp .env "$DIR/env"
 git rev-parse HEAD > "$DIR/commit" 2>/dev/null || true

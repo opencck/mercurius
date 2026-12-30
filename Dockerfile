@@ -88,13 +88,30 @@ CMD ["composer", "test-integration"]
 FROM php:8.2-cli-bookworm@sha256:2867ae7fa1f7f248b94897c81d9154255526aec97b8493de708178700ebc147a AS sandbox
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        git curl ca-certificates unzip util-linux procps acl openssh-client nftables python3 python3-pip python3-venv nodejs npm \
+        git curl ca-certificates unzip util-linux procps acl openssh-client nftables python3 python3-pip python3-venv xz-utils \
     && docker-php-ext-install pcntl sockets \
     && rm -rf /var/lib/apt/lists/* \
     && echo 'zend.assertions=-1' > /usr/local/etc/php/conf.d/mercurius.ini
 COPY --from=golang:1.23-bookworm /usr/local/go /usr/local/go
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ENV PATH=/usr/local/go/bin:$PATH
+# spec: brief/agent-loop.md#версии-nodejs — the Node of the image; `node`, `npm`, `npx` and `corepack` of the PATH are a
+#       wrapper that picks the version of the folder, `node-install` brings another one into the home of who asks
+# ref: references/hermes-agent/Dockerfile@e96221fa:L216-L220 — one pinned version linked into /usr/local/bin; several
+#      versions side by side are ours, the reference has none
+COPY --from=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 /usr/local/bin/node /opt/node/default/bin/node
+COPY --from=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 /usr/local/lib/node_modules /opt/node/default/lib/node_modules
+COPY .docker/sandbox/node-shim.sh /opt/node/shim/node
+COPY .docker/sandbox/node-install.sh /opt/node/shim/node-install
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /opt/node/default/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /opt/node/default/bin/npx \
+    && ln -s ../lib/node_modules/corepack/dist/corepack.js /opt/node/default/bin/corepack \
+    && /opt/node/default/bin/node -v > /opt/node/default/VERSION \
+    && chmod 0755 /opt/node/shim/node /opt/node/shim/node-install \
+    && ln -s node /opt/node/shim/node-which \
+    && for tool in node npm npx corepack; do ln -s /opt/node/shim/node "/usr/local/bin/$tool"; done \
+    && ln -s /opt/node/shim/node-install /usr/local/bin/node-install \
+    && node -v && npm -v && npx -v && corepack -v && node-install
 WORKDIR /app
 COPY --from=base /app/vendor ./vendor
 COPY composer.json ./

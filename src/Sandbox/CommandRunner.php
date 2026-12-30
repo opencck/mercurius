@@ -113,15 +113,17 @@ final class CommandRunner implements Runner {
 
     /**
      * The wrapper of a daemon: as a long-lived process, without a ceiling of CPU time (a daemon lives for days) and with
-     * its own ceiling of memory.
+     * its own ceiling of memory. The ceiling counts addresses and is a soft one: Node reserves far more addresses than
+     * it uses and falls under it, so the wrapper of `node` lifts it and Node has the memory of the sandbox.
      *
+     * spec: brief/agent-loop.md#версии-nodejs
      * spec: brief/agent-loop.md#службы-песочницы
      * @return list<string>
      */
     public function daemonArgv(int $memberId, SandboxLimits $limits, string $cwd, int $memoryBytes): array {
         return array_map(static fn(string $part): string => match (true) {
             str_starts_with($part, '--cpu=') => '--cpu=unlimited',
-            str_starts_with($part, '--as=') => '--as=' . ($memoryBytes > 0 ? $memoryBytes : 'unlimited'),
+            str_starts_with($part, '--as=') => '--as=' . ($memoryBytes > 0 ? $memoryBytes . ':unlimited' : 'unlimited'),
             default => $part,
         }, $this->streamArgv($memberId, $limits, $cwd));
     }

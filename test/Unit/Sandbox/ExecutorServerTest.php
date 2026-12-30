@@ -117,6 +117,11 @@ final class ExecutorServerTest extends AsyncTestCase {
         file_put_contents($from . '/p7/app/node_modules/x/index.js', 'deps');
         mkdir($from . '/p7/.cache/pip', 0777, true);
         file_put_contents($from . '/p7/.cache/pip/w', 'cache');
+        // spec: brief/agent-loop.md#версии-nodejs — the versions of a holder stay out, a folder of that name in a project goes
+        foreach (['/.node', '/p7/.node', '/p7/projects/3/.node', '/p7/projects/3/src/.node', '/p7/app/.node'] as $folder) {
+            mkdir($from . $folder, 0777, true);
+            file_put_contents($from . $folder . '/x', 'x');
+        }
         $files = $this->createMock(FileStore::class);
         $runner = $this->createMock(Runner::class);
 
@@ -131,6 +136,11 @@ final class ExecutorServerTest extends AsyncTestCase {
         self::assertSame('заметка', file_get_contents($to . '/p7/notes/a.txt'));
         self::assertDirectoryDoesNotExist($to . '/p7/app/node_modules', 'dependencies are installed again, not carried');
         self::assertDirectoryDoesNotExist($to . '/p7/.cache', 'caches are not carried');
+        self::assertSame([false, false, false], array_map(is_dir(...), [$to . '/.node', $to . '/p7/.node', $to . '/p7/projects/3/.node']));
+        if (PHP_OS_FAMILY === 'Windows') {
+            return; // bsdtar of Windows takes `./.node` for any `.node`
+        }
+        self::assertSame([true, true], array_map(is_file(...), [$to . '/p7/projects/3/src/.node/x', $to . '/p7/app/.node/x']));
     }
 
     public function testMissingTokenIs401(): void {

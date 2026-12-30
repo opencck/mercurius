@@ -33,6 +33,14 @@ final class ExecutorServer implements RequestHandler {
     public const ARCHIVE_SKIPPED_MCP = ['./p8?????/releases/*/vendor'];
     private const ARCHIVE_SKIPPED = ['node_modules', '__pycache__', '.venv', 'venv', 'site-packages', '.cache', '.npm', '.tox', '.nox', '.pytest_cache', '.mypy_cache', '.ruff_cache'];
 
+    /**
+     * the versions of Node a holder installed, by place and not by name: a folder of that name deeper in a project is
+     * the project's own; the file with the version stays, `node-install` brings the version back
+     *
+     * spec: brief/agent-loop.md#версии-nodejs
+     */
+    private const ARCHIVE_SKIPPED_HERE = ['/.node', '/p*/.node', '/p*/projects/*/.node'];
+
     /** a file of 25 MB in base64 with its JSON: files the agent receives and sends go through here */
     private const MAX_BODY = 40 * 1024 * 1024;
 
@@ -114,6 +122,13 @@ final class ExecutorServer implements RequestHandler {
      */
     private function archive(): Response {
         $excluded = array_map(static fn(string $name): string => '--exclude=' . $name, [...self::ARCHIVE_SKIPPED, ...self::ARCHIVE_SKIPPED_MCP]);
+        // found here and named exactly: a `*` of tar would match any depth
+        foreach (self::ARCHIVE_SKIPPED_HERE as $place) {
+            $found = glob($this->workspace->root . $place);
+            foreach ($found === false ? [] : $found as $path) {
+                $excluded[] = '--exclude=.' . substr($path, strlen($this->workspace->root));
+            }
+        }
         $process = \Amp\Process\Process::start(['tar', '--numeric-owner', ...$excluded, '-czf', '-', '-C', $this->workspace->root, '.']);
         \Amp\async(static function () use ($process): void {
             \Amp\ByteStream\buffer($process->getStderr());

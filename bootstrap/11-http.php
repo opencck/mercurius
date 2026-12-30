@@ -479,6 +479,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     'proxy' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \OpenCCK\Infrastructure\Proxy\DoorSettings::about($_ENV),
     // spec: brief/agent-loop.md#ресурсы-сервера-и-песочницы — the server and the sandbox of the one who asks, at the call
     'resources' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => (new \OpenCCK\App\Agent\Tool\Self\ResourcesTopic(new \OpenCCK\Infrastructure\Host\HostResources('/proc', '/sys/fs/cgroup', dirname(__DIR__) . '/storage'), $sandbox))->text($c),
+    // spec: brief/agent-loop.md#версии-nodejs — how another Node is installed and chosen, and the versions of the one who asks
+    'runtimes' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => (new \OpenCCK\App\Agent\Tool\Self\RuntimesTopic($sandbox))->text($c),
     // spec: brief/skills-mcp.md#запись-агентом-и-состояние-подключений — how an entry is written and approved; the connections of
     //       the caller's context and their states are read at the call
     'mcp' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($mcpServers, $mcpManager): string {

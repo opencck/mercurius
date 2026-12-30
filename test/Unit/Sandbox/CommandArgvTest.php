@@ -21,6 +21,14 @@ final class CommandArgvTest extends TestCase {
         return new CommandRunner($workspace, $users, new Files($workspace, $users));
     }
 
+    public function testTheMemoryOfADaemonIsACeilingNodeMayLift(): void {
+        // spec: brief/agent-loop.md#версии-nodejs — soft for a daemon, hard where the owner limited the commands
+        $limits = new SandboxLimits(100, 10, 5, 4096, 1);
+        self::assertContains('--as=1024:unlimited', self::runner()->daemonArgv(7, $limits, '/workspace/p7', 1024));
+        self::assertContains('--as=unlimited', self::runner()->daemonArgv(7, $limits, '/workspace/p7', 0));
+        self::assertContains('--as=4096', self::runner()->argv(7, $limits, '/workspace/p7'));
+    }
+
     public function testAMembersCommandHasNoCapabilities(): void {
         $argv = self::runner()->argv(7, new SandboxLimits(100, 10, 5, 0, 1), '/workspace/p7');
 
