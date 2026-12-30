@@ -587,6 +587,29 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame('Ответ', $stop[0]['text'] ?? null, 'the final text replaces the draft');
     }
 
+    /** The loop names a thought whole once the model ended it: what the chat already shows is not written again. */
+    public function testAThoughtStreamedInPartIsNotWrittenTwice(): void {
+        [$routing, $client] = self::websocket();
+        $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);
+
+        $observer->start();
+        $observer->textDelta(self::finishedRun(), 'Нач');
+        $observer->textDelta(self::finishedRun(), 'инаю с роадмапа.');
+        $observer->commentary(self::finishedRun(), 'Начинаю с роадмапа.');
+        $observer->toolStarted(self::finishedRun(), 'read_file', 'ROADMAP.md');
+        $this->now += 1.0;
+        $observer->textDelta(self::finishedRun(), ' Роадмап прочитал.');
+        $observer->commentary(self::finishedRun(), " Роадмап прочитал.\n");
+        // a thought the stream has not shown at all comes whole
+        $observer->commentary(self::finishedRun(), 'Третья мысль.');
+
+        $written = implode('', array_map(
+            static fn(array $f): string => ($f['type'] ?? null) === 'stream.delta' ? (string) json_encode($f['text'] ?? null, JSON_UNESCAPED_UNICODE) : '',
+            $client->frames,
+        ));
+        self::assertSame('"Нач""инаю с роадмапа.\n\n"" Роадмап прочитал.""\n\n""Третья мысль.\n\n"', $written);
+    }
+
     public function testAWebsocketChatDoesNotStreamASilentAnswer(): void {
         [$routing, $client] = self::websocket();
         $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);

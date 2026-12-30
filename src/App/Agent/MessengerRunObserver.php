@@ -170,6 +170,8 @@ final class MessengerRunObserver implements RunObserver {
      * answer comes after what was said before it.
      */
     public function commentary(Run $run, string $text): void {
+        // what the stream of a chat of the client app already shows of this thought, as the model wrote it
+        $shown = $this->stream !== null && $this->live() ? substr($this->text, 0, $this->streamed) : '';
         $this->text = '';
         $this->streamed = 0;
         $this->shown = '';
@@ -180,7 +182,10 @@ final class MessengerRunObserver implements RunObserver {
         $stream = $this->stream;
         if ($stream !== null && $this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
             $this->closeStep();
-            if ($this->messenger->appendStream($this->chatId, $stream, trim($text) . "\n\n")) {
+            // spec: brief/client-app.md#рендер-ответа-и-быстродействие — a thought is shown while it is written, so only
+            //      the rest of it follows; a text that does not continue the shown one comes whole after a break
+            $rest = $shown === '' ? trim($text) : (str_starts_with($text, $shown) ? rtrim(substr($text, strlen($shown))) : "\n\n" . trim($text));
+            if ($this->messenger->appendStream($this->chatId, $stream, $rest . "\n\n")) {
                 return;
             }
             $this->sendPart($run, trim($text), ParseMode::Markdown);
