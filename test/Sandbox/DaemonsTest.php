@@ -55,12 +55,12 @@ final class DaemonsTest extends SandboxTestCase {
     public function testAStopEndsTheDaemonAndWhatItStarted(): void {
         $this->daemons->start(914, self::limits(), 'parent', 'sleep 300 & sleep 300', $this->workspace->home(914), [], 10_000, 0);
         $uid = (string) $this->workspace->uid(914);
-        // on a busy machine the start takes longer
-        for ($i = 0, $seen = ''; $i < 20 && $seen === ''; $i++) {
+        // on a busy machine the start takes longer; looked at as root: members do not see each other's processes
+        for ($i = 0, $seen = 0; $i < 20 && $seen === 0; $i++) {
             delay(0.4);
-            $seen = trim($this->sh(915, "ps -o pid= -u $uid 2>/dev/null || pgrep -u $uid sleep || true")->stdout);
+            $seen = self::processesOf((int) $uid);
         }
-        self::assertNotSame('', $seen);
+        self::assertGreaterThan(0, $seen);
 
         self::assertTrue($this->daemons->stop(914, 'parent'));
         delay(0.5);
