@@ -2503,11 +2503,11 @@ final class AppProtocol {
         $windows = $this->windows ?? throw new MethodNotFound();
         if ($method === 'windows.list') {
             $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
-            return ['items' => $windows->list($m)];
+            return ['items' => $windows->list($m, $deviceId)];
         }
         $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
         $result = $method === 'windows.put'
-            ? ['window' => $windows->put($m, isset($p['window']) && is_array($p['window']) ? $p['window'] : [])]
+            ? ['window' => $windows->put($m, $deviceId, isset($p['window']) && is_array($p['window']) ? $p['window'] : [])]
             : ['ok' => $windows->remove($m, isset($p['id']) && is_string($p['id']) ? $p['id'] : '')];
         foreach ($this->listeners as $key => [$memberId, $notify]) {
             if ($memberId === $m->id && !$notify('windows.changed', new \stdClass())) {

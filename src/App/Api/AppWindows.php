@@ -13,7 +13,8 @@ use OpenCCK\Domain\Repository\AppWindowRepository;
  * (decision of the owner of the agent): what each shows — its view, its project, the tabs of its chats and the one
  * open — and where it stands — the screen it was on (its frame on the desktop) and its place there in shares of that
  * screen, so a window comes back on the same screen, or on another one in the same proportions. 'main' is the first
- * window. A window is checked as untrusted data: a tab of a chat the member does not read is not kept.
+ * window, and each device has its own: two of them at once show different projects, and a client that takes the first
+ * window of another device for its own closes its tabs. A window is checked as untrusted data: a tab of a chat the member does not read is not kept.
  *
  * spec: brief/client-app.md#окна-приложения
  * ref: references/hermes-agent/apps/desktop/electron/main.ts@e96221fa:L11948-L12080 (sessionWindows) — a window of a
@@ -41,13 +42,18 @@ final class AppWindows {
     }
 
     /**
-     * The windows of the member in their order, each without the tabs of chats the member no longer reads.
+     * The windows of the member for one of their devices, in their order, each without the tabs of chats the member no longer reads.
      *
      * @return list<array<string, mixed>>
      */
-    public function list(Member $m): array {
+    public function list(Member $m, int $device): array {
         $out = [];
         foreach ($this->windows->list($m->id) as $row) {
+            if ($row['id'] === self::mainOf($device)) {
+                $row['id'] = self::MAIN;
+            } elseif (!self::shared($row['id'])) {
+                continue;
+            }
             try {
                 /** @var mixed $data */
                 $data = json_decode($row['data'], true, 16, JSON_THROW_ON_ERROR);
@@ -69,18 +75,33 @@ final class AppWindows {
      * @return array<string, mixed>
      * @throws RpcError
      */
-    public function put(Member $m, array $p): array {
+    public function put(Member $m, int $device, array $p): array {
         $window = $this->checked($m, $p) ?? throw new RpcError('window', AppProtocol::INVALID_PARAMS);
-        $known = array_column($this->windows->list($m->id), 'id');
+        $data = $window;
+        unset($data['id']);
+        $text = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        if ($window['id'] === self::MAIN) {
+            $this->windows->put($m->id, self::mainOf($device), $text, 0);
+            return $window;
+        }
+        $known = array_values(array_filter(array_column($this->windows->list($m->id), 'id'), self::shared(...)));
         if (!in_array($window['id'], $known, true) && count($known) >= self::MAX_WINDOWS) {
             throw new RpcError('windows: at most ' . self::MAX_WINDOWS, AppProtocol::INVALID_PARAMS);
         }
         $at = array_search($window['id'], $known, true);
-        $sort = $window['id'] === self::MAIN ? 0 : ($at === false ? count($known) + 1 : $at + 1);
-        $data = $window;
-        unset($data['id']);
-        $this->windows->put($m->id, $window['id'], json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $sort);
+        $sort = $at === false ? count($known) + 1 : $at + 1;
+        $this->windows->put($m->id, $window['id'], $text, $sort);
         return $window;
+    }
+
+    /** The key the first window of a device is kept under: no client may name it, and a record without a device is not read. */
+    private static function mainOf(int $device): string {
+        return self::MAIN . '@' . $device;
+    }
+
+    /** Whether a kept window is one for every device of the member: any but the first ones. */
+    private static function shared(string $key): bool {
+        return $key !== self::MAIN && self::valid($key);
     }
 
     /** Forgets a window of the member; the first one stays. */
