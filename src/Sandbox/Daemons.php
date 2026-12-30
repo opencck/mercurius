@@ -11,6 +11,7 @@ use Throwable;
 
 use function Amp\async;
 use function Amp\ByteStream\buffer;
+use function Amp\delay;
 use function Mercurius\I18n\t;
 
 /**
@@ -28,6 +29,9 @@ final class Daemons {
     /** the executor's own guard; the application keeps the limits of the agent below it */
     public const TOTAL = 64;
     public const NAME = '/^[a-z0-9][a-z0-9_-]{0,31}$/D';
+    /** seconds a new daemon is watched until it listens on its ports, and between two looks */
+    private const OPENING = 60.0;
+    private const OPENING_STEP = 0.3;
     public const LOG_DIR = '.mercurius/daemons';
     private const GRACE = 10.0;
     private const TAIL_MAX = 200_000;
@@ -139,7 +143,40 @@ while True:
                 $this->daemons[$key]['exit'] = $code;
             }
         })->ignore();
+        if ($ports !== []) {
+            async(fn() => $this->openPorts($key, $process))->ignore();
+        }
         return ['pid' => $process->getPid()];
+    }
+
+    /**
+     * Opens the ports of a daemon that has just started as soon as it listens: who started it connects at once, and the
+     * next reading of the list may be a pass of the application away. Later the list keeps the ports by who listens.
+     *
+     * spec: brief/agent-loop.md#сеть-служб
+     */
+    private function openPorts(string $key, Process $process): void {
+        $ports = $this->daemons[$key]['ports'] ?? [];
+        $open = false;
+        for ($waited = 0.0; $waited < self::OPENING; $waited += self::OPENING_STEP) {
+            delay(self::OPENING_STEP);
+            $daemon = $this->daemons[$key] ?? null;
+            if ($daemon === null) {
+                // stopped, maybe while a rule was being written
+                foreach ($ports as $port) {
+                    $this->ports?->close($port);
+                }
+                return;
+            }
+            if ($open || $daemon['process'] !== $process || !$process->isRunning()) {
+                return;
+            }
+            $states = [];
+            foreach ($ports as $port) {
+                $states[] = $this->ports?->check($port, $this->workspace->uid($daemon['holder']));
+            }
+            $open = array_unique($states) === ['own'];
+        }
     }
 
     /** SIGTERM to the session, SIGKILL after the grace period; false — no such daemon running. */

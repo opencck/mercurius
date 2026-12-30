@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Sandbox;
 
+use Amp\Process\Process;
+use OpenCCK\Sandbox\DaemonPorts;
 use OpenCCK\Sandbox\Daemons;
 use OpenCCK\Sandbox\SandboxError;
 use OpenCCK\Sandbox\Users;
 
+use function Amp\ByteStream\buffer;
 use function Amp\delay;
 
 /**
@@ -66,6 +69,35 @@ final class DaemonsTest extends SandboxTestCase {
         delay(0.5);
         self::assertSame(0, self::processesOf((int) $uid), 'nothing of it is left');
         self::assertSame([], $this->daemons->list(914));
+    }
+
+    public function testThePortOpensAsSoonAsTheDaemonListens(): void {
+        // nobody reads the list of daemons here: who asked for the daemon connects to it at once
+        // spec: brief/agent-loop.md#сеть-служб
+        $ports = new DaemonPorts(static function (array $args): array {
+            $process = Process::start(['nft', ...$args]);
+            $out = buffer($process->getStdout());
+            buffer($process->getStderr());
+            return [$process->join(), $out];
+        });
+        self::assertTrue($ports->setUp());
+        $this->daemons = new Daemons($this->runner, new Users($this->workspace), $this->workspace, ports: $ports);
+        $ask = "curl -s -o /dev/null -m 2 -w '%{http_code}' http://127.0.0.1:47011/ || true";
+
+        $this->daemons->start(917, self::limits(), 'web', 'sleep 1; exec python3 -m http.server --bind 127.0.0.1 "$MERCURIUS_DAEMON_PORT"', $this->workspace->home(917), [], 10_000, 0, [47011]);
+        delay(4.0);
+        self::assertSame('200', trim($this->sh(917, $ask)->stdout));
+        self::assertSame('000', trim($this->sh(918, $ask)->stdout), 'closed to another member');
+
+        $this->daemons->stop(917, 'web');
+        delay(1.0);
+        self::assertStringNotContainsString('port 47011', implode('', self::nftOut()));
+    }
+
+    /** @return list<string> */
+    private static function nftOut(): array {
+        exec('nft list chain inet mercurius_daemons out', $lines);
+        return $lines;
     }
 
     public function testANameWithAPathIsRefused(): void {
