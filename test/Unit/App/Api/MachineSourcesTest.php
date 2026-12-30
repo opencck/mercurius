@@ -152,6 +152,114 @@ final class MachineSourcesTest extends AsyncTestCase {
         self::assertSame('not_found', $this->refusal(fn() => $this->explorer->list(self::member(2), $this->source(), [''], $no)), 'the project took the folder away');
     }
 
+    /** spec: brief/connections.md#машина-участника-для-проекта */
+    public function testTheFolderOfAProjectServesThoseWhoWriteThere(): void {
+        $this->online();
+        $no = new NullCancellation();
+        $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore', 'git', 'git.act', 'explore.edit'], '/home/u', [5 => '/home/u/web']);
+        $this->share([1, 2, 3]);
+        self::assertSame([['id' => $this->source(), 'kind' => 'machine', 'online' => true, 'name' => 'desk', 'holder' => 'Ann']], $this->explorer->sources(self::member(3), 'project:5'));
+        self::assertArrayNotHasKey('holder', $this->explorer->sources(self::member(2), 'project:5')[0], 'their own');
+        self::assertSame([], $this->explorer->sources(self::member(3), 'member:3'));
+
+        $this->answers['explore.list'] = ['folders' => [['state' => 'ready', 'count' => 0, 'items' => []]]];
+        self::assertSame('ready', $this->explorer->list(self::member(3), $this->source(), [''], $no)[0]['state']);
+        self::assertSame('/home/u/web', $this->wasAsked()[0][1]['dir'] ?? null);
+
+        // places of secrets and the entries of MCP with their keys are the holder's only, by a ticket as well
+        foreach (['.env', 'a/.ssh/id_rsa', '.mcp.json', 'a/.MCP.json'] as $path) {
+            $this->answers['explore.about'] = ['real' => $path, 'size' => 3, 'modified' => 7, 'text' => true];
+            self::assertSame('forbidden', $this->refusal(fn() => $this->explorer->about(self::member(3), $this->source(), $path, true, $no)), $path);
+            self::assertSame('forbidden', $this->refusal(fn() => $this->explorer->about(self::member(3), $this->source(), 'link', true, $no)), $path);
+            self::assertSame('forbidden', $this->refusal(fn() => $this->git->diff(self::member(3), $this->source(), '', $path, 'index', true, $no)), $path);
+            $before = count($this->asked);
+            self::assertNull($this->explorer->open(self::member(3), $this->source(), $path, $no), $path);
+            self::assertCount($before, $this->asked);
+        }
+
+        $edits = new SourceEdits($this->explorer, new FakeSandbox(), static fn(Member $m): bool => $m->id !== 4, static fn() => null, new NullLogger());
+        $this->answers['explore.write'] = $this->answers['explore.move'] = $this->answers['explore.drop'] = $this->answers['explore.folder'] = ['state' => 'done'];
+        self::assertTrue($edits->may(self::member(3), $this->source(), 'project:5'));
+        foreach (['src/a.txt', '.gitignore', 'src/.editorconfig'] as $path) {
+            self::assertSame('done', $edits->write(self::member(3), $this->source(), $path, 'x', '', false, $no)['state'], $path);
+        }
+        // what starts by itself at the holder's
+        $before = count($this->asked);
+        foreach (['.mcp.json', '.mercurius/skills/a/SKILL.md', '.vscode/tasks.json', 'a/.husky/pre-commit', '.envrc', '.env', "a/\u{200b}.envrc", 'MCP~1.JSO', '.gitignore/a', '.GITIGNORE'] as $path) {
+            self::assertSame('forbidden', $this->refusal(fn() => $edits->write(self::member(3), $this->source(), $path, 'x', '', true, $no)), $path);
+            self::assertSame('forbidden', $this->refusal(fn() => $edits->folder(self::member(3), $this->source(), $path, $no)), $path);
+            self::assertSame('forbidden', $this->refusal(fn() => $edits->drop(self::member(3), $this->source(), $path, true, true, $no)), $path);
+            self::assertSame('forbidden', $this->refusal(fn() => $edits->move(self::member(3), $this->source(), $path, 'b', true, $no)), $path);
+            self::assertSame('forbidden', $this->refusal(fn() => $edits->move(self::member(3), $this->source(), 'b', $path, true, $no)), $path);
+        }
+        self::assertCount($before, $this->asked);
+
+        // git there goes by the name and the access of the holder
+        $this->bytes = "rrepository\tabc1234\tmain\t\0";
+        $this->answers['git.read'] = ['exit' => 0, 'size' => strlen($this->bytes)];
+        self::assertFalse($this->git->repos(self::member(3), $this->source(), $no)['act']);
+        $deeds = new SourceDeeds($this->explorer, $this->git, new FakeSandbox(), new Vault(new InMemorySecretRepository(), random_bytes(32)), null, new InMemoryGitPersonRepository(), static fn(): bool => true, static fn() => null, new NullLogger());
+        $before = count($this->asked);
+        self::assertSame('forbidden', $this->refusal(fn() => $deeds->index(self::member(3), $this->source(), '', true, null, true, $no)));
+        self::assertSame('forbidden', $this->refusal(fn() => $deeds->remotes(self::member(3), $this->source(), '', $no)));
+        self::assertSame('forbidden', $this->refusal(fn() => $this->explorer->act(self::member(3), $this->source(), 'push', [], 1.0, $no)));
+        self::assertCount($before, $this->asked);
+
+        // the right is asked again at every call
+        $this->share([1, 2]);
+        self::assertSame('not_found', $this->refusal(fn() => $edits->write(self::member(3), $this->source(), 'a', 'x', '', false, $no)));
+        self::assertNull($this->explorer->open(self::member(3), $this->source(), 'a', $no));
+    }
+
+    /** spec: brief/client-app.md#права-обозревателя */
+    public function testTheAgentOwnerLooksAtTheMachinesOfOthers(): void {
+        $this->online();
+        $no = new NullCancellation();
+        $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore', 'git', 'git.act', 'explore.edit'], '/home/u', []);
+        $this->share([1, 2]);
+        $owner = new Member(1, MemberType::Human, Role::of('admin'), null);
+        $source = $this->source('global');
+        self::assertSame([['id' => $source, 'kind' => 'machine', 'online' => true, 'name' => 'desk', 'holder' => 'Ann']], $this->explorer->sources($owner, 'global'));
+        $this->bytes = 'one';
+        $this->answers['explore.read'] = ['size' => 3, 'sha256' => hash('sha256', 'one')];
+        self::assertNotNull($this->explorer->open($owner, $source, 'a.txt', $no));
+        self::assertNull($this->explorer->open($owner, $source, '.env', $no));
+
+        $edits = new SourceEdits($this->explorer, new FakeSandbox(), static fn(): bool => true, static fn() => null, new NullLogger());
+        self::assertFalse($edits->may($owner, $source, 'global'));
+        self::assertSame('forbidden', $this->refusal(fn() => $edits->write($owner, $source, 'a.txt', 'x', '', false, $no)));
+        self::assertSame('forbidden', $this->refusal(fn() => $this->explorer->edit($owner, $source, 'write', ['path' => 'a.txt'], 1.0, $no)));
+        // not the agent owner, whatever sees the context
+        self::assertSame([], $this->explorer->sources(self::member(1), 'global'));
+    }
+
+    public function testTheHolderHearsOfTheFirstLookAndTheFirstEditOfADay(): void {
+        $this->online();
+        $no = new NullCancellation();
+        $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore', 'explore.edit'], '/home/u', [5 => '/home/u/web']);
+        $this->share([1, 2, 3]);
+        /** @var \ArrayObject<int, string> $told */
+        $told = new \ArrayObject();
+        $this->onMachine->onVisit(static function (Machine $at, Member $m, bool $edit) use ($told): void {
+            $told->append($at->name . ' ' . $m->id . ($edit ? ' edit' : ' read'));
+        });
+        $this->bytes = 'one';
+        $this->answers['explore.read'] = ['size' => 3, 'sha256' => hash('sha256', 'one')];
+        $this->answers['explore.write'] = ['state' => 'done'];
+        $edits = new SourceEdits($this->explorer, new FakeSandbox(), static fn(): bool => true, static fn() => null, new NullLogger());
+        foreach ([2, 3, 3, 1] as $member) {
+            self::assertNotNull($this->explorer->open(self::member($member), $this->source(), 'a', $no));
+            $edits->write(self::member($member), $this->source(), 'a', 'x', '', false, $no);
+        }
+        delay(0.01);
+        self::assertSame(['desk 3 read', 'desk 3 edit', 'desk 1 read', 'desk 1 edit'], $told->getArrayCopy());
+    }
+
+    /** @param list<int> $writers of project 5 */
+    private function share(array $writers): void {
+        $this->onMachine->useShares(new \OpenCCK\App\Machine\MachineShares($this->machines, static fn(int $member, int $project): bool => $project === 5 && in_array($member, $writers, true)), static fn(int $id): string => 'Ann');
+    }
+
     public function testAMachineThatDoesNotAnswerSaysWhy(): void {
         $no = new NullCancellation();
         self::assertSame('machine', $this->refusal(fn() => $this->explorer->list(self::member(2), $this->source(), [''], $no)));

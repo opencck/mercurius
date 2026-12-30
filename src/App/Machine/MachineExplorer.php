@@ -27,7 +27,8 @@ use function Amp\File\openFile;
 use function Mercurius\I18n\t;
 
 /**
- * The folders of a member's own machines for the explorer: which machines a context has and the folder of each, and the
+ * The folders of machines for the explorer — a member's own ones, those of others with a folder of a project they write
+ * in, and for the owner of the agent the working folders of the rest: which machines a context has and the folder of each, and the
  * calls that read there. The folder is one the client itself named and it is checked by the client again: the working
  * folder or the folder of the project, nothing else of the disk. What a machine answers is data from outside: every
  * field and path is checked. The content of a file, its changes and its old versions go into the journal of commands of
@@ -55,6 +56,13 @@ final class MachineExplorer {
     private array $soon = [];
     /** @var Closure(int): void|null */
     private ?Closure $told = null;
+    private ?MachineShares $shares = null;
+    /** @var Closure(int): string|null */
+    private ?Closure $holder = null;
+    /** @var Closure(Machine, Member, bool): void|null */
+    private ?Closure $visited = null;
+    /** @var array<string, string> who looked or edited where => the day the holder was told of */
+    private array $visits = [];
 
     private readonly LocalKeyedSemaphore $looks;
     private readonly LocalKeyedMutex $one;
@@ -71,24 +79,68 @@ final class MachineExplorer {
     }
 
     /**
-     * The member's own machines with a folder in a context: in their own — the working folder, in a project — the folder
-     * chosen for it. A machine of another member is none of them, whoever asks.
+     * spec: brief/connections.md#машина-участника-для-проекта
+     *
+     * @param Closure(int): string $holder the name of the holder of a machine
+     */
+    public function useShares(MachineShares $shares, Closure $holder): void {
+        [$this->shares, $this->holder] = [$shares, $holder];
+    }
+
+    /** @param Closure(Machine, Member, bool): void $visited another member took content there (true — changed something), told once a day */
+    public function onVisit(Closure $visited): void {
+        $this->visited = $visited;
+    }
+
+    /** Whose the machine is, for a member it does not belong to. */
+    public function holder(Machine $machine): string {
+        return $this->holder === null ? '#' . $machine->memberId : ($this->holder)($machine->memberId);
+    }
+
+    /**
+     * The machines with a folder in a context: in a member's own — the working folder of theirs, in a project — the folder
+     * chosen for it, on their own machine and, for who writes there, on those of others; in the shared one the owner of
+     * the agent has the working folders of the machines of others.
      *
      * @return list<array{Machine, string}>
      */
     public function in(Member $m, string $context): array {
+        if ($context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL) {
+            return $m->isAgentOwner() ? self::placed($this->shares?->others($m->id) ?? [], null) : [];
+        }
         if (preg_match('/^(member|project):(\d{1,10})$/D', $context, $p) !== 1 || ($p[1] === 'member' && (int) $p[2] !== $m->id)) {
             return [];
         }
         $project = $p[1] === 'project' ? (int) $p[2] : null;
+        $own = array_filter($this->machines->inContext($m->id, $project), static fn(Machine $machine): bool => $machine->memberId === $m->id);
+        return self::placed([...$own, ...($this->shares?->of($m->id, $project) ?? [])], $project);
+    }
+
+    /**
+     * @param array<array-key, Machine> $machines
+     * @return list<array{Machine, string}> the active ones with a folder
+     */
+    private static function placed(array $machines, ?int $project): array {
         $found = [];
-        foreach ($this->machines->inContext($m->id, $project) as $machine) {
+        foreach ($machines as $machine) {
             $folder = $machine->defaultFolder($project);
-            if ($machine->memberId === $m->id && $machine->status === Machine::ACTIVE && $folder !== null && $folder !== '') {
+            if ($machine->status === Machine::ACTIVE && $folder !== null && $folder !== '') {
                 $found[] = [$machine, $folder];
             }
         }
         return $found;
+    }
+
+    /** Tells the holder of the first look and the first edit of a day of each person; the journal has them all. */
+    private function visit(Member $m, Machine $machine, bool $edit): void {
+        $key = $machine->id . ':' . $m->id . ($edit ? ':edit' : ':read');
+        $day = date('Y-m-d');
+        if ($this->visited === null || $machine->memberId === $m->id || ($this->visits[$key] ?? '') === $day) {
+            return;
+        }
+        $this->visits[$key] = $day;
+        $visited = $this->visited;
+        EventLoop::queue(static fn() => $visited($machine, $m, $edit));
     }
 
     /** Why the folders of a machine are not read now: `offline`, or `old` — its client does not know how; null — they are. */
@@ -453,6 +505,7 @@ final class MachineExplorer {
         try {
             $result = $read();
             $ended = ['event' => 'done', 'exit' => 0];
+            $this->visit($m, $machine, $class !== 'read');
             return $result;
         } catch (MachineFailure $e) {
             $ended = ['event' => $e->refused ? 'refused' : 'failed', 'error' => mb_substr($e->getMessage(), 0, 300)];

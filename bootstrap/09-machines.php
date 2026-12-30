@@ -130,6 +130,18 @@ $machineMcp->useProjects(static function (int $memberId, int $projectId) use ($m
     $project = $projectRepository->find($projectId);
     return $m !== null && $project !== null && $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
 });
+// spec: brief/connections.md#машина-участника-для-проекта — a machine of a member with a folder of a project serves those
+//       who write there; the holder is told of the first look and the first edit of a day
+$machineShares = new \OpenCCK\App\Machine\MachineShares($machineRepository, static function (int $memberId, int $projectId) use ($members, $projectRepository): bool {
+    $m = $members->find($memberId);
+    $project = $projectRepository->find($projectId);
+    return $m !== null && $m->status === \OpenCCK\Domain\Entity\MemberStatus::Active && $project !== null
+        && $project->levelOf($m, $projectRepository->memberLevel($project->id, $m->id))?->atLeast(\OpenCCK\Domain\Project\ProjectLevel::Write) === true;
+});
+$machineExplorer->useShares($machineShares, $machineCards->holder(...));
+$machineExplorer->onVisit(static function (\OpenCCK\Domain\Machine\Machine $machine, \OpenCCK\Domain\Entity\Member $m, bool $edit) use ($machineCards): void {
+    $machineCards->told($machine, sprintf(\Mercurius\I18n\t($edit ? 'machine.told.edit' : 'machine.told.read'), $machine->name, $machine->id, $machineCards->holder($m->id)));
+});
 $machineMcp->useOsv(new \OpenCCK\App\Mcp\OsvCheck(\OpenCCK\Infrastructure\Http\HttpClients::create(), $logger));
 $machineMcpCards = new \OpenCCK\App\Machine\MachineMcpCards($mcpServers, $mcpManager, $machineRepository, $members, $messenger, $homeMessenger, $logger);
 $machineMcp->useTell($machineMcpCards->tell(...));
@@ -171,10 +183,11 @@ $skillLibrary->useMachines($machineSkillList, $machineSkills, static fn(\OpenCCK
 
 // spec: brief/agent-loop.md#редкие-инструменты--за-мостом — a run with a machine on the line has its tools in sight, a run of
 //       a job the question to a person and the end of the job
-$loop->useToolSearch($toolSearch, static function (\OpenCCK\Domain\Agent\Run $run, \OpenCCK\Domain\Agent\MemberPolicy $policy) use ($machineRepository, $machineHub, $conversations): array {
+$loop->useToolSearch($toolSearch, static function (\OpenCCK\Domain\Agent\Run $run, \OpenCCK\Domain\Agent\MemberPolicy $policy) use ($machineRepository, $machineHub, $conversations, $machineShares): array {
     $inSight = [];
     if ($machineHub->onlineMachineIds() !== []) {
-        foreach ($machineRepository->inContext($run->memberId, \OpenCCK\App\Machine\MachineRunContext::project($policy)) as $machine) {
+        $project = \OpenCCK\App\Machine\MachineRunContext::project($policy);
+        foreach ([...$machineRepository->inContext($run->memberId, $project), ...($policy->readOnly ? [] : $machineShares->of($run->memberId, $project))] as $machine) {
             if ($machine->status === \OpenCCK\Domain\Machine\Machine::ACTIVE && $machineHub->online($machine->id)) {
                 $inSight = ['machine_run', 'machine_file', 'machine_screen'];
                 break;
@@ -242,12 +255,14 @@ if ($connectRelease !== null) {
     ));
 }
 $machinesTool = new \OpenCCK\App\Agent\Tool\Machines\MachinesTool($machineRepository, $machineHub);
+$machinesTool->useShares($machineShares, $machineCards->holder(...));
 // spec: brief/connections.md#наблюдаемость-машин — the owner of the agent sees every machine and device with its holder
 $machinesTool->useHolders($machineCards->holder(...));
 $machinesTool->useMcp($machineMcp->linesOf(...));
 $tools->register($machinesTool);
 // spec: brief/connections.md#рабочий-каталог-машины — a run hears of the machines it can work on and their folders
 $machineRunContext = new \OpenCCK\App\Machine\MachineRunContext($machineRepository, $machineHub);
+$machineRunContext->useShares($machineShares, $machineCards->holder(...));
 $runQueue->useMachines($machineRunContext->text(...));
 // spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of a machine come with the note of a run, next to its line
 // spec: brief/skills-mcp.md#запись-агентом — and the MCP entries of each machine
@@ -256,13 +271,15 @@ $machineRunContext->useSkills(static fn(\OpenCCK\Domain\Entity\Member $member, ?
 // spec: brief/connections.md#команды-на-машине — bash with the policy of SSH (and its rules the owner took off), CMD and
 //       PowerShell with their own
 $machineConsole = new \OpenCCK\App\Machine\MachineConsole($machineRepository, $machineHub, $commandAudit, $sshClassifier, new \OpenCCK\CommandPolicy\CmdCommandClassifier(), new \OpenCCK\CommandPolicy\PowerShellCommandClassifier(), $logger);
-$tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineRunTool($machineConsole, $machineRepository, $machineHub, $members));
+$machineRunTool = new \OpenCCK\App\Agent\Tool\Machines\MachineRunTool($machineConsole, $machineRepository, $machineHub, $members);
+$machineRunTool->useShares($machineShares);
+$tools->register($machineRunTool);
 // spec: brief/connections.md#файлы-машины — files of any size between a machine and the sandbox folder
 // spec: brief/connections.md#экран-и-ввод — the screen of a machine shared with --screen; a vision model of the owner's
 //       media settings looks at the shot, as for the browser
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineScreenTool(
     new \OpenCCK\App\Machine\MachineScreen($machineHub),
-    new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
+    new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub, $machineShares),
     $machineRepository,
     $machineHub,
     $members,
@@ -313,7 +330,7 @@ if ($machineDoor !== null) {
 }
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineFileTool(
     $machineFiles,
-    new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub),
+    new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub, $machineShares),
     $machineRepository,
     $machineHub,
     $members,

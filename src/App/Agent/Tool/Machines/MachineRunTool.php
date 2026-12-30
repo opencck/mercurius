@@ -44,6 +44,7 @@ use function Mercurius\I18n\t;
  */
 final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall, DecidedByMember, ReadsOutside, Available, ChangesMachine {
     public const NAME = 'machine_run';
+    private ?\OpenCCK\App\Machine\MachineShares $shares = null;
 
     public function __construct(
         private readonly MachineConsole $console,
@@ -51,6 +52,11 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         private readonly MachineHub $hub,
         private readonly MemberRepository $members,
     ) {}
+
+    /** spec: brief/connections.md#машина-участника-для-проекта */
+    public function useShares(\OpenCCK\App\Machine\MachineShares $shares): void {
+        $this->shares = $shares;
+    }
 
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.machine_run.about'), [
@@ -82,12 +88,13 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
      * spec: brief/connections.md#рабочий-каталог-машины
      */
     public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
-        $fixed = (new MachineTarget($this->machines, $this->hub))->fix($args, Args::string($args, 'machine') ?? '', $member, $policy, $cancellation);
+        $fixed = (new MachineTarget($this->machines, $this->hub, $this->shares))->fix($args, Args::string($args, 'machine') ?? '', $member, $policy, $cancellation);
         return is_string($fixed) ? $fixed : MachineTarget::anchor($fixed, 'cwd', true);
     }
 
     public function danger(array $args): DangerClass {
-        return $this->classify($args)->isRead() ? DangerClass::Read : DangerClass::Irreversible;
+        // a command reads the whole disk, and its holder shared one folder: on such a machine a read asks them too
+        return $this->classify($args)->isRead() && ($args['machine_shared'] ?? false) !== true ? DangerClass::Read : DangerClass::Irreversible;
     }
 
     /**
@@ -97,6 +104,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
     public function grantKey(array $args): ?string {
         $prefix = match ($this->classify($args)->class) {
             CommandClass::CHANGE => 'machine',
+            CommandClass::READ => ($args['machine_shared'] ?? false) === true ? 'machine-read' : null,
             CommandClass::PRIVILEGED => rtrim(\OpenCCK\App\Agent\GrantKeys::MACHINE_SUDO, ':'),
             CommandClass::HARDLINE => rtrim(\OpenCCK\App\Agent\GrantKeys::MACHINE_HARDLINE, ':'),
             default => null,

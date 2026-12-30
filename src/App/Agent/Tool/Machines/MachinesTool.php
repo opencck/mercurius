@@ -53,6 +53,18 @@ final class MachinesTool implements Tool {
     private ?\Closure $skills = null;
     /** @var (\Closure(\OpenCCK\Domain\Machine\Machine, \OpenCCK\Domain\Entity\Member, ?int): list<string>)|null */
     private ?\Closure $mcp = null;
+    private ?\OpenCCK\App\Machine\MachineShares $shares = null;
+    /** @var (\Closure(int): string)|null */
+    private ?\Closure $holderOf = null;
+
+    /**
+     * spec: brief/connections.md#машина-участника-для-проекта
+     *
+     * @param \Closure(int): string $holder the name of the holder of a machine
+     */
+    public function useShares(\OpenCCK\App\Machine\MachineShares $shares, \Closure $holder): void {
+        [$this->shares, $this->holderOf] = [$shares, $holder];
+    }
 
     /**
      * spec: brief/skills-mcp.md#запись-агентом — each machine names its MCP entries here
@@ -118,17 +130,25 @@ final class MachinesTool implements Tool {
         $place = $context->policy->mcpContext ?? '';
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
         $list = $this->machines->inContext($context->member->id, $projectId);
+        $shared = $this->shared($context, $projectId);
         $out = $list === []
-            ? t('tool.machines.none')
+            ? ($shared === [] ? t('tool.machines.none') : '')
             : implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id), $this->hub->losses($m->id)) . "\n   " . MachineRunContext::folders($m, $projectId) . $this->skillsLine($context->member, $m, $projectId) . $this->mcpLine($context->member, $m, $projectId), $list));
+        $out = trim($out . "\n" . implode("\n", array_map(fn($m): string => sprintf(t('machine.context.line_shared'), $m->name, $m->id, preg_replace('/[^a-z0-9]/', '', strtolower($m->info['os'])) ?? '', $this->holderOf === null ? '' : ($this->holderOf)($m->memberId)) . ' — ' . ($this->hub->online($m->id) ? t('machine.online') : t('machine.offline')), $shared)));
         $holder = $this->holder;
         if ($holder !== null && $context->member->isAgentOwner()) {
-            $here = array_map(static fn($m): int => $m->id, $list);
+            $here = array_map(static fn($m): int => $m->id, [...$list, ...$shared]);
             $rest = array_filter($this->machines->live(), static fn($m): bool => !in_array($m->id, $here, true));
             if ($rest !== []) {
                 $out .= "\n\n" . t('tool.machines.rest') . "\n" . implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . ' — ' . $holder($m->memberId), $rest));
             }
         }
         return ToolResult::ok($out);
+    }
+
+    /** @return list<\OpenCCK\Domain\Machine\Machine> */
+    private function shared(ToolContext $context, ?int $projectId): array {
+        $all = ($context->policy->readOnly ?? true) ? [] : ($this->shares?->of($context->member->id, $projectId) ?? []);
+        return array_values(array_filter($all, static fn($m): bool => $m->status === \OpenCCK\Domain\Machine\Machine::ACTIVE));
     }
 }

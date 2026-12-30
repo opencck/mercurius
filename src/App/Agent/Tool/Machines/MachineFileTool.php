@@ -117,7 +117,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
 
     public function danger(array $args): DangerClass {
         return match (Args::string($args, 'action')) {
-            'list' => DangerClass::Read,
+            'list' => ($args['machine_shared'] ?? false) === true ? DangerClass::Irreversible : DangerClass::Read,
             'get' => $this->secret($args) || $this->readsOutside($args) ? DangerClass::Irreversible : DangerClass::Read,
             default => DangerClass::Irreversible,
         };

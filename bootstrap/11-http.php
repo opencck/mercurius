@@ -952,7 +952,7 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\LooksInSandbox) {
     // the same for the folders of a machine; its coming and going shows in the sources and in the panel of machines
     $machineFilesChanged = static function (int $id) use ($appProtocol, $machineRepository): void {
         $machine = $machineRepository->byId($id);
-        foreach ($machine === null ? [] : \OpenCCK\App\Api\AppMachines::contextsOf($machine) as $context) {
+        foreach ($machine === null ? [] : [...\OpenCCK\App\Api\AppMachines::contextsOf($machine), ...($machine->projectId === null ? [\OpenCCK\Domain\Agent\WorkContext::GLOBAL] : [])] as $context) {
             $appProtocol->contextChanged('files', $context);
         }
     };

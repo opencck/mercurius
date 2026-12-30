@@ -33,6 +33,9 @@ final class MachineRunContext {
 
     /** @var (\Closure(Member, ?int): array<int, list<array{name: string, description: string}>>)|null */
     private ?\Closure $skillsOf = null;
+    private ?MachineShares $shares = null;
+    /** @var (\Closure(int): string)|null */
+    private ?\Closure $holder = null;
     /** @var (\Closure(Machine, Member, ?int): list<string>)|null the MCP entries of a machine a run reaches */
     private ?\Closure $mcpOf = null;
 
@@ -43,6 +46,15 @@ final class MachineRunContext {
      */
     public function useMcp(\Closure $mcpOf): void {
         $this->mcpOf = $mcpOf;
+    }
+
+    /**
+     * spec: brief/connections.md#машина-участника-для-проекта
+     *
+     * @param \Closure(int): string $holder the name of the holder of a machine
+     */
+    public function useShares(MachineShares $shares, \Closure $holder): void {
+        [$this->shares, $this->holder] = [$shares, $holder];
     }
 
     public function __construct(
@@ -107,7 +119,17 @@ final class MachineRunContext {
                 $lines[] = sprintf(t('machine.context.mcp'), implode('; ', $mcp));
             }
         }
+        foreach ($policy->readOnly ? [] : ($this->shares?->of($member->id, $project) ?? []) as $m) {
+            if ($m->status === Machine::ACTIVE && $this->hub->reachable($m->id)) {
+                $lines[] = $this->sharedLine($m);
+            }
+        }
         return $lines === [] ? '' : t('machine.context.head') . "\n" . UntrustedWrapper::wrap('machines', implode("\n", $lines));
+    }
+
+    /** A machine of another member: whose it is, and nothing of its paths, host and user. */
+    private function sharedLine(Machine $m): string {
+        return sprintf(t('machine.context.line_shared'), $m->name, $m->id, self::system($m), $this->holder === null ? '#' . $m->memberId : ($this->holder)($m->memberId)) . MachineCards::shaky($this->hub->losses($m->id));
     }
 
     /**

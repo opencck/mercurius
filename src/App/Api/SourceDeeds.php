@@ -471,8 +471,8 @@ final class SourceDeeds {
      */
     private function may(Member $m, string $source, string $action): string {
         $context = $this->explorer->context($m, $source, $action);
-        // whose the machine is, the machine itself is asked at the call
-        if (!FileExplorer::ofMachine($source) && !($this->changes)($m, $context)) {
+        // on a machine git goes by the name and the access of its holder: only they change anything there
+        if (FileExplorer::ofMachine($source) ? $this->explorer->holds($m, $source) === false : !($this->changes)($m, $context)) {
             $this->logger->notice('App git deed refused', ['member' => $m->id, 'source' => mb_substr(mb_scrub($source), 0, 60), 'action' => $action]);
             throw new AppChatError(AppChatError::FORBIDDEN);
         }

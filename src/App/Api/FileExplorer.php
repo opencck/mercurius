@@ -26,7 +26,8 @@ use Psr\Log\LoggerInterface;
  * and its content, names by a text. The right is asked at every call, once more when the content goes out; a source
  * the member may not see looks missing. The sandbox reads as the user of the folder, so the kernel keeps every read
  * inside it. A place of secrets is shown by its name; its content — only to who keeps the folder, after a question
- * the app asks, and with a line in the journal. A folder of a machine is a source of its own member only.
+ * the app asks, and with a line in the journal. On a machine of another member git is only read, and what starts by itself
+ * at its holder's is not changed.
  *
  * spec: brief/client-app.md#источники-файлов
  * spec: brief/client-app.md#права-обозревателя
@@ -42,6 +43,8 @@ final class FileExplorer {
     public const FILE_MAX = 2_147_483_648;
     private const SECONDS = 30;
     private const PREFIX = 'sandbox:';
+    /** names with a dot another member may write on a machine: nothing starts from them */
+    private const PLAIN_DOTS = ['.gitignore', '.editorconfig', '.dockerignore'];
 
     private readonly LocalKeyedMutex $one;
     private ?MachineExplorer $machines = null;
@@ -73,7 +76,7 @@ final class FileExplorer {
     /**
      * `why` — why a machine is not read now: `offline`, or `old` — its client does not know how.
      *
-     * @return list<array{id: string, kind: string, online: bool, name?: string, why?: string}>
+     * @return list<array{id: string, kind: string, online: bool, name?: string, holder?: string, why?: string}>
      * @throws AppChatError
      */
     public function sources(Member $m, string $context): array {
@@ -82,6 +85,7 @@ final class FileExplorer {
         foreach ($this->machines?->in($m, $context) ?? [] as [$machine]) {
             $why = $this->machines?->why($machine);
             $items[] = ['id' => sprintf('machine:%d:%s', $machine->id, $context), 'kind' => 'machine', 'online' => $why === null, 'name' => mb_substr(mb_scrub($machine->name), 0, 100)]
+                + ($machine->memberId === $m->id ? [] : ['holder' => mb_substr(mb_scrub($this->machines?->holder($machine) ?? ''), 0, 100)])
                 + ($why === null ? [] : ['why' => $why]);
         }
         return $items;
@@ -178,8 +182,9 @@ final class FileExplorer {
      * @throws AppChatError
      */
     public function waits(Member $m, string $source, string $path, bool $consent): bool {
-        // a machine is a source of the member who keeps it
-        if (!($this->keeps)($m, $this->contextOf($m, $source, 'read')) && !self::ofMachine($source)) {
+        // the folder of a machine belongs to its holder, whoever keeps the project
+        $context = $this->contextOf($m, $source, 'read');
+        if (self::ofMachine($source) ? ($this->holds($m, $source) ?? throw new AppChatError(AppChatError::NOT_FOUND)) === false : !($this->keeps)($m, $context)) {
             $this->logger->notice('App secret file refused', ['member' => $m->id, 'source' => $source, 'path' => $path]);
             throw new AppChatError(AppChatError::FORBIDDEN);
         }
@@ -210,6 +215,10 @@ final class FileExplorer {
      */
     public function act(Member $m, string $source, string $op, array $fields, float $seconds, Cancellation $cancellation): ?array {
         $context = $this->contextOf($m, $source, 'git.' . $op);
+        // git there goes by the name and the access of the holder
+        if (self::ofMachine($source) && $this->holds($m, $source) === false) {
+            throw new AppChatError(AppChatError::FORBIDDEN);
+        }
         return $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => $on->act($m, $at, $dir, $op, $fields, $seconds, $cancellation), AppChatError::FORBIDDEN);
     }
 
@@ -221,6 +230,9 @@ final class FileExplorer {
      */
     public function edit(Member $m, string $source, string $op, array $fields, float $seconds, Cancellation $cancellation): ?string {
         $context = $this->contextOf($m, $source, 'edit.' . $op);
+        if (self::ofMachine($source) && $this->holds($m, $source) === false) {
+            $this->mayTouch($m, $source, $context, array_intersect_key($fields, ['path' => 1, 'to' => 1]));
+        }
         $told = $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => [$on->edit($m, $at, $dir, $op, $fields, $seconds, $cancellation)], AppChatError::FORBIDDEN);
         return $told[0] ?? null;
     }
@@ -250,8 +262,46 @@ final class FileExplorer {
         return $this->can($m, $source, 'git.act');
     }
 
-    /** Whether the client of a machine says it does something. */
+    /** Whether a machine is the member's own; null — it is none of those they reach. */
+    public function holds(Member $m, string $source): ?bool {
+        foreach ($this->machines?->in($m, $this->contextOf($m, $source, 'read')) ?? [] as [$machine]) {
+            if (str_starts_with($source, 'machine:' . $machine->id . ':')) {
+                return $machine->memberId === $m->id;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * What another member may change on a machine: files of the folder of a project, but nothing its holder's programs start
+     * from — entries of MCP, skills, hooks, the settings of an editor or a shell all lie under names with a dot.
+     *
+     * spec: brief/connections.md#машина-участника-для-проекта
+     *
+     * @param array<string, string> $paths
+     * @throws AppChatError
+     */
+    private function mayTouch(Member $m, string $source, string $context, array $paths): void {
+        $good = str_starts_with($context, 'project:');
+        foreach ($paths as $path) {
+            $parts = explode('/', $path);
+            foreach ($parts as $i => $part) {
+                $plain = $i === count($parts) - 1 && in_array($part, self::PLAIN_DOTS, true);
+                // a name with signs that are not seen, or the short name of Windows, stands for another one
+                $good = $good && ($plain || !str_starts_with(ltrim($part), '.')) && preg_match('/[\p{C}]|~\d/u', $part) === 0;
+            }
+        }
+        if (!$good) {
+            $this->logger->notice('App explorer refused a change on a machine of another member', ['member' => $m->id, 'source' => mb_substr($source, 0, 60), 'paths' => $paths]);
+            throw new AppChatError(AppChatError::FORBIDDEN);
+        }
+    }
+
+    /** Whether the client of a machine says it does something, and the member may have it done. */
     public function can(Member $m, string $source, string $capability): bool {
+        if ($this->holds($m, $source) === false && ($capability === 'git.act' || ($capability === 'explore.edit' && !str_contains($source, ':project:')))) {
+            return false;
+        }
         foreach ($this->machines?->in($m, $this->contextOf($m, $source, $capability)) ?? [] as [$machine]) {
             if (str_starts_with($source, 'machine:' . $machine->id . ':')) {
                 return in_array($capability, $machine->capabilities, true);
@@ -296,7 +346,7 @@ final class FileExplorer {
     public function open(Member $m, string $source, string $path, Cancellation $cancellation): ?array {
         try {
             $context = $this->contextOf($m, $source, 'open');
-            if (!self::ofMachine($source) && self::secret($path) && !($this->keeps)($m, $context)) {
+            if (self::ofMachine($source) ? $this->holds($m, $source) !== true && $this->secretIn($m, $source, $path) : self::secret($path) && !($this->keeps)($m, $context)) {
                 return null;
             }
             $read = $this->onMachine($m, $source, $context, static fn(MachineExplorer $on, Machine $at, string $dir): array => $on->read($m, $at, $dir, $path, $cancellation));
@@ -338,7 +388,8 @@ final class FileExplorer {
     }
 
     /**
-     * The same for a path of a source: the folder of a machine may itself lie in a place of secrets.
+     * The same for a path of a source: the folder of a machine may itself lie in a place of secrets, and to another member
+     * the entries of MCP there are one, for the keys in them.
      *
      * @throws AppChatError
      */
@@ -348,7 +399,7 @@ final class FileExplorer {
         }
         $context = $this->contextOf($m, $source, 'read');
         foreach (self::ofMachine($source) ? ($this->machines?->in($m, $context) ?? []) : [] as [$machine, $dir]) {
-            if ($source === sprintf('machine:%d:%s', $machine->id, $context) && MachinePaths::secret(rtrim($dir, '/\\') . '/' . $path)) {
+            if ($source === sprintf('machine:%d:%s', $machine->id, $context) && (MachinePaths::secret(rtrim($dir, '/\\') . '/' . $path) || ($machine->memberId !== $m->id && MachinePaths::instructions('/' . $path) === 'mcp'))) {
                 return true;
             }
         }

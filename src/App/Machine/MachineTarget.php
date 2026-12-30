@@ -19,11 +19,14 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/connections.md#команды-на-машине
  * spec: brief/connections.md#рабочий-каталог-машины — the default folder of the run on the machine goes with it
+ * spec: brief/connections.md#машина-участника-для-проекта — with the shares, a machine of another member with a folder of
+ *       the project is reached too, marked `machine_shared`
  */
 final class MachineTarget {
     public function __construct(
         private readonly MachineRepository $machines,
         private readonly MachineHub $hub,
+        private readonly ?MachineShares $shares = null,
     ) {}
 
     /**
@@ -36,10 +39,12 @@ final class MachineTarget {
         $asked = trim($asked);
         // the lists and the answers of the tools write a machine as "#28", and the model hands it back so
         $number = ltrim($asked, '#');
-        $found = array_values(array_filter(
-            $this->machines->inContext($member->id, $projectId),
-            static fn(Machine $m): bool => (string) $m->id === $number || strcasecmp($m->name, $asked) === 0,
-        ));
+        $named = static fn(Machine $m): bool => (string) $m->id === $number || strcasecmp($m->name, $asked) === 0;
+        $found = array_values(array_filter($this->machines->inContext($member->id, $projectId), $named));
+        $shared = $found === [];
+        if ($shared) {
+            $found = array_values(array_filter($this->shares?->of($member->id, $projectId) ?? [], $named));
+        }
         if ($found === []) {
             return sprintf(t('tool.machine_run.not_found'), $asked);
         }
@@ -72,7 +77,11 @@ final class MachineTarget {
         if ($folder !== null) {
             $fixed['machine_folder'] = $folder;
         }
-        unset($args['machine_admin']);
+        if ($shared) {
+            $fixed['machine_shared'] = true;
+        }
+        // marks of this side: what the model wrote under their names does not count
+        unset($args['machine_admin'], $args['machine_shared'], $args['machine_folder']);
         return $fixed + $args;
     }
 
