@@ -21,7 +21,9 @@ use OpenCCK\Sandbox\Workspace;
  */
 abstract class SandboxTestCase extends AsyncTestCase {
     /** where the workspace of a test lies; /tmp of the container runs no programs (noexec), unlike /workspace */
-    protected const PLACE = '/tmp';
+    protected static function place(): string {
+        return '/tmp';
+    }
 
     protected Workspace $workspace;
     protected Files $files;
@@ -32,7 +34,7 @@ abstract class SandboxTestCase extends AsyncTestCase {
         if (PHP_OS_FAMILY !== 'Linux' || posix_geteuid() !== 0) {
             self::markTestSkipped('Needs Linux and root (the sandbox container).');
         }
-        $root = static::PLACE . '/ws-' . bin2hex(random_bytes(4));
+        $root = static::place() . '/ws-' . bin2hex(random_bytes(4));
         mkdir($root, 0711);
         $this->workspace = new Workspace($root);
         $users = new Users($this->workspace);

@@ -13,7 +13,9 @@ use OpenCCK\Sandbox\Workspace;
  * @group sandbox
  */
 final class NodeVersionsTest extends SandboxTestCase {
-    protected const PLACE = '/var/tmp';
+    protected static function place(): string {
+        return '/var/tmp';
+    }
 
     public function testAMemberGetsTheNodeOfTheImageWithItsTools(): void {
         // the limits of the instances: no ceiling of addresses, WebAssembly (fetch) reserves gigabytes of them
