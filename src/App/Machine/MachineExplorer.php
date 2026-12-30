@@ -314,6 +314,9 @@ final class MachineExplorer {
         return $this->journalled($m, $machine, mb_substr('explorer git ' . $op . ' ' . (MachineTarget::resolve($repo, $dir) ?? $repo) . ' ' . implode(' ', $about), 0, 2000), $ask, 'write');
     }
 
+    /** the longest text in base64 that goes with the request itself (512 KB), and a part of a longer one */
+    private const TEXT_ONE = 699_052;
+    private const TEXT_PART = 524_288;
     /** states of an edit a client may tell */
     private const EDITED = ['done', 'changed', 'exists', 'repository', 'unkept', 'denied', 'gone', 'failed'];
 
@@ -323,7 +326,7 @@ final class MachineExplorer {
      * spec: brief/connections.md#правка-и-слежение-на-машине
      *
      * @param array<string, string> $fields
-     * @return string the state it ended with
+     * @return string the state it ended with; `large` — the client of the machine takes no text by parts, nothing was written
      * @throws MachineFailure
      */
     public function edit(Member $m, Machine $machine, string $dir, string $op, array $fields, float $seconds, Cancellation $cancellation): string {
@@ -337,6 +340,19 @@ final class MachineExplorer {
             }
         }
         return $this->journalled($m, $machine, mb_substr('explorer ' . $op . ' ' . implode(' -> ', $names), 0, 2000), function () use ($machine, $dir, $op, $fields, $seconds, $cancellation): string {
+            $text = $fields['text'] ?? '';
+            if (strlen($text) > self::TEXT_ONE) {
+                if (!in_array('explore.parts', $machine->capabilities, true)) {
+                    return 'large';
+                }
+                $id = bin2hex(random_bytes(8));
+                // a length by four: each part of base64 is whole
+                foreach (str_split($text, self::TEXT_PART) as $n => $part) {
+                    $this->ask($machine, 'explore.part', ['dir' => $dir, 'id' => $id, 'n' => $n, 'text' => $part], $cancellation, $seconds);
+                }
+                unset($fields['text']);
+                $fields['parts'] = $id;
+            }
             /** @var mixed $state */
             $state = $this->ask($machine, 'explore.' . $op, ['dir' => $dir] + $fields, $cancellation, $seconds)['state'] ?? null;
             return is_string($state) && in_array($state, self::EDITED, true) ? $state : throw new MachineFailure(t('machine.console.bad_answer'));

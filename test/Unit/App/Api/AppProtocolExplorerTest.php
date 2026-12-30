@@ -157,6 +157,58 @@ final class AppProtocolExplorerTest extends AsyncTestCase {
         self::assertSame(-32004, $this->refusal($protocol, 'explorer.move', ['source' => 'sandbox:member:8', 'path' => 'a', 'to' => 'b']));
     }
 
+    /** spec: brief/client-app.md#протокол-обозревателя */
+    public function testALongTextComesByParts(): void {
+        $protocol = $this->protocol();
+        self::assertNotContains('explorer.parts', (array) $this->ask($protocol, 'app.hello', [])['features']);
+        $own = static fn(Member $m, string $context): bool => $context === 'member:' . $m->id;
+        $explorer = new FileExplorer($this->sandbox, $own, $own, static fn(string $context): array => [7, new SandboxLimits(100, 10, 5, 1000, 1)], new NullLogger());
+        $protocol->useEdits(new \OpenCCK\App\Api\SourceEdits($explorer, $this->sandbox, $own, static function (): void {}, new NullLogger()));
+        self::assertContains('explorer.parts', (array) $this->ask($protocol, 'app.hello', [])['features']);
+        $write = ['source' => self::SOURCE, 'path' => 'a', 'sha256' => '', 'parts' => 'one'];
+        $part = str_repeat('a', \OpenCCK\App\Api\TextParts::PART_MAX);
+
+        self::assertLessThan(0, $this->refusal($protocol, 'explorer.write', $write), 'nothing came');
+        for ($i = 0; $i < 20; $i++) {
+            self::assertSame(['ok' => true], $this->ask($protocol, 'explorer.part', ['id' => 'one', 'n' => $i, 'text' => $part]));
+        }
+        self::assertSame(['state' => 'done', 'sha256' => hash('sha256', str_repeat($part, 20))], $this->ask($protocol, 'explorer.write', $write));
+        self::assertLessThan(0, $this->refusal($protocol, 'explorer.write', $write), 'a text is taken once');
+
+        for ($i = 0; $i < 20; $i++) {
+            $this->ask($protocol, 'explorer.part', ['id' => 'one', 'n' => $i, 'text' => $part]);
+        }
+        self::assertLessThan(0, $this->refusal($protocol, 'explorer.part', ['id' => 'one', 'n' => 20, 'text' => 'a']), 'past the longest text');
+        self::assertLessThan(0, $this->refusal($protocol, 'explorer.write', $write));
+        $this->ask($protocol, 'explorer.part', ['id' => 'one', 'n' => 0, 'text' => 'a']);
+        self::assertLessThan(0, $this->refusal($protocol, 'explorer.part', ['id' => 'one', 'n' => 2, 'text' => 'c']), 'a part is missing');
+        $this->ask($protocol, 'explorer.part', ['id' => 'one', 'n' => 0, 'text' => 'a']);
+        self::assertLessThan(0, $this->refusal($protocol, 'explorer.write', ['parts' => 'two'] + $write), 'another text');
+    }
+
+    public function testPartsAreHeldForAFewDevicesAndNotForLong(): void {
+        $now = 0.0;
+        $parts = new \OpenCCK\App\Api\TextParts(static function () use (&$now): float {
+            return $now;
+        });
+        for ($device = 1; $device <= \OpenCCK\App\Api\TextParts::HELD; $device++) {
+            $parts->add($device, 'x', 0, 'a');
+        }
+        try {
+            $parts->add(100, 'x', 0, 'a');
+            self::fail('no room');
+        } catch (\OpenCCK\App\Api\AppChatError $e) {
+            self::assertSame('busy', $e->reason);
+        }
+        $parts->add(1, 'y', 0, 'b');
+        $parts->add(1, 'y', 1, 'c');
+        self::assertSame('bc', $parts->take(1, 'y'));
+        $now = 61.0;
+        $parts->add(100, 'x', 0, 'a');
+        $this->expectException(\OpenCCK\App\Api\AppChatError::class);
+        $parts->take(2, 'x');
+    }
+
     public function testAFileIsReadByATicketOfItsSource(): void {
         $protocol = $this->protocol();
         $this->sandbox->seen = [['exitCode' => 0, 'out' => "src/a.php\0" . "5 7\n<?php", 'cut' => false, 'timedOut' => false]];

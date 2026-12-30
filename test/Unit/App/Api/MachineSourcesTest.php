@@ -118,6 +118,11 @@ final class MachineSourcesTest extends AsyncTestCase {
         return array_slice($this->asked, -1);
     }
 
+    /** @return list<array{string, array<array-key, mixed>}> */
+    private function askedSince(int $before): array {
+        return array_slice($this->asked, $before);
+    }
+
     private function refusal(callable $call): string {
         try {
             $call();
@@ -462,6 +467,34 @@ final class MachineSourcesTest extends AsyncTestCase {
         self::assertSame([['explore.write', ['dir' => '/home/u/web', 'path' => 'src/a.txt', 'text' => base64_encode("private\n"), 'sha256' => '']]], $this->wasAsked());
         self::assertSame('explorer write /home/u/web/src/a.txt', $this->audit->records[0]['command'] ?? '');
         self::assertSame([$this->source()], $changed->getArrayCopy());
+
+        $long = str_repeat("line\n", 200_000);
+        $much = fn(): array => $edits->write(self::member(2), $this->source(), 'big.txt', $long, '', false, $no);
+        self::assertSame(['state' => 'large'], $much(), 'an old client takes no parts');
+        $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore', 'git', 'explore.edit', 'explore.parts', 'explore.watch'], '/home/u', [5 => '/home/u/web']);
+        $before = count($this->asked);
+        $this->answers['explore.part'] = ['ok' => true];
+        self::assertSame(['state' => 'done', 'sha256' => hash('sha256', $long)], $much());
+        $sent = '';
+        $ids = [];
+        $methods = [];
+        foreach ($this->askedSince($before) as $n => [$method, $what]) {
+            $methods[] = $method;
+            $id = $what['id'] ?? $what['parts'] ?? null;
+            self::assertIsString($id);
+            $ids[$id] = true;
+            if ($method === 'explore.part') {
+                self::assertSame($n, $what['n'] ?? null);
+                $text = $what['text'] ?? null;
+                self::assertIsString($text);
+                $sent .= (string) base64_decode($text, true);
+            } else {
+                self::assertSame(['/home/u/web', 'big.txt', ''], [$what['dir'] ?? null, $what['path'] ?? null, $what['sha256'] ?? null]);
+            }
+        }
+        self::assertSame(['explore.part', 'explore.part', 'explore.part', 'explore.write'], $methods);
+        self::assertCount(1, $ids);
+        self::assertSame($long, $sent);
 
         self::assertSame('not_found', $this->refusal(static fn() => $write(3)));
         self::assertSame('not_found', $this->refusal(static fn() => $write(1)));

@@ -48,16 +48,18 @@ final class AppProtocol {
     public const CHATS_PER_MINUTE = 30;
     /** chats in one `chats.delete {chats}` */
     public const DELETE_MAX = 50;
-    /** reads of one device a minute: opening chats in two views in a row reads each; the client keeps a fresh read */
-    public const READS_PER_MINUTE = 300;
+    /** reads of one device a minute: a window of many panes reads each of them; the bound stops only a loop */
+    public const READS_PER_MINUTE = 3000;
     /** messages and stops a device sends a minute */
     public const WRITES_PER_MINUTE = 60;
+    /** changes of files and deeds of git a device asks for a minute */
+    public const EDITS_PER_MINUTE = 600;
     /** the longest text of an answer said aloud in a conversation */
     public const SPEAK_MAX = 1500;
     /** answers said aloud a minute */
     public const SPEAKS_PER_MINUTE = 20;
     /** files a device asks to upload or download a minute */
-    public const FILES_PER_MINUTE = 60;
+    public const FILES_PER_MINUTE = 600;
     /** where a ticket of a file goes: PUT to upload, GET to download */
     public const FILES_PATH = "/api/app/files/";
     /** the devices whose calls are counted at once; the oldest is forgotten past it */
@@ -563,6 +565,7 @@ final class AppProtocol {
                 // spec: brief/client-app.md#протокол-обозревателя
                 'explorer.sources', 'explorer.list', 'explorer.read', 'explorer.find', 'explorer.watch' => $this->explorerCall($m, $deviceId, $method, $p),
                 'git.repos', 'git.status', 'git.diff', 'git.file', 'git.log', 'git.commit', 'git.branches', 'git.compare', 'git.blame', 'git.create', 'git.drop' => $this->gitCall($m, $deviceId, $method, $p),
+                'explorer.part' => $this->explorerPart($deviceId, $p),
                 'explorer.write', 'explorer.make', 'explorer.move', 'explorer.drop' => $this->explorerEdit($m, $deviceId, $method, $p),
                 'git.act' => $this->gitAct($m, $deviceId, $p),
                 'git.author' => $this->gitAuthor($m, $deviceId, $p),
@@ -713,6 +716,8 @@ final class AppProtocol {
                 $this->explorer !== null && $this->git !== null && $this->deeds !== null ? 'explorer.act' : null,
                 // spec: brief/client-app.md#правка-файлов
                 $this->explorer !== null && $this->edits !== null ? 'explorer.edit' : null,
+                // a text past one message comes by parts
+                $this->explorer !== null && $this->edits !== null ? 'explorer.parts' : null,
                 $this->info !== null ? 'info' : null,
                 // spec: brief/client-app.md#файл-настроек — `chat.settings`: the view of a chat by the settings files
                 $this->levelSettings !== null ? 'settings' : null,
@@ -913,7 +918,9 @@ final class AppProtocol {
     }
 
     /** calls of the explorer a device makes a minute: a tree opened anew asks for its folders by sixteen */
-    public const EXPLORER_PER_MINUTE = 240;
+    public const EXPLORER_PER_MINUTE = 3000;
+    /** parts of a long text a device sends a minute */
+    public const PARTS_PER_MINUTE = 1200;
     private ?FileExplorer $explorer = null;
 
     /** spec: brief/client-app.md#обозреватель-файлов */
@@ -960,10 +967,26 @@ final class AppProtocol {
     }
 
     private ?SourceEdits $edits = null;
+    private ?TextParts $parts = null;
 
     /** spec: brief/client-app.md#правка-файлов */
     public function useEdits(SourceEdits $edits): void {
         $this->edits = $edits;
+    }
+
+    /**
+     * A part of a text that is too long for one message: `explorer.write` with its `parts` takes the whole.
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{ok: true}
+     */
+    private function explorerPart(int $deviceId, array $p): array {
+        if ($this->edits === null) {
+            throw new MethodNotFound();
+        }
+        $this->bound($deviceId, 'parts', self::PARTS_PER_MINUTE);
+        ($this->parts ??= new TextParts($this->clock))->add($deviceId, self::string($p, 'id', 64), self::int($p, 'n', 0), self::string($p, 'text', TextParts::PART_MAX));
+        return ['ok' => true];
     }
 
     /**
@@ -974,13 +997,15 @@ final class AppProtocol {
      */
     private function explorerEdit(Member $m, int $deviceId, string $method, array $p): array {
         $edits = $this->edits ?? throw new MethodNotFound();
-        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
+        $this->bound($deviceId, 'edits', self::EDITS_PER_MINUTE);
         $source = self::string($p, 'source', 80);
         $path = self::string($p, 'path', AppProjects::PATH_MAX);
         $consent = self::bool($p, 'consent', false);
         $time = new \Amp\TimeoutCancellation(self::DEED_SECONDS);
         return match ($method) {
-            'explorer.write' => $edits->write($m, $source, $path, self::string($p, 'text', SourceEdits::TEXT_MAX, true), self::string($p, 'sha256', 64, true), $consent, $time),
+            'explorer.write' => $edits->write($m, $source, $path, isset($p['parts'])
+                ? ($this->parts?->take($deviceId, self::string($p, 'parts', 64)) ?? throw new AppChatError(AppChatError::LIMIT))
+                : self::string($p, 'text', SourceEdits::TEXT_MAX, true), self::string($p, 'sha256', 64, true), $consent, $time),
             'explorer.make' => match (self::string($p, 'kind', 10)) {
                 'folder' => $edits->folder($m, $source, $path, $time),
                 'file' => $edits->write($m, $source, $path, '', '', $consent, $time),
@@ -1008,7 +1033,7 @@ final class AppProtocol {
         $deeds = $this->deeds ?? throw new MethodNotFound();
         $op = self::string($p, 'op', 20);
         // the names of what there is change nothing
-        $this->bound($deviceId, $op === 'remotes' || $op === 'accesses' ? 'explorer' : 'writes', $op === 'remotes' || $op === 'accesses' ? self::EXPLORER_PER_MINUTE : self::WRITES_PER_MINUTE);
+        $this->bound($deviceId, $op === 'remotes' || $op === 'accesses' ? 'explorer' : 'edits', $op === 'remotes' || $op === 'accesses' ? self::EXPLORER_PER_MINUTE : self::EDITS_PER_MINUTE);
         $source = self::string($p, 'source', 80);
         $time = new \Amp\TimeoutCancellation(in_array($op, ['fetch', 'pull', 'push'], true) ? self::REMOTE_SECONDS : self::DEED_SECONDS);
         if ($op === 'accesses') {

@@ -22,7 +22,7 @@ use Psr\Log\LoggerInterface;
  */
 final class SourceEdits {
     /** bytes of a text a person writes */
-    public const TEXT_MAX = 524_288;
+    public const TEXT_MAX = 10_485_760;
     private const SECONDS = 80;
     /** where the text waits for the command that puts it in its place: snapshots and the tree of git leave the folder out */
     private const WAITING = '.cache/mercurius-edit-';
