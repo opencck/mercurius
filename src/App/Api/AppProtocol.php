@@ -52,6 +52,8 @@ final class AppProtocol {
     public const READS_PER_MINUTE = 3000;
     /** messages and stops a device sends a minute */
     public const WRITES_PER_MINUTE = 60;
+    /** layouts a device keeps a minute: about one a second while panes are moved, in each of its windows */
+    public const LAYOUTS_PER_MINUTE = 300;
     /** changes of files and deeds of git a device asks for a minute */
     public const EDITS_PER_MINUTE = 600;
     /** the longest text of an answer said aloud in a conversation */
@@ -2213,7 +2215,7 @@ final class AppProtocol {
      * @return array{version: int}
      */
     private function layoutPut(Member $m, int $deviceId, array $p): array {
-        $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
+        $this->bound($deviceId, 'layout', self::LAYOUTS_PER_MINUTE);
         $layouts = $this->layouts ?? throw new MethodNotFound();
         $project = self::project($p);
         $window = self::window($p);

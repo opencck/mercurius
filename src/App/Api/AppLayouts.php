@@ -113,10 +113,11 @@ final class AppLayouts {
 
     /**
      * Keeps the layout of a project; the last one wins. The envelope is checked: a schema from 1, panes with an id, a chat
-     * the member reads and, when set, a zoom within the bounds, a tree as an object, all of it within the bound.
+     * and, when set, a zoom within the bounds, a tree as an object, all of it within the bound. A pane of what the
+     * member does not read is left out.
      *
      * @param mixed $layout
-     * @throws AppChatError not_found (project), forbidden (a pane of a chat the member does not read), title (the layout
+     * @throws AppChatError not_found (project), title (the layout
      *     itself is wrong — the caller answers it as bad params)
      */
     public function put(Member $m, ?int $project, mixed $layout, string $window = AppWindows::MAIN): int {
@@ -139,20 +140,22 @@ final class AppLayouts {
         }
         $clean = [];
         $ids = [];
+        $left = [];
         /** @var mixed $pane */
         foreach ($panes as $pane) {
             /** @var mixed $id */
             $id = is_array($pane) ? ($pane['id'] ?? null) : null;
             /** @var mixed $chat */
             $chat = is_array($pane) ? ($pane['chat'] ?? null) : null;
-            if (!is_string($id) || preg_match(self::PANE_ID, $id) !== 1 || isset($ids[$id]) || !is_string($chat) || strlen($chat) > AppPanes::bound($chat, 80)) {
+            if (!is_string($id) || preg_match(self::PANE_ID, $id) !== 1 || isset($ids[$id]) || !is_string($chat) || (strlen($chat) > 80 && !str_starts_with($chat, 'file:'))) {
                 throw new AppChatError(AppChatError::LAYOUT);
             }
-            if (!$this->readable($m, $chat)) {
-                $this->logger->notice('App layout refused', ['member' => $m->id, 'project' => $project, 'reason' => 'chat']);
-                throw new AppChatError(AppChatError::FORBIDDEN);
-            }
             $ids[$id] = true;
+            if (!$this->readable($m, $chat)) {
+                // one such pane must not keep the others from being kept: it is left out, as when the layout is given back
+                $left[] = explode(':', $chat, 2)[0];
+                continue;
+            }
             $zoomed = is_array($pane) && array_key_exists('zoom', $pane);
             /** @var mixed $zoom */
             $zoom = $zoomed ? $pane['zoom'] : null;
@@ -164,6 +167,9 @@ final class AppLayouts {
                 $kept['zoom'] = $zoom;
             }
             $clean[] = $kept;
+        }
+        if ($left !== []) {
+            $this->logger->notice('Panes left out of an app layout', ['member' => $m->id, 'project' => $project, 'panes' => array_values(array_unique($left))]);
         }
         try {
             $text = json_encode(['schema' => $schema, 'panes' => $clean, 'tree' => $tree], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, 64);

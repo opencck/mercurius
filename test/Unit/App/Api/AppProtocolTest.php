@@ -951,7 +951,10 @@ final class AppProtocolTest extends TestCase {
         self::assertSame([['id' => 'a', 'chat' => $own, 'zoom' => 125], ['id' => 'b', 'chat' => $own]], $kept['panes'] ?? null);
         self::assertSame(-32602, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [['id' => '../x', 'chat' => $own]], 'tree' => []]])[0]);
         self::assertSame(-32602, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [], 'tree' => ['big' => str_repeat('x', 70000)]]])[0]);
-        self::assertSame(-32003, $this->refusal($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => 'ws:p' . $this->roman->id]], 'tree' => []]])[0], 'a pane of a chat one does not read');
+        $this->call($this->vera, 'layout.put', ['project' => $p, 'layout' => ['schema' => 1, 'panes' => [['id' => 'a', 'chat' => 'ws:p' . $this->roman->id], ['id' => 'b', 'chat' => $own], ['id' => 'c', 'chat' => 'file:text:sandbox:member:' . $this->vera->id . ':/a\\b']], 'tree' => []]]);
+        /** @var mixed $kept */
+        $kept = $this->result($this->vera, 'layout.get', ['project' => $p])['layout'] ?? null;
+        self::assertSame([['id' => 'b', 'chat' => $own]], is_array($kept) ? $kept['panes'] ?? null : null, 'a pane one does not read is left out, the rest is kept');
         $foreign = $this->projects->create('Secret', 'goal', $this->roman->id);
         self::assertSame(-32004, $this->refusal($this->vera, 'layout.get', ['project' => $foreign->id])[0]);
         self::assertSame(-32004, $this->refusal($this->vera, 'layout.put', ['project' => $foreign->id, 'layout' => ['schema' => 1, 'panes' => [], 'tree' => []]])[0]);
