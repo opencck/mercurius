@@ -594,6 +594,10 @@ $serverCommands->useProjects($projectRepository);
 if ($mcpConnect !== null) {
     $mcpCommands->useConnect($mcpConnect->connect(...));
 }
+// spec: brief/skills-mcp.md#одобрение-командой — /mcp on shows an entry the sender has not seen
+if ($mcpCards !== null) {
+    $mcpCommands->useCard($mcpCards->text(...));
+}
 // spec: brief/skills-mcp.md#подстановка-секретов — a saved secret wakes the MCP connections that waited for it, in the
 //       background: the answer to /secret does not wait for a server to start
 $serverCommands->useSecretSaved(static function (string $name) use ($mcpManager, $logger): void {

@@ -121,6 +121,11 @@ final class McpEntry {
         return $entry + ($this->disabled ? ['disabled' => true] : []);
     }
 
+    /** A short mark of the entry: a button of a card and the command that approves it carry it. */
+    public function tag(): string {
+        return substr($this->hash(), 0, 12);
+    }
+
     /** The approved entry: of the entry without its switch, before secrets are put in. */
     public function hash(): string {
         $entry = $this->toArray();

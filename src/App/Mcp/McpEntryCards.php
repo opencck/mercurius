@@ -43,7 +43,20 @@ final class McpEntryCards implements CallbackHandler {
 
     public function ask(string $context, McpEntry $entry): void {
         [$text, $buttons] = $this->card($context, $entry);
-        $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text, buttons: $buttons));
+        $sent = $this->messenger->send(new OutgoingMessage(AgentOwnerDirectory::chat($this->agentOwnerChatId), $text, buttons: $buttons));
+        if (!$sent->success) {
+            // a card nobody got showed nothing: the entry does not count as shown
+            throw new \RuntimeException('The card was not delivered');
+        }
+    }
+
+    /**
+     * What the card of the entry says, with no buttons: the answer of /mcp on to who has not seen it.
+     *
+     * spec: brief/skills-mcp.md#одобрение-командой
+     */
+    public function text(string $context, McpEntry $entry): string {
+        return $this->body($context, $entry)[0];
     }
 
     /**
@@ -55,6 +68,22 @@ final class McpEntryCards implements CallbackHandler {
      * @return array{string, list<list<Button>>}
      */
     private function card(string $context, McpEntry $entry): array {
+        [$text, $missing] = $this->body($context, $entry);
+        $offers = $missing !== [] && !str_starts_with($context, 'member:');
+        $tail = sprintf(':%s:%s|%s', $entry->tag(), $context, $entry->name);
+        $buttons = [[
+            new Button(t('mcp.cards.approve'), self::PREFIX . ':a' . $tail),
+            new Button(t('mcp.cards.refuse'), self::PREFIX . ':r' . $tail),
+        ]];
+        if ($offers) {
+            $text .= "\n" . $this->secrets->hint($missing, $context, null) . ' ' . t('mcp.cards.take_about');
+            $buttons[] = [new Button(t('mcp.cards.take'), self::PREFIX . ':s' . $tail)];
+        }
+        return [$text, $buttons];
+    }
+
+    /** @return array{string, list<string>} what the entry runs, its secrets and variables; the names of the missing secrets */
+    private function body(string $context, McpEntry $entry): array {
         $lines = [];
         $missing = [];
         foreach ($this->secrets->layers($entry, $context) as $name => $layer) {
@@ -63,21 +92,11 @@ final class McpEntryCards implements CallbackHandler {
                 $missing[] = $name;
             }
         }
-        $offers = $missing !== [] && !str_starts_with($context, 'member:');
         $variables = self::variables($entry);
         $text = sprintf(t('mcp.cards.ask'), $entry->name, $context, self::line($entry->address()), $lines === [] ? t('mcp.cards.no_secrets') : implode("\n", $lines))
             . ($variables === [] ? '' : "\n" . t($entry->url === null ? 'mcp.cards.variables' : 'mcp.cards.headers') . "\n" . implode("\n", $variables))
-            . ($entry->secretsInArgs() ? "\n" . t('mcp.cards.args_warning') : '')
-            . ($offers ? "\n" . $this->secrets->hint($missing, $context, null) . ' ' . t('mcp.cards.take_about') : '');
-        $tail = sprintf(':%s:%s|%s', self::tag($entry), $context, $entry->name);
-        $buttons = [[
-            new Button(t('mcp.cards.approve'), self::PREFIX . ':a' . $tail),
-            new Button(t('mcp.cards.refuse'), self::PREFIX . ':r' . $tail),
-        ]];
-        if ($offers) {
-            $buttons[] = [new Button(t('mcp.cards.take'), self::PREFIX . ':s' . $tail)];
-        }
-        return [$text, $buttons];
+            . ($entry->secretsInArgs() ? "\n" . t('mcp.cards.args_warning') : '');
+        return [$text, $missing];
     }
 
     /**
@@ -129,11 +148,6 @@ final class McpEntryCards implements CallbackHandler {
         }
     }
 
-    /** A short mark of the entry the card shows: the button carries it, a press checks it. */
-    private static function tag(McpEntry $entry): string {
-        return substr($entry->hash(), 0, 12);
-    }
-
     public function handleCallback(IncomingCallback $callback): void {
         if (preg_match('~^mc:([ars]):([0-9a-f]{12}):((?:member|project):\d+|global|owners)\|([a-z0-9_-]{1,24})$~', $callback->data, $m) !== 1) {
             $this->messenger->answerCallback($callback->callbackId, t('mcp.cards.decided'));
@@ -149,7 +163,7 @@ final class McpEntryCards implements CallbackHandler {
             return;
         }
         $entry = $this->files->current($context, $name);
-        if ($entry === null || !hash_equals(self::tag($entry), $tag)) {
+        if ($entry === null || !hash_equals($entry->tag(), $tag)) {
             $this->messenger->answerCallback($callback->callbackId, t('mcp.cards.decided'));
             return;
         }

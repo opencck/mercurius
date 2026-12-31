@@ -47,6 +47,18 @@ final class McpCommands {
         $this->connect = $connect;
     }
 
+    /** @var (\Closure(string, McpEntry): string)|null what the card of an entry says */
+    private ?\Closure $card = null;
+
+    /**
+     * spec: brief/skills-mcp.md#одобрение-командой — an entry the sender has not seen is shown before it is approved
+     *
+     * @param \Closure(string, McpEntry): string $card context, entry
+     */
+    public function useCard(\Closure $card): void {
+        $this->card = $card;
+    }
+
     /**
      * spec: brief/skills-mcp.md#три-слоя-установленный-mcp-запись-подключение — the commands work in the private
      *       context of the one who writes, member:<id>
@@ -83,7 +95,7 @@ final class McpCommands {
                 'add' => $this->add($context, $name, $parts[2] ?? '', $parts[3] ?? null),
                 'connect' => $this->connect === null || $name === '' ? t('service.mcp_commands.connect_usage') : ($this->connect)($context, $name, $sender, true)[1],
                 'stdio' => $command === null || trim($command) === '' || $name === '' ? t('service.mcp_commands.stdio_usage') : $this->add($context, $name, 'stdio:' . trim($command), $parts[2] ?? null),
-                'on' => $this->files?->approve($context, $name, $sender) ?? $this->manager->approve($context, $name, new TimeoutCancellation(60)),
+                'on' => $this->on($context, $name, $parts[2] ?? null, $sender),
                 'off' => ($this->files?->switch($context, $name, false) ?? $this->manager->disable($context, $name)) ? sprintf(t('service.mcp_commands.mcp_server_vyklyuchen'), $name) : sprintf(t('service.mcp_commands.mcp_servera_net'), $name),
                 'remove' => ($this->files?->drop($context, $name) ?? $this->manager->remove($context, $name)) ? sprintf(t('service.mcp_commands.mcp_server_udalen'), $name) : sprintf(t('service.mcp_commands.mcp_servera_net'), $name),
                 'tools' => $this->tools($context, $name, $parts[2] ?? '', $parts[3] ?? ''),
@@ -93,6 +105,35 @@ final class McpCommands {
         } catch (DomainException|\InvalidArgumentException $e) {
             return $e->getMessage();
         }
+    }
+
+    /**
+     * /mcp on <name> [mark]: approves the entry the sender has seen — by its card (an owner of the agent gets it) or by
+     * the answer of this command, whose mark names the entry. Any other entry is shown, and nothing is approved.
+     *
+     * spec: brief/skills-mcp.md#одобрение-командой
+     */
+    private function on(string $context, string $name, ?string $mark, \OpenCCK\Domain\Entity\Member $sender): string {
+        if ($this->files === null) {
+            return $this->manager->approve($context, $name, new TimeoutCancellation(60));
+        }
+        if ($mark !== null) {
+            return preg_match('~^[0-9a-f]{12}$~D', $mark) === 1 ? $this->files->approve($context, $name, $sender, $mark) : t('mcp.cards.decided');
+        }
+        $entry = $this->files->current($context, $name);
+        if ($entry === null) {
+            // no such entry, or the file is not read: the approval says which. An entry that appears meanwhile has no such mark
+            return $this->files->approve($context, $name, $sender, '-');
+        }
+        if ($this->files->approved($context, $entry) || ($sender->isAgentOwner() && $this->files->shown($context, $entry))) {
+            return $this->files->approve($context, $name, $sender, $entry->tag());
+        }
+        $problem = (new McpEntryGuard())->problem($entry);
+        if ($problem !== null) {
+            return $problem;
+        }
+        $command = sprintf('/mcp %son %s %s', $context === \OpenCCK\Domain\Agent\WorkContext::member($sender->id) ? '' : $context . ': ', $name, $entry->tag());
+        return ($this->card === null ? $entry->address() : ($this->card)($context, $entry)) . "\n\n" . sprintf(t('mcp.cards.not_seen'), $command);
     }
 
     /**

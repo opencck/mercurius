@@ -315,6 +315,8 @@ final class McpFiles {
             try {
                 ($this->tell)($context, $entry);
             } catch (Throwable $e) {
+                // nobody saw it: /mcp on shows the entry before it approves
+                $this->servers->setAsked($context, $name, '');
                 $this->logger->warning('The card of an MCP entry was not sent', ['context' => $context, 'entry' => $name, 'error' => $e::class]);
             }
         }
@@ -434,6 +436,15 @@ final class McpFiles {
             return [false, $e->getMessage()];
         }
         return [true, sprintf(t('mcp.files.entry_written'), $name, $context)];
+    }
+
+    /**
+     * Whether a card with this very entry reached the owners of the agent.
+     *
+     * spec: brief/skills-mcp.md#одобрение-командой
+     */
+    public function shown(string $context, McpEntry $entry): bool {
+        return $this->servers->asked($context, $entry->name) === $entry->hash();
     }
 
     /** Whether this very entry of the context is the approved one. */

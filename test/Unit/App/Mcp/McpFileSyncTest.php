@@ -816,6 +816,78 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertSame('no such install', $commands->handle(' connect nothing', $this->agentOwner));
     }
 
+    private function commandsWithCards(): \OpenCCK\App\Service\McpCommands {
+        $commands = new \OpenCCK\App\Service\McpCommands($this->manager, $this->servers, $this->files, static fn(int $project): ?int => $project === 5 ? 7 : null);
+        $commands->useCard(fn(string $context, McpEntry $entry): string => $this->cards?->text($context, $entry) ?? '');
+        return $commands;
+    }
+
+    /** @param array<string, string> $env */
+    private function writeEntry(array $env, int $holder = 1): void {
+        $this->sandbox->files[$holder]['.mcp.json'] = json_encode(['mcpServers' => ['docs' => ['command' => 'npx', 'args' => ['-y', 'docs-mcp'], 'env' => $env]]], JSON_THROW_ON_ERROR);
+    }
+
+    /** spec: brief/skills-mcp.md#одобрение-командой */
+    public function testOnApprovesTheEntryItsCardShowed(): void {
+        $this->writeEntry([]);
+        $this->files->sync('member:1');
+        self::assertSame(['member:1|docs'], $this->told);
+
+        $this->commandsWithCards()->handle('on docs', $this->agentOwner);
+
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:1', 'docs')?->status);
+    }
+
+    /** spec: brief/skills-mcp.md#одобрение-командой — changed after the card: shown first, approved by its mark */
+    public function testOnShowsAnEntryThatChangedAfterItsCard(): void {
+        $this->writeEntry([]);
+        $this->files->sync('member:1');
+        $this->writeEntry(['NODE_OPTIONS' => '--import=./x.mjs']);
+        $commands = $this->commandsWithCards();
+
+        $answer = $commands->handle('on docs', $this->agentOwner);
+
+        self::assertStringContainsString('NODE_OPTIONS = --import=./x.mjs', $answer);
+        self::assertNull($this->servers->find('member:1', 'docs')?->approvedHash);
+        self::assertCount(0, $this->called, 'nothing was started');
+        self::assertSame(1, preg_match('~/mcp (on docs [0-9a-f]{12})$~', $answer, $m), $answer);
+
+        // changed once more: the mark is of another entry
+        $this->writeEntry(['NODE_OPTIONS' => '--import=./y.mjs']);
+        $commands->handle($m[1] ?? '', $this->agentOwner);
+        self::assertNull($this->servers->find('member:1', 'docs')?->approvedHash);
+
+        $this->writeEntry(['NODE_OPTIONS' => '--import=./x.mjs']);
+        $commands->handle($m[1] ?? '', $this->agentOwner);
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:1', 'docs')?->status);
+        self::assertStringNotContainsString('NODE_OPTIONS', $commands->handle('on docs', $this->agentOwner), 'approved as it is: not shown again');
+    }
+
+    /** spec: brief/skills-mcp.md#одобрение-командой — the card went to an owner of the agent, not to this member */
+    public function testOnShowsTheEntryToAMemberWhoGotNoCard(): void {
+        $member = new Member(7, MemberType::Human, Role::define('mcp-ops', '', 15, [\OpenCCK\Domain\Entity\Permission::Mcp]), 'Ops');
+        $this->files->put('project:5', McpEntry::fromArray('docs', ['command' => 'npx', 'args' => ['-y', 'docs-mcp'], 'env' => ['NODE_OPTIONS' => '--import=./x.mjs']]));
+        self::assertSame(['project:5|docs'], $this->told);
+        $commands = $this->commandsWithCards();
+
+        $answer = $commands->handle('project:5: on docs', $member);
+
+        self::assertStringContainsString('NODE_OPTIONS', $answer);
+        self::assertSame(1, preg_match('~/mcp (project:5: on docs [0-9a-f]{12})$~', $answer, $m), $answer);
+        $commands->handle($m[1] ?? '', $member);
+        self::assertSame(McpConnection::CONNECTED, $this->servers->find('project:5', 'docs')?->status);
+    }
+
+    /** spec: brief/skills-mcp.md#одобрение-командой — a card that did not arrive showed nothing */
+    public function testACardThatWasNotDeliveredShowedNothing(): void {
+        $this->messenger->sendResults = [\Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'down')];
+        $this->writeEntry(['NODE_OPTIONS' => '--import=./x.mjs']);
+        $this->files->sync('member:1');
+
+        self::assertStringContainsString('NODE_OPTIONS', $this->commandsWithCards()->handle('on docs', $this->agentOwner));
+        self::assertNull($this->servers->find('member:1', 'docs')?->approvedHash);
+    }
+
     public function testCommandsWriteTheFile(): void {
         $this->files->put('member:1', McpEntry::fromArray('docs', ['url' => 'https://a.example/mcp']));
         self::assertSame(McpConnection::PENDING, $this->servers->find('member:1', 'docs')?->status);
