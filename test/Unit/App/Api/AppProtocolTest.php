@@ -212,6 +212,7 @@ final class AppProtocolTest extends TestCase {
             'limits' => ['upload' => 20_000_000, 'text' => 65536, 'files' => 10, 'page' => 100, 'chats' => 500],
             'rights' => ['agentOwner' => false],
             'manage' => [],
+            'groups' => [],
             'features' => ['members', 'bulk', 'newer', 'share', 'stream', 'mirror'],
         ], $hello);
         self::assertSame(['agentOwner' => true], $this->result($this->agentOwner, 'app.hello')['rights'] ?? null);
@@ -1291,9 +1292,9 @@ final class AppProtocolTest extends TestCase {
             $maker = $this->members->decideVisitor($this->members->createVisitor('telegram', '81', 'Maker')->id, Role::define('maker', 'Maker', 25, [\OpenCCK\Domain\Entity\Permission::Machines]), MemberStatus::Active);
             self::assertNotNull($maker);
 
-            self::assertContains('machines', $features($this->agentOwner));
-            self::assertContains('machines', $features($maker));
-            self::assertNotContains('machines', $features($this->vera), 'no right — the client offers nothing');
+            self::assertContains('machines.connect', $features($this->agentOwner));
+            self::assertContains('machines.connect', $features($maker));
+            self::assertNotContains('machines.connect', $features($this->vera), 'no right — the client offers nothing');
 
             $got = $this->result($this->agentOwner, 'machines.code', ['os' => 'windows', 'arch' => 'amd64']);
             self::assertSame(['code', 'server', 'serverKey', 'expires'], array_keys($got));

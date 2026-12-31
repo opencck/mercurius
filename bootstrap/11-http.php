@@ -391,7 +391,8 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/channels.md#поток-проекта-в-нескольких-местах — what a project with several places gets in each
     'projects' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.projects') . \Mercurius\I18n\t('self.project_stream'),
     // spec: brief/internet.md#входы-в-браузере-и-профиль-проекта — how to log in and which profile is used
-    'browser' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => \Mercurius\I18n\t('self.browser'),
+    // spec: brief/client-app.md#группы-возможностей — without the service there is no browser to tell of
+    'browser' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => ($serviceModules->up(\OpenCCK\App\Agent\Tool\Web\BrowserTool::MODULE) ? '' : \Mercurius\I18n\t('self.browser_off') . "\n\n") . \Mercurius\I18n\t('self.browser'),
     // spec: brief/models.md#что-агент-знает-о-списках — the categories of models and what the owner allowed in each, as of now
     'models' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($modelLists, $modelRoles, $sleepModels, $effortCommands, $conversations, $geminiBilling, $chatChoices): string {
         $parts = [];
@@ -787,6 +788,15 @@ $appSubagents->useGiven(static function (\OpenCCK\Domain\Entity\Member $m, strin
 if ($daemonCommands !== null) {
     $appProtocol->useDaemons($daemonCommands);
 }
+// spec: brief/client-app.md#группы-возможностей — what this agent has to work with, asked at each call; the clients hear
+//      when a service comes up or falls
+$appProtocol->useGroups($capabilityGroups = new \OpenCCK\App\Api\CapabilityGroups([
+    \OpenCCK\App\Api\CapabilityGroups::BROWSER => static fn(): bool => $browserClient !== null && $serviceModules->up(\OpenCCK\App\Agent\Tool\Web\BrowserTool::MODULE),
+    \OpenCCK\App\Api\CapabilityGroups::DAEMONS => static fn(): bool => $daemonCommands !== null,
+    \OpenCCK\App\Api\CapabilityGroups::FILES => static fn(): bool => $sandbox !== null,
+    \OpenCCK\App\Api\CapabilityGroups::MACHINES => static fn(): bool => $machinesOff === null,
+]));
+$serviceModules->onChange($appProtocol->groupsChanged(...));
 // spec: brief/client-app.md#события-панелей — the panels of a context are told when what they show changes
 $appProtocol->usePanels($appJobs->sees(...), static fn(int $id): ?\OpenCCK\Domain\Entity\Member => $members->find($id));
 $daemonRepository?->watch(static fn(string $context) => $appProtocol->contextChanged('daemons', $context));

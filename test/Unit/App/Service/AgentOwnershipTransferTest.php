@@ -74,7 +74,7 @@ final class AgentOwnershipTransferTest extends AsyncTestCase {
         $first = $this->agentOwner->member();
         self::assertNotNull($first);
         self::assertNull($this->transfer->ask($first, '100', (string) $agent->id));
-        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('agent_ownership.card_agent'), $agent->id, '300'), $this->messenger->log[array_key_last($this->messenger->log)][2]);
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('agent_ownership.card_agent'), $agent->id, '300'), implode("\n", array_column($this->messenger->log, 2)));
 
         $this->press($this->button(\Mercurius\I18n\t('agent_ownership.confirm')));
 

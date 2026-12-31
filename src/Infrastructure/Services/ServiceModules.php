@@ -78,6 +78,14 @@ final class ServiceModules {
         return $this->modules[$name]['token'] ?? null;
     }
 
+    /** @var list<Closure(): void> */
+    private array $watchers = [];
+
+    /** @param Closure(): void $changed a module came up or fell, told once after a check */
+    public function onChange(Closure $changed): void {
+        $this->watchers[] = $changed;
+    }
+
     /** @return array<string, bool> every module set up and whether it is up */
     public function states(): array {
         return $this->up;
@@ -98,8 +106,14 @@ final class ServiceModules {
                 }
             });
         }
+        $before = $this->up;
         foreach ($checks as $name => $future) {
             $this->note($name, $future->await() === true);
+        }
+        if ($this->up !== $before) {
+            foreach ($this->watchers as $changed) {
+                $changed();
+            }
         }
     }
 

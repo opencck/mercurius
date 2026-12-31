@@ -19,6 +19,8 @@ use OpenCCK\Domain\Messenger\AppChat;
 use OpenCCK\Domain\Messenger\AppMessage;
 use Psr\Log\LoggerInterface;
 
+use function Mercurius\I18n\t;
+
 /**
  * The methods of the client app over the device entrance (a device of the type chat): who the member is and what the
  * server can, the chats and what members do with them, the history, sending a message with a receipt, the replay of
@@ -33,7 +35,7 @@ use Psr\Log\LoggerInterface;
  * spec: brief/client-app.md#отметки-чатов — `chats.read`, `chats.pin`, unread counts in `chats.list` (AppChatMarks)
  * spec: brief/client-app.md#страница-проекта — `projects.get`, `projects.files` (AppProjects); `chat.info` (AppChatInfo)
  * spec: brief/client-app.md#голос-в-клиентском-приложении — a recorded voice in `files.upload`, the feature `voice`
- * spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — `machines.code`, the feature `machines`
+ * spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — `machines.code`, the feature `machines.connect`
  * ref: references/hermes-agent/tui_gateway/contracts/events.py@e96221f:L49-L61 (gateway.ready) — the first answer
  *      names the capabilities and the replay epoch; here the client asks for it with `app.hello`, a device key lets it
  *      in, and the member and the rights are checked on every call (docs/notes/hermes-agent-ui.md, section 2)
@@ -44,6 +46,8 @@ final class AppProtocol {
     public const FORBIDDEN = -32003;
     public const NOT_FOUND = -32004;
     public const LIMIT = RpcError::BUSY;
+    /** the agent has no service for the method: spec: brief/client-app.md#группы-возможностей */
+    public const NO_SERVICE = -32020;
     /** calls per device a minute: creating and deleting chats; pages of the history and the replay */
     public const CHATS_PER_MINUTE = 30;
     /** chats in one `chats.delete {chats}` */
@@ -536,6 +540,10 @@ final class AppProtocol {
         if ($params !== null && !is_array($params)) {
             throw new RpcError('params: an object', self::INVALID_PARAMS);
         }
+        $group = CapabilityGroups::ofMethod($method);
+        if ($group !== null && !$this->has($group)) {
+            throw new RpcError(sprintf(t('app.no_service'), t('app.group.' . $group)), self::NO_SERVICE);
+        }
         try {
             return match ($method) {
                 'app.hello' => $this->hello($m),
@@ -682,8 +690,33 @@ final class AppProtocol {
         return $event;
     }
 
+    private ?CapabilityGroups $groups = null;
+
+    public function useGroups(CapabilityGroups $groups): void {
+        $this->groups = $groups;
+    }
+
+    private function has(string $group): bool {
+        return $this->groups === null || $this->groups->up($group);
+    }
+
+    /**
+     * A service of the agent came up or fell: every device is told `agent.changed {}` and asks `app.hello` again.
+     *
+     * spec: brief/client-app.md#группы-возможностей
+     */
+    public function groupsChanged(): void {
+        foreach ($this->listeners as $key => [, $notify]) {
+            if (!$notify('agent.changed', new \stdClass())) {
+                unset($this->listeners[$key]);
+            }
+        }
+    }
+
     /** @return array<string, mixed> */
     private function hello(Member $m): array {
+        // spec: brief/client-app.md#группы-возможностей — what needs a service is offered while the service works
+        $files = $this->explorer !== null && $this->has(CapabilityGroups::FILES);
         return [
             'protocol' => self::VERSION,
             'epoch' => $this->messenger->epoch(),
@@ -693,6 +726,7 @@ final class AppProtocol {
             'rights' => ['agentOwner' => $m->isAgentOwner()],
             // spec: brief/client-app.md#чтения-разделов-управления — the sections of the agent this member opens
             'manage' => $this->manageReads?->sections($m, $this->settingsList !== null) ?? [],
+            'groups' => $this->groups?->of($m) ?? [],
             // spec: brief/client-app.md#устройство-протокола — what this server serves beyond version 1, so a client does
             //       not call what is not there
             'features' => array_values(array_filter([
@@ -708,18 +742,18 @@ final class AppProtocol {
                 // spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении
                 $this->projectPages?->deletes() === true ? 'projects.edit' : null,
                 // spec: brief/client-app.md#протокол-обозревателя — the files of a context
-                $this->explorer !== null ? 'explorer' : null,
-                $this->explorer !== null && $this->git !== null ? 'explorer.git' : null,
-                $this->explorer?->hasMachines() === true ? 'explorer.machines' : null,
-                $this->explorer !== null && $this->git !== null ? 'explorer.history' : null,
+                $files ? 'explorer' : null,
+                $files && $this->git !== null ? 'explorer.git' : null,
+                $files && $this->explorer->hasMachines() ? 'explorer.machines' : null,
+                $files && $this->git !== null ? 'explorer.history' : null,
                 // spec: brief/client-app.md#ветки-и-сравнение
-                $this->explorer !== null && $this->git !== null ? 'explorer.branches' : null,
+                $files && $this->git !== null ? 'explorer.branches' : null,
                 // spec: brief/client-app.md#действия-git-и-удалённые-репозитории
-                $this->explorer !== null && $this->git !== null && $this->deeds !== null ? 'explorer.act' : null,
+                $files && $this->git !== null && $this->deeds !== null ? 'explorer.act' : null,
                 // spec: brief/client-app.md#правка-файлов
-                $this->explorer !== null && $this->edits !== null ? 'explorer.edit' : null,
+                $files && $this->edits !== null ? 'explorer.edit' : null,
                 // a text past one message comes by parts
-                $this->explorer !== null && $this->edits !== null ? 'explorer.parts' : null,
+                $files && $this->edits !== null ? 'explorer.parts' : null,
                 $this->info !== null ? 'info' : null,
                 // spec: brief/client-app.md#файл-настроек — `chat.settings`: the view of a chat by the settings files
                 $this->levelSettings !== null ? 'settings' : null,
@@ -746,11 +780,11 @@ final class AppProtocol {
                 // spec: brief/client-app.md#задания-и-службы-в-приложении — jobs in a panel of the console and on the page of a project
                 $this->jobs !== null ? 'jobs' : null,
                 // spec: brief/client-app.md#задания-и-службы-в-приложении — daemons the same way
-                $this->daemons !== null ? 'daemons' : null,
+                $this->daemons !== null && $this->has(CapabilityGroups::DAEMONS) ? 'daemons' : null,
                 $this->subagents !== null ? 'subagents' : null,
                 // spec: brief/client-app.md#задания-и-службы-в-приложении — the machines of a context
-                $this->machinesPanel !== null ? 'machines' : null,
-                $this->browserTabs !== null ? 'browser.tabs' : null,
+                $this->machinesPanel !== null && $this->has(CapabilityGroups::MACHINES) ? 'machines' : null,
+                $this->browserTabs !== null && $this->has(CapabilityGroups::BROWSER) ? 'browser.tabs' : null,
                 // spec: brief/scheduler.md#журнал-запусков-заданий — the runs of a job under it in the list
                 $this->jobs?->keepsRuns() === true ? 'jobs.runs' : null,
                 // spec: brief/channels.md#зеркало-места — a shared chat in the mirror of its project or apart
@@ -774,7 +808,7 @@ final class AppProtocol {
                 $this->talking() && ($this->conversations?->speakers() ?? false) ? 'conversation.speakers' : null,
                 $this->talking() && $this->speak !== null && ($this->speaks === null || ($this->speaks)()) ? 'conversation.voice' : null,
                 // spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — «Connect this computer» for who may
-                $this->appDevices !== null && $m->role->may(Permission::Machines) ? 'machines' : null,
+                $this->appDevices !== null && $this->has(CapabilityGroups::MACHINES) && $m->role->may(Permission::Machines) ? 'machines.connect' : null,
             ])),
         ] + ($this->runLinks === [] || $this->steps?->readsRuns() !== true ? [] : ['runLinks' => $this->runLinks]);
     }

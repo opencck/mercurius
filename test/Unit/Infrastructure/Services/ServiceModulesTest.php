@@ -88,6 +88,25 @@ final class ServiceModulesTest extends AsyncTestCase {
         self::assertSame([['telegram-api', 360.0]], $back, 'down at the second check, back at the fourth');
     }
 
+    public function testAChangeOfAnyModuleIsToldOnceACheck(): void {
+        /** @var \ArrayObject<int, bool> $works */
+        $works = new \ArrayObject([true]);
+        /** @var \ArrayObject<int, true> $told */
+        $told = new \ArrayObject();
+        $modules = new ServiceModules(new HttpClient(new FakeHttpClient(), []));
+        foreach (['a', 'b'] as $name) {
+            $modules->probe($name, static fn(): bool => $works[0] === true);
+        }
+        $modules->onChange(static function () use ($told): void { $told->append(true); });
+        $modules->check();
+        self::assertCount(1, $told, 'both came up in one check');
+        $modules->check();
+        self::assertCount(1, $told, 'nothing changed');
+        $works[0] = false;
+        $modules->check();
+        self::assertCount(2, $told);
+    }
+
     public function testAModuleWithoutATokenIsNotAdded(): void {
         $modules = new ServiceModules(new HttpClient(new FakeHttpClient(), []));
         self::assertFalse($modules->add('m', 'http://m:1', null));
