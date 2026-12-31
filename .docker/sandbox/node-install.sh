@@ -78,7 +78,7 @@ want=${1#v}
 
 mirror=https://nodejs.org/dist
 if [ -f "$root/mirror" ]; then
-    mirror=$(head -c 512 -- "$root/mirror" | tr -d '\r' | head -n 1)
+    mirror=$(head -c 512 -- "$root/mirror" | tr -d '\r' | sed -n 1p)
     mirror=${mirror%/}
 fi
 case "$mirror" in

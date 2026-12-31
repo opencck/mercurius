@@ -30,7 +30,7 @@ if [ -z "$spec" ]; then
         for name in .node-version .nvmrc; do
             # a regular file only: a FIFO would hang the command, /dev/stdin would eat its input
             if [ -f "$dir/$name" ] && [ -r "$dir/$name" ]; then
-                spec=$(head -c 65 -- "$dir/$name" 2>/dev/null | tr -d '\000\r' | head -n 1)
+                spec=$(head -c 65 -- "$dir/$name" 2>/dev/null | tr -d '\000\r' | sed -n 1p)
                 spec=${spec#"${spec%%[![:space:]]*}"}
                 spec=${spec%"${spec##*[![:space:]]}"}
                 source=$name
