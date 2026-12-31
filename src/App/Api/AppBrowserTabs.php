@@ -70,6 +70,7 @@ final class AppBrowserTabs {
                 // the page of a sign-in shows more than its address: only who may act there sees it
                 'watch' => $may,
                 'steps' => self::steps($tab),
+                'windows' => is_int($tab['windows'] ?? null) ? $tab['windows'] : 1,
                 'handoff' => self::str($tab, 'mark', 20) !== '',
                 'idleMinutes' => is_int($tab['idleMinutes'] ?? null) ? $tab['idleMinutes'] : 0,
                 'url' => SecretMasker::mask(self::str($tab, 'url', 400)),
@@ -78,6 +79,22 @@ final class AppBrowserTabs {
             ];
         }
         return ['context' => $context, 'items' => $items, 'note' => $tabs === null ? t('app.browser_tabs.failed') : ''];
+    }
+
+    /**
+     * The path of the profile of a tab the member may watch and act in: who manages the context. Whether there is such
+     * a tab in it the browser says.
+     *
+     * spec: brief/internet.md#управление-вкладкой
+     *
+     * @throws AppChatError not_found — one answer for a tab of someone else and for none
+     */
+    public function place(Member $m, TabAddress $at): string {
+        $own = $this->profileOf($m, $at->context);
+        if ($own === null || !($this->manages)($m, $at->context) || preg_match(self::NAME, $at->profile) !== 1 || preg_match('/^[a-z0-9]{1,16}$/D', $at->id) !== 1) {
+            throw new AppChatError(AppChatError::NOT_FOUND);
+        }
+        return self::beside($own, $at->profile);
     }
 
     /**
@@ -90,12 +107,9 @@ final class AppBrowserTabs {
      * @throws AppChatError not_found — no such tab the member may watch
      */
     public function shot(Member $m, string $context, string $profile, string $id, bool $small): array {
-        $own = $this->profileOf($m, $context);
-        if ($own === null || !($this->manages)($m, $context) || preg_match(self::NAME, $profile) !== 1 || preg_match('/^[a-z0-9]{1,16}$/D', $id) !== 1) {
-            throw new AppChatError(AppChatError::NOT_FOUND);
-        }
+        $path = $this->place($m, new TabAddress($context, $profile, $id));
         try {
-            $got = $this->browser->call('tabs/shot', ['profile' => self::beside($own, $profile), 'id' => $id, 'width' => $small ? 480 : 1280], new TimeoutCancellation(self::TIMEOUT));
+            $got = $this->browser->call('tabs/shot', ['profile' => $path, 'id' => $id, 'width' => $small ? 480 : 1280], new TimeoutCancellation(self::TIMEOUT));
         } catch (Throwable) {
             return ['jpeg' => null, 'url' => ''];
         }
@@ -107,10 +121,10 @@ final class AppBrowserTabs {
     }
 
     /**
-     * What the agent did in a tab, the last calls, oldest first.
+     * What was done in a tab, the last calls, oldest first; `human` — a person acted, `who` and `acts` say who and how.
      *
      * @param array<array-key, mixed> $tab
-     * @return list<array{op: string, ago: int, host: string, state: string}>
+     * @return list<array{op: string, ago: int, host: string, state: string, who?: string, acts?: list<string>}>
      */
     private static function steps(array $tab): array {
         $out = [];
@@ -123,12 +137,17 @@ final class AppBrowserTabs {
                 $state = self::str($step, 'state', 10);
                 /** @var mixed $ago */
                 $ago = $step['ago'] ?? null;
+                /** @var mixed $acts */
+                $acts = $step['acts'] ?? null;
                 $out[] = [
                     'op' => $op,
                     'ago' => is_int($ago) ? $ago : 0,
                     'host' => self::str($step, 'host', 253),
                     'state' => in_array($state, ['running', 'failed'], true) ? $state : 'done',
-                ];
+                ] + ($op !== 'human' ? [] : [
+                    'who' => self::str($step, 'who', 80),
+                    'acts' => array_values(array_filter(is_array($acts) ? array_slice($acts, 0, 12) : [], static fn(mixed $a): bool => is_string($a) && preg_match('/^[a-z]{1,20}$/D', $a) === 1)),
+                ]);
             }
         }
         return $out;

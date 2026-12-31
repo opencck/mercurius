@@ -38,7 +38,7 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
     /** set by the code when the call works in the profiles of another member (a project of theirs); a model cannot set it */
     private const HOLDER = 'holder';
     public const NAME = 'browser';
-    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'screenshot', 'download', 'upload', 'close', 'tabs', 'release', 'script', 'reset', 'help'];
+    public const ACTIONS = ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'screenshot', 'download', 'upload', 'close', 'tabs', 'release', 'window', 'link', 'script', 'reset', 'help'];
     /** the name of a tab: what the model calls it, unique for its holder in a profile */
     public const TAB = '^[a-z0-9][a-z0-9_-]{0,31}$';
     /** the most a file given to a page may weigh, as the browser service takes */
@@ -84,6 +84,18 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
     private int $tabsMax = 8;
     private int $idleHours = 24;
     private ?\OpenCCK\Domain\Repository\RunRepository $runs = null;
+    /** @var (\Closure(string, ?int, string): ?string)|null the address of a tab for a chat: the chat, the project, the tab */
+    private ?\Closure $links = null;
+
+    /**
+     * spec: brief/internet.md#ссылка-на-вкладку
+     *
+     * @param \Closure(string, ?int, string): ?string $links
+     */
+    public function useLinks(\Closure $links): void {
+        $this->links = $links;
+    }
+
     /** @var (\Closure(\OpenCCK\Domain\Entity\Member, string, string): list<string>)|null holders whose tabs were handed to a place */
     private ?\Closure $handed = null;
 
@@ -116,6 +128,19 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
      * spec: brief/internet.md#вкладки-браузера
      */
     public function holderOf(ToolContext $context): string {
+        [$conversation, $meta] = $this->servedBy($context);
+        if ($meta !== null && $meta->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER && preg_match('~^job-(\d+)-\d+$~', $meta->chatId, $m) === 1) {
+            return 'job:' . $m[1];
+        }
+        // spec: brief/agent-loop.md#точка-входа-служб — the tabs a daemon opens are the daemon's
+        if ($meta !== null && $meta->messenger === 'daemon' && preg_match('~^daemon-(\d+)$~', $meta->chatId, $m) === 1) {
+            return 'daemon:' . $m[1];
+        }
+        return 'chat:' . $conversation;
+    }
+
+    /** @return array{int, ?\OpenCCK\Domain\Agent\ConversationMeta} the conversation of the run a subagent serves, or of the run itself */
+    private function servedBy(ToolContext $context): array {
         $conversation = $context->conversationId;
         $runs = $this->runs;
         $run = $runs?->find($context->runId);
@@ -125,15 +150,7 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
                 $conversation = $run->conversationId;
             }
         }
-        $meta = $this->conversations?->meta($conversation);
-        if ($meta !== null && $meta->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER && preg_match('~^job-(\d+)-\d+$~', $meta->chatId, $m) === 1) {
-            return 'job:' . $m[1];
-        }
-        // spec: brief/agent-loop.md#точка-входа-служб — the tabs a daemon opens are the daemon's
-        if ($meta !== null && $meta->messenger === 'daemon' && preg_match('~^daemon-(\d+)$~', $meta->chatId, $m) === 1) {
-            return 'daemon:' . $m[1];
-        }
-        return 'chat:' . $conversation;
+        return [$conversation, $this->conversations?->meta($conversation)];
     }
 
     /**
@@ -177,7 +194,7 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
      * spec: brief/scheduler.md#вопрос-задания
      *
      * @param list<string> $tabs none named — every tab the run holds in the profile
-     * @return array{profile: string, holder: string, tabs: list<string>}|string where the tabs are, or why they were not marked
+     * @return array{profile: string, holder: string, tabs: list<string>, ids: list<string>}|string where the tabs are, or why they were not marked
      */
     public function handoff(ToolContext $context, string $profile, array $tabs): array|string {
         if (preg_match('~^[a-z0-9][a-z0-9_-]{0,31}$~', $profile) !== 1) {
@@ -191,7 +208,7 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
             try {
                 $list = $this->browser->call('tabs', ['profile' => $path, 'holders' => [$holder]], $context->cancellation);
             } catch (RuntimeException) {
-                return ['profile' => $path, 'holder' => $holder, 'tabs' => []];
+                return ['profile' => $path, 'holder' => $holder, 'tabs' => [], 'ids' => []];
             }
             /** @var mixed $row */
             foreach (isset($list['tabs']) && is_array($list['tabs']) ? $list['tabs'] : [] as $row) {
@@ -201,17 +218,22 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
                 }
             }
         }
+        $ids = [];
         foreach ($tabs as $tab) {
             if (preg_match('~' . self::TAB . '~', $tab) !== 1) {
                 return t('tool.browser.tabs_bad');
             }
             try {
-                $this->browser->call('tabs/act', ['profile' => $path, 'op' => 'mark', 'mark' => 'handoff', 'tab' => $tab, 'holders' => [$holder]], $context->cancellation);
+                $marked = $this->browser->call('tabs/act', ['profile' => $path, 'op' => 'mark', 'mark' => 'handoff', 'tab' => $tab, 'holders' => [$holder]], $context->cancellation);
+                $id = self::str($marked, 'id');
+                if ($id !== '') {
+                    $ids[] = $id;
+                }
             } catch (RuntimeException $e) {
                 return t('tool.browser.brauzer') . SecretMasker::mask($e->getMessage());
             }
         }
-        return ['profile' => $path, 'holder' => $holder, 'tabs' => $tabs];
+        return ['profile' => $path, 'holder' => $holder, 'tabs' => $tabs, 'ids' => $ids];
     }
 
     /**
@@ -293,6 +315,8 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
                 'kind' => ['type' => 'string', 'enum' => self::RESET, 'description' => t('tool.browser.reset_kind')],
                 'save_as' => ['type' => 'string', 'maxLength' => 300, 'description' => t('tool.browser.save_as')],
                 'name' => ['type' => 'string', 'maxLength' => 120, 'description' => t('tool.browser.upload_name')],
+                'n' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 4, 'description' => t('tool.browser.window_n')],
+                'dialog' => ['type' => 'string', 'enum' => ['accept'], 'description' => t('tool.browser.dialog')],
                 'timeout' => ['type' => 'integer', 'minimum' => 1, 'maximum' => self::WAIT_MAX, 'description' => t('tool.browser.wait_timeout')],
             ],
             'required' => ['action'],
@@ -310,7 +334,7 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
             'type' => self::given($args, 'secret') !== null || (($args['submit'] ?? false) === true && ($this->confirm || isset($args[self::HOLDER]))) ? DangerClass::Irreversible : DangerClass::Write,
             // picking in a list fills a form, it sends nothing: a write like typing without submit
             'select' => DangerClass::Write,
-            'close', 'release' => DangerClass::Write,
+            'close', 'release', 'window' => DangerClass::Write,
             // spec: brief/internet.md#скачивание-из-браузера — a file lands in the member's own sandbox
             'download' => DangerClass::Write,
             // spec: brief/internet.md#загрузка-файла-в-браузер — a file given to a field is like a text typed into it, but a
@@ -358,11 +382,13 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
             return sprintf(t('tool.browser.upload_describe'), Args::string($args, 'path') ?? '');
         }
         return 'browser ' . $action . ' ' . mb_substr(Args::string($args, 'url') ?? (string) (Args::int($args, 'ref') ?? ''), 0, 300)
+            // agreeing to the window of the page is a part of what the card allows
+            . (Args::string($args, 'dialog') === 'accept' ? ' ' . t('tool.browser.dialog_describe') : '')
             . ($internal === null ? '' : sprintf(t('tool.address_internal'), $internal));
     }
 
     public function readsOutside(array $args): bool {
-        return in_array(Args::string($args, 'action'), ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'script', 'upload', 'tabs'], true);
+        return in_array(Args::string($args, 'action'), ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'wait', 'script', 'upload', 'tabs', 'window'], true);
     }
 
     /**
@@ -544,6 +570,9 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
         if (in_array($action, ['tabs', 'release'], true) || ($action === 'close' && Args::string($args, 'id') !== null)) {
             return $this->tabs($action, $args, $profile, $context);
         }
+        if ($action === 'link') {
+            return $this->link($args, $profile, $context);
+        }
         if ($action === 'download') {
             return $this->download($args, $profile, $context);
         }
@@ -566,7 +595,11 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
                 // instead left the page as it was, and the unchanged page looked like a tool that does not work
                 // spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — without ref the text goes to the field the
                 //       cursor stands in (a click on a point of the screenshot first)
-                'type' => ['profile' => $profile] + (Args::int($args, 'ref') === null ? [] : ['ref' => Args::int($args, 'ref')]) + ['text' => $this->secretFor($args, $profile, $context) ?? self::given($args, 'text') ?? self::given($args, 'value') ?? throw new RuntimeException(t('tool.browser.type_no_text')), 'submit' => ($args['submit'] ?? false) === true],
+                'type' => ['profile' => $profile] + (Args::int($args, 'ref') === null ? [] : ['ref' => Args::int($args, 'ref')]) + ['text' => $this->secretFor($args, $profile, $context) ?? self::given($args, 'text') ?? self::given($args, 'value') ?? throw new RuntimeException(t('tool.browser.type_no_text')), 'submit' => ($args['submit'] ?? false) === true]
+                    // spec: brief/internet.md#управление-вкладкой — the field keeps a secret: people who watch the tab do not see it
+                    + (self::given($args, 'secret') === null ? [] : ['secret' => true]),
+                // spec: brief/internet.md#окна-вкладки
+                'window' => ['profile' => $profile] + (Args::int($args, 'n') === null ? ['op' => 'close'] : ['op' => 'switch', 'n' => Args::int($args, 'n')]),
                 'select' => ['profile' => $profile, 'ref' => Args::int($args, 'ref') ?? 0, 'value' => self::given($args, 'value') ?? throw new RuntimeException(t('tool.browser.select_no_value'))],
                 'scroll' => ['profile' => $profile, 'direction' => Args::string($args, 'direction') ?? 'down'],
                 'script' => [
@@ -584,6 +617,10 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
             };
             // spec: brief/internet.md#вкладки-браузера — every call works in a tab of its holder
             $body += $this->tabOf($args, $context);
+            // spec: brief/internet.md#окна-страницы-и-браузера — the dialog this very action opens is agreed to
+            if (Args::string($args, 'dialog') === 'accept' && in_array($action, ['click', 'type', 'select'], true)) {
+                $body['dialog'] = 'accept';
+            }
             $data = $this->browser->call(match ($action) {
                 'open' => 'navigate',
                 'script' => 'evaluate',
@@ -611,6 +648,36 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
             return ToolResult::ok(t(self::str($data, 'kind') === 'profile' ? 'tool.browser.reset_profile' : 'tool.browser.reset_cache'));
         }
         return ToolResult::ok(self::page($data));
+    }
+
+    /**
+     * The address a person opens one of the own tabs by, to act in it: a sign-in, a code, a check for a robot. The
+     * agent never makes such an address itself.
+     *
+     * spec: brief/internet.md#ссылка-на-вкладку
+     *
+     * @param array<string, mixed> $args
+     */
+    private function link(array $args, string $profile, ToolContext $context): ToolResult {
+        $where = $this->tabOf($args, $context);
+        try {
+            $list = $this->browser->call('tabs', ['profile' => $profile, 'holders' => $where['holders']], $context->cancellation);
+        } catch (RuntimeException $e) {
+            return ToolResult::error(t('tool.browser.brauzer') . SecretMasker::mask($e->getMessage()));
+        }
+        $tabs = isset($list['tabs']) && is_array($list['tabs']) ? array_values(array_filter($list['tabs'], 'is_array')) : [];
+        foreach ($where['holders'] as $holder) {
+            foreach ($tabs as $tab) {
+                if (($tab['holder'] ?? null) !== $holder || ($tab['name'] ?? null) !== $where['tab']) {
+                    continue;
+                }
+                $project = $this->projectOf === null ? null : ($this->projectOf)($context->conversationId);
+                $meta = $this->servedBy($context)[1];
+                $link = $this->links === null ? null : ($this->links)($meta === null ? '' : $meta->chatId, $project, self::str($tab, 'id'));
+                return $link === null ? ToolResult::error(t('tool.browser.link_none')) : ToolResult::own(sprintf(t('tool.browser.link'), $link));
+            }
+        }
+        return ToolResult::error(sprintf(t('tool.browser.tab_none'), $where['tab']));
     }
 
     /**
@@ -655,7 +722,8 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
                 self::str($tab, 'name'),
                 self::str($tab, 'id'),
                 $holder === $where['holders'][0] ? t('tool.browser.tab_own') : $holder,
-                self::str($tab, 'mark') === '' ? '' : ' · ' . t('tool.browser.tab_handoff'),
+                (isset($tab['windows']) && is_int($tab['windows']) && $tab['windows'] > 1 ? ' · ' . sprintf(t('tool.browser.tab_windows'), $tab['windows']) : '')
+                    . (self::str($tab, 'mark') === '' ? '' : ' · ' . t('tool.browser.tab_handoff')),
                 sprintf(t('tool.browser.tab_idle'), isset($tab['idleMinutes']) && is_int($tab['idleMinutes']) ? $tab['idleMinutes'] : 0),
                 self::str($tab, 'url') === '' ? '' : ' · ' . SecretMasker::mask(self::str($tab, 'url')) . ' «' . SecretMasker::mask(self::str($tab, 'title')) . '»',
             );
@@ -885,15 +953,12 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
                 $elements[] = $list[$k];
             }
         }
-        // spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — a dialog of the page was dismissed at once; the agent learns what it said
-        $dialogs = [];
-        /** @var mixed $line */
-        foreach (isset($data['dialogs']) && is_array($data['dialogs']) ? $data['dialogs'] : [] as $line) {
-            if (is_string($line)) {
-                $dialogs[] = $line;
-            }
-        }
-        return ($dialogs === [] ? '' : t('tool.browser.dialogs') . SecretMasker::mask(implode("\n", $dialogs)) . "\n\n") . sprintf(
+        // spec: brief/internet.md#окна-страницы-и-браузера — the dialogs of the page that closed at once, and what else went on
+        //       in the tab: windows, questions a person answers, what people did there
+        $dialogs = self::lines($data, 'dialogs');
+        $notes = self::lines($data, 'notes');
+        return ($dialogs === [] ? '' : t('tool.browser.dialogs') . SecretMasker::mask(implode("\n", $dialogs)) . "\n\n")
+            . ($notes === [] ? '' : t('tool.browser.notes') . SecretMasker::mask(implode("\n", $notes)) . "\n\n") . sprintf(
             t('tool.browser.page'),
             self::str($data, 'url'),
             self::str($data, 'title'),
@@ -901,6 +966,14 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
             $elements === [] ? '' : t('tool.browser.elementy_ref_dlya_click_i') . implode("
 ", $elements),
         );
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     * @return list<string>
+     */
+    private static function lines(array $data, string $key): array {
+        return isset($data[$key]) && is_array($data[$key]) ? array_values(array_filter($data[$key], 'is_string')) : [];
     }
 
     /** @param array<array-key, mixed> $data */

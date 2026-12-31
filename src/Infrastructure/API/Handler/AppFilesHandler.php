@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Infrastructure\API\Handler;
 
 use Amp\ByteStream\ReadableIterableStream;
+use Amp\ByteStream\ReadableStream;
 use Amp\ByteStream\StreamException;
 use Amp\CancelledException;
 use Amp\File\File;
@@ -16,6 +17,8 @@ use Amp\Http\Server\Router;
 use Amp\TimeoutCancellation;
 use Closure;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
+use OpenCCK\App\Api\AppBrowserControl;
+use OpenCCK\App\Api\AppChatError;
 use OpenCCK\App\Api\AppChats;
 use OpenCCK\App\Api\AppFiles;
 use OpenCCK\App\Api\AppFileTickets;
@@ -100,7 +103,10 @@ final class AppFilesHandler implements RequestHandler {
     }
 
     private function put(Request $request, string $ticket): Response {
-        $entry = $this->tickets->take($ticket, AppFileTickets::UPLOAD);
+        $entry = $this->tickets->take($ticket, AppFileTickets::UPLOAD, AppFileTickets::TAB_IN);
+        if ($entry !== null && $entry['direction'] === AppFileTickets::TAB_IN) {
+            return $this->intoTab($request, $entry['member'], $entry['chat'], $entry['file']);
+        }
         $upload = $entry === null ? null : $this->files->expected($entry['file']);
         if ($entry === null || $upload === null || $upload['member'] !== $entry['member'] || $upload['chat'] !== $entry['chat']) {
             return self::status(404);
@@ -272,10 +278,13 @@ final class AppFilesHandler implements RequestHandler {
 
     private function get(Request $request, string $ticket): Response {
         $player = $this->tickets->watched($ticket);
-        $entry = $player ?? $this->tickets->take($ticket, AppFileTickets::DOWNLOAD, AppFileTickets::SOURCE);
+        $entry = $player ?? $this->tickets->take($ticket, AppFileTickets::DOWNLOAD, AppFileTickets::SOURCE, AppFileTickets::TAB_OUT);
         $member = $entry === null ? null : $this->members->find($entry['member']);
         if ($entry !== null && $entry['direction'] === AppFileTickets::SOURCE) {
             return $member === null ? self::status(404) : $this->source($member, $entry['chat'], $entry['file']);
+        }
+        if ($entry !== null && $entry['direction'] === AppFileTickets::TAB_OUT) {
+            return $member === null ? self::status(404) : $this->fromTab($member, $entry['chat'], $entry['file']);
         }
         if ($entry === null || !$member instanceof Member || !$this->chats->canRead($member, $entry['chat'])) {
             return self::status(404);
@@ -298,6 +307,65 @@ final class AppFilesHandler implements RequestHandler {
         );
     }
 
+    private ?AppBrowserControl $tabs = null;
+
+    /** spec: brief/internet.md#окна-страницы-и-браузера */
+    public function useBrowser(AppBrowserControl $tabs): void {
+        $this->tabs = $tabs;
+    }
+
+    /** A file of a member for a page that asks for one goes on to the browser as it comes and is kept nowhere here. */
+    private function intoTab(Request $request, int $memberId, string $context, string $carried): Response {
+        $member = $this->members->find($memberId);
+        $size = AppBrowserControl::announced($carried);
+        $tabs = $this->tabs;
+        if ($tabs === null || $member === null || $size === null) {
+            return self::status(404);
+        }
+        $declared = $request->getHeader('content-length');
+        if ($declared !== null && $declared !== (string) $size) {
+            $this->refused($memberId, 'too_large');
+            return self::status(413);
+        }
+        if (($this->reading[$memberId] ?? 0) >= self::PER_MEMBER) {
+            $this->refused($memberId, 'busy');
+            return self::status(429);
+        }
+        $this->reading[$memberId] = ($this->reading[$memberId] ?? 0) + 1;
+        $body = $request->getBody();
+        $body->increaseSizeLimit($size + 1);
+        try {
+            $bytes = new ReadableIterableStream((function () use ($body): \Generator {
+                while (($chunk = $body->read(new TimeoutCancellation($this->bigIdle, 'the body of an upload is silent'))) !== null) {
+                    yield $chunk;
+                }
+            })());
+            return $tabs->receive($member, $context, $carried, $bytes) ? new Response(204, ['cache-control' => 'no-store']) : self::status(409);
+        } catch (AppChatError) {
+            $this->refused($memberId, 'rights');
+            return self::status(404);
+        } finally {
+            $body->close();
+            if (--$this->reading[$memberId] <= 0) {
+                unset($this->reading[$memberId]);
+            }
+        }
+    }
+
+    /** A file a page of the browser gave, as the browser reads it. */
+    private function fromTab(Member $member, string $context, string $carried): Response {
+        try {
+            $file = $this->tabs?->fetch($member, $context, $carried);
+        } catch (AppChatError) {
+            $file = null;
+        }
+        if ($file === null) {
+            $this->refused($member->id, 'tab');
+            return self::status(404);
+        }
+        return $this->passed($file['body'], $file['name'], null);
+    }
+
     /**
      * A file of the explorer, passed on as the sandbox reads it. The explorer asks the right once more.
      *
@@ -310,6 +378,11 @@ final class AppFilesHandler implements RequestHandler {
             return self::status(404);
         }
         [$bytes, $size, $name] = $opened;
+        return $this->passed($bytes, $name, $size);
+    }
+
+    /** Bytes of a file as they come, as an attachment of the type their beginning shows. */
+    private function passed(ReadableStream $bytes, string $name, ?int $size): Response {
         try {
             $head = $bytes->read() ?? '';
         } catch (StreamException) {
@@ -321,7 +394,7 @@ final class AppFilesHandler implements RequestHandler {
                 yield $chunk;
             }
         })());
-        $response = new Response(200, ['content-length' => (string) $size] + self::headers(self::type($head), AppFiles::cleanName($name) ?? 'file'), $body);
+        $response = new Response(200, ($size === null ? [] : ['content-length' => (string) $size]) + self::headers(self::type($head), AppFiles::cleanName($name) ?? 'file'), $body);
         $response->onDispose($bytes->close(...));
         return $response;
     }

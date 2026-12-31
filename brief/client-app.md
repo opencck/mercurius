@@ -303,10 +303,13 @@ Kimi на Electron — [kimi-code, раздел 11](../docs/notes/kimi-code.md).
   ответом «слишком часто»).
 - **Подсказка ввода:** `commands.list` — команды собеседника с описаниями по его правам.
 - **Раскладка:** `layout.get {project}`, `layout.put {project, layout, version}`; событие `layout.changed`.
-- **Браузер** (решение 2026-12-31, не сделано): к просмотру (`browser.shot`) добавляются `browser.frame`,
-  `browser.input`, `browser.go`, `browser.copy`, `browser.answer`, `browser.upload`, `browser.download`,
-  `browser.window` — [управление вкладкой](internet.md#управление-вкладкой); возможность `browser.control`, старый
-  клиент остаётся с просмотром. Методы пишутся «от участника», без привязки к устройству приложения: их же вызывает
+- **Браузер** (решение 2026-12-31): [управление вкладкой](internet.md#управление-вкладкой), возможность
+  `browser.control`; старый клиент остаётся с просмотром (`browser.shot`). У каждого метода `{context, profile, id}`:
+  `browser.frame {panel, control, after, hash, wait}` → `{n, jpeg, hash, state, text}` — ждёт следующий кадр до 8 с,
+  `state` — только когда сменилось, `text` — почему кадра нет; `browser.input {events}`, `browser.go {op, url}`,
+  `browser.window {op, n}`, `browser.answer {ask, ok, …}` → `{ok, text}`; `browser.copy {cut}` → `{ok, text, copied}`;
+  `browser.upload {ask, name, size, more}` и `browser.saved {guid}` → `{url}`, одноразовый адрес для `PUT` и `GET`.
+  В `app.hello` — `tabLinks`, начала [ссылок на вкладку](internet.md#ссылка-на-вкладку). Методы пишутся «от участника», без привязки к устройству приложения: их же вызывает
   сосед [по A2A](network.md#управление-по-a2a).
 - **Управление:** методы `manage.*` — [управление](#управление-из-клиентского-приложения).
 

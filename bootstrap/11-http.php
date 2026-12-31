@@ -550,7 +550,10 @@ $runLinks = new \OpenCCK\App\Service\RunLinks(
     $botMiniApp,
     $config->appUrl !== null && $config->appUrl !== '' && strtolower(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'WEB_URL') ?? '') !== 'off' ? $config->appUrl : null,
 );
-$telegramMessenger?->quietLinks($runLinks->beginnings());
+$telegramMessenger?->quietLinks([...$runLinks->beginnings(), ...$runLinks->tabBeginnings()]);
+// spec: brief/internet.md#ссылка-на-вкладку — a person opens a tab of the browser by an address the tool gives
+$browserTool?->useLinks($runLinks->tab(...));
+$jobQuestions->useTabLinks($runLinks->tab(...));
 $runQueue->useSummary($runLinks, static fn(): string => $settingsService->current('STEPS_SUMMARY') ?? 'auto');
 $chat->useDiff(new \OpenCCK\App\Service\DiffCommands($runSteps, $appSteps, $messenger, $runLinks));
 $appSteps->useRuns(static fn(int $run): ?int => $runs->find($run)?->memberId, $appChats->canRead(...));
@@ -719,8 +722,9 @@ $appProtocol->useJobs($appJobs, static fn(int $id): ?\OpenCCK\Domain\Entity\Memb
 $appLayouts->useJobs($appJobs->sees(...));
 $appWindows->useJobs($appJobs->sees(...));
 // spec: brief/client-app.md#задания-и-службы-в-приложении — the browser tabs of a context, in a panel
+$appBrowserControl = null;
 if ($browserClient !== null) {
-    $appProtocol->useBrowserTabs(new \OpenCCK\App\Api\AppBrowserTabs(
+    $appBrowserTabs = new \OpenCCK\App\Api\AppBrowserTabs(
         $browserClient,
         $appJobs->sees(...),
         static function (\OpenCCK\Domain\Entity\Member $m, string $context) use ($projectRepository): bool {
@@ -757,7 +761,11 @@ if ($browserClient !== null) {
             $title = $appChats->titleOf($place);
             return $title === $meta->chatId ? '' : $title;
         },
-    ));
+    );
+    $appProtocol->useBrowserTabs($appBrowserTabs);
+    // spec: brief/internet.md#управление-вкладкой — who may watch a tab acts in it too
+    $appBrowserControl = new \OpenCCK\App\Api\AppBrowserControl($browserClient, $appBrowserTabs, $logger, static fn(string $context) => $appProtocol->contextChanged('browser', $context));
+    $appProtocol->useBrowserControl($appBrowserControl, $runLinks->tabBeginnings());
     $browserTool?->onTabs(static fn(string $context) => $appProtocol->contextChanged('browser', $context));
 }
 // spec: brief/client-app.md#задания-и-службы-в-приложении — the subagents of a context, in a panel
@@ -1300,6 +1308,9 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
 }
 $deviceChat->useProtocol($appProtocol);
 $appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $appChats, $members, $logger, explorer: $fileExplorer);
+if ($appBrowserControl !== null) {
+    $appFilesHandler->useBrowser($appBrowserControl);
+}
 foreach (['GET', 'PUT'] as $appFilesMethod) {
     $routes[] = [$appFilesMethod, '/api/app/files/{ticket:[A-Za-z0-9_-]{43}}', $appFilesHandler];
 }

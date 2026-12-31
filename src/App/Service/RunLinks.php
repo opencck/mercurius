@@ -10,7 +10,7 @@ use Mercurius\Messenger\Websocket\WebsocketMessenger;
 use OpenCCK\Domain\Messenger\Place;
 
 /**
- * The way from a message of another messenger to a run in the client app: from Telegram into the Mini App over the
+ * The way from a message of another messenger to a run, or to a tab of the browser, in the client app: from Telegram into the Mini App over the
  * chat, from the others into the web app. An address carries the numbers of the run and of the step and nothing else:
  * who may see them is asked when it is opened.
  *
@@ -41,6 +41,25 @@ final class RunLinks {
         return static fn(int $run, ?int $step): string => $web . $run . ($step === null ? '' : '&step=' . $step);
     }
 
+    /**
+     * The address of a tab of the browser: `p` — of the private context of who opens it, `c<number>` — of a project;
+     * null — the app has no address.
+     *
+     * spec: brief/internet.md#ссылка-на-вкладку
+     */
+    public function tab(string $chatId, ?int $project, string $id): ?string {
+        $context = $project === null ? 'p' : 'c' . $project;
+        if ($this->bot !== null && HomeMessenger::messengerOfChat($chatId) === TelegramMessenger::NAME) {
+            return $this->miniApp('tab') . $context . '_' . $id;
+        }
+        return $this->web === null ? null : $this->webApp('tab') . $id . '&ctx=' . $context;
+    }
+
+    /** @return list<string> how the addresses of tabs begin */
+    public function tabBeginnings(): array {
+        return [...($this->bot === null ? [] : [$this->miniApp('tab')]), ...($this->web === null ? [] : [$this->webApp('tab')])];
+    }
+
     /** @return list<string> how the addresses begin: a messenger draws no preview card for them */
     public function beginnings(): array {
         return [...($this->bot === null ? [] : [$this->miniApp()]), ...($this->web === null ? [] : [$this->webApp()])];
@@ -53,11 +72,11 @@ final class RunLinks {
             : (string) new Place(HomeMessenger::messengerOfChat($chatId), $chatId, PlaceKind::placeThread($chatId, $threadId ?? ''));
     }
 
-    private function miniApp(): string {
-        return 'https://t.me/' . ($this->bot ?? '') . '?startapp=run_';
+    private function miniApp(string $what = 'run'): string {
+        return 'https://t.me/' . ($this->bot ?? '') . '?startapp=' . $what . '_';
     }
 
-    private function webApp(): string {
-        return rtrim($this->web ?? '', '/') . '/?run=';
+    private function webApp(string $what = 'run'): string {
+        return rtrim($this->web ?? '', '/') . '/?' . $what . '=';
     }
 }

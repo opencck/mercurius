@@ -36,6 +36,16 @@ final class RunLinksTest extends TestCase {
         self::assertSame(['https://t.me/some_bot?startapp=run_', 'https://a.example/?run='], $both->beginnings());
     }
 
+    /** spec: brief/internet.md#ссылка-на-вкладку */
+    public function testATabIsNamedByItsContextAndNothingElse(): void {
+        $both = new RunLinks('some_bot', 'https://a.example/');
+        self::assertSame('https://t.me/some_bot?startapp=tab_c12_a1b2c3', $both->tab('-100500', 12, 'a1b2c3'));
+        self::assertSame('https://a.example/?tab=a1b2c3&ctx=p', $both->tab('slack:C1', null, 'a1b2c3'));
+        self::assertSame('https://a.example/?tab=a1b2c3&ctx=c12', $both->tab('ws:c5', 12, 'a1b2c3'), 'a chat of the app opens the panel by the same address');
+        self::assertNull((new RunLinks(null, null))->tab('42', null, 'a1b2c3'));
+        self::assertSame(['https://t.me/some_bot?startapp=tab_', 'https://a.example/?tab='], $both->tabBeginnings());
+    }
+
     public function testTheStepsOfAChatAreKeptUnderTheAddressOfItsPlace(): void {
         self::assertSame(['ws:c5', 'telegram:42', 'telegram:-100500#7'], [RunLinks::chatOfSteps('ws:c5', null), RunLinks::chatOfSteps('42', null), RunLinks::chatOfSteps('-100500', '7')]);
     }

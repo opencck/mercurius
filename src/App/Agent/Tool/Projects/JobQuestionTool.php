@@ -131,7 +131,7 @@ final class JobQuestionTool implements Tool {
             if (is_string($where)) {
                 return ToolResult::error($where);
             }
-            $handed = $where['tabs'] === [] ? null : ['profile' => $where['profile'], 'tabs' => $where['tabs']];
+            $handed = $where['tabs'] === [] ? null : ['profile' => $where['profile'], 'tabs' => $where['tabs'], 'ids' => $where['ids']];
         }
         $minutes = Args::int($args, 'minutes') ?? JobQuestions::MINUTES_DEFAULT;
         /** @var mixed $after */

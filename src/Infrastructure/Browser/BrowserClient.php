@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace OpenCCK\Infrastructure\Browser;
 
+use Amp\ByteStream\ReadableStream;
 use Amp\Cancellation;
 use Amp\Http\Client\HttpClient;
 use Amp\Http\Client\Request;
+use Amp\Http\Client\StreamedContent;
 use RuntimeException;
 use SensitiveParameter;
 use Throwable;
@@ -54,7 +56,7 @@ final class BrowserClient {
             throw new RuntimeException(sprintf(t('browser.browser_client.brauzer_otvetil_neponyatno_http'), $response->getStatus()));
         }
         if ($response->getStatus() !== 200) {
-            throw new RuntimeException(isset($data['error']) && is_string($data['error']) ? $data['error'] : sprintf('HTTP %d', $response->getStatus()));
+            throw new BrowserRefused($response->getStatus(), isset($data['error']) && is_string($data['error']) ? $data['error'] : sprintf('HTTP %d', $response->getStatus()));
         }
         return $data;
     }
@@ -72,7 +74,7 @@ final class BrowserClient {
     public function uploadFrom(array $query, string $localFile, Cancellation $cancellation): array {
         $url = rtrim($this->baseUrl, '/') . '/upload?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         try {
-            $request = new Request($url, 'POST', \Amp\Http\Client\StreamedContent::fromFile($localFile, 'application/octet-stream'));
+            $request = new Request($url, 'POST', StreamedContent::fromFile($localFile, 'application/octet-stream'));
             $request->setHeader('authorization', 'Bearer ' . $this->token);
             // the service picks the parser by the type: its body is the file itself
             $request->setHeader('content-type', 'application/octet-stream');
@@ -90,9 +92,59 @@ final class BrowserClient {
             throw new RuntimeException(sprintf(t('browser.browser_client.brauzer_otvetil_neponyatno_http'), $response->getStatus()));
         }
         if ($response->getStatus() !== 200) {
-            throw new RuntimeException(isset($data['error']) && is_string($data['error']) ? $data['error'] : sprintf('HTTP %d', $response->getStatus()));
+            throw new BrowserRefused($response->getStatus(), isset($data['error']) && is_string($data['error']) ? $data['error'] : sprintf('HTTP %d', $response->getStatus()));
         }
         return $data;
+    }
+
+    /**
+     * A file of a person for the question of a page that asks for one, as it comes.
+     *
+     * spec: brief/internet.md#окна-страницы-и-браузера
+     *
+     * @param array<string, string> $query
+     * @throws RuntimeException the page does not wait for it, or the file did not come whole
+     */
+    public function give(array $query, ReadableStream $body, int $size, Cancellation $cancellation): void {
+        try {
+            $request = new Request(rtrim($this->baseUrl, '/') . '/tabs/file?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986), 'POST', StreamedContent::fromStream($body, $size, 'application/octet-stream'));
+            $request->setHeader('authorization', 'Bearer ' . $this->token);
+            $request->setHeader('content-type', 'application/octet-stream');
+            $request->setTransferTimeout(self::DOWNLOAD_TIMEOUT);
+            $request->setInactivityTimeout(150);
+            $response = $this->http->request($request, $cancellation);
+            $response->getBody()->buffer($cancellation);
+        } catch (Throwable $e) {
+            throw new RuntimeException(t('browser.browser_client.brauzer_ne_otvetil') . (new \ReflectionClass($e))->getShortName());
+        }
+        if ($response->getStatus() !== 200) {
+            throw new BrowserRefused($response->getStatus(), sprintf('HTTP %d', $response->getStatus()));
+        }
+    }
+
+    /**
+     * A file a tab downloaded, for a person: its name and its bytes as they are read.
+     *
+     * @param array<string, string> $body
+     * @return array{name: string, body: ReadableStream}
+     * @throws RuntimeException it is not there
+     */
+    public function take(array $body, Cancellation $cancellation): array {
+        $request = new Request(rtrim($this->baseUrl, '/') . '/tabs/saved', 'POST', json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $request->setHeader('authorization', 'Bearer ' . $this->token);
+        $request->setHeader('content-type', 'application/json');
+        $request->setTransferTimeout(self::DOWNLOAD_TIMEOUT);
+        $request->setInactivityTimeout(150);
+        $request->setBodySizeLimit(PHP_INT_MAX);
+        try {
+            $response = $this->http->request($request, $cancellation);
+        } catch (Throwable $e) {
+            throw new RuntimeException(t('browser.browser_client.brauzer_ne_otvetil') . (new \ReflectionClass($e))->getShortName());
+        }
+        if ($response->getStatus() !== 200) {
+            throw new BrowserRefused($response->getStatus(), sprintf('HTTP %d', $response->getStatus()));
+        }
+        return ['name' => rawurldecode($response->getHeader('x-file-name') ?? ''), 'body' => $response->getBody()];
     }
 
     /** a file of any size streams through; an hour is enough for gigabytes inside the host */

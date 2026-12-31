@@ -70,6 +70,29 @@ final class CapabilityGroupsTest extends AsyncTestCase {
         self::assertContains('browser', self::groups($protocol->call($anya, 1, 'app.hello', null)));
     }
 
+    /** spec: brief/internet.md#управление-вкладкой */
+    public function testTheCallsOfATabTakeOnlyWhatTheyKnow(): void {
+        $protocol = $this->protocol(new CapabilityGroups([CapabilityGroups::BROWSER => static fn(): bool => true]));
+        $anya = new Member(7, MemberType::Human, Role::user(), 'Аня');
+        $http = new \OpenCCK\Test\Support\FakeHttpClient(['http://browser:3000/tabs/input' => [200, ['content-type' => 'application/json'], '{"ok":true}']]);
+        $browser = new \OpenCCK\Infrastructure\Browser\BrowserClient(new \Amp\Http\Client\HttpClient($http, []), 'http://browser:3000', 'token-token-token');
+        $tabs = new \OpenCCK\App\Api\AppBrowserTabs($browser, static fn(): bool => true, static fn(): bool => true, static fn(): ?int => null);
+        $protocol->useBrowserControl(new \OpenCCK\App\Api\AppBrowserControl($browser, $tabs, new \Psr\Log\NullLogger()), ['https://a.example/?tab=']);
+        self::assertStringContainsString('"tabLinks":["https://a.example/?tab="]', json_encode($protocol->call($anya, 1, 'app.hello', null), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+
+        $at = ['context' => 'member:7', 'profile' => 'main', 'id' => 'a1b2c3'];
+        self::assertSame(['ok' => true, 'text' => ''], $protocol->call($anya, 1, 'browser.input', $at + ['events' => [['type' => 'text', 'text' => 'x']]]));
+        foreach ([['browser.input', ['events' => []]], ['browser.input', ['events' => ['x']]], ['browser.input', ['events' => array_fill(0, 65, ['type' => 'text'])]], ['browser.frame', ['panel' => 'a b']], ['browser.go', []]] as [$method, $more]) {
+            try {
+                $protocol->call($anya, 1, $method, $at + $more);
+                self::fail($method);
+            } catch (RpcError $e) {
+                self::assertSame(AppProtocol::INVALID_PARAMS, $e->getCode());
+            }
+        }
+        self::assertCount(1, $http->requested);
+    }
+
     public function testDevicesHearThatWhatTheAgentHasChanged(): void {
         $protocol = $this->protocol(new CapabilityGroups([]));
         $told = [];

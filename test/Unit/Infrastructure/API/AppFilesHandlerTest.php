@@ -143,6 +143,41 @@ final class AppFilesHandlerTest extends AsyncTestCase {
         self::assertSame(404, $this->request('GET', $issue('src/страница.html'), handler: $handler)->getStatus());
     }
 
+    /** spec: brief/internet.md#окна-страницы-и-браузера */
+    public function testFilesOfABrowserTabGoThroughByTheRightsOfNow(): void {
+        $http = new \OpenCCK\Test\Support\FakeHttpClient([
+            'http://browser:3000/tabs/file?profile=p' . $this->vera->id . '%2Fmain&id=a1b2c3&who=Vera&ask=q1&name=cv.html&more=0' => [200, ['content-type' => 'application/json'], '{"ok":true}'],
+            'http://browser:3000/tabs/saved' => [200, ['x-file-name' => 'a.html'], '<script>alert(1)</script>'],
+        ]);
+        $browser = new \OpenCCK\Infrastructure\Browser\BrowserClient(new \Amp\Http\Client\HttpClient($http, []), 'http://browser:3000', 'token-token-token');
+        $may = true;
+        $tabs = new \OpenCCK\App\Api\AppBrowserTabs($browser, static fn(): bool => true, static function () use (&$may): bool {
+            return $may;
+        }, static fn(): ?int => null);
+        $control = new \OpenCCK\App\Api\AppBrowserControl($browser, $tabs, new NullLogger());
+        $this->handler->useBrowser($control);
+        $context = 'member:' . $this->vera->id;
+        $at = new \OpenCCK\App\Api\TabAddress($context, 'main', 'a1b2c3');
+        $in = fn(string $ask, int $size = 3): string => $this->tickets->issue(1, $this->vera->id, $context, AppFileTickets::TAB_IN, $control->announce($this->vera, $at, $ask, 'cv.html', $size, false));
+
+        $ticket = $in('q1');
+        self::assertSame(204, $this->request('PUT', $ticket, 'abc')->getStatus());
+        self::assertSame('abc', $http->bodies[0]);
+        self::assertSame(404, $this->request('PUT', $ticket, 'abc')->getStatus(), 'once');
+        self::assertSame(409, $this->request('PUT', $in('q2'), 'abc')->getStatus(), 'the page waits no more');
+        self::assertSame(413, $this->request('PUT', $in('q1'), 'abcd', ['content-length' => '4'])->getStatus());
+        self::assertSame(404, $this->request('GET', $in('q1'))->getStatus(), 'of the other direction');
+
+        $out = fn(): string => $this->tickets->issue(1, $this->vera->id, $context, AppFileTickets::TAB_OUT, $control->saved($this->vera, $at, 'b0'));
+        $answer = $this->request('GET', $out());
+        self::assertSame([200, '<script>alert(1)</script>'], [$answer->getStatus(), \Amp\ByteStream\buffer($answer->getBody())]);
+        self::assertNotSame('text/html', $answer->getHeader('content-type'));
+        self::assertStringStartsWith('attachment', (string) $answer->getHeader('content-disposition'));
+        [$upload, $download] = [$in('q1'), $out()];
+        $may = false;
+        self::assertSame([404, 404], [$this->request('PUT', $upload, 'abc')->getStatus(), $this->request('GET', $download)->getStatus()], 'the right was taken away meanwhile');
+    }
+
     /** spec: brief/client-app.md#видео-в-чате */
     public function testAPlayerReadsAFileByPartsWithOneTicket(): void {
         $this->files->keep($this->chat, 'm1', 'a.mp4', null, '0123456789');

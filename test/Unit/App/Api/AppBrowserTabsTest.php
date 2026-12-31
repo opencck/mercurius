@@ -61,7 +61,7 @@ final class AppBrowserTabsTest extends AsyncTestCase {
     public function testATabIsWatchedByWhoManagesTheContext(): void {
         $json = ['content-type' => 'application/json'];
         $tab = ['id' => 'a1b2c3', 'name' => 'main', 'profile' => 'shop', 'holder' => 'job:15', 'mark' => '', 'idleMinutes' => 0, 'url' => 'https://ya.ru/', 'title' => 'Я',
-            'steps' => [['op' => 'navigate', 'ago' => 5, 'host' => 'ya.ru', 'state' => 'done'], ['op' => 'click', 'ago' => 1, 'host' => 'ya.ru', 'state' => 'running'], ['op' => '<b>', 'ago' => 1]]];
+            'steps' => [['op' => 'navigate', 'ago' => 5, 'host' => 'ya.ru', 'state' => 'done'], ['op' => 'click', 'ago' => 1, 'host' => 'ya.ru', 'state' => 'running'], ['op' => '<b>', 'ago' => 1], ['op' => 'human', 'ago' => 0, 'host' => 'ya.ru', 'state' => 'done', 'who' => 'Аня', 'acts' => ['press', '<i>']]], 'windows' => 2];
         $http = new FakeHttpClient([
             'http://browser:3000/tabs' => [200, $json, json_encode(['tabs' => [$tab]], JSON_THROW_ON_ERROR)],
             'http://browser:3000/tabs/act' => [200, $json, '{"ok":true}'],
@@ -82,7 +82,9 @@ final class AppBrowserTabsTest extends AsyncTestCase {
         self::assertSame([
             ['op' => 'navigate', 'ago' => 5, 'host' => 'ya.ru', 'state' => 'done'],
             ['op' => 'click', 'ago' => 1, 'host' => 'ya.ru', 'state' => 'running'],
+            ['op' => 'human', 'ago' => 0, 'host' => 'ya.ru', 'state' => 'done', 'who' => 'Аня', 'acts' => ['press']],
         ], $row['steps'] ?? null);
+        self::assertSame(2, $row['windows'] ?? null);
         self::assertFalse(($panel->list($boris, 'project:3')['items'][0] ?? [])['watch'] ?? null);
         self::assertStringContainsString('"set":true', $http->bodies[0] ?? '', 'every profile of the context');
         self::assertStringNotContainsString('holders', $http->bodies[0] ?? '', 'the service refuses an empty list of holders');

@@ -28,6 +28,37 @@ final class BrowserToolTest extends AsyncTestCase {
         return new BrowserTool(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), $this->messenger, '42', $guard);
     }
 
+    /** spec: brief/internet.md#окна-вкладки */
+    public function testWindowsDialogsAndWhatPeopleDidReachTheAgent(): void {
+        $json = ['content-type' => 'application/json'];
+        $page = json_encode(['url' => 'https://a.example/', 'title' => 'A', 'text' => 'body', 'elements' => [], 'dialogs' => [], 'notes' => ['во вкладке действовал человек (Аня): нажатия']], JSON_THROW_ON_ERROR);
+        $http = new FakeHttpClient(['http://browser:3000/window' => [200, $json, $page], 'http://browser:3000/click' => [200, $json, $page]]);
+        $tool = $this->tool($http);
+        $done = $tool->execute(['action' => 'window'], self::context());
+        self::assertStringContainsString(t('tool.browser.notes') . 'во вкладке действовал человек (Аня): нажатия', $done->content);
+        $tool->execute(['action' => 'window', 'n' => 2], self::context());
+        $tool->execute(['action' => 'click', 'ref' => 3, 'dialog' => 'accept'], self::context());
+        $tool->execute(['action' => 'click', 'ref' => 3], self::context());
+        self::assertStringContainsString('"op":"close"', $http->bodies[0]);
+        self::assertStringContainsString('"op":"switch","n":2', $http->bodies[1]);
+        self::assertStringContainsString('"dialog":"accept"', $http->bodies[2]);
+        self::assertStringNotContainsString('dialog', $http->bodies[3]);
+        self::assertStringContainsString(t('tool.browser.dialog_describe'), $tool->describe(['action' => 'click', 'ref' => 3, 'dialog' => 'accept']), 'the card names it');
+    }
+
+    /** spec: brief/internet.md#ссылка-на-вкладку */
+    public function testAPersonGetsTheAddressOfTheOwnTabOnly(): void {
+        $tabs = json_encode(['tabs' => [['id' => 'ffffff', 'name' => 'main', 'holder' => 'job:9'], ['id' => 'a1b2c3', 'name' => 'main', 'holder' => 'chat:1']]], JSON_THROW_ON_ERROR);
+        $tool = $this->tool(new FakeHttpClient(['http://browser:3000/tabs' => [200, ['content-type' => 'application/json'], $tabs]]));
+        self::assertTrue($tool->execute(['action' => 'link'], self::context())->isError, 'the app has no address');
+        $tool->useLinks(static fn(string $chat, ?int $project, string $tab): string => 'https://a.example/?tab=' . $tab . '&ctx=' . ($project ?? 'p'));
+        $link = $tool->execute(['action' => 'link'], self::context());
+        self::assertStringContainsString('https://a.example/?tab=a1b2c3&ctx=p', $link->content);
+        self::assertTrue($link->own);
+        self::assertTrue($tool->execute(['action' => 'link', 'tab' => 'other'], self::context())->isError);
+        self::assertSame(DangerClass::Read, $tool->danger(['action' => 'link']));
+    }
+
     /** spec: brief/internet.md#сброс-профиля-браузера-и-маршруты-выхода — the cache of a profile goes freely, the profile with its sign-ins by a card */
     public function testAProfileIsResetItsCacheOrWhole(): void {
         $http = new FakeHttpClient(['http://browser:3000/reset' => [200, ['content-type' => 'application/json'], '{"ok":true,"kind":"cache"}']]);
@@ -283,7 +314,7 @@ final class BrowserToolTest extends AsyncTestCase {
         $list = '{"tabs":[{"id":"aa11bb","name":"demo","holder":"job:27","mark":"","idleMinutes":0,"url":"https://example.com/","title":"x"},{"id":"cc22dd","name":"other","holder":"chat:3","mark":"","idleMinutes":0}],"max":8}';
         $http = new FakeHttpClient([
             'http://browser:3000/tabs' => [200, ['content-type' => 'application/json'], $list],
-            'http://browser:3000/tabs/act' => [200, ['content-type' => 'application/json'], '{"ok":true,"count":1}'],
+            'http://browser:3000/tabs/act' => [200, ['content-type' => 'application/json'], '{"ok":true,"count":1,"id":"a1b2c3"}'],
         ]);
         $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
         $run = $conversations->openConversation(1, \OpenCCK\App\Job\Scheduler::MESSENGER, 'job-27-1');
@@ -291,7 +322,7 @@ final class BrowserToolTest extends AsyncTestCase {
 
         $where = $tool->handoff(new ToolContext(1, $run, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation()), 'main', []);
 
-        self::assertSame(['profile' => 'p1/main', 'holder' => 'job:27', 'tabs' => ['demo']], $where, 'only the tabs of the job');
+        self::assertSame(['profile' => 'p1/main', 'holder' => 'job:27', 'tabs' => ['demo'], 'ids' => ['a1b2c3']], $where, 'only the tabs of the job');
         self::assertStringContainsString('"op":"mark","mark":"handoff","tab":"demo","holders":["job:27"]', implode("\n", $http->bodies));
     }
 

@@ -24,6 +24,9 @@ final class AppFileTickets {
     public const DOWNLOAD = 'download';
     /** a file of a source of the explorer: `chat` is the source, `file` — the path */
     public const SOURCE = 'source';
+    /** a file of a person for a page of the browser, and one a page gave: `chat` is the context, `file` — which tab */
+    public const TAB_IN = 'tab_in';
+    public const TAB_OUT = 'tab_out';
     /** a player asks for parts of one file again and again: the ticket serves many times, until STREAM_TTL */
     public const STREAM = 'stream';
     /** seconds a ticket lives */

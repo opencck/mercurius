@@ -608,6 +608,8 @@ final class AppProtocol {
                 // spec: brief/connections.md#живой-экран-и-звук
                 'machine.displays', 'machine.watch.open', 'machine.watch.next', 'machine.watch.close', 'machine.watcher.forget' => $this->machineWatchCall($m, $deviceId, $method, $p),
                 'browser.tabs', 'browser.tab', 'browser.shot' => $this->browserTabsCall($m, $deviceId, $method, $p),
+                // spec: brief/internet.md#управление-вкладкой
+                'browser.frame', 'browser.input', 'browser.go', 'browser.copy', 'browser.answer', 'browser.window', 'browser.upload', 'browser.saved' => $this->browserControlCall($m, $deviceId, $method, $p),
                 'sidebar.get' => $this->sidebarGet($m, $deviceId),
                 'sidebar.put' => $this->sidebarPut($m, $deviceId, $p),
                 'commands.list' => ['items' => CommandCatalog::for($m->isAgentOwner())],
@@ -785,6 +787,8 @@ final class AppProtocol {
                 // spec: brief/client-app.md#задания-и-службы-в-приложении — the machines of a context
                 $this->machinesPanel !== null && $this->has(CapabilityGroups::MACHINES) ? 'machines' : null,
                 $this->browserTabs !== null && $this->has(CapabilityGroups::BROWSER) ? 'browser.tabs' : null,
+                // spec: brief/internet.md#управление-вкладкой — a member acts in a tab: frames, input, answers, files
+                $this->browserControl !== null && $this->has(CapabilityGroups::BROWSER) ? 'browser.control' : null,
                 // spec: brief/scheduler.md#журнал-запусков-заданий — the runs of a job under it in the list
                 $this->jobs?->keepsRuns() === true ? 'jobs.runs' : null,
                 // spec: brief/channels.md#зеркало-места — a shared chat in the mirror of its project or apart
@@ -810,7 +814,8 @@ final class AppProtocol {
                 // spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента — «Connect this computer» for who may
                 $this->appDevices !== null && $this->has(CapabilityGroups::MACHINES) && $m->role->may(Permission::Machines) ? 'machines.connect' : null,
             ])),
-        ] + ($this->runLinks === [] || $this->steps?->readsRuns() !== true ? [] : ['runLinks' => $this->runLinks]);
+        ] + ($this->runLinks === [] || $this->steps?->readsRuns() !== true ? [] : ['runLinks' => $this->runLinks])
+            + ($this->tabLinks === [] || !$this->has(CapabilityGroups::BROWSER) ? [] : ['tabLinks' => $this->tabLinks]);
     }
 
     /**
@@ -2450,6 +2455,79 @@ final class AppProtocol {
         }
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         return $tabs->list($m, $context);
+    }
+
+    /** a watched tab asks for the next frame up to five times a second */
+    private const FRAMES_PER_MINUTE = 1200;
+    /** packs of presses and keys, not each of them */
+    private const INPUTS_PER_MINUTE = 1500;
+    private const TAB_ACTS_PER_MINUTE = 120;
+    private ?AppBrowserControl $browserControl = null;
+    /** @var list<string> how the addresses of the tabs of this agent begin */
+    private array $tabLinks = [];
+
+    /**
+     * spec: brief/internet.md#ссылка-на-вкладку
+     *
+     * @param list<string> $links
+     */
+    public function useBrowserControl(AppBrowserControl $control, array $links = []): void {
+        $this->browserControl = $control;
+        $this->tabLinks = $links;
+    }
+
+    /**
+     * A member acts in a tab of the browser. What they type, answer and copy passes through and is not kept.
+     *
+     * spec: brief/internet.md#управление-вкладкой
+     *
+     * @param array<array-key, mixed> $p
+     * @return array<string, mixed>
+     */
+    private function browserControlCall(Member $m, int $deviceId, string $method, #[\SensitiveParameter] array $p): array {
+        $control = $this->browserControl ?? throw new MethodNotFound();
+        $at = new TabAddress(self::string($p, 'context', 40), self::string($p, 'profile', 32), self::string($p, 'id', 80));
+        if ($method === 'browser.frame') {
+            $this->bound($deviceId, 'browser.frame', self::FRAMES_PER_MINUTE);
+            $panel = self::string($p, 'panel', 20);
+            if (preg_match('/^[A-Za-z0-9_-]+$/D', $panel) !== 1) {
+                throw new RpcError('panel: letters and digits', self::INVALID_PARAMS);
+            }
+            return $control->frame($m, $at, 'd' . $deviceId . '-' . $panel, self::bool($p, 'control', false), self::int($p, 'after', 0), self::string($p, 'hash', 64, true), self::int($p, 'wait', 0));
+        }
+        if ($method === 'browser.input') {
+            $this->bound($deviceId, 'browser.input', self::INPUTS_PER_MINUTE);
+            /** @var mixed $given */
+            $given = $p['events'] ?? null;
+            $given = is_array($given) ? $given : [];
+            $events = array_values(array_filter($given, 'is_array'));
+            if ($events === [] || count($events) !== count($given) || count($events) > AppBrowserControl::EVENTS_MAX) {
+                throw new RpcError('events: up to ' . AppBrowserControl::EVENTS_MAX, self::INVALID_PARAMS);
+            }
+            return $control->input($m, $at, $events);
+        }
+        $this->bound($deviceId, 'browser.act', self::TAB_ACTS_PER_MINUTE);
+        switch ($method) {
+            case 'browser.go':
+                return $control->go($m, $at, self::string($p, 'op', 10), isset($p['url']) ? self::string($p, 'url', 2048) : '');
+            case 'browser.copy':
+                return $control->copy($m, $at, self::bool($p, 'cut', false));
+            case 'browser.window':
+                return $control->window($m, $at, self::string($p, 'op', 10), isset($p['n']) ? self::int($p, 'n', 1) : null);
+            case 'browser.answer':
+                $answer = ['ok' => self::bool($p, 'ok', false)];
+                foreach (['text' => 16_000, 'user' => 2000, 'password' => 4000, 'value' => 400] as $key => $max) {
+                    if (isset($p[$key])) {
+                        $answer[$key] = self::string($p, $key, $max, true);
+                    }
+                }
+                return $control->answer($m, $at, self::string($p, 'ask', 40), $answer);
+        }
+        $tickets = $this->tickets ?? throw new MethodNotFound();
+        [$direction, $file] = $method === 'browser.upload'
+            ? [AppFileTickets::TAB_IN, $control->announce($m, $at, self::string($p, 'ask', 40), self::string($p, 'name', 1000), self::int($p, 'size', 0), self::bool($p, 'more', false))]
+            : [AppFileTickets::TAB_OUT, $control->saved($m, $at, self::string($p, 'guid', 64))];
+        return ['url' => self::FILES_PATH . $tickets->issue($deviceId, $m->id, $at->context, $direction, $file)];
     }
 
     private ?AppMachines $machinesPanel = null;

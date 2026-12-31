@@ -144,8 +144,11 @@ final class JobQuestionTest extends AsyncTestCase {
             $released[] = [$profile, $holder, $tabs];
         });
         $job = $this->jobs->create($this->agentOwner->id, 'telegram', '-100', 'Отклики', 'Откликнись', 'every:30', $this->now->modify('+30 minutes'), null, '7');
-        $question = $this->questions->ask($job, 1, 'Капча?', 'введи во вкладке hh', 30, false, null, ['profile' => 'p1/projects/3/main', 'tabs' => ['hh']]);
+        // spec: brief/internet.md#ссылка-на-вкладку — the question carries the way to the tab
+        $this->questions->useTabLinks(static fn(string $chat, ?int $project, string $tab): string => 'https://a.example/?tab=' . $tab . '&chat=' . $chat);
+        $question = $this->questions->ask($job, 1, 'Капча?', 'введи во вкладке hh', 30, false, null, ['profile' => 'p1/projects/3/main', 'tabs' => ['hh'], 'ids' => ['a1b2c3']]);
         self::assertInstanceOf(JobQuestion::class, $question);
+        self::assertStringContainsString('https://a.example/?tab=a1b2c3&chat=-100', implode("\n", $this->stack->messenger->texts('send')));
 
         self::assertSame(['job:' . $job->id], $this->questions->handed($this->agentOwner, '-100', '7'));
         $visitor = new Member(77, MemberType::Human, Role::user(), 'Гость');

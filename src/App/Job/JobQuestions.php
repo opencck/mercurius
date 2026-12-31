@@ -125,7 +125,7 @@ final class JobQuestions {
      *
      * @param int $minutes how long it waits; 0 — without a bound
      * @param array{string, string}|null $image the name and the bytes of a picture sent after the text
-     * @param array{profile: string, tabs: list<string>}|null $handed the tabs of the browser handed to the place
+     * @param array{profile: string, tabs: list<string>, ids?: list<string>}|null $handed the tabs of the browser handed to the place
      * @return JobQuestion|string the question, or why it was not asked
      */
     public function ask(Job $job, int $run, string $text, string $then, int $minutes, bool $runAfter, ?array $image = null, ?array $handed = null): JobQuestion|string {
@@ -145,7 +145,7 @@ final class JobQuestions {
         if ($question === null) {
             return t('job.question.not_saved');
         }
-        $result = $this->messenger->send(new OutgoingMessage($chatId, $this->message($job, $question), threadId: $threadId));
+        $result = $this->messenger->send(new OutgoingMessage($chatId, $this->message($job, $question) . $this->tabLinks($job, $chatId, $handed['ids'] ?? []), threadId: $threadId));
         if (!$result->success) {
             $this->questions->close($question->id, JobQuestion::WITHDRAWN);
             $this->logger->warning('Job question was not delivered', ['job' => $job->id, 'error' => $result->errorKind?->value]);
@@ -261,6 +261,27 @@ final class JobQuestions {
     /** Whether a job waits for an answer: it does not run then. */
     public function waits(int $jobId): ?JobQuestion {
         return $this->questions->openFor($jobId);
+    }
+
+    /** @var (Closure(string, ?int, string): ?string)|null the address of a tab for a chat: the chat, the project, the tab */
+    private ?Closure $links = null;
+
+    /** @param Closure(string, ?int, string): ?string $links */
+    public function useTabLinks(Closure $links): void {
+        $this->links = $links;
+    }
+
+    /**
+     * The way to the tabs handed with the question: a person opens them and acts there. A closed question has none.
+     *
+     * spec: brief/internet.md#ссылка-на-вкладку
+     *
+     * @param list<string> $ids
+     */
+    private function tabLinks(Job $job, string $chatId, array $ids): string {
+        $of = $this->links;
+        $links = $of === null ? [] : array_filter(array_map(static fn(string $id): ?string => $of($chatId, $job->projectId, $id), $ids));
+        return $links === [] ? '' : "\n\n" . t('job.question.tab_links') . "\n" . implode("\n", $links);
     }
 
     private function message(Job $job, JobQuestion $question): string {
