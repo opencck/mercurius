@@ -7,6 +7,7 @@ namespace OpenCCK\App\Service;
 use Closure;
 use Mercurius\Messenger\Telegram\TelegramMessenger;
 use Mercurius\Messenger\Websocket\WebsocketMessenger;
+use OpenCCK\App\Peer\A2aServer;
 use OpenCCK\Domain\Messenger\Place;
 
 /**
@@ -67,6 +68,10 @@ final class RunLinks {
 
     /** The address the steps of a chat are kept under: a chat of the app as it is, another as the app names its place. */
     public static function chatOfSteps(string $chatId, ?string $threadId): string {
+        // spec: brief/network.md#управление-по-a2a — a conversation with a peer is a place of no messenger
+        if (str_starts_with($chatId, A2aServer::CHAT_PREFIX)) {
+            return A2aServer::MESSENGER . ':' . $chatId;
+        }
         return str_starts_with($chatId, WebsocketMessenger::PREFIX)
             ? $chatId
             : (string) new Place(HomeMessenger::messengerOfChat($chatId), $chatId, PlaceKind::placeThread($chatId, $threadId ?? ''));

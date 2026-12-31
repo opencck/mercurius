@@ -33,6 +33,8 @@ final class PeerControlTool implements Tool, GrantKeyed {
     public const NAME = 'peer_control';
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
     private const TEXT_MAX = 60_000;
+    /** how many times more a tab without a picture yet is asked */
+    private const LOOKS = 3;
     /** methods and actions that take away what is there */
     private const TAKES_AWAY = ['explorer.drop', 'git.drop', 'browser.answer'];
     private const ENDS = ['delete', 'cancel', 'revoke', 'forget'];
@@ -97,8 +99,14 @@ final class PeerControlTool implements Tool, GrantKeyed {
             return ToolResult::error(t('tool.peer_places.no_peer'));
         }
         try {
+            $params = self::params($args);
             /** @var mixed $answer */
-            $answer = $this->network->control($context->member, $peer, $method, self::params($args));
+            $answer = $this->network->control($context->member, $peer, $method, $params);
+            for ($i = 0; $method === 'browser.frame' && $i < self::LOOKS && is_array($answer) && is_array($answer['state'] ?? null) && self::string($answer, 'jpeg') === ''; $i++) {
+                // nobody watched the tab: its first picture is on the way
+                /** @var mixed $answer */
+                $answer = $this->network->control($context->member, $peer, $method, ['hash' => self::string($answer, 'hash'), 'wait' => 3] + $params);
+            }
             /** @var mixed $url */
             $url = is_array($answer) ? $answer['url'] ?? null : null;
             if (is_array($answer) && is_string($url) && $method !== 'browser.upload' && str_starts_with($url, '/api/app/files/')) {

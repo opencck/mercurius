@@ -170,11 +170,15 @@ final class AppFilesHandlerTest extends AsyncTestCase {
 
         $out = fn(): string => $this->tickets->issue(1, $this->vera->id, $context, AppFileTickets::TAB_OUT, $control->saved($this->vera, $at, 'b0'));
         $answer = $this->request('GET', $out());
+        self::assertSame(204, $this->handler->given($in('q1'), 'abc'), 'a peer gives it over its connection');
+        self::assertSame(413, $this->handler->given($in('q1'), 'abcd'));
+        self::assertSame('<script>alert(1)</script>', $this->handler->taken($out(), 100)['bytes'] ?? null);
         self::assertSame([200, '<script>alert(1)</script>'], [$answer->getStatus(), \Amp\ByteStream\buffer($answer->getBody())]);
         self::assertNotSame('text/html', $answer->getHeader('content-type'));
         self::assertStringStartsWith('attachment', (string) $answer->getHeader('content-disposition'));
-        [$upload, $download] = [$in('q1'), $out()];
+        [$upload, $download, $peer] = [$in('q1'), $out(), $in('q1')];
         $may = false;
+        self::assertSame(404, $this->handler->given($peer, 'abc'));
         self::assertSame([404, 404], [$this->request('PUT', $upload, 'abc')->getStatus(), $this->request('GET', $download)->getStatus()], 'the right was taken away meanwhile');
     }
 
@@ -399,6 +403,18 @@ final class AppFilesHandlerTest extends AsyncTestCase {
         $page = $this->request('GET', $this->downloadTicket('m2'));
         self::assertSame('application/octet-stream', $page->getHeader('content-type'), 'a page is never served as one');
         self::assertSame('text/plain; charset=utf-8', $this->request('GET', $this->downloadTicket('m3'))->getHeader('content-type'));
+    }
+
+    /** spec: brief/network.md#управление-по-a2a — a peer takes and gives files over its connection by the same tickets */
+    public function testAPeerTakesAFileWholeOnceAndWithinTheBound(): void {
+        $this->files->keep($this->chat, 'm3', 'заметка.txt', null, "plain words\n");
+        $ticket = $this->downloadTicket('m3');
+
+        self::assertSame(['name' => 'заметка.txt', 'mediaType' => 'text/plain', 'bytes' => "plain words\n"], $this->handler->taken($ticket, 100));
+        self::assertNull($this->handler->taken($ticket, 100), 'a ticket is spent once');
+        self::assertNull($this->handler->taken($this->downloadTicket('m3'), 5), 'bigger than the bound');
+        self::assertNull($this->handler->taken($this->downloadTicket('m3', $this->roman), 100), 'of a chat one does not read');
+        self::assertSame(404, $this->handler->given($this->downloadTicket('m3'), 'x'), 'a ticket to read is not one to write');
     }
 
     public function testAFileNoLongerKeptIsNotFound(): void {

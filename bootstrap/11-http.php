@@ -577,6 +577,8 @@ $subagentSteps = new \OpenCCK\App\Agent\Delegation\SubagentSteps(
     $logger,
 );
 $subagents->useSteps($subagentSteps);
+// spec: brief/network.md#управление-по-a2a — a turn a peer started is kept and read as a turn of a member
+$a2aServer?->useSteps(static fn(\OpenCCK\Domain\Agent\Run $run): ?\OpenCCK\App\Agent\RunObserver => $subagentSteps->observer($run->id, $run->conversationId));
 $appSteps->useRunning($runningSteps, static fn(int $run): bool => $runs->find($run)?->status->isActive() === true);
 $pruneSteps = static function () use ($runSteps, $logger): void {
     try {

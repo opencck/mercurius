@@ -404,10 +404,14 @@ final class AgentNetworkTest extends AsyncTestCase {
         $this->follower->registry->register(new \OpenCCK\Test\Support\FakeTool('read_file', handler: static fn(): \OpenCCK\App\Agent\Tool\ToolResult => \OpenCCK\App\Agent\Tool\ToolResult::ok('ok', \OpenCCK\App\Agent\Step\StepDetail::files('member:1', \OpenCCK\App\Agent\Step\FileChange::of('plans/hidden.md', 'a', 'b')))));
         $this->follower->registry->register(new \OpenCCK\Test\Support\FakeTool('http_request', handler: static fn(): \OpenCCK\App\Agent\Tool\ToolResult => \OpenCCK\App\Agent\Tool\ToolResult::error('no')));
         $this->follower->policies->update($this->leaderAgent(), ['tools' => ['read_file', 'http_request']]);
+        // spec: brief/network.md#управление-по-a2a — the steps are kept for the peer to read them by the number of the run
+        $kept = new \OpenCCK\Test\Support\InMemoryRunStepRepository();
+        $this->server->useSteps(static fn(\OpenCCK\Domain\Agent\Run $run): \OpenCCK\App\Agent\RunObserver => new \OpenCCK\App\Agent\Delegation\SubagentObserver($kept, new \OpenCCK\App\Agent\Step\RunningSteps(), 'a2a:a2a-x', new NullLogger()));
         $sent = $this->send('m1', 'Сделай');
         delay(0.05);
         $id = self::text($sent, 'result', 'task', 'id') ?: self::text($sent, 'result', 'id');
         [, $got] = $this->server->handle($this->leaderAgent(), ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'GetTask', 'params' => ['id' => $id]]);
+        self::assertSame(['c1', 'c2', 'report'], array_column($kept->ofRun(1), 'callId'));
         self::assertSame(['steps' => 2, 'failed' => 1, 'changed' => 1], self::dig($got, 'result', 'task', 'metadata', 'mercurius', 'work') ?? self::dig($got, 'result', 'metadata', 'mercurius', 'work'));
         $json = (string) json_encode($got);
         self::assertStringNotContainsString('hidden', $json);
@@ -555,6 +559,25 @@ final class AgentNetworkTest extends AsyncTestCase {
         $this->follower->members->setRole($this->leaderAgent()->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Rejected);
         self::assertTrue($tool->execute(['peer' => 'follower', 'method' => 'jobs.list'], $context)->isError);
         self::assertCount($count, $calls);
+    }
+
+    /** spec: brief/network.md#управление-по-a2a — a tab nobody watched has no picture at the first look */
+    public function testATabOfAPeerIsAskedAgainForItsFirstPicture(): void {
+        $this->follower(new ScriptedLlm([]));
+        [, $context, $network] = $this->placesAtTheFollower();
+        $waits = [];
+        $this->server->useControl(new \OpenCCK\App\Peer\PeerControl(
+            static function (Member $m, int $device, string $method, array $params) use (&$waits): array {
+                $waits[] = [$params['wait'] ?? 0, $params['hash'] ?? ''];
+                return count($waits) === 1 ? ['jpeg' => null, 'hash' => 'h1', 'state' => ['url' => 'https://example.com']] : ['jpeg' => base64_encode("JPG\0"), 'hash' => 'h2', 'state' => []];
+            },
+            new \OpenCCK\App\Api\CapabilityGroups(['browser' => static fn(): bool => true]),
+            new NullLogger(),
+        ));
+        $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerControlTool($network, new \OpenCCK\Test\Support\FakeSandbox());
+        $tool->execute(['peer' => 'follower', 'method' => 'browser.frame', 'params' => ['context' => 'project:3', 'profile' => 'main', 'id' => 'a1b2c3', 'panel' => 'p', 'control' => true]], $context);
+
+        self::assertSame([[0, ''], [3, 'h1']], $waits);
     }
 
     public function testWhatTakesAwayAtAPeerAsksFirst(): void {

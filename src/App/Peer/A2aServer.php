@@ -16,6 +16,7 @@ use Mercurius\Llm\MessageRole as LlmRole;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\ChatlessRuns;
 use OpenCCK\App\Agent\PromptBuilder;
+use OpenCCK\App\Agent\RunObserver;
 use OpenCCK\App\Agent\WorkObserver;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Service\PolicyService;
@@ -56,6 +57,8 @@ use function Mercurius\I18n\t;
  */
 final class A2aServer implements ChatlessRuns {
     public const MESSENGER = 'a2a';
+    /** how the id of a conversation with a peer begins */
+    public const CHAT_PREFIX = 'a2a-';
     public const MAX_DEPTH = 3;
     public const MAX_TURNS = 5;
     public const RATE = 60;
@@ -100,6 +103,18 @@ final class A2aServer implements ChatlessRuns {
     ];
     /** spec: brief/network.md#управление-по-a2a — a method of the client app, called by a peer with its own rights */
     public const CONTROL = A2a::CONTROL;
+
+    /** @var (Closure(Run): ?RunObserver)|null */
+    private ?Closure $stepsOf = null;
+
+    /**
+     * Who keeps the steps of a run a peer started: the peer reads them as a member reads those of its own chat.
+     *
+     * @param Closure(Run): ?RunObserver $observer
+     */
+    public function useSteps(Closure $observer): void {
+        $this->stepsOf = $observer;
+    }
 
     private ?PeerControl $control = null;
 
@@ -956,7 +971,7 @@ final class A2aServer implements ChatlessRuns {
             $this->finishTask($taskId, A2aTask::REJECTED, $misplaced);
             return;
         }
-        $conversation = $this->conversations->openConversation($agent->id, self::MESSENGER, 'a2a-' . $agent->id . '-' . $contextId);
+        $conversation = $this->conversations->openConversation($agent->id, self::MESSENGER, self::CHAT_PREFIX . $agent->id . '-' . $contextId);
         $this->conversations->setMeta($conversation, PromptBuilder::system($agent, ($this->now)()), $this->model);
         $policy = $this->policyIn($agent, $conversation);
         // spec: brief/network.md#вызов-и-раздача-соседям — the token cap the leader sent is taken as the smaller of the two budgets
@@ -983,10 +998,11 @@ final class A2aServer implements ChatlessRuns {
     }
 
     /** What counts a run; one that goes on after a card of the agent owner keeps its count. */
-    private function workOf(int $run): WorkObserver {
+    private function workOf(Run $of): WorkObserver {
+        $run = $of->id;
         if (!isset($this->work[$run])) {
             $this->work = array_slice($this->work, -self::WORK_KEPT + 1, null, true);
-            $this->work[$run] = new WorkObserver();
+            $this->work[$run] = new WorkObserver($this->stepsOf === null ? null : ($this->stepsOf)($of));
         }
         return $this->work[$run];
     }
@@ -995,7 +1011,7 @@ final class A2aServer implements ChatlessRuns {
         $cancel = $this->cancels[$task->id] = new DeferredCancellation();
         async(function () use ($task, $agent, $run, $cancel): void {
             try {
-                $final = $this->loop->run($run, $this->policyIn($agent, $run->conversationId), $agent, $this->workOf($run->id), $cancel->getCancellation());
+                $final = $this->loop->run($run, $this->policyIn($agent, $run->conversationId), $agent, $this->workOf($run), $cancel->getCancellation());
             } catch (Throwable $e) {
                 $this->logger->error('A2A task failed', ['task' => $task->id, 'error' => $e::class]);
                 $this->finishTask($task->id, A2aTask::FAILED, t('peer.a2a_server.vnutrennyaya_oshibka_agenta'));
@@ -1194,6 +1210,9 @@ final class A2aServer implements ChatlessRuns {
                 $view['metadata'] = ['mercurius' => ['run' => $task->runId, 'tokens' => $run === null ? 0 : $run->tokensUsed, 'usd' => $this->costOf === null ? null : ($this->costOf)($task->runId)]
                     + (isset($this->work[$task->runId]) ? ['work' => $this->work[$task->runId]->counts()] : [])];
             }
+        } elseif ($task->runId !== null) {
+            // what the run does now is read by its number
+            $view['metadata'] = ['mercurius' => ['run' => $task->runId]];
         }
         return $view;
     }

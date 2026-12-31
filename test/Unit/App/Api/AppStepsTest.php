@@ -81,6 +81,20 @@ final class AppStepsTest extends TestCase {
     }
 
     /** spec: brief/client-app.md#подробности-шага — a run is read by its number wherever it went, by who may see it */
+    /** spec: brief/network.md#управление-по-a2a — a turn a peer started is read by that peer, whole */
+    public function testTheTurnOfAPeerIsReadByThatPeerAlone(): void {
+        $this->steps->useRuns(static fn(int $run): int => 5, static fn(): bool => false);
+        $id = (int) $this->rows->add(10, 'c1', 'a2a:a2a-5-ctx-1', '', false, ['tool' => 'delegate_task', 'kind' => 'delegate', 'target' => 'a.ts'], 'member:5', ['files' => []]);
+        $parts = [['run' => 11, 'goal' => 'the sea', 'state' => 'running']];
+
+        self::assertSame('a.ts', $this->steps->ofRun(self::member(5), 10)['steps'][0]['target'] ?? null);
+        self::assertNotNull($this->steps->detailOfRun(self::member(5), 10, $id));
+        self::assertSame($parts, $this->steps->given(self::member(5), 10, 'a2a:a2a-5-ctx-1', $parts));
+        self::assertNull($this->steps->ofRun(self::member(6), 10), 'another peer');
+        self::assertNull($this->steps->given(self::member(6), 10, 'a2a:a2a-5-ctx-1', $parts));
+        self::assertNotNull($this->steps->ofRun(self::member(9, true), 10), 'an owner of the agent');
+    }
+
     public function testARunIsReadByItsNumberByWhoMaySeeIt(): void {
         $project = $this->projects->create('Site', 'goal', 1);
         $this->projects->share($project->id, 2, 'write', 1);

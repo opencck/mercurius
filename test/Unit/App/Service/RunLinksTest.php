@@ -47,6 +47,7 @@ final class RunLinksTest extends TestCase {
     }
 
     public function testTheStepsOfAChatAreKeptUnderTheAddressOfItsPlace(): void {
+        self::assertSame('a2a:a2a-3-ctx-1', RunLinks::chatOfSteps('a2a-3-ctx-1', null), 'a conversation with a peer is of no messenger');
         self::assertSame(['ws:c5', 'telegram:42', 'telegram:-100500#7'], [RunLinks::chatOfSteps('ws:c5', null), RunLinks::chatOfSteps('42', null), RunLinks::chatOfSteps('-100500', '7')]);
     }
 }
