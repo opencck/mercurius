@@ -569,15 +569,16 @@ final class AgentNetworkTest extends AsyncTestCase {
         $this->server->useControl(new \OpenCCK\App\Peer\PeerControl(
             static function (Member $m, int $device, string $method, array $params) use (&$waits): array {
                 $waits[] = [$params['wait'] ?? 0, $params['hash'] ?? ''];
-                return count($waits) === 1 ? ['jpeg' => null, 'hash' => 'h1', 'state' => ['url' => 'https://example.com']] : ['jpeg' => base64_encode("JPG\0"), 'hash' => 'h2', 'state' => []];
+                return count($waits) === 1 ? ['jpeg' => null, 'hash' => 'h1', 'state' => ['url' => 'https://example.com']] : ['jpeg' => base64_encode("JPG\0"), 'hash' => 'h1', 'state' => null, 'text' => ''];
             },
             new \OpenCCK\App\Api\CapabilityGroups(['browser' => static fn(): bool => true]),
             new NullLogger(),
         ));
         $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerControlTool($network, new \OpenCCK\Test\Support\FakeSandbox());
-        $tool->execute(['peer' => 'follower', 'method' => 'browser.frame', 'params' => ['context' => 'project:3', 'profile' => 'main', 'id' => 'a1b2c3', 'panel' => 'p', 'control' => true]], $context);
+        $told = $tool->execute(['peer' => 'follower', 'method' => 'browser.frame', 'params' => ['context' => 'project:3', 'profile' => 'main', 'id' => 'a1b2c3', 'panel' => 'p', 'control' => true]], $context);
 
         self::assertSame([[0, ''], [3, 'h1']], $waits);
+        self::assertStringContainsString('example.com', $told->content, 'the state told once stays');
     }
 
     public function testWhatTakesAwayAtAPeerAsksFirst(): void {

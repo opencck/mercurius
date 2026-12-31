@@ -104,8 +104,11 @@ final class PeerControlTool implements Tool, GrantKeyed {
             $answer = $this->network->control($context->member, $peer, $method, $params);
             for ($i = 0; $method === 'browser.frame' && $i < self::LOOKS && is_array($answer) && is_array($answer['state'] ?? null) && self::string($answer, 'jpeg') === ''; $i++) {
                 // nobody watched the tab: its first picture is on the way
+                /** @var mixed $next */
+                $next = $this->network->control($context->member, $peer, $method, ['hash' => self::string($answer, 'hash'), 'wait' => 3] + $params);
+                // the state is told only when it changed
                 /** @var mixed $answer */
-                $answer = $this->network->control($context->member, $peer, $method, ['hash' => self::string($answer, 'hash'), 'wait' => 3] + $params);
+                $answer = !is_array($next) || is_array($next['state'] ?? null) || self::string($next, 'text') !== '' ? $next : ['state' => $answer['state']] + $next;
             }
             /** @var mixed $url */
             $url = is_array($answer) ? $answer['url'] ?? null : null;
