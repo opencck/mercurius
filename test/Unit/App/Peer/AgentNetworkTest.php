@@ -507,6 +507,68 @@ final class AgentNetworkTest extends AsyncTestCase {
         self::assertStringContainsString('Всё идёт по плану.', (string) json_encode($this->follower->messenger->log, JSON_UNESCAPED_UNICODE), 'the answer is said in the place');
     }
 
+    /**
+     * spec: brief/network.md#управление-по-a2a — one agent does at another what a member does in the app, with the rights
+     *       it has there at the moment of the call
+     */
+    public function testTheLeaderActsAtTheFollowerWithItsRightsThere(): void {
+        $this->follower(new ScriptedLlm([]));
+        [, $context, $network] = $this->placesAtTheFollower();
+        $calls = [];
+        $this->server->useControl(new \OpenCCK\App\Peer\PeerControl(
+            static function (Member $m, int $device, string $method, array $params) use (&$calls): mixed {
+                $calls[] = [$m->displayName, $method, $params];
+                return match ($method) {
+                    'jobs.list' => ['items' => [['id' => 7, 'title' => 'Отчёт', 'last' => 'done']]],
+                    'browser.shot' => ['jpeg' => base64_encode("JPG\0")],
+                    'explorer.read' => ['path' => 'a.txt', 'url' => '/api/app/files/T1'],
+                    default => ['ok' => true],
+                };
+            },
+            new \OpenCCK\App\Api\CapabilityGroups(['browser' => static fn(): bool => false]),
+            new NullLogger(),
+        ));
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100, 10, 5, 1000, 1), true);
+        $context = new ToolContext(41, $context->conversationId, $context->member, new NullCancellation(), $policy);
+        $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerControlTool($network, $sandbox);
+
+        $about = $tool->execute(['peer' => 'follower', 'method' => 'about'], $context);
+        self::assertStringContainsString('"jobs"', $about->content);
+        self::assertStringNotContainsString('"browser"', $about->content, 'the follower has no browser');
+        $listed = $tool->execute(['peer' => 'follower', 'method' => 'jobs.list', 'params' => ['context' => 'project:3']], $context);
+        self::assertStringContainsString('Отчёт', $listed->content);
+        self::assertSame([['leader', 'jobs.list', ['context' => 'project:3']]], $calls, 'the follower sees the agent, not its owner');
+        self::assertFalse($tool->execute(['peer' => 'follower', 'method' => 'job.act', 'params' => ['id' => 7, 'action' => 'run_now']], $context)->isError);
+
+        $shot = $tool->execute(['peer' => 'follower', 'method' => 'browser.shot'], $context);
+        self::assertStringContainsString('inbox/follower/', $shot->content);
+        self::assertContains("JPG\0", $sandbox->files[$context->member->id]);
+
+        self::assertTrue($tool->execute(['peer' => 'follower', 'method' => 'devices.invite'], $context)->isError, 'a way in as the agent is closed');
+        // who is not an owner of the leader does not act under its name
+        $helper = (new \OpenCCK\Test\Support\InMemoryMemberRepository())->createAgent('helper', Role::user());
+        self::assertTrue($tool->execute(['peer' => 'follower', 'method' => 'jobs.list'], new ToolContext(41, $context->conversationId, $helper, new NullCancellation(), $policy))->isError);
+
+        // let out while its connection is open: the next call is refused
+        $count = count($calls);
+        $this->follower->members->setRole($this->leaderAgent()->id, Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Rejected);
+        self::assertTrue($tool->execute(['peer' => 'follower', 'method' => 'jobs.list'], $context)->isError);
+        self::assertCount($count, $calls);
+    }
+
+    public function testWhatTakesAwayAtAPeerAsksFirst(): void {
+        $this->follower(new ScriptedLlm([]));
+        [, , $network] = $this->placesAtTheFollower();
+        $tool = new \OpenCCK\App\Agent\Tool\Agents\PeerControlTool($network);
+        $class = static fn(string $method, array $params = []): string => $tool->danger(['peer' => 'x', 'method' => $method, 'params' => $params])->value;
+        self::assertSame(['read', 'read', 'write', 'write'], [$class('jobs.list'), $class('git.diff'), $class('job.act', ['action' => 'run_now']), $class('browser.input')]);
+        foreach ([['explorer.drop', []], ['job.act', ['action' => 'cancel']], ['daemon.act', ['action' => 'delete']], ['git.act', ['op' => 'push']], ['git.act', ['op' => 'stage', 'agreed' => true]]] as [$method, $params]) {
+            self::assertSame('irreversible', $class($method, $params), $method);
+        }
+        self::assertSame('write', $class('no.such'), 'an unknown method is not taken for reading');
+    }
+
     /** spec: brief/network.md#сообщения-агента-в-места — a place the peer did not give is refused with why */
     public function testAPlaceNotGivenIsRefused(): void {
         $this->follower(new ScriptedLlm([]));

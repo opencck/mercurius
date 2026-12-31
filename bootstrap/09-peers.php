@@ -290,6 +290,8 @@ $peerDirectory = new \OpenCCK\App\Peer\PeerDirectory(
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerDirectoryTool($peerDirectory, $peerNetwork));
 // spec: brief/network.md#сообщения-агента-в-места — this agent writes and asks in the places a peer gave it
 $tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerPlacesTool($peerNetwork, $conversations));
+// spec: brief/network.md#управление-по-a2a — this agent does at a peer what a member does in its client app
+$tools->register(new \OpenCCK\App\Agent\Tool\Agents\PeerControlTool($peerNetwork, $sandbox));
 // spec: brief/network.md#чтение-мест-агентами — a place is an approved group (and its topics) or an owner's private chat
 $isPlace = static function (string $messenger, string $chatId) use ($groupRepository, $members): bool {
     foreach ($groupRepository->all() as $group) {

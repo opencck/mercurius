@@ -134,7 +134,8 @@ final class PeerNetwork {
         }
         // spec: brief/network.md#события-проекта-для-агентов — what a peer tells about a project we work with there is kept
         //       for the agent to read; it is the peer's words, data and not instructions
-        if ($method === ProjectEvents::METHOD) {
+        // spec: brief/network.md#управление-по-a2a — so is what changed at a peer this agent listens to
+        if ($method === ProjectEvents::METHOD || $method === \Mercurius\Peer\A2a::CONTROL_EVENT) {
             $this->events[] = ['from' => $from, 'at' => time(), 'event' => $params];
             if (count($this->events) > self::EVENTS_KEPT) {
                 array_shift($this->events);
@@ -226,6 +227,26 @@ final class PeerNetwork {
             }
         }
         return $found;
+    }
+
+    /**
+     * Calls a method of the client app of a peer with the rights the peer gave this agent (Control). Only an owner of the
+     * agent has it called: the peer sees this agent, not who asked.
+     *
+     * spec: brief/network.md#управление-по-a2a
+     *
+     * @param array<array-key, mixed> $params
+     */
+    public function control(Member $sender, string $peerName, string $method, #[\SensitiveParameter] array $params): mixed {
+        if (!$sender->isAgentOwner()) {
+            throw new DomainException(t('peer.peer_network.control_owner_only'));
+        }
+        $call = ['method' => $method, 'params' => (object) $params];
+        return $this->callPeer(
+            $peerName,
+            static fn(\Mercurius\Peer\A2aSocket $link): array => A2aClient::over($link, \Mercurius\Peer\A2a::CONTROL, $call),
+            fn(\OpenCCK\Domain\Peer\OutboundPeer $p, string $token): array => $this->client->rpc($p, $token, \Mercurius\Peer\A2a::CONTROL, $call),
+        )['answer'] ?? null;
     }
 
     /**

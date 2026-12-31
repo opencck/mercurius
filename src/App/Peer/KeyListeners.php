@@ -16,7 +16,7 @@ use Mercurius\Peer\Mcp\EventBuffer;
  */
 final class KeyListeners {
     /** the notifications a client of MCP reads with the tool events */
-    public const KEPT = ['ProjectEvent', 'PlaceEvent', 'TaskStatusUpdate', 'ModelsChanged'];
+    public const KEPT = ['ProjectEvent', 'PlaceEvent', 'TaskStatusUpdate', 'ModelsChanged', PeerWatch::METHOD];
 
     /** @var array<string, array{fingerprint: string, buffer: EventBuffer}> */
     private array $listeners = [];

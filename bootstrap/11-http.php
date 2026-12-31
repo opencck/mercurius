@@ -104,6 +104,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresPeerRepository $peerRepository
  * @var OpenCCK\App\Peer\AgentKnocks $agentKnocks
  * @var OpenCCK\App\Peer\KeyListeners $keyListeners
+ * @var Mercurius\Peer\A2aLinks $a2aLinks
  * @var OpenCCK\App\Peer\PeerNetwork $peerNetwork
  * @var OpenCCK\App\Peer\PlaceFiles|null $placeFiles
  * @var OpenCCK\App\Peer\PlaceFeed $placeFeed
@@ -336,7 +337,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\SelfInfoTool([
     // spec: brief/network.md#события-проекта-для-агентов — the agents of a project learn what is said in its chats
     // spec: brief/network.md#потоки-мест-для-агентов — and the streams of places the owner gives to agents
     // spec: brief/network.md#включение-входа-mcp — whether the entrance /mcp is on, and where
-    'network' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => $networkText . "\n\n" . \Mercurius\I18n\t('self.project_events') . \Mercurius\I18n\t('self.streams') . \Mercurius\I18n\t('self.places') .\Mercurius\I18n\t('self.peer_directory') . \Mercurius\I18n\t('self.peer_models')
+    'network' => static fn(\OpenCCK\App\Agent\Tool\ToolContext $c): string => $networkText . "\n\n" . \Mercurius\I18n\t('self.project_events') . \Mercurius\I18n\t('self.streams') . \Mercurius\I18n\t('self.places') . \Mercurius\I18n\t('self.peer_control') .\Mercurius\I18n\t('self.peer_directory') . \Mercurius\I18n\t('self.peer_models')
         . ($mcpHttpUrl !== null ? sprintf(\Mercurius\I18n\t('self.mcp_http'), $mcpHttpUrl) : \Mercurius\I18n\t('self.mcp_http_off')),
     'channels' => static function (\OpenCCK\App\Agent\Tool\ToolContext $c) use ($config, $recipients, $accountLinks, $connectedMessengers): string {
         $host = $config->appUrl === null ? null : parse_url($config->appUrl, PHP_URL_HOST);
@@ -594,7 +595,15 @@ $appFiles = new \OpenCCK\App\Api\AppFiles(shelf: $fileShelf);
 if ($fileShelf->max() > 0) {
     $wsMessenger->useShelf($fileShelf->keep(...), $fileShelf->max());
 }
-$appFileTickets = new \OpenCCK\App\Api\AppFileTickets(null, static fn(int $device): bool => $machineRepository->byId($device)?->status === \OpenCCK\Domain\Machine\Machine::ACTIVE);
+$appFileTickets = new \OpenCCK\App\Api\AppFileTickets(null, static function (int $device) use ($machineRepository, $members, $peerRepository): bool {
+    $peer = \OpenCCK\App\Peer\PeerControl::memberOf($device);
+    if ($peer === null) {
+        return $machineRepository->byId($device)?->status === \OpenCCK\Domain\Machine\Machine::ACTIVE;
+    }
+    // a peer whose keys were taken back spends no ticket it took before
+    return $members->find($peer)?->status === \OpenCCK\Domain\Entity\MemberStatus::Active
+        && array_filter($peerRepository->keys(), static fn(array $k): bool => $k['member'] === $peer && !$k['revoked']) !== [];
+});
 $wsMessenger->useRecorder(static function (string $chat, array $frame) use ($appHistory, $appFiles): void {
     // spec: brief/client-app.md#места-мессенджеров-в-клиентском-приложении — the history of a place of another messenger is its feed
     if (!str_starts_with($chat, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX)) {
@@ -1308,6 +1317,41 @@ if ($machineServerKey !== null && $config->appUrl !== null) {
 }
 $deviceChat->useProtocol($appProtocol);
 $appFilesHandler = new \OpenCCK\Infrastructure\API\Handler\AppFilesHandler($appFileTickets, $appFiles, $wsMessenger, $appChats, $members, $logger, explorer: $fileExplorer);
+// spec: brief/network.md#управление-по-a2a — a peer calls the methods of the client app with its own rights
+if ($a2aServer !== null) {
+    $a2aServer->useControl($peerControl = new \OpenCCK\App\Peer\PeerControl($appProtocol->call(...), $capabilityGroups, $logger));
+    $peerControl->useFiles(
+        static fn(string $ticket): ?array => $appFilesHandler->taken($ticket, \Mercurius\Peer\A2a::FILE_MAX),
+        $appFilesHandler->given(...),
+    );
+    $peerControl->useWatch(new \OpenCCK\App\Peer\PeerWatch(
+        static function (int $member, string $method, array $params) use ($peerRepository, $a2aLinks, $keyListeners): bool {
+            $heard = false;
+            foreach ($peerRepository->keys() as $key) {
+                if ($key['member'] === $member && !$key['revoked']) {
+                    $heard = $keyListeners->deliver($a2aLinks, $key['fingerprint'], $method, $params) || $heard;
+                }
+            }
+            return $heard;
+        },
+        $appJobs->sees(...),
+        static function (string $chat) use ($appChatRepository, $projectRepository): ?string {
+            $place = \OpenCCK\App\Api\AppPlaces::parse($chat);
+            $id = $place === null ? \OpenCCK\Domain\Messenger\AppChat::idOf($chat) : null;
+            $project = $place === null
+                ? ($id === null ? null : $appChatRepository->find($id)?->projectId)
+                : $projectRepository->boundTo($place->messenger, $place->chatId, $place->threadId)?->id;
+            return $project === null ? null : 'project:' . $project;
+        },
+        static fn(int $member, \Mercurius\Messenger\Websocket\Connection $c): int => $wsMessenger->attach('ws:p' . $member, $c),
+        $appProtocol->attach(...),
+        static function (int $member, int $chat, int $protocol) use ($wsMessenger, $appProtocol): void {
+            $wsMessenger->detach('ws:p' . $member, $chat);
+            $appProtocol->detach($protocol);
+        },
+        static fn(\OpenCCK\Domain\Entity\Member $m) => $members->bindMessengerAccount($m->id, \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, 'p' . $m->id),
+    ));
+}
 if ($appBrowserControl !== null) {
     $appFilesHandler->useBrowser($appBrowserControl);
 }

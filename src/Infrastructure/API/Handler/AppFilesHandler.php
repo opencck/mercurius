@@ -6,11 +6,13 @@ namespace OpenCCK\Infrastructure\API\Handler;
 
 use Amp\ByteStream\ReadableIterableStream;
 use Amp\ByteStream\ReadableStream;
+use Amp\ByteStream\BufferException;
 use Amp\ByteStream\StreamException;
 use Amp\CancelledException;
 use Amp\File\File;
 use Amp\File\FilesystemException;
 use Amp\Http\Server\Request;
+use Amp\Http\Server\RequestBody;
 use Amp\Http\Server\RequestHandler;
 use Amp\Http\Server\Response;
 use Amp\Http\Server\Router;
@@ -28,6 +30,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\MemberRepository;
 use Psr\Log\LoggerInterface;
 
+use function Amp\ByteStream\buffer;
 use function Amp\File\openFile;
 
 /**
@@ -99,13 +102,42 @@ final class AppFilesHandler implements RequestHandler {
         /** @var mixed $given */
         $given = is_array($args) ? ($args['ticket'] ?? null) : null;
         $ticket = is_string($given) ? $given : '';
-        return $request->getMethod() === 'PUT' ? $this->put($request, $ticket) : $this->get($request, $ticket);
+        return $request->getMethod() === 'PUT' ? $this->put($request, $ticket) : $this->get($ticket, $request->getHeader('range'));
+    }
+
+    /**
+     * The file behind the address of a download, whole: for a peer that takes it over its connection.
+     *
+     * spec: brief/network.md#управление-по-a2a
+     *
+     * @return array{name: string, mediaType: string, bytes: string}|null null — no such file or it is bigger than `$max`
+     */
+    public function taken(string $ticket, int $max): ?array {
+        $response = $this->get($ticket, null);
+        if ($response->getStatus() !== 200 || (int) ($response->getHeader('content-length') ?? '0') > $max) {
+            $response->getBody()->close();
+            return null;
+        }
+        try {
+            $bytes = buffer($response->getBody(), new TimeoutCancellation($this->readTimeout), $max);
+        } catch (CancelledException | BufferException | StreamException) {
+            $response->getBody()->close();
+            return null;
+        }
+        $name = rawurldecode(explode("''", $response->getHeader('content-disposition') ?? '', 2)[1] ?? '');
+        return ['name' => $name === '' ? 'file' : $name, 'mediaType' => explode(';', $response->getHeader('content-type') ?? '', 2)[0], 'bytes' => $bytes];
+    }
+
+    /** The bytes of a file a page of the browser asked for, from a peer; the status of HTTP. */
+    public function given(string $ticket, string $bytes): int {
+        $entry = $this->tickets->take($ticket, AppFileTickets::TAB_IN);
+        return $entry === null ? 404 : $this->intoTab(new RequestBody($bytes), (string) strlen($bytes), $entry['member'], $entry['chat'], $entry['file'])->getStatus();
     }
 
     private function put(Request $request, string $ticket): Response {
         $entry = $this->tickets->take($ticket, AppFileTickets::UPLOAD, AppFileTickets::TAB_IN);
         if ($entry !== null && $entry['direction'] === AppFileTickets::TAB_IN) {
-            return $this->intoTab($request, $entry['member'], $entry['chat'], $entry['file']);
+            return $this->intoTab($request->getBody(), $request->getHeader('content-length'), $entry['member'], $entry['chat'], $entry['file']);
         }
         $upload = $entry === null ? null : $this->files->expected($entry['file']);
         if ($entry === null || $upload === null || $upload['member'] !== $entry['member'] || $upload['chat'] !== $entry['chat']) {
@@ -276,7 +308,7 @@ final class AppFilesHandler implements RequestHandler {
         return $bytes;
     }
 
-    private function get(Request $request, string $ticket): Response {
+    private function get(string $ticket, ?string $asked): Response {
         $player = $this->tickets->watched($ticket);
         $entry = $player ?? $this->tickets->take($ticket, AppFileTickets::DOWNLOAD, AppFileTickets::SOURCE, AppFileTickets::TAB_OUT);
         $member = $entry === null ? null : $this->members->find($entry['member']);
@@ -289,7 +321,7 @@ final class AppFilesHandler implements RequestHandler {
         if ($entry === null || !$member instanceof Member || !$this->chats->canRead($member, $entry['chat'])) {
             return self::status(404);
         }
-        $range = $player === null ? null : $request->getHeader('range');
+        $range = $player === null ? null : $asked;
         $big = $this->files->shelved($entry['chat'], $entry['file']);
         if ($big !== null) {
             return $this->stream($big, $player !== null, $range);
@@ -315,14 +347,13 @@ final class AppFilesHandler implements RequestHandler {
     }
 
     /** A file of a member for a page that asks for one goes on to the browser as it comes and is kept nowhere here. */
-    private function intoTab(Request $request, int $memberId, string $context, string $carried): Response {
+    private function intoTab(RequestBody $body, ?string $declared, int $memberId, string $context, string $carried): Response {
         $member = $this->members->find($memberId);
         $size = AppBrowserControl::announced($carried);
         $tabs = $this->tabs;
         if ($tabs === null || $member === null || $size === null) {
             return self::status(404);
         }
-        $declared = $request->getHeader('content-length');
         if ($declared !== null && $declared !== (string) $size) {
             $this->refused($memberId, 'too_large');
             return self::status(413);
@@ -332,7 +363,6 @@ final class AppFilesHandler implements RequestHandler {
             return self::status(429);
         }
         $this->reading[$memberId] = ($this->reading[$memberId] ?? 0) + 1;
-        $body = $request->getBody();
         $body->increaseSizeLimit($size + 1);
         try {
             $bytes = new ReadableIterableStream((function () use ($body): \Generator {

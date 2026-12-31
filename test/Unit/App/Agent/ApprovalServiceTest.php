@@ -548,6 +548,31 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertTrue($this->stack->approvalService->ownPress($press('ws:c5')), 'the chat the member reads alone, and the card is there');
     }
 
+    /** spec: brief/network.md#управление-по-a2a — a card of a peer's own thing comes to the peer, and only it decides */
+    public function testAPeerDecidesItsCardAndAnotherPeerDoesNot(): void {
+        $this->waitingRun();
+        $run = $this->stack->runs->find(1);
+        self::assertNotNull($run);
+        \OpenCCK\App\Service\HomeMessenger::usePrefixes(['ws' => 'ws:']);
+        $peer = $this->stack->members->createAgent('beta', \OpenCCK\Domain\Entity\Role::user());
+        $other = $this->stack->members->createAgent('gamma', \OpenCCK\Domain\Entity\Role::user());
+        foreach ([$peer, $other] as $agent) {
+            $this->stack->members->bindMessengerAccount($agent->id, 'ws', 'p' . $agent->id);
+        }
+        $call = new \OpenCCK\App\Agent\Tool\ValidatedCall(new ToolCall('c9', 'push', '{"remote":"origin"}'), $this->push, ['remote' => 'origin'], null, \OpenCCK\Domain\Agent\DangerClass::Irreversible);
+        $this->stack->approvalService->request($run, $call, $peer, $peer);
+
+        $card = $this->stack->approvals->find(2);
+        self::assertSame('ws:p' . $peer->id, $card?->cardChatId);
+        $press = function (int $by): void {
+            $this->stack->callbacks->handleCallback(new \Mercurius\Messenger\IncomingCallback('ws', 'cb' . $by, 'ws:p' . $by, 'p' . $by, null, '1', 'ap:2:a', 'u' . $by));
+        };
+        $press($other->id);
+        self::assertSame(ApprovalStatus::Pending, $this->stack->approvals->find(2)?->status, 'the card of another peer');
+        $press($peer->id);
+        self::assertSame(ApprovalStatus::Approved, $this->stack->approvals->find(2)?->status);
+    }
+
     public function testVisitorPressIsRefused(): void {
         $this->waitingRun();
 

@@ -254,9 +254,14 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $this->memberMessenger = $messengerName;
     }
 
-    /** The private chat of a person; an agent and a person with no chat have none. */
+    /** The private chat of a person; of a peer — its chat of the app, once it calls the methods of the app (it has no other). */
     private function privateChat(Member $decider): ?string {
-        if ($this->memberMessenger === null || $decider->isAgent()) {
+        // spec: brief/network.md#управление-по-a2a — a peer decides its cards as a person does: the card comes to it as an event
+        if ($decider->isAgent()) {
+            $ws = \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME;
+            return \OpenCCK\App\Service\HomeMessenger::chatOf($ws, $this->members->externalId($decider->id, $ws));
+        }
+        if ($this->memberMessenger === null) {
             return null;
         }
         return \OpenCCK\App\Service\HomeMessenger::chatOf($this->memberMessenger, $this->members->externalId($decider->id, $this->memberMessenger));

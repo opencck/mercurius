@@ -98,6 +98,38 @@ final class A2aServer implements ChatlessRuns {
         // spec: brief/network.md#справочник-сети — the directory of the network, for an agent with the permission peers
         'ListPeers' => ['peers', true],
     ];
+    /** spec: brief/network.md#управление-по-a2a — a method of the client app, called by a peer with its own rights */
+    public const CONTROL = A2a::CONTROL;
+
+    private ?PeerControl $control = null;
+
+    public function useControl(PeerControl $control): void {
+        $this->control = $control;
+    }
+
+    /**
+     * Control {method, params}: the answer of the protocol of the app is the result.
+     *
+     * @param array<array-key, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function controlled(PeerControl $control, Member $agent, mixed $id, array $params): array {
+        $method = isset($params['method']) && is_string($params['method']) ? $params['method'] : '';
+        $given = $params['params'] ?? [];
+        if ($method === '' || !is_array($given)) {
+            return self::error($id, self::ERR_INVALID_PARAMS, 'Control needs method and params, an object');
+        }
+        // the role may have changed since the connection was opened
+        $now = $this->members->find($agent->id);
+        if ($now === null || $now->status !== \OpenCCK\Domain\Entity\MemberStatus::Active) {
+            return self::error($id, self::ERR_UNAUTHORIZED, 'this agent is not let in');
+        }
+        try {
+            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['answer' => $control->call($now, $method, $given)]];
+        } catch (PeerControlRefused $e) {
+            return self::error($id, $e->rpcCode, $e->getMessage());
+        }
+    }
 
     private ?PeerDirectory $directory = null;
     private ?\OpenCCK\App\Peer\Models\PeerModelServer $models = null;
@@ -729,6 +761,12 @@ final class A2aServer implements ChatlessRuns {
     public function extendedCard(Member $agent): array {
         $skills = $this->skillsOf === null ? [] : ($this->skillsOf)($agent);
         $card = $this->card();
+        /** @var mixed $own */
+        $own = $card['mercurius'] ?? null;
+        if ($this->control !== null && is_array($own)) {
+            // what this agent has to work with now, for this peer
+            $card['mercurius'] = ['control' => ['version' => 1, 'groups' => $this->control->groups($agent)]] + $own;
+        }
         $card['skills'] = array_map(static fn(array $s): array => $s + ['tags' => [$s['id']]], $skills === [] ? [['id' => 'general', 'name' => 'general', 'description' => t('peer.a2a_server.zadachi_vladeltsa_etogo_agenta_po')]] : $skills);
         return $card;
     }
@@ -761,7 +799,8 @@ final class A2aServer implements ChatlessRuns {
                 // spec: brief/network.md#вход-по-websocket-и-несколько-ключей — the transport this agent takes
                 + ($this->transport === 'ws' ? ['transport' => 'ws', 'ws' => $this->socketUrl()] : ['transport' => 'http'])
                 // spec: brief/network.md#методы-моделей-в-протоколе — the models are asked only of an agent that declares them
-                + ($this->models === null ? [] : ['models' => ['version' => 1]]),
+                + ($this->models === null ? [] : ['models' => ['version' => 1]])
+                + ($this->control === null ? [] : ['control' => ['version' => 1]]),
         ];
     }
 
@@ -801,6 +840,10 @@ final class A2aServer implements ChatlessRuns {
             } catch (\Mercurius\Peer\Models\ModelCallError $e) {
                 return [200, A2a::error($id, $e->rpcCode, $e->getMessage(), $e->data())];
             }
+        }
+        // frames and typing go often: control has a bound of its own
+        if ($method === self::CONTROL && $this->control !== null) {
+            return [200, $this->controlled($this->control, $agent, $id, $params)];
         }
         if (!$this->allow($agent->id)) {
             return [429, self::error($id, self::ERR_RATE_LIMITED, 'rate limit exceeded')];

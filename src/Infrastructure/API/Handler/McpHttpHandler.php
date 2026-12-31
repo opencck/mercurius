@@ -99,7 +99,7 @@ final class McpHttpHandler implements RequestHandler {
             return new Response(202, [], '');
         }
         $result = match ($message['method']) {
-            'tools/list' => ['tools' => NetworkTools::list()],
+            'tools/list' => ['tools' => $tools->tools()],
             'tools/call' => $this->call($tools, $params, $sender['member']),
             'ping' => new \stdClass(),
             default => null,
