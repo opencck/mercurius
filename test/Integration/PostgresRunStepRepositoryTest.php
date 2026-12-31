@@ -97,7 +97,7 @@ final class PostgresRunStepRepositoryTest extends AsyncTestCase {
         self::assertFalse($this->steps->setParts($call, 'd', $parts));
         $this->steps->forgetParts($call, 'd2');
         self::assertSame([], $this->steps->ofRun($other));
-        self::assertNull($this->steps->add(9, 'x', 'ws:987654', '', false, [], null, null), 'a deleted chat keeps nothing more');
+        self::assertNull($this->steps->add(9, 'x', 'ws:c987654', '', false, [], null, null), 'a deleted chat keeps nothing more');
     }
 
     /** spec: brief/client-app.md#порядок-ленты — the steps kept before the order was get their places */
