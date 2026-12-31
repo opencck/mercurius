@@ -27,6 +27,10 @@ final class NodeTree {
         if (is_file($scripts . '/node-install.sh')) {
             copy($scripts . '/node-install.sh', $tree . '/node/shim/node-install');
         }
+        foreach (self::names($tree . '/node/shim') as $script) {
+            // as in the image: `node-install` runs `node-which` by its path
+            chmod($tree . '/node/shim/' . $script, 0755);
+        }
         return $tree;
     }
 
