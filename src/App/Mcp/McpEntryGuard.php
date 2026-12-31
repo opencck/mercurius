@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Mcp;
 
+use OpenCCK\Sandbox\CommandRunner;
+
 use function Mercurius\I18n\t;
 
 /**
  * A cheap sieve of an entry before it is approved and before it runs: a shell that reaches the network, or a shell
  * that writes where a backdoor is kept. Not a whitelist — npx, uvx, scripts stay legal; the border is the approval
- * by hash and the sandbox.
+ * by hash and the sandbox. A variable of the loader is refused as well: it would act before the process leaves root.
  *
  * spec: brief/skills-mcp.md#проверка-записи — the check of an entry, when it is saved and when it runs
  * ref: references/hermes-agent/hermes_cli/mcp_security.py@e96221fa:L15-L45 (patterns), L59-L80 (wrappers),
@@ -27,6 +29,12 @@ final class McpEntryGuard {
     public function problem(McpEntry $entry): ?string {
         if ($entry->command === null) {
             return null;
+        }
+        foreach (array_keys($entry->env) as $variable) {
+            // spec: brief/agent-loop.md#переменные-окружения-процесса — the executor refuses it too; here it is said at once
+            if (CommandRunner::isLoaderVariable($variable)) {
+                return sprintf(t('mcp.guard.loader'), $entry->name, $variable);
+            }
         }
         $script = $this->script([$entry->command, ...$entry->args]);
         if ($script === null) {

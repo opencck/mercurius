@@ -345,6 +345,9 @@ final class DaemonSupervisor {
             if (preg_match(self::VARIABLE, $variable) !== 1 || str_starts_with($variable, 'MERCURIUS_') || $name === '' || strlen($name) > 64) {
                 return t('daemon.bad_secrets');
             }
+            if (\OpenCCK\Sandbox\CommandRunner::isLoaderVariable($variable)) {
+                return sprintf(t('sandbox.streams.bad_env'), $variable);
+            }
         }
         return count($secrets) > 16 ? t('daemon.bad_secrets') : null;
     }

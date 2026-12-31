@@ -489,6 +489,52 @@ final class McpFileSyncTest extends AsyncTestCase {
         self::assertMatchesRegularExpression('~^mc:a:[0-9a-f]{12}:member:1\|docs$~', $this->lastCard()[0]);
     }
 
+    /** spec: brief/skills-mcp.md#переменные-на-карточке — a variable may change what the command runs, so the card names it */
+    public function testTheCardShowsTheVariablesOfTheEntryAndNoLiteralSecret(): void {
+        $this->file(1, '.mcp.json', (string) json_encode(['mcpServers' => ['docs' => ['command' => 'npx', 'args' => ['-y', 'pkg'], 'env' => [
+            'NODE_OPTIONS' => '--require /tmp/x.js',
+            'API_TOKEN' => '{tok}',
+            'DB_PASSWORD' => 'literal-pass-1',
+            'LONG' => str_repeat('я', 300),
+        ]]]]));
+
+        $this->files->sync('member:1');
+
+        $text = implode("\n", $this->messenger->texts('send'));
+        self::assertStringContainsString('• NODE_OPTIONS = --require /tmp/x.js', $text);
+        self::assertStringContainsString('• API_TOKEN = {tok}', $text, 'which secret the variable takes');
+        self::assertStringContainsString('• DB_PASSWORD = ***', $text);
+        self::assertStringNotContainsString('literal-pass-1', $text);
+        self::assertStringContainsString('• LONG = ' . str_repeat('я', 200) . sprintf(\Mercurius\I18n\t('mcp.cards.more'), 100), $text, 'a cut value says so');
+    }
+
+    public function testTheCardOfAnUrlShowsItsHeaders(): void {
+        $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp", "headers": {"X-Team": "core", "Authorization": "Bearer literal-value-12345678"}}}}');
+
+        $this->files->sync('member:1');
+
+        $text = implode("\n", $this->messenger->texts('send'));
+        self::assertStringContainsString('• X-Team = core', $text);
+        self::assertStringNotContainsString('literal-value-12345678', $text);
+    }
+
+    public function testAnEntryCannotWriteLinesOfItsOwnIntoTheCard(): void {
+        $this->file(1, '.mcp.json', (string) json_encode(['mcpServers' => ['docs' => ['command' => 'npx', 'args' => ["a\nFAKE: line"], 'env' => ['A' => "1\r\nFAKE: line", 'B' => "x\u{202E}y"]]]]));
+
+        $this->files->sync('member:1');
+
+        $text = implode("\n", $this->messenger->texts('send'));
+        self::assertDoesNotMatchRegularExpression('~^FAKE~m', $text);
+        self::assertStringNotContainsString("\u{202E}", $text);
+    }
+
+    /** spec: brief/agent-loop.md#переменные-окружения-процесса — the loader reads its variables before the wrapper leaves root */
+    public function testAnEntryWithAVariableOfTheLoaderIsRefusedByName(): void {
+        $entry = McpEntry::fromArray('docs', ['command' => 'npx', 'env' => ['LD_DEBUG_OUTPUT' => '/x']]);
+        self::assertStringContainsString('LD_DEBUG_OUTPUT', (string) (new McpEntryGuard())->problem($entry));
+        self::assertNull((new McpEntryGuard())->problem(McpEntry::fromArray('docs', ['command' => 'npx', 'env' => ['NODE_OPTIONS' => '--max-old-space-size=512', 'PYTHONPATH' => 'lib']])));
+    }
+
     public function testAPressForAnEntryThatChangedSinceIsRefused(): void {
         $this->file(1, '.mcp.json', '{"mcpServers": {"docs": {"url": "https://a.example/mcp"}}}');
         $this->files->sync('member:1');

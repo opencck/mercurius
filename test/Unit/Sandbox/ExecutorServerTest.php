@@ -175,6 +175,24 @@ final class ExecutorServerTest extends AsyncTestCase {
         self::assertSame([], $this->commands);
     }
 
+    /**
+     * The start of the wrapper runs as root, and the loader reads these there.
+     *
+     * @dataProvider loaderVariables
+     */
+    public function testExecRefusesEveryVariableOfTheLoaderByName(string $name): void {
+        $response = $this->server()->handleRequest($this->request('/v1/exec', ['member_id' => 7, 'limits' => self::LIMITS, 'command' => 'ls', 'env' => [$name => '/tmp/x']]));
+
+        self::assertSame(400, $response->getStatus());
+        self::assertStringContainsString($name, \Amp\ByteStream\buffer($response->getBody()));
+        self::assertSame([], $this->commands);
+    }
+
+    /** @return list<array{string}> */
+    public static function loaderVariables(): array {
+        return [['LD_DEBUG_OUTPUT'], ['LD_PROFILE_OUTPUT'], ['LD_BIND_NOW'], ['GLIBC_TUNABLES'], ['GCONV_PATH'], ['LOCPATH'], ['NLSPATH']];
+    }
+
     public function testExecRefusesCwdOutsideHome(): void {
         $response = $this->server()->handleRequest($this->request('/v1/exec', ['member_id' => 7, 'limits' => self::LIMITS, 'command' => 'ls', 'cwd' => '/etc']));
 

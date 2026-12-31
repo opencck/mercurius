@@ -10,6 +10,7 @@ use Mercurius\Messenger\CallbackHandler;
 use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
+use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Service\AgentOwnerDirectory;
 use OpenCCK\App\Vault\Vault;
 use OpenCCK\Domain\Entity\Member;
@@ -18,14 +19,16 @@ use OpenCCK\Domain\Entity\Permission;
 use function Mercurius\I18n\t;
 
 /**
- * A new or changed entry of .mcp.json waits: the owners get a card with what it runs and which secrets it gets from
- * which layer, and approve or refuse it. A press decides the entry the card showed: one changed meanwhile has a card
+ * A new or changed entry of .mcp.json waits: the owners get a card with what it runs, its variables and which secrets it
+ * gets from which layer, and approve or refuse it. A press decides the entry the card showed: one changed meanwhile has a card
  * of its own. Only a member with the permission mcp decides.
  *
  * spec: brief/skills-mcp.md#как-сделано-секреты-и-карточка-записи — the card of an entry; the approval is the consent to its secrets
  */
 final class McpEntryCards implements CallbackHandler {
     public const PREFIX = 'mc';
+    /** characters of a value on the card; a longer one says how much is not shown */
+    private const VALUE_SHOWN = 200;
 
     /** @param Closure(IncomingCallback): ?Member $presser who pressed, by their account in the channel */
     public function __construct(
@@ -61,7 +64,9 @@ final class McpEntryCards implements CallbackHandler {
             }
         }
         $offers = $missing !== [] && !str_starts_with($context, 'member:');
-        $text = sprintf(t('mcp.cards.ask'), $entry->name, $context, $entry->address(), $lines === [] ? t('mcp.cards.no_secrets') : implode("\n", $lines))
+        $variables = self::variables($entry);
+        $text = sprintf(t('mcp.cards.ask'), $entry->name, $context, self::line($entry->address()), $lines === [] ? t('mcp.cards.no_secrets') : implode("\n", $lines))
+            . ($variables === [] ? '' : "\n" . t($entry->url === null ? 'mcp.cards.variables' : 'mcp.cards.headers') . "\n" . implode("\n", $variables))
             . ($entry->secretsInArgs() ? "\n" . t('mcp.cards.args_warning') : '')
             . ($offers ? "\n" . $this->secrets->hint($missing, $context, null) . ' ' . t('mcp.cards.take_about') : '');
         $tail = sprintf(':%s:%s|%s', self::tag($entry), $context, $entry->name);
@@ -73,6 +78,30 @@ final class McpEntryCards implements CallbackHandler {
             $buttons[] = [new Button(t('mcp.cards.take'), self::PREFIX . ':s' . $tail)];
         }
         return [$text, $buttons];
+    }
+
+    /**
+     * The variables (of an url — the headers) with their values: one of them may change what a harmless command runs
+     * (NODE_OPTIONS, NPM_CONFIG_REGISTRY). A name of a secret is shown, a literal one is hidden.
+     *
+     * spec: brief/skills-mcp.md#переменные-на-карточке
+     * @return list<string>
+     */
+    private static function variables(McpEntry $entry): array {
+        $lines = [];
+        foreach ($entry->url === null ? $entry->env : $entry->headers as $name => $value) {
+            /** @var mixed $masked */
+            $masked = McpEntry::namesOnly($value) ? $value : SecretMasker::maskArgs([$name => $value])[$name];
+            $shown = self::line(is_string($masked) ? $masked : '***');
+            $more = mb_strlen($shown) - self::VALUE_SHOWN;
+            $lines[] = sprintf('• %s = %s', $name, $more > 0 ? mb_substr($shown, 0, self::VALUE_SHOWN) . sprintf(t('mcp.cards.more'), $more) : $shown);
+        }
+        return $lines;
+    }
+
+    /** A text of the file in one line of the card: it writes no lines of its own there and hides no characters. */
+    private static function line(string $text): string {
+        return (string) preg_replace(['~\R~u', '~[\p{C}\p{Zl}\p{Zp}]~u'], [' ⏎ ', '�'], $text);
     }
 
     /** The presser's own secrets of the names the entry misses go to its context; the card is shown again. */

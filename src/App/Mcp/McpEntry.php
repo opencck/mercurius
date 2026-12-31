@@ -164,6 +164,12 @@ final class McpEntry {
         return false;
     }
 
+    /** Whether a value is only names of secrets, with the scheme of an Authorization at most: nothing in it to hide. */
+    public static function namesOnly(string $value): bool {
+        $rest = preg_replace(self::PLACEHOLDER, '', $value, -1, $count);
+        return $count > 0 && !str_contains($value, '{{') && preg_match('~^\s*(?:bearer|basic|token)?\s*$~i', (string) $rest) === 1;
+    }
+
     /** The address as the file writes it, names of secrets and not their values: for lists and the card. */
     public function address(): string {
         return $this->url ?? self::commandLine((string) $this->command, $this->args);

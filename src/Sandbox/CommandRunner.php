@@ -68,6 +68,21 @@ final class CommandRunner implements Runner {
 
     /** Names and values the executor accepts: no loader or shell variables, short values, at most a few. */
     public const ENV_MAX = 8;
+    /** What the loader and the C library read, besides the family LD_*. */
+    private const LOADER = ['GLIBC_TUNABLES', 'GCONV_PATH', 'GETCONF_DIR', 'LOCPATH', 'NLSPATH'];
+
+    /**
+     * A variable the loader or the C library reads in every program. The environment is given to the whole wrapper, and
+     * its first programs (prlimit, setpriv) still run as root: with LD_DEBUG_OUTPUT they write a file as root. What
+     * interpreters read (NODE_OPTIONS, PYTHONPATH) acts only after the change of the user and is not refused.
+     *
+     * spec: brief/agent-loop.md#переменные-окружения-процесса
+     * ref: references/hermes-agent/hermes_cli/config.py@e96221fa:L98-L126 (_ENV_VAR_NAME_DENYLIST) — the family by its
+     *      prefix is taken; the names of interpreters and package managers are not: here the process is isolated
+     */
+    public static function isLoaderVariable(string $name): bool {
+        return str_starts_with($name, 'LD_') || in_array($name, self::LOADER, true);
+    }
 
     /**
      * @param array<string, string> $env
@@ -75,12 +90,12 @@ final class CommandRunner implements Runner {
      */
     public static function checkEnv(array $env): void {
         if (count($env) > self::ENV_MAX) {
-            throw new SandboxError(t('sandbox.streams.bad_env'));
+            throw new SandboxError(sprintf(t('sandbox.streams.many_env'), self::ENV_MAX));
         }
         foreach ($env as $name => $value) {
-            if (preg_match('~^[A-Z_][A-Z0-9_]{0,63}$~', $name) !== 1 || in_array($name, ['PATH', 'HOME', 'USER', 'SHELL', 'BASH_ENV', 'ENV', 'IFS', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT'], true)
+            if (preg_match('~^[A-Z_][A-Z0-9_]{0,63}$~D', $name) !== 1 || in_array($name, ['PATH', 'HOME', 'USER', 'SHELL', 'BASH_ENV', 'ENV', 'IFS'], true) || self::isLoaderVariable($name)
                 || strlen($value) > 8192 || str_contains($value, "\0")) {
-                throw new SandboxError(t('sandbox.streams.bad_env'));
+                throw new SandboxError(sprintf(t('sandbox.streams.bad_env'), (string) preg_replace('~[^\x20-\x7e]~', '?', substr($name, 0, 64))));
             }
         }
     }

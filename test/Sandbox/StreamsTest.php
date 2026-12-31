@@ -111,6 +111,13 @@ final class StreamsTest extends SandboxTestCase {
         $this->streams->close(909, $other);
     }
 
+    /** spec: brief/agent-loop.md#переменные-окружения-процесса — code a variable brings runs as the user of the process, never as root */
+    public function testCodeFromAVariableRunsAsTheHolder(): void {
+        $id = $this->streams->spawn(907, self::limits(), 'node -e 0', '.', ['NODE_OPTIONS' => '--import=data:text/javascript,console.log(process.getuid())']);
+
+        self::assertSame($this->workspace->uid(907) . "\n", $this->collect(907, $id, 10.0));
+    }
+
     public function testAPathOrLoaderVariableIsRefused(): void {
         $this->expectException(SandboxError::class);
         $this->streams->spawn(907, self::limits(), 'true', '.', ['LD_PRELOAD' => '/tmp/x.so']);
