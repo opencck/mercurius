@@ -11,7 +11,8 @@ use OpenCCK\Domain\Repository\AppMessageRepository;
 class InMemoryAppMessageRepository implements AppMessageRepository {
     /** @var array<int, AppMessage> by the number of the row */
     public array $rows = [];
-    private int $next = 0;
+    /** the sequence the steps of runs take their places from too */
+    public int $next = 0;
 
     public function add(AppMessage $message): void {
         if ($this->find($message->chatId, $message->messageId) !== null) {
@@ -45,6 +46,26 @@ class InMemoryAppMessageRepository implements AppMessageRepository {
         if ($id !== null) {
             unset($this->rows[$id]);
         }
+    }
+
+    public function toEnd(string $chatId, string $messageId): void {
+        $at = $this->find($chatId, $messageId);
+        if ($at !== null) {
+            $m = $this->rows[$at];
+            unset($this->rows[$at]);
+            $id = ++$this->next;
+            $this->rows[$id] = new AppMessage($id, $m->chatId, $m->messageId, $m->author, $m->memberId, $m->name, $m->text, $m->replyTo, $m->buttons, $m->files, $m->at, $m->editedAt, $m->quote);
+        }
+    }
+
+    public function rowBefore(string $chatId, ?int $before, array $except = []): int {
+        $found = 0;
+        foreach ($this->rows as $id => $m) {
+            if ($m->chatId === $chatId && ($before === null || $id < $before) && !in_array($m->messageId, $except, true)) {
+                $found = max($found, $id);
+            }
+        }
+        return $found;
     }
 
     public function forget(string $chatId): void {

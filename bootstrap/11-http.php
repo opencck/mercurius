@@ -24,6 +24,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * Made by the parts before this one:
  *
  * @var OpenCCK\App\Agent\Delegation\WatchedDelegations $delegationRepository
+ * @var OpenCCK\App\Agent\Delegation\SubagentRunner $subagents
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
  * @var OpenCCK\App\Service\DaemonCommands|null $daemonCommands
  * @var OpenCCK\App\Daemon\WatchedDaemons|null $daemonRepository
@@ -554,6 +555,22 @@ $chat->useDiff(new \OpenCCK\App\Service\DiffCommands($runSteps, $appSteps, $mess
 $appSteps->useRuns(static fn(int $run): ?int => $runs->find($run)?->memberId, $appChats->canRead(...));
 $runningSteps = new \OpenCCK\App\Agent\Step\RunningSteps();
 $runQueue->useRunning($runningSteps);
+// spec: brief/client-app.md#ход-субагента — what subagents do is kept under the chat of their orchestrator; a run of
+//      a job has no chat, so nothing is kept of its subagents
+$subagents->useSteps(new \OpenCCK\App\Agent\Delegation\SubagentSteps(
+    $runSteps,
+    $runningSteps,
+    static function (int $conversation) use ($conversations): ?string {
+        $meta = $conversations->meta($conversation);
+        return $meta === null || $meta->messenger === \OpenCCK\App\Job\Scheduler::MESSENGER ? null : \OpenCCK\App\Service\RunLinks::chatOfSteps($meta->chatId, $meta->threadId === '' ? null : $meta->threadId);
+    },
+    static function (string $chat, array $event) use ($wsMessenger): void {
+        if (str_starts_with($chat, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX)) {
+            $wsMessenger->publish($chat, $event);
+        }
+    },
+    $logger,
+));
 $appSteps->useRunning($runningSteps, static fn(int $run): bool => $runs->find($run)?->status->isActive() === true);
 $pruneSteps = static function () use ($runSteps, $logger): void {
     try {
@@ -602,6 +619,21 @@ $placeFeed->useListener($appPlaces->fed(...));
 $placeFeed->useRelay($appPlaces->relayed(...));
 // spec: brief/client-app.md#состояние-хода-в-месте — the readers of a place see that the agent works there
 $messenger->useStatusListener($appPlaces->status(...));
+// spec: brief/client-app.md#состояние-хода-в-месте — the time of a turn is counted from its run, not from the last news of it
+$turnBegan = static function (string $chat) use ($conversations, $runs, $logger): ?string {
+    try {
+        $place = \OpenCCK\App\Api\AppPlaces::parse($chat);
+        $id = $place === null
+            ? $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat)
+            : $conversations->openId($place->messenger, $place->chatId, $place->threadId);
+        return $id === null ? null : $runs->startedAt($id)?->setTimezone(new \DateTimeZone('UTC'))->format('c');
+    } catch (\Throwable $e) {
+        $logger->warning('The beginning of a turn is not known', ['error' => $e::class]);
+        return null;
+    }
+};
+$appPlaces->useBeginning($turnBegan);
+$wsMessenger->useBeginning($turnBegan);
 $appProtocol = new \OpenCCK\App\Api\AppProtocol(
     $appChats,
     $appHistory,
@@ -640,28 +672,39 @@ $appProtocol->useWithdrawal(
         $id = $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat);
         return $id !== null && $runQueue->withdraw($id, $message);
     },
-    static function (string $chat) use ($conversations, $runQueue): array {
+    $waitingNotes = static function (string $chat) use ($conversations, $runQueue): array {
         $id = $conversations->openId(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $chat);
         return $id === null ? [] : $runQueue->waitingNotes($id);
     },
 );
-$noteTold = static function (int $conversationId, array $messageIds, bool $waiting) use ($conversations, $wsMessenger, $logger): void {
+$appHistory->useWaiting($waitingNotes);
+$noteTold = static function (int $conversationId, array $messageIds, bool $waiting, bool $got = false) use ($conversations, $wsMessenger, $appHistory, $logger): void {
     $meta = $conversations->meta($conversationId);
     if ($meta === null || $meta->messenger !== \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME) {
         return;
     }
+    $told = [];
+    /** @var mixed $id */
+    foreach ($messageIds as $id) {
+        if (is_string($id)) {
+            $told[] = $id;
+        }
+    }
     // what the chat shows must not stop the run
     try {
-        /** @var string $id */
-        foreach ($messageIds as $id) {
-            $wsMessenger->publish($meta->chatId, ['type' => 'note', 'message' => $id, 'state' => $waiting ? 'waiting' : 'taken']);
+        if ($got) {
+            // spec: brief/client-app.md#порядок-ленты — kept before it is told: a page read after the event has the new order
+            $appHistory->taken($meta->chatId, $told);
+        }
+        foreach ($told as $id) {
+            $wsMessenger->publish($meta->chatId, ['type' => 'note', 'message' => $id, 'state' => $waiting ? 'waiting' : 'taken'] + ($waiting ? [] : ['moved' => $got]));
         }
     } catch (\Throwable $e) {
         $logger->error('App note not told', ['conversation' => $conversationId, 'error' => $e->getMessage()]);
     }
 };
 $runQueue->onNotes($noteTold);
-$loop->onNotesTaken(static fn(int $conversationId, array $messageIds) => $noteTold($conversationId, $messageIds, false));
+$loop->onNotesTaken(static fn(int $conversationId, array $messageIds) => $noteTold($conversationId, $messageIds, false, true));
 // spec: brief/channels.md#режим-агента-в-месте — the agent owner switches a group from the app
 $appProtocol->useGroupMode(static fn(\OpenCCK\Domain\Messenger\Place $place, bool $free): bool => $groupGate->setMode($place->messenger, $place->chatId, $place->threadId, $free) !== null);
 // spec: brief/client-app.md#окна-приложения — the windows of the client app of a member, the same on every device

@@ -11,83 +11,97 @@ use OpenCCK\Domain\Repository\RunStepRepository;
  * spec: brief/client-app.md#подробности-шага
  */
 final class InMemoryRunStepRepository implements RunStepRepository {
-    /** @var array<int, array{step: RunStep, stream: string}> */
+    /** @var array<int, RunStep> */
     private array $rows = [];
     private int $last = 0;
+    /** @var list<array{int, string}> the calls whose subagents' steps were dropped */
+    public array $forgotten = [];
 
-    public function add(int $runId, string $callId, string $chatId, string $streamId, bool $failed, array $info, ?string $scope, ?array $detail): ?int {
-        if (count(array_filter($this->rows, static fn(array $r): bool => $r['step']->runId === $runId)) >= self::OF_RUN_MAX) {
+    /** @param InMemoryAppMessageRepository $messages whose sequence gives the places */
+    public function __construct(private readonly InMemoryAppMessageRepository $messages = new InMemoryAppMessageRepository()) {}
+
+    public function add(int $runId, string $callId, string $chatId, string $streamId, bool $failed, array $info, ?string $scope, ?array $detail, bool $inFeed = true): ?int {
+        $id = $this->last + 1;
+        $step = new RunStep($id, $runId, $chatId, $failed, $info, $scope, $detail, $callId, $inFeed ? $this->messages->next + 1 : null);
+        if (count(array_filter($this->rows, static fn(RunStep $s): bool => $s->runId === $runId && $s->isWords() === $step->isWords())) >= self::OF_RUN_MAX) {
             return null;
         }
-        $id = ++$this->last;
-        $this->rows[$id] = ['step' => new RunStep($id, $runId, $chatId, $failed, $info, $scope, $detail), 'stream' => $streamId];
+        $this->messages->next += $inFeed ? 1 : 0;
+        $this->rows[$this->last = $id] = $step;
         return $id;
     }
 
-    public function answered(string $chatId, string $streamId, string $messageId): void {
-        $runs = [];
-        foreach ($this->rows as $row) {
-            if ($row['step']->chatId === $chatId && $row['stream'] === $streamId) {
-                $runs[$row['step']->runId] = true;
-            }
-        }
-        foreach ($this->rows as $id => $row) {
-            $s = $row['step'];
-            if ($s->chatId === $chatId && $s->messageId === null && isset($runs[$s->runId])) {
-                $this->rows[$id]['step'] = new RunStep($s->id, $s->runId, $s->chatId, $s->failed, $s->info, $s->scope, $s->detail, $messageId);
-            }
-        }
-    }
-
     public function find(string $chatId, int $id): ?RunStep {
-        $step = $this->rows[$id]['step'] ?? null;
+        $step = $this->rows[$id] ?? null;
         return $step?->chatId === $chatId ? $step : null;
     }
 
-    public function ofMessages(string $chatId, array $messageIds): array {
-        $out = [];
-        foreach ($this->rows as ['step' => $s]) {
-            if ($s->chatId === $chatId && $s->messageId !== null && in_array($s->messageId, $messageIds, true)) {
-                $out[$s->messageId][] = new RunStep($s->id, $s->runId, $s->chatId, $s->failed, ['detail' => $s->detail === null ? null : $s->id] + $s->info, $s->scope, null, $s->messageId);
-            }
-        }
-        return $out;
+    public function between(string $chatId, int $after, ?int $before): array {
+        return $this->lines(static fn(RunStep $s): bool => $s->chatId === $chatId && $s->pos !== null && $s->pos >= $after && ($before === null || $s->pos < $before));
     }
 
     public function ofRun(int $runId): array {
-        $out = [];
-        foreach ($this->rows as ['step' => $s]) {
-            if ($s->runId === $runId) {
-                $out[] = new RunStep($s->id, $s->runId, $s->chatId, $s->failed, ['detail' => $s->detail === null ? null : $s->id] + $s->info, $s->scope, null, $s->messageId);
-            }
-        }
-        return $out;
+        return $this->lines(static fn(RunStep $s): bool => $s->runId === $runId);
+    }
+
+    /**
+     * @param \Closure(RunStep): bool $which
+     * @return list<RunStep>
+     */
+    private function lines(\Closure $which): array {
+        return array_map(
+            static fn(RunStep $s): RunStep => new RunStep($s->id, $s->runId, $s->chatId, $s->failed, ['detail' => $s->detail === null ? null : $s->id] + $s->info, $s->scope, null, $s->callId, $s->pos),
+            array_values(array_filter($this->rows, $which)),
+        );
     }
 
     public function findOfRun(int $runId, int $id): ?RunStep {
-        $step = $this->rows[$id]['step'] ?? null;
+        $step = $this->rows[$id] ?? null;
         return $step?->runId === $runId ? $step : null;
     }
 
     public function changedOfRun(int $runId, int $limit): array {
-        $steps = array_column($this->rows, 'step');
+        $steps = $this->rows;
         return array_slice(array_values(array_filter($steps, static fn(RunStep $s): bool => $s->runId === $runId && ($s->detail['files'] ?? []) !== [])), 0, $limit);
     }
 
     public function lastChanged(string $chatId): ?int {
         $run = null;
-        foreach ($this->rows as ['step' => $s]) {
-            $run = $s->chatId === $chatId && ($s->detail['files'] ?? []) !== [] ? $s->runId : $run;
+        foreach ($this->rows as $s) {
+            $run = $s->chatId === $chatId && $s->pos !== null && ($s->detail['files'] ?? []) !== [] ? $s->runId : $run;
         }
         return $run;
     }
 
     public function forget(string $chatId): void {
-        $this->rows = array_filter($this->rows, static fn(array $r): bool => $r['step']->chatId !== $chatId);
+        $this->rows = array_filter($this->rows, static fn(RunStep $s): bool => $s->chatId !== $chatId);
     }
 
-    public function forgetMessage(string $chatId, string $messageId): void {
-        $this->rows = array_filter($this->rows, static fn(array $r): bool => $r['step']->chatId !== $chatId || $r['step']->messageId !== $messageId);
+    public function setParts(int $runId, string $callId, array $parts): bool {
+        $known = false;
+        foreach ($this->rows as $id => $s) {
+            if ($s->runId === $runId && $s->callId === $callId) {
+                $known = true;
+                $this->rows[$id] = new RunStep($s->id, $s->runId, $s->chatId, $s->failed, ['parts' => $parts] + $s->info, $s->scope, $s->detail, $s->callId, $s->pos);
+            }
+        }
+        return $known;
+    }
+
+    /** Without the runs it cannot tell whose the steps are: the calls are told to the test. */
+    public function forgetParts(int $runId, string $callId): void {
+        $this->forgotten[] = [$runId, $callId];
+    }
+
+    public function forgetBetween(string $chatId, int $after, int $before): void {
+        $runs = [];
+        foreach ($this->between($chatId, $after, $before) as $s) {
+            /** @var list<array{run: ?int}> $parts */
+            $parts = $s->info['parts'] ?? [];
+            $runs = [...$runs, ...array_column($parts, 'run')];
+        }
+        $this->rows = array_filter($this->rows, static fn(RunStep $s): bool => $s->pos !== null || !in_array($s->runId, $runs, true));
+        $this->rows = array_filter($this->rows, static fn(RunStep $s): bool => $s->chatId !== $chatId || $s->pos === null || $s->pos < $after || $s->pos >= $before);
     }
 
     public function prune(int $days): int {

@@ -513,6 +513,21 @@ final class AppPlacesTest extends TestCase {
         self::assertSame([], $oleg->frames);
     }
 
+    /** spec: brief/client-app.md#состояние-хода-в-месте — the time of a turn is counted from its run */
+    public function testAPlaceTellsWhenTheTurnBegan(): void {
+        $places = $this->wired();
+        $asked = [];
+        $places->useBeginning(static function (string $chat) use (&$asked): string {
+            $asked[] = $chat;
+            return '2026-12-31T03:57:55+00:00';
+        });
+        $rita = $this->connect($this->rita);
+        $this->channel?->setStatus(self::GROUP, '7', \Mercurius\Messenger\SessionStatus::Working);
+        $this->channel?->setStatus(self::GROUP, '7', \Mercurius\Messenger\SessionStatus::Idle);
+        self::assertSame('2026-12-31T03:57:55+00:00', $rita->frames[0]['since'] ?? null);
+        self::assertSame([self::PLACE], $asked);
+    }
+
     /** spec: brief/client-app.md#ход-ждёт-решения — a turn that waits for a card is not told as plain work */
     public function testThePlaceTellsThatTheTurnWaitsForADecision(): void {
         $this->wired();

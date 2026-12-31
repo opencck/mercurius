@@ -36,6 +36,10 @@ final class InMemoryRunRepository implements RunRepository {
         return null;
     }
 
+    public function startedAt(int $conversationId): ?\DateTimeImmutable {
+        return $this->active($conversationId) === null ? null : new \DateTimeImmutable('2026-12-31T00:00:00Z');
+    }
+
     public function unfinished(): array {
         return array_values(array_filter($this->runs, static fn(Run $r): bool => $r->status === RunStatus::Running));
     }

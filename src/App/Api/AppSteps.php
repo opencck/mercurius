@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace OpenCCK\App\Api;
 
 use Closure;
+use Mercurius\Messenger\StepInfo;
 use OpenCCK\App\Agent\Step\RunningSteps;
+use OpenCCK\App\Agent\Step\StepKey;
 use OpenCCK\App\Service\PlaceKind;
 use OpenCCK\Domain\Agent\RunStep;
 use OpenCCK\Domain\Entity\Member;
@@ -85,22 +87,75 @@ final class AppSteps {
      */
     public function ofRun(Member $m, int $runId): ?array {
         // before the kept ones: a step that ends in between is told twice at worst, never lost
-        $going = $this->goes !== null && ($this->goes)($runId);
+        $going = $this->running?->isOpened($runId) === true || ($this->goes !== null && ($this->goes)($runId));
         $running = $going ? $this->running?->of($runId) ?? [] : [];
-        $seen = $this->seen($m, $runId, $running[0]['chat'] ?? null);
+        $seen = $this->seen($m, $runId, $going ? $this->running?->chatOf($runId) : null);
         if ($seen === null) {
             return null;
         }
         [$chat, $steps] = $seen;
-        $hide = self::shared($chat) ? ['target' => '', 'reason' => ''] : [];
+        $hide = self::shared($chat);
+        $theirs = $m->isAgentOwner() || $m->id === ($this->memberOfRun === null ? null : ($this->memberOfRun)($runId));
+        $told = [];
+        foreach ($steps as $s) {
+            // spec: brief/client-app.md#ход-субагента — the words of a subagent are for its orchestrator, not for a chat
+            //      others read: there only the member it works for sees them
+            if ($hide && !$theirs && $s->pos === null && $s->isWords()) {
+                continue;
+            }
+            // `row` — the number a link to a step names
+            $told[StepKey::of($s->runId, $s->callId)] = self::line($s, $hide) + ['row' => $s->id];
+        }
+        foreach ($running as $s) {
+            $told[$s['id']] ??= self::now($s['id'], $runId, $s['info'], $hide);
+        }
         return [
             'chat' => $this->reads !== null && ($this->reads)($m, $chat) ? $chat : null,
             'going' => $going,
-            'steps' => [
-                ...array_map(static fn(RunStep $s): array => ['step' => 's' . $s->id, 'state' => $s->failed ? 'failed' : 'done'] + $hide + $s->info, $steps),
-                ...array_map(static fn(array $s): array => ['step' => $s['id'], 'state' => 'running'] + $hide + $s['info']->toArray(), $running),
-            ],
+            'steps' => self::fitted(array_values($told), AppHistory::PAGE_BYTES)[0],
         ];
+    }
+
+    /** @return array<string, mixed> a finished step as the client gets it; `$hide` — others read the chat */
+    private static function line(RunStep $s, bool $hide): array {
+        return ['step' => StepKey::of($s->runId, $s->callId), 'state' => $s->failed ? 'failed' : 'done', 'run' => $s->runId] + ($hide ? self::hidden($s->info) : []) + $s->info;
+    }
+
+    /**
+     * What stands in a chat others read in the place of paths, commands and errors.
+     *
+     * @param array<string, mixed> $info
+     * @return array<string, mixed>
+     */
+    private static function hidden(array $info): array {
+        /** @var list<array{run: ?int, goal: string, state: string}> $parts */
+        $parts = is_array($info['parts'] ?? null) ? $info['parts'] : [];
+        return ['target' => '', 'reason' => ''] + ($parts === [] ? [] : ['parts' => StepInfo::partsForEveryone($parts)]);
+    }
+
+    /** @return array<string, mixed> a step that runs now */
+    private static function now(string $id, int $run, StepInfo $info, bool $hide): array {
+        return ['step' => $id, 'state' => 'running', 'run' => $run] + ($hide ? self::hidden($info->toArray()) : []) + $info->toArray();
+    }
+
+    /**
+     * The last of the steps that fit in so many bytes of JSON, and how many bytes they take.
+     *
+     * @param list<array<string, mixed>> $steps
+     * @return array{list<array<string, mixed>>, int}
+     */
+    private static function fitted(array $steps, int $bytes): array {
+        $kept = [];
+        $size = 0;
+        foreach (array_reverse($steps) as $step) {
+            $takes = strlen((string) json_encode($step, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)) + 1;
+            if ($size + $takes > $bytes) {
+                break;
+            }
+            $size += $takes;
+            $kept[] = $step;
+        }
+        return [array_reverse($kept), $size];
     }
 
     /**
@@ -182,29 +237,58 @@ final class AppSteps {
     }
 
     /**
-     * The steps of messages for a page of the history: in a chat others read — without paths, commands and errors.
+     * The steps of a page of the history under the messages they stand above: each above the first of `$rows` after it.
+     * In a chat others read — without paths, commands and errors. The last steps of a message, when they are too many.
      *
-     * @param list<string> $messageIds
-     * @return array<string, list<array<string, mixed>>> message => its steps
+     * spec: brief/client-app.md#порядок-ленты
+     *
+     * @param int $after the row of the message before the page
+     * @param list<int> $rows the rows of the messages of the page, oldest first
+     * @return array<int, list<array<string, mixed>>> row => the steps above it
      */
-    public function ofMessages(string $chatId, array $messageIds): array {
-        $hide = PlaceKind::shared($chatId) ? ['target' => '', 'reason' => ''] : [];
-        return array_map(
-            static fn(array $steps): array => array_map(static fn(RunStep $s): array => ['step' => 's' . $s->id, 'state' => $s->failed ? 'failed' : 'done'] + $hide + $s->info, $steps),
-            $this->steps->ofMessages($chatId, $messageIds),
-        );
+    public function above(string $chatId, int $after, array $rows, int $bytes): array {
+        if ($rows === []) {
+            return [];
+        }
+        $hide = PlaceKind::shared($chatId);
+        $out = [];
+        $at = 0;
+        foreach ($this->steps->between($chatId, $after, $rows[count($rows) - 1]) as $step) {
+            while ($at < count($rows) - 1 && $rows[$at] <= (int) $step->pos) {
+                $at++;
+            }
+            $out[$rows[$at]][] = self::line($step, $hide);
+        }
+        return array_map(static fn(array $steps): array => self::fitted($steps, $bytes)[0], $out);
     }
 
-    /** The answer a stream became: the steps of its run belong to it from now on. */
-    public function answered(string $chatId, string $streamId, string $messageId): void {
-        $this->steps->answered($chatId, $streamId, $messageId);
+    /**
+     * The steps after the last message of a chat, those that run now at the end; and how many bytes they take.
+     *
+     * spec: brief/client-app.md#порядок-ленты
+     *
+     * @return array{list<array<string, mixed>>, int}
+     */
+    public function tail(string $chatId, int $after, int $bytes): array {
+        $hide = PlaceKind::shared($chatId);
+        // the running ones are read first: a step that ends in between is told as it ended, never lost
+        $running = $this->running?->inChat($chatId) ?? [];
+        $out = [];
+        foreach ($this->steps->between($chatId, $after, null) as $step) {
+            $out[StepKey::of($step->runId, $step->callId)] = self::line($step, $hide);
+        }
+        foreach ($running as $step) {
+            $out[$step['id']] ??= self::now($step['id'], $step['run'], $step['info'], $hide);
+        }
+        return self::fitted(array_values($out), $bytes);
     }
 
     public function forget(string $chatId): void {
         $this->steps->forget($chatId);
     }
 
-    public function forgetMessage(string $chatId, string $messageId): void {
-        $this->steps->forgetMessage($chatId, $messageId);
+    /** The steps above a message go with it. */
+    public function forgetBetween(string $chatId, int $after, int $before): void {
+        $this->steps->forgetBetween($chatId, $after, $before);
     }
 }

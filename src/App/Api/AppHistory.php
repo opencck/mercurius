@@ -23,7 +23,7 @@ use OpenCCK\Domain\Repository\AppMessageRepository;
  * spec: brief/client-app.md#устройство-протокола
  * ref: references/hermes-agent/tui_gateway/contracts/canonical_stored_reads.py@e96221f:L15-L81 (session.transcript)
  *      — a page of a stored conversation by a cursor, the newest page first and each next one older, rows oldest first
- *      within a page; here the cursor is the number of the row, and a page has no tool rows: steps are live only
+ *      within a page; here the cursor is the number of the row, and the steps come with the messages they stand above
  */
 final class AppHistory {
     /** the largest page */
@@ -51,10 +51,35 @@ final class AppHistory {
     ) {}
 
     private ?AppSteps $steps = null;
-    /** @var array<string, string> chat => a stream that ended without a message: its answer comes as messages */
-    private array $unanswered = [];
 
-    /** spec: brief/client-app.md#подробности-шага — the steps that led to an answer come with it */
+    /** @var (\Closure(string): list<string>)|null */
+    private ?\Closure $waiting = null;
+
+    /**
+     * Which messages of a chat wait for the model: they stand under the work, so no step stands above them.
+     *
+     * spec: brief/client-app.md#порядок-ленты
+     *
+     * @param \Closure(string): list<string> $waiting
+     */
+    public function useWaiting(\Closure $waiting): void {
+        $this->waiting = $waiting;
+    }
+
+    /**
+     * The model has got messages sent while it worked: they move under all it has done by now, in this order.
+     *
+     * spec: brief/client-app.md#порядок-ленты
+     *
+     * @param list<string> $messageIds
+     */
+    public function taken(string $chatId, array $messageIds): void {
+        foreach ($messageIds as $id) {
+            $this->messages->toEnd($chatId, $id);
+        }
+    }
+
+    /** spec: brief/client-app.md#подробности-шага — the steps come with the message they stand above */
     public function useSteps(AppSteps $steps): void {
         $this->steps = $steps;
     }
@@ -113,11 +138,6 @@ final class AppHistory {
                 // a member's message the adapter published is kept by heard(), with its member
                 if ($id !== null && !array_key_exists('from', $frame)) {
                     $this->bot($chatId, $id, self::str($frame, 'text') ?? '', self::str($frame, 'reply_to'), self::buttons($frame['buttons'] ?? null), []);
-                    $stream = $this->unanswered[$chatId] ?? null;
-                    if ($stream !== null) {
-                        unset($this->unanswered[$chatId]);
-                        $this->withSteps($chatId, static fn(AppSteps $s) => $s->answered($chatId, $stream, $id));
-                    }
                 }
                 return;
             case 'file':
@@ -153,13 +173,6 @@ final class AppHistory {
                 // a stream that did not become a message (its answer comes as messages) leaves nothing
                 $message = self::str($frame, 'message');
                 $text = self::str($frame, 'text') ?? '';
-                $stream = self::str($frame, 'stream');
-                if ($stream !== null && $message !== null) {
-                    $this->withSteps($chatId, static fn(AppSteps $s) => $s->answered($chatId, $stream, $message));
-                } elseif ($stream !== null) {
-                    $this->unanswered = array_slice($this->unanswered, -200, null, true);
-                    $this->unanswered[$chatId] = $stream;
-                }
                 if ($message !== null && $text !== '') {
                     $this->bot($chatId, $message, $text, null, [], []);
                 }
@@ -188,8 +201,13 @@ final class AppHistory {
 
     public function deleted(string $chatId, string $messageId): void {
         try {
+            $message = $this->messages->message($chatId, $messageId);
+            if ($message?->author === AppMessage::BOT) {
+                // what led to an answer goes with it; the steps above a message of a person are not about it and stay
+                $after = $this->messages->rowBefore($chatId, $message->id, $this->waitingIn($chatId));
+                $this->withSteps($chatId, static fn(AppSteps $s) => $s->forgetBetween($chatId, $after, $message->id));
+            }
             $this->messages->delete($chatId, $messageId);
-            $this->withSteps($chatId, static fn(AppSteps $s) => $s->forgetMessage($chatId, $messageId));
         } catch (\Throwable $e) {
             $this->logger?->error('App history not kept', ['chat' => $chatId, 'message' => $messageId, 'error' => $e->getMessage()]);
         }
@@ -213,7 +231,7 @@ final class AppHistory {
      *
      * spec: brief/client-app.md#окно-ленты
      *
-     * @return array{items: list<array<string, mixed>>, next: ?int, prev: ?int}
+     * @return array{items: list<array<string, mixed>>, next: ?int, prev: ?int, tail?: list<array<string, mixed>>}
      */
     public function pageAt(string $chatId, string $messageId, int $limit): array {
         $message = $this->messages->message($chatId, $messageId);
@@ -221,17 +239,19 @@ final class AppHistory {
             return ['items' => [], 'next' => null, 'prev' => null];
         }
         $page = $this->page($chatId, $message->id + 1, $limit);
-        return ['items' => $page['items'], 'next' => $page['next'], 'prev' => $this->messages->pageAfter($chatId, $message->id, 1) === [] ? null : $message->id];
+        $last = $this->messages->pageAfter($chatId, $message->id, 1) === [];
+        return ['items' => $page['items'], 'next' => $page['next'], 'prev' => $last ? null : $message->id] + ($last ? $this->tail($chatId, $this->waitingIn($chatId))[0] : []);
     }
 
     /**
      * A page of the history: the newest messages older than the row `$before`, oldest first; `next` — the cursor of
      * the page before it, null when there is none. With `$after` — the oldest messages newer than that row instead;
-     * `prev` — the cursor of the page after it, null when the page reaches the end.
+     * `prev` — the cursor of the page after it, null when the page reaches the end. `steps` of a message — what the agent
+     * did before it; `tail` of a page that reaches the end — what it did after the last message.
      *
      * spec: brief/client-app.md#окно-ленты
      *
-     * @return array{items: list<array{id: string, row: int, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string, quote?: string, steps?: list<array<string, mixed>>}>, next: ?int, prev?: ?int}
+     * @return array{items: list<array{id: string, row: int, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string, quote?: string, steps?: list<array<string, mixed>>}>, next: ?int, prev?: ?int, tail?: list<array<string, mixed>>}
      */
     public function page(string $chatId, ?int $before, int $limit, ?int $after = null): array {
         $limit = max(1, min(self::PAGE_MAX, $limit));
@@ -239,10 +259,12 @@ final class AppHistory {
         $rows = $after !== null ? $this->messages->pageAfter($chatId, $after, $limit + 1) : $this->messages->page($chatId, $before, $limit + 1);
         $more = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
-        $steps = $this->steps?->ofMessages($chatId, array_values(array_map(static fn(AppMessage $m): string => $m->messageId, array_filter($rows, static fn(AppMessage $m): bool => $m->author === AppMessage::BOT)))) ?? [];
+        $waiting = $this->waitingIn($chatId);
+        [$tail, $bytes] = $before === null && ($after === null || !$more) ? $this->tail($chatId, $waiting) : [[], 0];
+        $steps = $this->above($chatId, $after !== null ? $rows : array_reverse($rows), $waiting);
         // in the order read while the page fits one text of the protocol; then oldest first for the client
         $items = [];
-        $bytes = 64;
+        $bytes += 64;
         $kept = 0;
         foreach ($rows as $m) {
             $item = [
@@ -261,8 +283,8 @@ final class AppHistory {
             if ($m->quote !== null) {
                 $item['quote'] = $m->quote;
             }
-            if (isset($steps[$m->messageId])) {
-                $item['steps'] = $steps[$m->messageId];
+            if (isset($steps[$m->id])) {
+                $item['steps'] = $steps[$m->id];
             }
             $size = strlen((string) json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)) + 1;
             if ($items !== [] && $bytes + $size > self::PAGE_BYTES) {
@@ -274,10 +296,40 @@ final class AppHistory {
             $kept++;
         }
         if ($after !== null) {
-            return ['items' => $items, 'next' => $kept === 0 ? null : $rows[0]->id, 'prev' => $more && $kept > 0 ? $rows[$kept - 1]->id : null];
+            return ['items' => $items, 'next' => $kept === 0 ? null : $rows[0]->id, 'prev' => $more && $kept > 0 ? $rows[$kept - 1]->id : null] + ($more ? [] : $tail);
         }
         $oldest = $kept === 0 ? null : $rows[$kept - 1];
-        return ['items' => array_reverse($items), 'next' => $more && $oldest !== null ? $oldest->id : null];
+        return ['items' => array_reverse($items), 'next' => $more && $oldest !== null ? $oldest->id : null] + $tail;
+    }
+
+    /** @return list<string> */
+    private function waitingIn(string $chatId): array {
+        return $this->waiting === null ? [] : ($this->waiting)($chatId);
+    }
+
+    /**
+     * @param list<AppMessage> $rows oldest first
+     * @param list<string> $waiting
+     * @return array<int, list<array<string, mixed>>> row => the steps above it
+     */
+    private function above(string $chatId, array $rows, array $waiting): array {
+        $settled = array_values(array_filter($rows, static fn(AppMessage $m): bool => !in_array($m->messageId, $waiting, true)));
+        if ($this->steps === null || $settled === []) {
+            return [];
+        }
+        return $this->steps->above($chatId, $this->messages->rowBefore($chatId, $settled[0]->id, $waiting), array_map(static fn(AppMessage $m): int => $m->id, $settled), intdiv(self::PAGE_BYTES, 4));
+    }
+
+    /**
+     * @param list<string> $waiting
+     * @return array{array{tail?: list<array<string, mixed>>}, int} the field of a page and its bytes
+     */
+    private function tail(string $chatId, array $waiting): array {
+        if ($this->steps === null) {
+            return [[], 0];
+        }
+        [$tail, $bytes] = $this->steps->tail($chatId, $this->messages->rowBefore($chatId, null, $waiting), intdiv(self::PAGE_BYTES, 2));
+        return [['tail' => $tail], $bytes];
     }
 
     /**

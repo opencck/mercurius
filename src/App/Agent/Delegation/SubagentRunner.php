@@ -77,6 +77,9 @@ final class SubagentRunner {
     private const MARGIN = 30;
     /** Endings where the model let the subagent down: worth one more try on a stronger model. */
     private const CASCADE = [StopReason::ModelFailed, StopReason::InvalidCalls, StopReason::Truncated, StopReason::LoopGuard];
+    /** What a run of a part is, besides its first try (1) and the retry (2). */
+    private const REVIEW = 3;
+    private const CORRECTION = 4;
     /** Seconds a retry needs at least to be worth starting. */
     private const RETRY_MIN_SECONDS = 60;
 
@@ -111,6 +114,17 @@ final class SubagentRunner {
     ) {}
 
     private ?ExperienceRepository $experience = null;
+    private ?SubagentSteps $steps = null;
+
+    /** spec: brief/client-app.md#ход-субагента — the runs of subagents are kept, so they can be opened and watched */
+    public function useSteps(SubagentSteps $steps): void {
+        $this->steps = $steps;
+    }
+
+    /** Parts nobody runs any more: a delegation closed after a restart. */
+    public function partsOver(int $runId, string $callId, int $conversationId): void {
+        $this->steps?->over($runId, $callId, $conversationId);
+    }
 
     /**
      * Tools a subagent may get unless the owner set another list (`AGENT_SUBAGENT_TOOLS`): reading, working in the sandbox,
@@ -295,6 +309,7 @@ final class SubagentRunner {
      * @return list<SubagentReport> by position
      */
     public function runParts(ToolContext $parent, Run $orchestrator, array $parts, int $share, int $seconds, array $existing = [], ?\Closure $onRun = null, ?\Closure $onReport = null, string $tag = '', int $minSeconds = 0): array {
+        $this->steps?->begin($orchestrator->id, $parent->callId, $parent->conversationId, array_map(static fn(DelegationPart $p): string => $p->goal, $parts));
         $jobs = [];
         /** @var array<int, SubagentReport> $reports */
         $reports = [];
@@ -320,10 +335,14 @@ final class SubagentRunner {
                     $stop = new \Amp\DeferredCancellation();
                     $own = $parent->withCancellation(new \Amp\CompositeCancellation($parent->cancellation, $stop->getCancellation()));
                     $runIds = [];
-                    $watch = function (int $position, int $attempt, int $runId) use ($onRun, $stop, &$runIds): void {
+                    $watch = function (int $position, int $attempt, int $runId) use ($onRun, $stop, $parent, $orchestrator, &$runIds): void {
                         $this->parts[$runId] = $stop;
                         $runIds[] = $runId;
-                        if ($onRun !== null) {
+                        // the reviewer has the answer to check, the part is shown by the run that wrote it
+                        if ($attempt !== self::REVIEW) {
+                            $this->steps?->part($orchestrator->id, $parent->callId, $position, 'running', $runId);
+                        }
+                        if ($onRun !== null && $attempt !== self::CORRECTION) {
                             $onRun($position, $attempt, $runId);
                         }
                     };
@@ -338,6 +357,7 @@ final class SubagentRunner {
                 }
                 $this->mark($parent, $part, $report->status === 'done' ? Item::COMPLETED : Item::CANCELLED);
                 $reports[$position] = $report;
+                $this->steps?->part($orchestrator->id, $parent->callId, $position, $report->status);
                 if ($onReport !== null) {
                     $onReport($report);
                 }
@@ -345,11 +365,15 @@ final class SubagentRunner {
             };
         }
         // spec: brief/orchestration.md#этапы-и-план — stages: a part runs once the parts it waits for have ended
-        foreach (self::stages($parts) as $stage) {
-            $now = array_intersect_key($jobs, array_flip($stage));
-            $stageParts = array_values(array_intersect_key($parts, array_flip($stage)));
-            $done = $this->readOnly($parent, $stageParts) ? $this->side($now) : array_map(static fn(\Closure $job): SubagentReport => $job(), $now);
-            $reports = $done + $reports;
+        try {
+            foreach (self::stages($parts) as $stage) {
+                $now = array_intersect_key($jobs, array_flip($stage));
+                $stageParts = array_values(array_intersect_key($parts, array_flip($stage)));
+                $done = $this->readOnly($parent, $stageParts) ? $this->side($now) : array_map(static fn(\Closure $job): SubagentReport => $job(), $now);
+                $reports = $done + $reports;
+            }
+        } finally {
+            $this->steps?->over($orchestrator->id, $parent->callId, $parent->conversationId);
         }
         ksort($reports);
         return array_values($reports);
@@ -578,7 +602,7 @@ final class SubagentRunner {
         $started = hrtime(true);
         $report = $this->attempts($parent, $orchestrator, $index, $part, $budget, $seconds, [$existing[0], $existing[1]], $onRun, $tag);
         if ($part->outputSchema !== null && $report->status === 'done') {
-            $report = $this->contract($parent, $orchestrator, $index, $part, $part->outputSchema, $report, $budget - $report->tokens, $seconds - intdiv(hrtime(true) - $started, 1_000_000_000));
+            $report = $this->contract($parent, $orchestrator, $index, $part, $part->outputSchema, $report, $budget - $report->tokens, $seconds - intdiv(hrtime(true) - $started, 1_000_000_000), $onRun);
         }
         if (!$part->checked() || $report->status !== 'done') {
             return $report;
@@ -595,8 +619,9 @@ final class SubagentRunner {
      * spec: brief/orchestration.md#схема-отчёта-субагента
      *
      * @param array<array-key, mixed> $schema
+     * @param (\Closure(int, int, int): void)|null $onRun
      */
-    private function contract(ToolContext $parent, Run $orchestrator, int $index, DelegationPart $part, array $schema, SubagentReport $report, int $budget, int $seconds): SubagentReport {
+    private function contract(ToolContext $parent, Run $orchestrator, int $index, DelegationPart $part, array $schema, SubagentReport $report, int $budget, int $seconds, ?\Closure $onRun): SubagentReport {
         $errors = OutputContract::check($report->summary, $schema);
         $previous = $errors === [] || $report->runId === null ? null : $this->runs->find($report->runId);
         if (
@@ -609,7 +634,7 @@ final class SubagentRunner {
             return $report->withSchema($errors);
         }
         $this->logger->info('Subagent answer is not by its schema, one correction turn', ['parent' => $orchestrator->id, 'task' => $index, 'errors' => count($errors)]);
-        $fixed = $this->attempt($parent, $orchestrator, $index, $part, $budget, $previous->model, '', $seconds, conversation: $previous->conversationId, message: OutputContract::retry($errors, $schema));
+        $fixed = $this->attempt($parent, $orchestrator, $index, $part, $budget, $previous->model, '', $seconds, onStarted: $onRun === null ? null : static fn(int $id) => $onRun($index, self::CORRECTION, $id), conversation: $previous->conversationId, message: OutputContract::retry($errors, $schema));
         $summary = trim($fixed->summary) === '' ? $report->summary : $fixed->summary;
         return new SubagentReport(
             $index,
@@ -723,7 +748,7 @@ final class SubagentRunner {
         }
         $same = $model === $answered;
         $chat = sprintf('run%d-%s%s-%d-review', $orchestrator->id, $parent->callId, $tag, $index);
-        $verdict = $this->attempt($parent, $orchestrator, $index, $check, $budget, $model, $chat, $seconds, $existing, $onRun === null ? null : static fn(int $id) => $onRun($index, 3, $id), \Mercurius\I18n\t(self::VERIFY_PROMPT), true);
+        $verdict = $this->attempt($parent, $orchestrator, $index, $check, $budget, $model, $chat, $seconds, $existing, $onRun === null ? null : static fn(int $id) => $onRun($index, self::REVIEW, $id), \Mercurius\I18n\t(self::VERIFY_PROMPT), true);
         if ($verdict->status !== 'done') {
             return $report->withVerdict(self::UNCHECKED, sprintf(t('delegation.subagent_runner.proveryayuschiy_ne_zakonchil_zapusk'), $verdict->reason ?? $verdict->status, (int) $verdict->runId), $verdict->tokens);
         }
@@ -813,6 +838,10 @@ final class SubagentRunner {
                     }
                 }
                 $limits = $run->limits;
+                // spec: brief/client-app.md#ход-субагента — it goes on after a restart; a reviewer is not the part
+                if (!$readOnly) {
+                    $this->steps?->part($orchestrator->id, $parent->callId, $index, 'running', $run->id);
+                }
             } else {
                 // a correction turn goes on in the subagent's own conversation, after its answer
                 if ($conversation === null) {
@@ -838,7 +867,8 @@ final class SubagentRunner {
             }
             // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a subagent is in its parent's context
             $policy = (new MemberPolicy($this->tools($parent, $part), $limits, $parent->policy?->sandbox, false, $readOnly || $part->mode === 'read', false))->withMcpContext($parent->policy?->mcpContext, holder: $parent->policy?->holder);
-            $final = $this->loop->run($run, $policy, $parent->member, new SilentObserver(), $parent->cancellation);
+            $observer = $this->steps?->observer($run->id, $parent->conversationId) ?? new SilentObserver();
+            $final = $this->loop->run($run, $policy, $parent->member, $observer, $parent->cancellation);
         } catch (Throwable $e) {
             $this->logger->error('Subagent failed to run', ['parent' => $orchestrator->id, 'task' => $index, 'error' => $e::class]);
             $spent = 0;
@@ -851,6 +881,10 @@ final class SubagentRunner {
                 }
             }
             return new SubagentReport($index, $run->id ?? null, 'failed', $model, 0, $spent, '', t('delegation.subagent_runner.vnutrennyaya_oshibka'), StopReason::InternalError);
+        } finally {
+            if (isset($run)) {
+                $this->steps?->ended($run->id);
+            }
         }
         $report = $this->report($index, $final);
         $this->events?->subagentFinished($orchestrator->id, $final->id, $report->model, $report->status, microtime(true) - $started);

@@ -27,6 +27,21 @@ interface AppMessageRepository {
     public function delete(string $chatId, string $messageId): void;
 
     /**
+     * The message takes the next place of the chat, under everything there is: the model has got it now. Its time stays.
+     *
+     * spec: brief/client-app.md#порядок-ленты
+     */
+    public function toEnd(string $chatId, string $messageId): void;
+
+    /**
+     * The row of the last message of a chat before the row `$before` (null — of the whole chat), those of `$except`
+     * left out; 0 — there is none.
+     *
+     * @param list<string> $except ids of messages
+     */
+    public function rowBefore(string $chatId, ?int $before, array $except = []): int;
+
+    /**
      * What a voice of a message said: kept on the file with that id; an unknown message or file is ignored.
      *
      * spec: brief/client-app.md#голос-в-клиентском-приложении

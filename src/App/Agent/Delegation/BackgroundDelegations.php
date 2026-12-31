@@ -335,6 +335,7 @@ final class BackgroundDelegations {
                 return;
             }
             $this->subagents->settle($delegation->runId, $delegation->reserved, $spent);
+            $this->subagents->partsOver($delegation->runId, $delegation->callId, $delegation->conversationId);
             $this->logger->info('Background delegation finished', ['delegation' => $delegation->id, 'status' => $status, 'tokens' => $spent]);
             if ($status === BackgroundDelegation::DONE) {
                 $done = $this->delegations->find($delegation->id);

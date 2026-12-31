@@ -522,24 +522,25 @@ final class RunQueue {
         ];
     }
 
-    /** @var (\Closure(int, list<string>, bool): void)|null */
+    /** @var (\Closure(int, list<string>, bool, bool): void)|null */
     private ?\Closure $notesTold = null;
 
     /**
-     * Who is told that messages of a conversation wait for the model (true) or wait no more (false).
+     * Who is told that messages of a conversation wait for the model (true) or wait no more (false); the second flag —
+     * the model got them, so they come after all it has done; false — a stop dropped them.
      *
      * spec: brief/agent-loop.md#отзыв-дописки
      *
-     * @param \Closure(int, list<string>, bool): void $told
+     * @param \Closure(int, list<string>, bool, bool): void $told
      */
     public function onNotes(\Closure $told): void {
         $this->notesTold = $told;
     }
 
     /** @param list<string> $messageIds */
-    private function tellNotes(int $conversationId, array $messageIds, bool $waiting): void {
+    private function tellNotes(int $conversationId, array $messageIds, bool $waiting, bool $got = false): void {
         if ($messageIds !== [] && $this->notesTold !== null) {
-            ($this->notesTold)($conversationId, $messageIds, $waiting);
+            ($this->notesTold)($conversationId, $messageIds, $waiting, $got);
         }
     }
 
@@ -689,7 +690,7 @@ final class RunQueue {
         $this->transcript->appendAssistant($run->conversationId, $run->id, \Mercurius\I18n\t(AgentLoop::STOPPED_NOTE), []);
         $this->runs->finish($run->id, StopReason::Stopped->status(), StopReason::Stopped);
         $this->events->runFinished($run->id, 'stopped', StopReason::Stopped->value, ($this->runs->find($run->id) ?? $run)->activeMs);
-        $this->takeNotes($run);
+        $this->takeNotes($run, false);
         $paused = $this->waiting[$run->id] ?? null;
         unset($this->waiting[$run->id]);
         if ($paused !== null) {
@@ -787,9 +788,10 @@ final class RunQueue {
         }
         // the answer goes to the first message of the batch
         $message = $pending['notes'][0]['message'];
-        // a message nobody was told of waiting for is not announced
-        $told = array_values(array_filter($pending['notes'], static fn(array $note): bool => $note['told']));
-        $this->tellNotes($conversationId, array_map(static fn(array $note): string => $note['message']->messageId, $told), false);
+        // a batch nobody was told of waiting for is not announced; else the whole of it, so its order stays
+        if (in_array(true, array_column($pending['notes'], 'told'), true)) {
+            $this->tellNotes($conversationId, array_map(static fn(array $note): string => $note['message']->messageId, $pending['notes']), false, true);
+        }
         try {
             $this->start(
                 $pending['member'],
@@ -1408,8 +1410,11 @@ final class RunQueue {
         }
     }
 
-    /** @return list<string> the texts of the notes of a run that has ended */
-    private function takeNotes(Run $run): array {
+    /**
+     * @param bool $got the next run starts from them; false — they are dropped
+     * @return list<string> the texts of the notes of a run that has ended
+     */
+    private function takeNotes(Run $run, bool $got): array {
         $notes = $this->transcript->consumeInbox($run->id);
         $ids = [];
         foreach ($notes as $note) {
@@ -1417,14 +1422,14 @@ final class RunQueue {
                 $ids[] = $note->messageId;
             }
         }
-        $this->tellNotes($run->conversationId, $ids, false);
+        $this->tellNotes($run->conversationId, $ids, false, $got);
         return array_map(static fn(\OpenCCK\Domain\Agent\SteeringNote $note): string => $note->content, $notes);
     }
 
     /** Steering notes that came after the run's last turn start the next run instead of being lost. */
     private function carryOver(Run $run, Member $member): void {
         try {
-            $left = $this->takeNotes($run);
+            $left = $this->takeNotes($run, $run->stopReason !== StopReason::Stopped);
             if ($left === [] || $run->stopReason === StopReason::Stopped) {
                 return;
             }

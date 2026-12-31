@@ -8,6 +8,7 @@ use Amp\PHPUnit\AsyncTestCase;
 use Mercurius\Messenger\SendErrorKind;
 use Mercurius\Messenger\SendResult;
 use OpenCCK\App\Agent\MessengerRunObserver;
+use OpenCCK\App\Agent\Step\StepKey;
 use OpenCCK\Domain\Agent\AnswerDelivery;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
@@ -418,7 +419,7 @@ final class MessengerRunObserverTest extends AsyncTestCase {
 
         $steps = array_values(array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.step'));
         self::assertSame(
-            [['c1', 'running'], ['c2', 'running'], ['c3', 'running'], ['c2', 'failed'], ['c1', 'done'], ['c3', 'failed']],
+            [[$x = StepKey::of(1, 'x'), 'running'], [$y = StepKey::of(1, 'y'), 'running'], [$z = StepKey::of(1, 'z'), 'running'], [$y, 'failed'], [$x, 'done'], [$z, 'failed']],
             array_map(static fn(array $f): array => [$f['step'] ?? null, $f['state'] ?? null], $steps),
             'the one the run left without an end is not shown as running for ever',
         );
@@ -587,27 +588,51 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame('Ответ', $stop[0]['text'] ?? null, 'the final text replaces the draft');
     }
 
-    /** The loop names a thought whole once the model ended it: what the chat already shows is not written again. */
-    public function testAThoughtStreamedInPartIsNotWrittenTwice(): void {
+    /**
+     * spec: brief/client-app.md#мысли-агента — the loop names a thought whole once the model ended it: it becomes a step in
+     *       its place, and what the chat already shows of it is not written again
+     */
+    public function testAThoughtBecomesAStepInItsPlace(): void {
         [$routing, $client] = self::websocket();
-        $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);
+        $kept = new \OpenCCK\Test\Support\InMemoryRunStepRepository();
+        $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now, kept: $kept);
+        $call = new \OpenCCK\App\Agent\Tool\ValidatedCall(new \Mercurius\Llm\ToolCall('x', 'read_file', '{}'), null, [], null, \OpenCCK\Domain\Agent\DangerClass::Read);
 
         $observer->start();
         $observer->textDelta(self::finishedRun(), 'Нач');
         $observer->textDelta(self::finishedRun(), 'инаю с роадмапа.');
-        $observer->commentary(self::finishedRun(), 'Начинаю с роадмапа.');
-        $observer->toolStarted(self::finishedRun(), 'read_file', 'ROADMAP.md');
-        $this->now += 1.0;
-        $observer->textDelta(self::finishedRun(), ' Роадмап прочитал.');
-        $observer->commentary(self::finishedRun(), " Роадмап прочитал.\n");
-        // a thought the stream has not shown at all comes whole
-        $observer->commentary(self::finishedRun(), 'Третья мысль.');
+        $observer->commentary(self::finishedRun(), "Начинаю с роадмапа.\n");
+        $observer->toolStarted(self::finishedRun(), 'read_file', 'ROADMAP.md', 'x', \OpenCCK\App\Agent\Step\StepOutcome::begun($call));
+        $observer->toolFinished(self::finishedRun(), 'x', \OpenCCK\App\Agent\Step\StepOutcome::of($call, \OpenCCK\App\Agent\Tool\ToolResult::ok('ok'), false));
+        // a thought the stream has not shown at all; one that names a secret; a silent one
+        $observer->commentary(self::finishedRun(), 'Ключ sk-ant-api03-' . str_repeat('b', 90));
+        $observer->commentary(self::finishedRun(), '[SILENT]');
 
-        $written = implode('', array_map(
-            static fn(array $f): string => ($f['type'] ?? null) === 'stream.delta' ? (string) json_encode($f['text'] ?? null, JSON_UNESCAPED_UNICODE) : '',
-            $client->frames,
-        ));
-        self::assertSame('"Нач""инаю с роадмапа.\n\n"" Роадмап прочитал.""\n\n""Третья мысль.\n\n"', $written);
+        $told = array_values(array_filter($client->frames, static fn(array $f): bool => in_array($f['type'] ?? null, ['stream.delta', 'stream.step'], true)));
+        self::assertSame(
+            [['Нач', null, null, null], ['Начинаю с роадмапа.', 'thought', 'done', 1], [null, 'other', 'running', 1], [null, 'other', 'done', 1]],
+            array_map(static fn(array $f): array => [$f['text'] ?? null, $f['kind'] ?? null, $f['state'] ?? null, $f['run'] ?? null], array_slice($told, 0, 4)),
+        );
+        self::assertCount(5, $told);
+        self::assertStringNotContainsString('bbbb', (string) json_encode($told[4]));
+        self::assertSame(['Начинаю с роадмапа.', null], array_map(static fn(\OpenCCK\Domain\Agent\RunStep $s): mixed => $s->info['text'] ?? null, array_slice($kept->ofRun(1), 0, 2)));
+        self::assertSame(StepKey::of(1, $kept->ofRun(1)[0]->callId), $told[1]['step'] ?? null, 'the event and the history name it alike');
+        self::assertSame(1, $observer->digest()->steps(), 'a thought is not an action');
+        self::assertSame(1, \OpenCCK\App\Agent\Step\RunDigest::recalled($kept, 1)->steps());
+
+        // the run waited for a card: the stream ends without a final text, and the thoughts do not become a message
+        $observer->settled('');
+        self::assertSame('', array_values(array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.stop'))[0]['text'] ?? null);
+    }
+
+    public function testAThoughtOfAnotherMessengerIsNotKept(): void {
+        $kept = new \OpenCCK\Test\Support\InMemoryRunStepRepository();
+        $messenger = new FakeMessenger();
+        $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, kept: $kept);
+        $observer->start();
+        $observer->commentary(self::finishedRun(), 'Посмотрю.');
+        self::assertSame([], $kept->ofRun(1));
+        self::assertContains('Посмотрю.', $messenger->texts('edit'));
     }
 
     public function testAWebsocketChatDoesNotStreamASilentAnswer(): void {

@@ -69,11 +69,11 @@ final class RunQueueTest extends AsyncTestCase {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'slow', '{}')), ScriptedLlm::text('ок')]));
         $stack->registry->register(new FakeTool('slow', delay: 0.3));
         $told = [];
-        $tell = static function (int $conversationId, array $ids, bool $waiting) use (&$told): void {
-            $told[] = [$conversationId, $ids, $waiting];
+        $tell = static function (int $conversationId, array $ids, bool $waiting, bool $got) use (&$told): void {
+            $told[] = [$conversationId, $ids, $waiting, $got];
         };
         $stack->scheduler->onNotes($tell);
-        $stack->loop->onNotesTaken(static fn(int $conversationId, array $ids) => $tell($conversationId, $ids, false));
+        $stack->loop->onNotesTaken(static fn(int $conversationId, array $ids) => $tell($conversationId, $ids, false, true));
 
         $stack->say('задача');
         delay(0.1);
@@ -90,8 +90,26 @@ final class RunQueueTest extends AsyncTestCase {
         $contents = array_map(static fn(\Mercurius\Llm\Message $m): string => $m->content, $stack->llm->requests[1]->messages);
         self::assertContains('нужное', $contents);
         self::assertNotContains('лишнее', $contents);
-        self::assertSame([[$conversation, ['2'], true], [$conversation, ['3'], true], [$conversation, ['3'], false]], $told);
+        self::assertSame([[$conversation, ['2'], true, false], [$conversation, ['3'], true, false], [$conversation, ['3'], false, true]], $told);
         self::assertFalse($stack->scheduler->withdraw($conversation, '3'), 'delivered');
+    }
+
+    /** spec: brief/agent-loop.md#отзыв-дописки — a stop drops what waits for the run: it is not told as got by the model */
+    public function testANoteDroppedByAStopIsToldSo(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'slow', '{}')), ScriptedLlm::text('ок')]));
+        $stack->registry->register(new FakeTool('slow', delay: 0.3));
+        $told = [];
+        $stack->scheduler->onNotes(static function (int $conversationId, array $ids, bool $waiting, bool $got) use (&$told): void {
+            $told[] = [$ids, $waiting, $got];
+        });
+        $stack->say('задача');
+        delay(0.1);
+        $stack->say('дописка');
+        $conversation = $stack->runs->find(1)?->conversationId;
+        self::assertNotNull($conversation);
+        $stack->scheduler->stop($conversation);
+        $stack->scheduler->awaitIdle();
+        self::assertSame([[['2'], true, false], [['2'], false, false]], $told);
     }
 
     /** spec: brief/agent-loop.md#отзыв-дописки — before the run starts the message leaves the batch */

@@ -170,8 +170,6 @@ final class MessengerRunObserver implements RunObserver {
      * answer comes after what was said before it.
      */
     public function commentary(Run $run, string $text): void {
-        // what the stream of a chat of the client app already shows of this thought, as the model wrote it
-        $shown = $this->stream !== null && $this->live() ? substr($this->text, 0, $this->streamed) : '';
         $this->text = '';
         $this->streamed = 0;
         $this->shown = '';
@@ -182,10 +180,7 @@ final class MessengerRunObserver implements RunObserver {
         $stream = $this->stream;
         if ($stream !== null && $this->messenger instanceof \Mercurius\Messenger\AnswerStreamMessenger) {
             $this->closeStep();
-            // spec: brief/client-app.md#рендер-ответа-и-быстродействие — a thought is shown while it is written, so only
-            //      the rest of it follows; a text that does not continue the shown one comes whole after a break
-            $rest = $shown === '' ? trim($text) : (str_starts_with($text, $shown) ? rtrim(substr($text, strlen($shown))) : "\n\n" . trim($text));
-            if ($this->messenger->appendStream($this->chatId, $stream, $rest . "\n\n")) {
+            if ($this->live() ? $this->thought($run, trim($text)) : $this->messenger->appendStream($this->chatId, $stream, trim($text) . "\n\n")) {
                 return;
             }
             $this->sendPart($run, trim($text), ParseMode::Markdown);
@@ -207,6 +202,26 @@ final class MessengerRunObserver implements RunObserver {
         $result = $this->capabilities()->canEdit ? $this->messenger->send(new OutgoingMessage($this->chatId, self::PLACEHOLDER, threadId: $this->threadId)) : null;
         $this->messageId = $result !== null && $result->success ? $result->messageId : null;
         $this->lastEdit = 0.0;
+    }
+
+    /**
+     * What the agent said before it acts, in a chat of the client app: a step among its actions, kept as they are. The
+     * step takes the place of the text written so far, which the chat has shown while it was written.
+     *
+     * spec: brief/client-app.md#мысли-агента
+     */
+    private function thought(Run $run, string $text): bool {
+        $info = \Mercurius\Messenger\StepInfo::thought(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($text));
+        $call = 'thought:' . bin2hex(random_bytes(8));
+        if ($this->kept !== null) {
+            try {
+                $this->kept->add($run->id, $call, $this->stepsChat(), $this->stream ?? '', false, $info->toArray(), null, null);
+            } catch (\Throwable $e) {
+                $this->logger->warning('A thought was not kept', ['run' => $run->id, 'error' => $e::class]);
+            }
+        }
+        $title = trim(preg_replace('/\s+/u', ' ', mb_substr($info->text, 0, 100)) ?? '');
+        return $this->tellStep(\OpenCCK\App\Agent\Step\StepKey::of($run->id, $call), $title, \Mercurius\Messenger\StepState::Done, $info->ofRun($run->id));
     }
 
     public function toolStarted(Run $run, string $name, string $argsPreview, string $callId = '', ?\Mercurius\Messenger\StepInfo $info = null): void {
@@ -232,7 +247,8 @@ final class MessengerRunObserver implements RunObserver {
             }
             $this->closeStep();
             $info = $info === null || !$this->shared() ? $info : $info->forEveryone();
-            $id = 'c' . ++$this->steps;
+            $info = $info?->ofRun($run->id);
+            $id = \OpenCCK\App\Agent\Step\StepKey::of($run->id, $callId);
             if ($this->tellStep($id, $what, \Mercurius\Messenger\StepState::Running, $info)) {
                 $this->calls[$callId] = [$id, $what, $info];
             }
@@ -278,13 +294,20 @@ final class MessengerRunObserver implements RunObserver {
     public function toolFinished(Run $run, string $callId, \OpenCCK\App\Agent\Step\StepOutcome $outcome): void {
         $call = $this->calls[$callId] ?? null;
         unset($this->calls[$callId]);
-        $info = $outcome->info;
+        $parts = $this->running?->partsOf($run->id, $callId) ?? [];
+        $info = $outcome->info->withParts($parts);
         $number = null;
         // kept in any chat: the app reads the steps of a run of another messenger by the number of the run
         if ($this->kept !== null && $callId !== '') {
             try {
                 $number = $this->kept->add($run->id, $callId, $this->stepsChat(), $this->stream ?? '', $outcome->failed, $info->toArray(), $outcome->detail?->scope, $outcome->detail?->toArray());
                 $info = $number !== null && $outcome->detail !== null ? $info->withDetail($number) : $info;
+                // spec: brief/client-app.md#ход-субагента — a part moved on while the step was being kept
+                $now = $this->running?->partsOf($run->id, $callId) ?? [];
+                if ($now !== $parts) {
+                    $this->kept->setParts($run->id, $callId, $now);
+                    $info = $info->withParts($now);
+                }
             } catch (\Throwable $e) {
                 $this->logger->warning('A step was not kept', ['run' => $run->id, 'error' => $e::class]);
             }
@@ -296,7 +319,7 @@ final class MessengerRunObserver implements RunObserver {
             return;
         }
         $state = $outcome->failed ? \Mercurius\Messenger\StepState::Failed : \Mercurius\Messenger\StepState::Done;
-        $this->tellStep($call[0], $call[1], $state, $this->shared() ? $info->forEveryone() : $info);
+        $this->tellStep($call[0], $call[1], $state, ($this->shared() ? $info->forEveryone() : $info)->ofRun($run->id));
     }
 
     private function tellStep(string $id, string $title, \Mercurius\Messenger\StepState $state, ?\Mercurius\Messenger\StepInfo $info): bool {

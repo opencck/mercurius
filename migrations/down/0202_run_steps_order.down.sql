@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS run_steps_order;
+ALTER TABLE run_steps DROP COLUMN IF EXISTS pos;

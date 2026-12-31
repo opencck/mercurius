@@ -66,7 +66,7 @@ final class StepOutcome {
     }
 
     /** One line of a text: masked, without control and hidden signs, cut. */
-    private static function line(string $text, int $max): string {
+    public static function line(string $text, int $max): string {
         $one = preg_replace(['~\p{Cf}~u', '~[\s\x00-\x1F\x7F]+~u'], ['', ' '], mb_scrub(SecretMasker::mask($text))) ?? '';
         $one = trim($one);
         return mb_strlen($one) > $max ? mb_substr($one, 0, $max - 1) . '…' : $one;

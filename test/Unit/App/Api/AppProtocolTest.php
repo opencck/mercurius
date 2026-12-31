@@ -163,7 +163,7 @@ final class AppProtocolTest extends TestCase {
         $rows->add(7, 'c', 'telegram:55', '', false, ['tool' => 'run_command', 'kind' => 'command'], 'member:' . $this->roman->id, ['files' => [], 'command' => 'ls', 'output' => ['a'], 'tail' => ['z'], 'total' => 30]);
 
         $told = $this->result($this->roman, 'run.steps', ['run' => 7]);
-        self::assertSame([true, null, 's1', 'run_command'], [array_key_exists('chat', $told), $told['chat'], self::items($told, 'steps')[0]['step'] ?? null, self::items($told, 'steps')[0]['tool'] ?? null]);
+        self::assertSame([true, null, \OpenCCK\App\Agent\Step\StepKey::of(7, 'c'), 'run_command'], [array_key_exists('chat', $told), $told['chat'], self::items($told, 'steps')[0]['step'] ?? null, self::items($told, 'steps')[0]['tool'] ?? null]);
         self::assertArrayNotHasKey('tail', $this->result($this->roman, 'run.step', ['run' => 7, 'step' => 1]));
         self::assertSame(['z'], $this->result($this->roman, 'run.step', ['run' => 7, 'step' => 1, 'full' => true])['tail'] ?? null);
         $none = $this->refusal($this->roman, 'run.steps', ['run' => 99]);

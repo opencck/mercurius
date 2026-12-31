@@ -6,7 +6,9 @@ namespace OpenCCK\Test\Integration;
 
 use Amp\PHPUnit\AsyncTestCase;
 use Amp\Postgres\PostgresConnection;
+use OpenCCK\Domain\Messenger\AppMessage;
 use OpenCCK\Domain\Repository\RunStepRepository;
+use OpenCCK\Infrastructure\Repository\PostgresAppMessageRepository;
 use OpenCCK\Infrastructure\Repository\PostgresRunStepRepository;
 use OpenCCK\Test\Support\TestDatabase;
 
@@ -30,25 +32,96 @@ final class PostgresRunStepRepositoryTest extends AsyncTestCase {
         parent::tearDown();
     }
 
-    public function testStepsWaitForTheirAnswerAndComeWithIt(): void {
+    private static function message(string $id): AppMessage {
+        return new AppMessage(0, 'ws:p1', $id, AppMessage::BOT, null, 'Mercurius', $id, null, [], [], new \DateTimeImmutable());
+    }
+
+    /** spec: brief/client-app.md#порядок-ленты — messages and steps are numbered by one sequence */
+    public function testStepsStandBetweenTheMessagesOfTheirChat(): void {
+        $messages = new PostgresAppMessageRepository($this->db);
+        $messages->add(self::message('m1'));
         $first = $this->steps->add(7, 'a', 'ws:p1', 'st1', false, ['tool' => 'write_file', 'detail' => null], 'member:1', ['files' => [['path' => 'ы.txt']]]);
         $this->steps->add(7, 'b', 'ws:p1', 'st2', true, ['tool' => 'run_command', 'detail' => null], null, null);
+        $this->steps->add(9, 'sub', 'ws:p1', '', false, ['tool' => 'other'], null, null, false);
+        $messages->add(self::message('m2'));
         $this->steps->add(8, 'a', 'ws:p1', 'st3', false, ['tool' => 'other', 'detail' => null], null, null);
-        $this->steps->answered('ws:p1', 'st2', 'm1');
+        $this->steps->add(8, 'a', 'ws:p2', 'st3', false, ['tool' => 'other', 'detail' => null], null, null);
 
-        $of = $this->steps->ofMessages('ws:p1', ['m1', 'm2']);
-        self::assertSame(['m1'], array_keys($of));
-        self::assertSame([['write_file', $first, false], ['run_command', null, true]], array_map(static fn($s): array => [$s->info['tool'], $s->info['detail'], $s->failed], $of['m1']));
+        $last = $messages->rowBefore('ws:p1', null);
+        $before = $messages->rowBefore('ws:p1', $last);
+        self::assertSame([$before, 0], [$messages->rowBefore('ws:p1', null, ['m2']), $messages->rowBefore('ws:p1', $before)]);
+        $between = $this->steps->between('ws:p1', $before, $last);
+        self::assertSame([['write_file', 'a', $first, false], ['run_command', 'b', null, true]], array_map(static fn($s): array => [$s->info['tool'], $s->callId, $s->info['detail'], $s->failed], $between));
+        self::assertSame(['other'], array_map(static fn($s): mixed => $s->info['tool'], $this->steps->between('ws:p1', $last, null)));
+        self::assertCount(1, $this->steps->ofRun(9), 'a step out of the feed is read by its run');
         self::assertSame(['files' => [['path' => 'ы.txt']]], $this->steps->find('ws:p1', (int) $first)?->detail);
         self::assertNull($this->steps->find('ws:p2', (int) $first), 'another chat');
 
         self::assertSame(0, $this->steps->prune(30));
         $this->db->query("UPDATE run_steps SET created_at = now() - interval '31 days'");
         self::assertSame(1, $this->steps->prune(30));
-        self::assertNull($this->steps->ofMessages('ws:p1', ['m1'])['m1'][0]->info['detail'], 'the line stays, what was behind it is gone');
+        self::assertNull($this->steps->between('ws:p1', $before, $last)[0]->info['detail'], 'the line stays, what was behind it is gone');
 
-        $this->steps->forgetMessage('ws:p1', 'm1');
-        self::assertSame([], $this->steps->ofMessages('ws:p1', ['m1']));
+        // a message the model has got moves under everything
+        $messages->toEnd('ws:p1', 'm1');
+        self::assertGreaterThan($last, $messages->rowBefore('ws:p1', null));
+        self::assertCount(3, $this->steps->between('ws:p1', 0, null));
+        $this->steps->forgetBetween('ws:p1', 0, $last);
+        self::assertCount(1, $this->steps->between('ws:p1', 0, null));
+    }
+
+    /** spec: brief/client-app.md#ход-субагента — the steps of a subagent go with the call that gave it the work */
+    public function testACallKeepsThePartsItGaveAway(): void {
+        $id = function (string $sql): int {
+            $id = $this->db->query($sql . ' RETURNING id')->fetchRow()['id'] ?? null;
+            self::assertIsInt($id);
+            return $id;
+        };
+        $member = $id("INSERT INTO members (type, role) VALUES ('human', 'user')");
+        $talk = static fn(string $chat): int => $id("INSERT INTO conversations (member_id, messenger, chat_id) VALUES ($member, 'subagent', '$chat')");
+        $run = static fn(int $conversation, string $parent): int => $id("INSERT INTO runs (conversation_id, member_id, parent_run_id, model, status, max_turns, token_budget, run_timeout, tool_timeout) VALUES ($conversation, $member, $parent, 'm', 'done', 1, 1, 1, 1)");
+        $call = $run($talk('ws:p1'), 'NULL');
+        $sub = $run($talk("run$call-d-1"), (string) $call);
+        $other = $run($talk("run$call-d2-1-retry"), (string) $call);
+        $this->steps->add($other, 'a', 'ws:p1', '', false, ['tool' => 'other'], null, null, false);
+        $this->steps->add($call, 'd', 'ws:p1', 's', false, ['tool' => 'delegate_task', 'kind' => 'delegate'], null, null);
+        $this->steps->add($sub, 'a', 'ws:p1', '', false, ['tool' => 'write_file'], 'member:1', ['files' => [['path' => 'a']]], false);
+        $parts = [['run' => $sub, 'goal' => 'раз', 'state' => 'done']];
+        $this->steps->setParts($call, 'd', $parts);
+        self::assertEquals($parts, $this->steps->ofRun($call)[0]->info['parts'] ?? null);
+        self::assertNull($this->steps->lastChanged('ws:p1'), 'the feed has no run that changed files');
+
+        $this->steps->forgetBetween('ws:p1', 0, (int) $this->steps->ofRun($call)[0]->pos + 1);
+        self::assertSame([[], []], [$this->steps->ofRun($call), $this->steps->ofRun($sub)]);
+        self::assertCount(1, $this->steps->ofRun($other), 'another call of the run keeps its own');
+        self::assertFalse($this->steps->setParts($call, 'd', $parts));
+        $this->steps->forgetParts($call, 'd2');
+        self::assertSame([], $this->steps->ofRun($other));
+        self::assertNull($this->steps->add(9, 'x', 'ws:987654', '', false, [], null, null), 'a deleted chat keeps nothing more');
+    }
+
+    /** spec: brief/client-app.md#порядок-ленты — the steps kept before the order was get their places */
+    public function testTheMigrationPlacesOldSteps(): void {
+        $root = dirname(__DIR__, 2) . '/migrations/';
+        $run = function (string $file) use ($root): void {
+            foreach (array_filter(array_map('trim', explode(";\n", (string) preg_replace('/^--.*$/m', '', (string) file_get_contents($root . $file)) . "\n"))) as $sql) {
+                $this->db->query($sql);
+            }
+        };
+        $run('down/0202_run_steps_order.down.sql');
+        try {
+            $this->db->query("INSERT INTO app_messages (chat_id, message_id, author, name, text, at) VALUES ('ws:p1', 'm1', 'person', 'V', 'x', now() - interval '3 hours'), ('ws:p1', 'm2', 'bot', 'M', 'x', now() - interval '1 hour')");
+            $this->db->query("INSERT INTO run_steps (run_id, call_id, chat_id, stream_id, failed, info, message_id, created_at) VALUES
+                (1, 'answered', 'ws:p1', 's', false, '{}', 'm2', now() - interval '2 hours'), (1, 'lost', 'ws:p1', 's', false, '{}', 'gone', now() - interval '2 hours'),
+                (1, 'open', 'ws:p1', 's', false, '{}', NULL, now()), (1, 'else', 'telegram:42', '', false, '{}', NULL, now())");
+        } finally {
+            $run('0202_run_steps_order.sql');
+        }
+        $messages = new PostgresAppMessageRepository($this->db);
+        $last = $messages->rowBefore('ws:p1', null);
+        $calls = fn(int $after, ?int $before): array => array_map(static fn(\OpenCCK\Domain\Agent\RunStep $s): string => $s->callId, $this->steps->between('ws:p1', $after, $before));
+        self::assertSame(['answered', 'lost'], $calls($messages->rowBefore('ws:p1', $last), $last));
+        self::assertSame(['open'], $calls($last, null));
     }
 
     public function testARunIsReadByItsNumberAndTheLastThatChangedFilesIsFound(): void {

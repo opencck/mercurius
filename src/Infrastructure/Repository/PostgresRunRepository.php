@@ -54,6 +54,13 @@ final class PostgresRunRepository implements RunRepository {
         return $row === null ? null : self::run($row);
     }
 
+    public function startedAt(int $conversationId): ?\DateTimeImmutable {
+        $row = $this->db->execute("SELECT created_at::text AS at FROM runs WHERE conversation_id = ? AND status IN ('running', 'waiting_approval')", [$conversationId])->fetchRow();
+        /** @var mixed $at */
+        $at = $row['at'] ?? null;
+        return is_string($at) ? new \DateTimeImmutable($at) : null;
+    }
+
     public function unfinished(): array {
         $runs = [];
         foreach ($this->db->query('SELECT ' . self::COLUMNS . " FROM runs WHERE status = 'running' ORDER BY id") as $row) {

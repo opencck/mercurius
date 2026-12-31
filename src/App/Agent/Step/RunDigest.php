@@ -50,7 +50,9 @@ final class RunDigest {
     public static function recalled(RunStepRepository $kept, int $runId): self {
         $digest = new self();
         foreach ($kept->ofRun($runId) as $step) {
-            $digest->counted($step->failed);
+            if (!$step->isWords()) {
+                $digest->counted($step->failed);
+            }
         }
         foreach ($kept->changedOfRun($runId, self::RECALLED) as $step) {
             foreach (self::filesOf($step->detail) as $file) {

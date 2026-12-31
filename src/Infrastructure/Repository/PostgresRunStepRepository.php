@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace OpenCCK\Infrastructure\Repository;
 
 use Amp\Postgres\PostgresLink;
+use Mercurius\Messenger\StepInfo;
 use OpenCCK\Domain\Agent\RunStep;
+use OpenCCK\Domain\Messenger\AppChat;
 use OpenCCK\Domain\Repository\RunStepRepository;
 use UnexpectedValueException;
 
@@ -13,71 +15,72 @@ use UnexpectedValueException;
  * spec: brief/client-app.md#подробности-шага
  */
 final class PostgresRunStepRepository implements RunStepRepository {
+    /** a page holds a hundred messages: more steps than this between them are not sent anyway */
+    private const BETWEEN_MAX = 5000;
+    private const HEAD = 'id, run_id, call_id, chat_id, pos, failed, info::text AS info, scope';
+    /** the runs of subagents; the conversation of each is named by the call that gave the work (SubagentRunner::attempts) */
+    private const GIVEN = 'FROM runs r JOIN conversations c ON c.id = r.conversation_id';
+    private const GIVEN_BY = "starts_with(c.chat_id, 'run' || r.parent_run_id || '-' || ?::text || '-')";
+    private const LINE = self::HEAD . ', NULL AS detail, detail IS NOT NULL AS kept';
+    private const WHOLE = self::HEAD . ', detail::text AS detail';
+
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function add(int $runId, string $callId, string $chatId, string $streamId, bool $failed, array $info, ?string $scope, ?array $detail): ?int {
+    public function add(int $runId, string $callId, string $chatId, string $streamId, bool $failed, array $info, ?string $scope, ?array $detail, bool $inFeed = true): ?int {
         $row = $this->db->execute(
-            'INSERT INTO run_steps (run_id, call_id, chat_id, stream_id, failed, info, scope, detail)'
-            . ' SELECT ?::bigint, ?::text, ?::text, ?::text, ?::boolean, ?::jsonb, ?::text, ?::jsonb'
-            . ' WHERE (SELECT count(*) FROM run_steps WHERE run_id = ?::bigint AND message_id IS NULL) < ?::int RETURNING id',
-            [$runId, $callId, $chatId, $streamId, $failed, self::json($info), $scope, $detail === null ? null : self::json($detail), $runId, self::OF_RUN_MAX],
+            'INSERT INTO run_steps (run_id, call_id, chat_id, stream_id, failed, info, scope, detail, pos)'
+            . " SELECT ?::bigint, ?::text, ?::text, ?::text, ?::boolean, ?::jsonb, ?::text, ?::jsonb, CASE WHEN ?::boolean THEN nextval('app_messages_id_seq') END"
+            . " WHERE (SELECT count(*) FROM run_steps WHERE run_id = ?::bigint AND (COALESCE(info->>'kind', '') IN ('thought', 'report')) = ?::boolean) < ?::int"
+            // a run may outlive the chat it was asked in: what goes on after the chat is deleted is not kept
+            . ' AND (?::bigint IS NULL OR EXISTS (SELECT 1 FROM app_chats WHERE id = ?::bigint)) RETURNING id',
+            [
+                $runId, $callId, $chatId, $streamId, $failed, self::json($info), $scope, $detail === null ? null : self::json($detail), $inFeed,
+                $runId, in_array($info['kind'] ?? null, [StepInfo::THOUGHT, StepInfo::REPORT], true), self::OF_RUN_MAX, AppChat::idOf($chatId), AppChat::idOf($chatId),
+            ],
         )->fetchRow();
         /** @var mixed $id */
         $id = $row['id'] ?? null;
         return is_int($id) ? $id : null;
     }
 
-    public function answered(string $chatId, string $streamId, string $messageId): void {
-        // a run that waited for a card went on in another stream: all its steps lead to this answer
-        $this->db->execute(
-            'UPDATE run_steps SET message_id = ? WHERE message_id IS NULL AND chat_id = ? AND run_id IN (SELECT run_id FROM run_steps WHERE chat_id = ? AND stream_id = ? AND message_id IS NULL)',
-            [$messageId, $chatId, $chatId, $streamId],
-        );
-    }
-
     public function find(string $chatId, int $id): ?RunStep {
         $row = $this->db->execute(
-            'SELECT id, run_id, chat_id, message_id, failed, info::text AS info, scope, detail::text AS detail FROM run_steps WHERE chat_id = ? AND id = ?',
+            'SELECT ' . self::WHOLE . ' FROM run_steps WHERE chat_id = ? AND id = ?',
             [$chatId, $id],
         )->fetchRow();
         return $row === null ? null : self::step($row);
     }
 
-    public function ofMessages(string $chatId, array $messageIds): array {
-        if ($messageIds === []) {
-            return [];
-        }
-        $out = [];
+    public function between(string $chatId, int $after, ?int $before): array {
         $rows = $this->db->execute(
-            'SELECT id, run_id, chat_id, message_id, failed, info::text AS info, scope, NULL AS detail, detail IS NOT NULL AS kept FROM run_steps'
-            . ' WHERE chat_id = ? AND message_id IN (' . implode(', ', array_fill(0, count($messageIds), '?')) . ') ORDER BY id',
-            [$chatId, ...$messageIds],
+            'SELECT ' . self::LINE . ' FROM run_steps WHERE chat_id = ? AND pos >= ?' . ($before === null ? '' : ' AND pos < ?') . ' ORDER BY pos DESC, id DESC LIMIT ' . self::BETWEEN_MAX,
+            $before === null ? [$chatId, $after] : [$chatId, $after, $before],
         );
+        return array_reverse(self::lines($rows));
+    }
+
+    public function ofRun(int $runId): array {
+        return self::lines($this->db->execute('SELECT ' . self::LINE . ' FROM run_steps WHERE run_id = ? ORDER BY id LIMIT ?', [$runId, 2 * self::OF_RUN_MAX]));
+    }
+
+    /**
+     * @param iterable<array<string, mixed>> $rows
+     * @return list<RunStep>
+     */
+    private static function lines(iterable $rows): array {
+        $out = [];
         foreach ($rows as $row) {
             $step = self::step($row);
             // the number is asked by only while there is something behind it
             $info = ['detail' => ($row['kept'] ?? false) === true ? $step->id : null] + $step->info;
-            $out[(string) $step->messageId][] = new RunStep($step->id, $step->runId, $step->chatId, $step->failed, $info, $step->scope, null, $step->messageId);
-        }
-        return $out;
-    }
-
-    public function ofRun(int $runId): array {
-        $out = [];
-        $rows = $this->db->execute(
-            'SELECT id, run_id, chat_id, message_id, failed, info::text AS info, scope, NULL AS detail, detail IS NOT NULL AS kept FROM run_steps WHERE run_id = ? ORDER BY id LIMIT ?',
-            [$runId, self::OF_RUN_MAX],
-        );
-        foreach ($rows as $row) {
-            $step = self::step($row);
-            $out[] = new RunStep($step->id, $step->runId, $step->chatId, $step->failed, ['detail' => ($row['kept'] ?? false) === true ? $step->id : null] + $step->info, $step->scope, null, $step->messageId);
+            $out[] = new RunStep($step->id, $step->runId, $step->chatId, $step->failed, $info, $step->scope, null, $step->callId, $step->pos);
         }
         return $out;
     }
 
     public function findOfRun(int $runId, int $id): ?RunStep {
         $row = $this->db->execute(
-            'SELECT id, run_id, chat_id, message_id, failed, info::text AS info, scope, detail::text AS detail FROM run_steps WHERE run_id = ? AND id = ?',
+            'SELECT ' . self::WHOLE . ' FROM run_steps WHERE run_id = ? AND id = ?',
             [$runId, $id],
         )->fetchRow();
         return $row === null ? null : self::step($row);
@@ -86,7 +89,7 @@ final class PostgresRunStepRepository implements RunStepRepository {
     public function changedOfRun(int $runId, int $limit): array {
         $out = [];
         $rows = $this->db->execute(
-            'SELECT id, run_id, chat_id, message_id, failed, info::text AS info, scope, detail::text AS detail FROM run_steps'
+            'SELECT ' . self::WHOLE . ' FROM run_steps'
             . " WHERE run_id = ? AND detail IS NOT NULL AND detail->'files' <> '[]'::jsonb ORDER BY id LIMIT ?",
             [$runId, $limit],
         );
@@ -98,7 +101,7 @@ final class PostgresRunStepRepository implements RunStepRepository {
 
     public function lastChanged(string $chatId): ?int {
         $row = $this->db->execute(
-            "SELECT run_id FROM run_steps WHERE chat_id = ? AND detail IS NOT NULL AND detail->'files' <> '[]'::jsonb ORDER BY id DESC LIMIT 1",
+            "SELECT run_id FROM run_steps WHERE chat_id = ? AND pos IS NOT NULL AND detail IS NOT NULL AND detail->'files' <> '[]'::jsonb ORDER BY id DESC LIMIT 1",
             [$chatId],
         )->fetchRow();
         /** @var mixed $run */
@@ -110,15 +113,28 @@ final class PostgresRunStepRepository implements RunStepRepository {
         $this->db->execute('DELETE FROM run_steps WHERE chat_id = ?', [$chatId]);
     }
 
-    public function forgetMessage(string $chatId, string $messageId): void {
-        $this->db->execute('DELETE FROM run_steps WHERE chat_id = ? AND message_id = ?', [$chatId, $messageId]);
+    public function setParts(int $runId, string $callId, array $parts): bool {
+        return ($this->db->execute("UPDATE run_steps SET info = info || jsonb_build_object('parts', ?::jsonb) WHERE run_id = ? AND call_id = ?", [self::json($parts), $runId, $callId])->getRowCount() ?? 0) > 0;
+    }
+
+    public function forgetParts(int $runId, string $callId): void {
+        $this->db->execute('DELETE FROM run_steps WHERE pos IS NULL AND run_id IN (SELECT r.id ' . self::GIVEN . ' WHERE r.parent_run_id = ? AND ' . self::GIVEN_BY . ')', [$runId, $callId]);
+    }
+
+    public function forgetBetween(string $chatId, int $after, int $before): void {
+        $this->db->execute(
+            'DELETE FROM run_steps WHERE chat_id = ? AND pos IS NULL AND run_id IN (SELECT r.id ' . self::GIVEN . ' JOIN run_steps s ON s.run_id = r.parent_run_id AND ' . str_replace('?::text', 's.call_id', self::GIVEN_BY)
+            . " WHERE s.chat_id = ? AND s.pos >= ? AND s.pos < ? AND s.info->>'kind' = 'delegate')",
+            [$chatId, $chatId, $after, $before],
+        );
+        $this->db->execute('DELETE FROM run_steps WHERE chat_id = ? AND pos >= ? AND pos < ?', [$chatId, $after, $before]);
     }
 
     public function prune(int $days): int {
         return $this->db->execute("UPDATE run_steps SET detail = NULL WHERE detail IS NOT NULL AND created_at < now() - make_interval(days => ?::int)", [$days])->getRowCount() ?? 0;
     }
 
-    /** @param array<string, mixed> $value */
+    /** @param array<array-key, mixed> $value */
     private static function json(array $value): string {
         // a zero byte is legal JSON and no value of jsonb: the step would be lost for it
         array_walk_recursive($value, static function (mixed &$v): void {
@@ -131,12 +147,12 @@ final class PostgresRunStepRepository implements RunStepRepository {
 
     /** @param array<string, mixed> $row */
     private static function step(array $row): RunStep {
-        ['id' => $id, 'run_id' => $run, 'chat_id' => $chat, 'message_id' => $message, 'failed' => $failed, 'info' => $info, 'scope' => $scope, 'detail' => $detail] = $row;
-        if (!is_int($id) || !is_int($run) || !is_string($chat) || !is_bool($failed) || !is_string($info) || ($message !== null && !is_string($message))
+        ['id' => $id, 'run_id' => $run, 'chat_id' => $chat, 'call_id' => $call, 'pos' => $pos, 'failed' => $failed, 'info' => $info, 'scope' => $scope, 'detail' => $detail] = $row;
+        if (!is_int($id) || !is_int($run) || !is_string($chat) || !is_bool($failed) || !is_string($info) || !is_string($call) || ($pos !== null && !is_int($pos))
             || ($scope !== null && !is_string($scope)) || ($detail !== null && !is_string($detail))) {
             throw new UnexpectedValueException('Broken run_steps row');
         }
-        return new RunStep($id, $run, $chat, $failed, self::map($info), $scope, $detail === null ? null : self::map($detail), $message);
+        return new RunStep($id, $run, $chat, $failed, self::map($info), $scope, $detail === null ? null : self::map($detail), $call, $pos);
     }
 
     /** @return array<string, mixed> */

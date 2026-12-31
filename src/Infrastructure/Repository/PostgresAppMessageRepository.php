@@ -60,6 +60,21 @@ final class PostgresAppMessageRepository implements AppMessageRepository {
         $this->db->execute('DELETE FROM app_messages WHERE chat_id = ? AND message_id = ?', [$chatId, $messageId]);
     }
 
+    public function toEnd(string $chatId, string $messageId): void {
+        $this->db->execute("UPDATE app_messages SET id = nextval('app_messages_id_seq') WHERE chat_id = ? AND message_id = ?", [$chatId, $messageId]);
+    }
+
+    public function rowBefore(string $chatId, ?int $before, array $except = []): int {
+        $row = $this->db->execute(
+            'SELECT id FROM app_messages WHERE chat_id = ?' . ($before === null ? '' : ' AND id < ?')
+            . ($except === [] ? '' : ' AND message_id NOT IN (' . implode(', ', array_fill(0, count($except), '?')) . ')') . ' ORDER BY id DESC LIMIT 1',
+            [$chatId, ...($before === null ? [] : [$before]), ...$except],
+        )->fetchRow();
+        /** @var mixed $id */
+        $id = $row['id'] ?? null;
+        return is_int($id) ? $id : 0;
+    }
+
     public function forget(string $chatId): void {
         $this->db->execute('DELETE FROM app_messages WHERE chat_id = ?', [$chatId]);
     }

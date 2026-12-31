@@ -28,6 +28,9 @@ interface RunRepository {
 
     public function active(int $conversationId): ?Run;
 
+    /** When the active run of a conversation began; null — nothing runs. */
+    public function startedAt(int $conversationId): ?\DateTimeImmutable;
+
     /** @return list<Run> runs left in the running status, oldest first */
     public function unfinished(): array;
 

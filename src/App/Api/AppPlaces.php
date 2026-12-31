@@ -240,6 +240,19 @@ final class AppPlaces {
     /** @var array<string, true> the places whose last news was a turn waiting for a card */
     private array $asking = [];
 
+    /** @var (\Closure(string): ?string)|null */
+    private ?\Closure $began = null;
+
+    /**
+     * When the run of a chat or a place began (ISO 8601): the agent tells of its work anew after a card or a restart.
+     * Null of the closure — it begins now.
+     *
+     * @param \Closure(string): ?string $began
+     */
+    public function useBeginning(\Closure $began): void {
+        $this->began = $began;
+    }
+
     /** Since when the agent works in a chat of the app or a place; null — it does not. */
     public function workingSince(string $chat): ?string {
         return $this->working[$chat]['since'] ?? null;
@@ -253,6 +266,8 @@ final class AppPlaces {
      */
     public function status(string $chatId, ?string $threadId, SessionStatus $status): void {
         $chat = RunLinks::chatOfSteps($chatId, $threadId);
+        // asked before the count is read: another run of the place may tell its own meanwhile
+        $began = $status === SessionStatus::Working && !isset($this->working[$chat]) && $this->began !== null ? ($this->began)($chat) : null;
         $before = $this->working[$chat] ?? null;
         // spec: brief/client-app.md#ход-ждёт-решения — the run goes on, so the count of them stays
         if ($status === SessionStatus::Waiting) {
@@ -267,7 +282,7 @@ final class AppPlaces {
         if ($runs === 0) {
             unset($this->working[$chat]);
         } else {
-            $this->working[$chat] = ['runs' => $runs, 'since' => $before['since'] ?? gmdate('c')];
+            $this->working[$chat] = ['runs' => $runs, 'since' => $before['since'] ?? $began ?? gmdate('c')];
         }
         if ($runs > 0 && $before !== null && !$asked) {
             return;

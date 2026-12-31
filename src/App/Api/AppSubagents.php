@@ -52,6 +52,8 @@ final class AppSubagents {
                 $tokens = $report['tokens'] ?? null;
                 $parts[] = [
                     'position' => $part->position,
+                    // spec: brief/client-app.md#ход-субагента — the run it is opened by
+                    'run' => $part->retryRunId ?? $part->runId,
                     'goal' => mb_substr(self::field($part->part, 'goal'), 0, 300),
                     'state' => mb_substr($state, 0, 20),
                     'summary' => mb_substr($report === null ? '' : self::field($report, 'summary'), 0, self::TEXT_MAX),
