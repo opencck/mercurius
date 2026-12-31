@@ -94,6 +94,8 @@ final class StdioSession {
         /** @var DeferredFuture<array<array-key, mixed>> $deferred */
         $deferred = new DeferredFuture();
         $this->pending[$id] = $deferred;
+        // a failed write ends the session before the answer is awaited: the caller hears of it from the write
+        $deferred->getFuture()->ignore();
         // the time of a request does not run while the owner decides on a consent the server asked for it
         $timeout = new DeferredCancellation();
         $deadline = microtime(true) + $timeoutSeconds;

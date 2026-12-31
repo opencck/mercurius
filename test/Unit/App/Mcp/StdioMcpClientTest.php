@@ -245,6 +245,30 @@ final class StdioMcpClientTest extends AsyncTestCase {
     }
 
     /** spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — files of one call up to 20 MB come in one line of base64 */
+    /** The request fails at its write: its answer, which nobody waits for by then, is no error of the event loop. */
+    public function testAProcessThatEndedAtOnceLeavesNoUnhandledError(): void {
+        $session = $this->session(static fn(string $server, array $params): array => []);
+        $this->sandbox->end('s1', 0, '');
+        /** @var \ArrayObject<int, \Throwable> $unhandled */
+        $unhandled = new \ArrayObject();
+        $before = \Revolt\EventLoop::getErrorHandler();
+        \Revolt\EventLoop::setErrorHandler(static fn(\Throwable $e) => $unhandled->append($e));
+        try {
+            try {
+                $session->request('initialize', [], new NullCancellation(), 5.0);
+                self::fail('the process has ended');
+            } catch (RuntimeException $e) {
+                self::assertStringContainsString('завершился', $e->getMessage());
+            }
+            gc_collect_cycles();
+            delay(0.05);
+        } finally {
+            \Revolt\EventLoop::setErrorHandler($before);
+        }
+
+        self::assertCount(0, $unhandled);
+    }
+
     public function testAnAnswerWithTwentyMegabytesOfFilesFitsItsLine(): void {
         $this->sandbox->chunk = 1024 * 1024;
         $blob = str_repeat('A', intdiv(20 * 1024 * 1024 * 4, 3));
