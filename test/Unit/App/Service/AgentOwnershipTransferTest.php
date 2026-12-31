@@ -69,6 +69,21 @@ final class AgentOwnershipTransferTest extends AsyncTestCase {
         self::assertContains(['200', \Mercurius\I18n\t('agent_ownership.welcome')], array_map(static fn(array $e): array => [$e[1], $e[2]], array_filter($this->messenger->log, static fn(array $e): bool => $e[0] === 'send')));
     }
 
+    public function testAnAgentBecomesAnOwnerAndItsNameOpensNothingToAPersonWithTheSameId(): void {
+        $agent = $this->members->createAgent('300', Role::user());
+        $first = $this->agentOwner->member();
+        self::assertNotNull($first);
+        self::assertNull($this->transfer->ask($first, '100', (string) $agent->id));
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('agent_ownership.card_agent'), $agent->id, '300'), $this->messenger->log[array_key_last($this->messenger->log)][2]);
+
+        $this->press($this->button(\Mercurius\I18n\t('agent_ownership.confirm')));
+
+        self::assertTrue($this->members->find($agent->id)?->isAgentOwner());
+        self::assertTrue($this->agentOwner->isAgentOwnerAccount('p' . $agent->id));
+        self::assertFalse($this->agentOwner->isAgentOwnerAccount('300'), 'a person of a messenger whose id is the name of the agent');
+        self::assertSame($first->id, $this->agentOwner->member()?->id, 'what belongs to the first owner stays with a person');
+    }
+
     public function testANewAgentOwnerOfSlackIsWelcomedInTheirSlackChat(): void {
         \OpenCCK\App\Service\HomeMessenger::usePrefixes(['slack' => 'slack:']);
         try {

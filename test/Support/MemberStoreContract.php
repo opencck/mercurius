@@ -51,7 +51,6 @@ abstract class MemberStoreContract extends AsyncTestCase {
         $agent = $this->members->createAgent('agent-' . $this->externalId, Role::user());
         $before = $this->members->countActivePeople(Role::agentOwnerRoles());
         try {
-            self::assertFalse($this->members->addAgentOwner($agent->id), 'an agent does not own');
             self::assertFalse($this->members->addAgentOwner($agentOwner->id), 'already an owner');
 
             self::assertTrue($this->members->addAgentOwner($next->id));
@@ -59,7 +58,13 @@ abstract class MemberStoreContract extends AsyncTestCase {
             self::assertTrue($this->members->find($next->id)?->isAgentOwner());
             self::assertTrue($this->members->find($agentOwner->id)?->isAgentOwner(), 'nobody stops being an owner by it');
             self::assertSame($before + 1, $this->members->countActivePeople(Role::agentOwnerRoles()));
+
+            self::assertTrue($this->members->addAgentOwner($agent->id), 'a member that is an agent owns as well');
+            self::assertTrue($this->members->find($agent->id)?->isAgentOwner());
+            self::assertContains($agent->id, array_map(static fn(\OpenCCK\Domain\Entity\Member $m): int => $m->id, $this->members->agentOwners()));
+            self::assertSame($before + 1, $this->members->countActivePeople(Role::agentOwnerRoles()), 'the count is of people: an agent never stands for the last one');
         } finally {
+            $this->members->setRole($agent->id, Role::user(), MemberStatus::Active);
             // the store is shared with other tests on the server
             $this->members->setRole($next->id, Role::user(), MemberStatus::Active);
         }
@@ -73,7 +78,7 @@ abstract class MemberStoreContract extends AsyncTestCase {
         }
 
         self::assertNull($this->members->setRole($agentOwner->id, Role::user(), MemberStatus::Active));
-        self::assertNull($this->members->setRole($agent->id, Role::admin(), MemberStatus::Active), 'an agent is never an owner');
+        self::assertNull($this->members->setRole($agent->id, Role::admin(), MemberStatus::Active), 'a role alone makes no agent an owner: only /owner does');
         self::assertTrue($this->members->find($agentOwner->id)?->isAgentOwner());
     }
 

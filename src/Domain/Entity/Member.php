@@ -20,9 +20,9 @@ final class Member {
         public readonly MemberStatus $status = MemberStatus::Active,
     ) {}
 
-    /** spec: brief/members.md#свои-роли — an owner is a person whose role has the permission owner */
+    /** spec: brief/members.md#свои-роли — an owner is a member, a person or an agent, whose role has the permission owner */
     public function isAgentOwner(): bool {
-        return $this->type === MemberType::Human && $this->role->isAgentOwner();
+        return $this->role->isAgentOwner();
     }
 
     public function isAgent(): bool {

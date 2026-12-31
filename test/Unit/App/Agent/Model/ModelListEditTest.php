@@ -415,7 +415,7 @@ final class ModelListEditTest extends AsyncTestCase {
         self::assertSame('openrouter:author/b', (string) $this->roles->model(ModelRole::MAIN));
         self::assertTrue($this->lists->allows(ModelRole::MAIN, \OpenCCK\Domain\Agent\ModelRef::parse('author/b')));
 
-        $agent = new Member(2, MemberType::Agent, Role::admin(), 'agent');
+        $agent = new Member(2, MemberType::Agent, Role::user(), 'agent');
         try {
             $this->roles->set(ModelRole::MAIN, 'author/c', 'хочу другую модель', $agent, false);
             self::fail('another member widened the list');

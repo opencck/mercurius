@@ -41,7 +41,7 @@ final class RequestToolToolTest extends AsyncTestCase {
         $this->policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120));
         $this->tool = new RequestToolTool($this->registry, $this->policies);
         $this->registry->register($this->tool);
-        $this->agent = new Member(7, MemberType::Agent, Role::admin(), 'mercurius-second');
+        $this->agent = new Member(7, MemberType::Agent, Role::user(), 'mercurius-second');
     }
 
     private function context(): ToolContext {

@@ -11,7 +11,6 @@ use Mercurius\Messenger\Messenger;
 use Mercurius\Messenger\IncomingCallback;
 use Mercurius\Messenger\OutgoingMessage;
 use OpenCCK\Domain\Entity\Member;
-use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\MemberStatus;
 use OpenCCK\Domain\Repository\MemberRepository;
 use Psr\Log\LoggerInterface;
@@ -55,7 +54,7 @@ final class AgentOwnershipTransfer implements CallbackHandler {
         }
         $nonce = bin2hex(random_bytes(4));
         $this->pending[$nonce] = ['from' => $agentOwner->id, 'to' => $target->id, 'until' => ($this->clock)() + self::LIFETIME];
-        $this->messenger->send(new OutgoingMessage($chatId, sprintf(t('agent_ownership.card'), $target->id, $target->displayName ?? '—'), buttons: [[
+        $this->messenger->send(new OutgoingMessage($chatId, sprintf(t($target->isAgent() ? 'agent_ownership.card_agent' : 'agent_ownership.card'), $target->id, $target->displayName ?? '—'), buttons: [[
             new Button(t('agent_ownership.confirm'), self::PREFIX . ':' . $nonce . ':y'),
             new Button(t('agent_ownership.cancel'), self::PREFIX . ':' . $nonce . ':n'),
         ]]));
@@ -98,6 +97,6 @@ final class AgentOwnershipTransfer implements CallbackHandler {
     }
 
     private function eligible(Member $agentOwner, Member $target): bool {
-        return $target->id !== $agentOwner->id && !$target->isAgentOwner() && $target->type === MemberType::Human && $target->status === MemberStatus::Active;
+        return $target->id !== $agentOwner->id && !$target->isAgentOwner() && $target->status === MemberStatus::Active;
     }
 }

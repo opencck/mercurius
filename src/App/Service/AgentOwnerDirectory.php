@@ -183,7 +183,8 @@ final class AgentOwnerDirectory {
     /** How the owner of an account is called: their name, else their number; null — not an owner. */
     public function nameOf(string $userId): ?string {
         foreach ($this->agentOwners() as $agentOwner) {
-            if ($userId === 'p' . $agentOwner->id || in_array($userId, $this->members->messengerAccounts($agentOwner->id), true)) {
+            // an agent's account is a name it was given, not an id of a messenger: it must not stand for a person's id
+            if ($userId === 'p' . $agentOwner->id || !$agentOwner->isAgent() && in_array($userId, $this->members->messengerAccounts($agentOwner->id), true)) {
                 return $agentOwner->displayName ?? ('#' . $agentOwner->id);
             }
         }

@@ -34,7 +34,7 @@ final class InMemoryMemberRepository implements MemberRepository {
     public function agentOwner(): ?Member {
         ksort($this->members);
         foreach ($this->members as $member) {
-            if ($member->isAgentOwner() && $member->status === MemberStatus::Active) {
+            if ($member->isAgentOwner() && !$member->isAgent() && $member->status === MemberStatus::Active) {
                 return $member;
             }
         }
@@ -56,7 +56,7 @@ final class InMemoryMemberRepository implements MemberRepository {
 
     public function addAgentOwner(int $to): bool {
         $new = $this->members[$to] ?? null;
-        if ($new === null || $new->type !== MemberType::Human || $new->status !== MemberStatus::Active || $new->isAgentOwner()) {
+        if ($new === null || $new->status !== MemberStatus::Active || $new->isAgentOwner()) {
             return false;
         }
         $role = Role::agentOwnerRoles()[0] ?? null;
@@ -197,8 +197,8 @@ final class InMemoryMemberRepository implements MemberRepository {
             return null;
         }
         $keeps = $role->isAgentOwner() && $status === MemberStatus::Active;
-        $others = array_filter($this->members, static fn(Member $p): bool => $p->id !== $id && $p->isAgentOwner() && $p->status === MemberStatus::Active);
-        if ($current->isAgentOwner() && $current->status === MemberStatus::Active && !$keeps && $others === []) {
+        $others = array_filter($this->members, static fn(Member $p): bool => $p->id !== $id && !$p->isAgent() && $p->isAgentOwner() && $p->status === MemberStatus::Active);
+        if ($current->isAgentOwner() && !$current->isAgent() && $current->status === MemberStatus::Active && !$keeps && $others === []) {
             return null;
         }
         return $this->members[$current->id] = new Member($current->id, $current->type, $role, $current->displayName, $status);

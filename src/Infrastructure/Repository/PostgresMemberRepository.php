@@ -28,7 +28,7 @@ final class PostgresMemberRepository implements MemberRepository {
     public function agentOwners(): array {
         $found = [];
         foreach ($this->db->query("SELECT id, type, role, display_name, status FROM members
-             WHERE type = 'human' AND status = 'active' AND role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions)) ORDER BY id") as $row) {
+             WHERE status = 'active' AND role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions)) ORDER BY id") as $row) {
             $found[] = self::hydrate($row);
         }
         return $found;
@@ -52,7 +52,7 @@ final class PostgresMemberRepository implements MemberRepository {
             return false;
         }
         $row = $this->db->execute(
-            "UPDATE members SET role = ? WHERE id = ? AND type = 'human' AND status = 'active' AND role NOT IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions))
+            "UPDATE members SET role = ? WHERE id = ? AND status = 'active' AND role NOT IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions))
              RETURNING id",
             [$role, $to],
         )->fetchRow();
@@ -219,7 +219,7 @@ final class PostgresMemberRepository implements MemberRepository {
     }
 
     public function createAgent(string $name, Role $role): Member {
-        // spec: brief/members.md#свои-роли — an agent never holds a role with the permission owner
+        // spec: brief/members.md#передача-владения — pairing makes no owner: a paired agent becomes one only by /owner
         if ($role->isAgentOwner()) {
             throw new \InvalidArgumentException('An agent gets no owner role');
         }
@@ -303,7 +303,7 @@ final class PostgresMemberRepository implements MemberRepository {
         $tx = $this->db->beginTransaction();
         try {
             $tx->execute('SELECT pg_advisory_xact_lock(?)', [self::AGENT_OWNER_LOCK]);
-            // spec: brief/members.md#свои-роли — an agent is never an owner, and the last owner keeps the role
+            // spec: brief/members.md#свои-роли — an agent becomes an owner only by /owner, and the last person who owns keeps the role
             $row = $tx->execute(
                 "UPDATE members SET role = ?, status = ? WHERE id = ? AND (type = 'human' OR NOT ?::boolean)
                    AND (?::boolean OR NOT (type = 'human' AND status = 'active' AND role IN (SELECT name FROM roles WHERE 'owner' = ANY(permissions)))

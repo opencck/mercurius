@@ -80,7 +80,7 @@ final class AgentOwnersBroadcastTest extends AsyncTestCase {
 
     public function testAgentOwnerWithoutChatIsSkipped(): void {
         $next = $this->members->createAgent('peer', Role::user());
-        self::assertFalse($this->members->addAgentOwner($next->id), 'an agent is never an owner');
+        self::assertTrue($this->members->addAgentOwner($next->id), 'an agent owns too, it has no private chat of a messenger');
 
         $sent = $this->messenger->send(new OutgoingMessage(AgentOwnersBroadcast::AGENT_OWNERS, 'Уведомление'));
 
