@@ -44,7 +44,7 @@ final class BrowserToolTest extends AsyncTestCase {
         $done = $tool->execute(['action' => 'reset'], self::context());
         $tool->execute(['action' => 'reset', 'kind' => 'profile', 'profile' => 'shop'], self::context());
         // spec: brief/client-app.md#события-панелей — an action is told to the panels of browser tabs of the context
-        self::assertSame(['member:1', 'member:1'], $changed);
+        self::assertSame(array_fill(0, 4, 'member:1'), $changed, 'when it begins and when it ends');
 
         self::assertFalse($done->isError, $done->content);
         self::assertSame(['POST http://browser:3000/reset', 'POST http://browser:3000/reset'], $http->requested);

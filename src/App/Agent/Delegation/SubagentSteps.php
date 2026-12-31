@@ -43,6 +43,19 @@ final class SubagentSteps {
         private readonly LoggerInterface $logger,
     ) {}
 
+    /** @var (Closure(int): void)|null */
+    private ?Closure $watch = null;
+
+    /**
+     * Told of every change of the parts: the panels of subagents show them too.
+     *
+     * spec: brief/client-app.md#события-панелей
+     * @param Closure(int): void $changed gets the run that gave the work
+     */
+    public function watch(Closure $changed): void {
+        $this->watch = $changed;
+    }
+
     /** Who watches a run of a subagent; null — nobody does. */
     public function observer(int $run, int $conversation): ?RunObserver {
         $chat = $this->chat($conversation);
@@ -142,6 +155,9 @@ final class SubagentSteps {
                 $this->kept->setParts($run, $callId, $now);
             }
             ($this->tell)($call['chat'], ['type' => 'step.parts', 'step' => $key, 'parts' => PlaceKind::shared($call['chat']) ? StepInfo::partsForEveryone($now) : $now]);
+            if ($this->watch !== null) {
+                ($this->watch)($run);
+            }
         } catch (Throwable $e) {
             $this->logger->warning('The parts of a delegation were not told', ['run' => $run, 'error' => $e::class]);
         }

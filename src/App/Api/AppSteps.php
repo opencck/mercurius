@@ -116,6 +116,28 @@ final class AppSteps {
         ];
     }
 
+    /**
+     * The parts a run gave to subagents as a list of subagents shows them to the member; null — not theirs to see. In a
+     * chat others read the goals are for the member the run works for and an owner of the agent.
+     *
+     * spec: brief/client-app.md#ход-субагента
+     *
+     * @param list<array{run: ?int, goal: string, state: string}> $parts
+     * @return list<array{run: ?int, goal: string, state: string}>|null
+     */
+    public function given(Member $m, int $runId, string $chat, array $parts): ?array {
+        $of = $this->memberOfRun === null || $m->status !== MemberStatus::Active ? null : ($this->memberOfRun)($runId);
+        if ($of === null || !$this->seesChat($m, $of, $chat)) {
+            return null;
+        }
+        return $m->isAgentOwner() || $m->id === $of ? $parts : StepInfo::partsForEveryone($parts);
+    }
+
+    /** @param int $of the member the run works for */
+    private function seesChat(Member $m, int $of, string $chat): bool {
+        return $m->isAgentOwner() || (self::shared($chat) ? $this->reads !== null && ($this->reads)($m, $chat) : $of === $m->id);
+    }
+
     /** @return array<string, mixed> a finished step as the client gets it; `$hide` — others read the chat */
     private static function line(RunStep $s, bool $hide): array {
         return ['step' => StepKey::of($s->runId, $s->callId), 'state' => $s->failed ? 'failed' : 'done', 'run' => $s->runId] + ($hide ? self::hidden($s->info) : []) + $s->info;
@@ -178,8 +200,7 @@ final class AppSteps {
         if ($of === null || $chat === null) {
             return null;
         }
-        $sees = $m->isAgentOwner() || (self::shared($chat) ? $this->reads !== null && ($this->reads)($m, $chat) : $of === $m->id);
-        return $sees ? [$chat, $steps] : null;
+        return $this->seesChat($m, $of, $chat) ? [$chat, $steps] : null;
     }
 
     /** A chat others read: a shared chat of the app, a group, a channel or a topic of another messenger. */

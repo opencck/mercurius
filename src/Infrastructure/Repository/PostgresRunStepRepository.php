@@ -63,6 +63,16 @@ final class PostgresRunStepRepository implements RunStepRepository {
         return self::lines($this->db->execute('SELECT ' . self::LINE . ' FROM run_steps WHERE run_id = ? ORDER BY id LIMIT ?', [$runId, 2 * self::OF_RUN_MAX]));
     }
 
+    public function givenInContext(string $context, int $limit): array {
+        return self::lines($this->db->execute(
+            'SELECT ' . self::LINE . ' FROM run_steps WHERE id IN (SELECT s.id FROM run_steps s JOIN runs r ON r.id = s.run_id JOIN conversations c ON c.id = r.conversation_id'
+            . " WHERE s.info->>'kind' = 'delegate' AND s.created_at > now() - interval '7 days' AND jsonb_array_length(COALESCE(s.info->'parts', '[]'::jsonb)) > 0"
+            . " AND COALESCE(c.context, 'member:' || c.member_id) = ? AND NOT EXISTS (SELECT 1 FROM delegations d WHERE d.run_id = s.run_id AND d.call_id = s.call_id)"
+            . ' ORDER BY s.id DESC LIMIT ?) ORDER BY id DESC',
+            [$context, max(1, min($limit, 100))],
+        ));
+    }
+
     /**
      * @param iterable<array<string, mixed>> $rows
      * @return list<RunStep>

@@ -44,6 +44,16 @@ interface RunStepRepository {
      */
     public function ofRun(int $runId): array;
 
+    /**
+     * The steps of the last week by which runs of the conversations of a context (`member:5`, `project:3`, `global`)
+     * gave work to subagents and waited for them, newest first, without details. Background delegations have a list of their own.
+     *
+     * spec: brief/client-app.md#задания-и-службы-в-приложении
+     *
+     * @return list<RunStep>
+     */
+    public function givenInContext(string $context, int $limit): array;
+
     /** A step of a run with its detail. */
     public function findOfRun(int $runId, int $id): ?RunStep;
 

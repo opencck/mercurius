@@ -92,6 +92,20 @@ final class RunningSteps {
         return isset($this->runs[$run][$callId]) ? $this->runs[$run][$callId]['info']->parts : [];
     }
 
+    /** @return list<array{run: int, call: string, chat: string, parts: list<array{run: ?int, goal: string, state: string}>}> the calls that gave work to subagents and run now */
+    public function given(): array {
+        $out = [];
+        foreach ($this->runs as $run => $steps) {
+            foreach ($steps as $call => $step) {
+                if ($step['info']->parts !== []) {
+                    /** @psalm-suppress RedundantCastGivenDocblockType a key of digits alone is a number to PHP */
+                    $out[] = ['run' => $run, 'call' => (string) $call, 'chat' => $step['chat'], 'parts' => $step['info']->parts];
+                }
+            }
+        }
+        return $out;
+    }
+
     /** The steps of a run so far, those that go on too. */
     public function count(int $run): int {
         return ($this->done[$run] ?? 0) + count($this->runs[$run] ?? []);

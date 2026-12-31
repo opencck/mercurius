@@ -312,6 +312,12 @@ final class AppStepsTest extends TestCase {
         [$tail] = $this->steps->tail($chat, 0, 100_000);
         self::assertSame([[['run' => 7, 'goal' => '', 'state' => 'done']]], array_column($tail, 'parts'), 'the parts say how they go, not what they are about');
 
+        // a list of subagents: the goals for the member and an owner of the agent, nothing of a private chat for others
+        $hidden = [['goal' => ''] + $parts[0]];
+        $given = fn(Member $m, string $in): ?array => $this->steps->given($m, 7, $in, $parts);
+        self::assertEquals([$parts, $hidden, $parts], [$given(self::member(2), $chat), $given(self::member(3), $chat), $given(self::member(9, true), $chat)]);
+        self::assertEquals([$parts, null], [$given(self::member(2), 'ws:p2'), $given(self::member(3), 'ws:p2')]);
+
         // one that has done nothing yet can be opened, and no feed has its steps
         $running->opened(8, $chat);
         self::assertSame([true, []], array_values(array_slice($this->steps->ofRun(self::member(2), 8) ?? [], 1)));

@@ -91,6 +91,11 @@ final class PostgresRunStepRepositoryTest extends AsyncTestCase {
         self::assertEquals($parts, $this->steps->ofRun($call)[0]->info['parts'] ?? null);
         self::assertNull($this->steps->lastChanged('ws:p1'), 'the feed has no run that changed files');
 
+        $given = fn(string $context): array => array_map(static fn(\OpenCCK\Domain\Agent\RunStep $s): int => $s->runId, $this->steps->givenInContext($context, 30));
+        self::assertSame([[$call], []], [$given('member:' . $member), $given('project:1')]);
+        $this->db->query("INSERT INTO delegations (conversation_id, run_id, member_id, call_id, reserved, status, deadline_at) SELECT conversation_id, id, member_id, 'd', 1, 'running', now() FROM runs WHERE id = $call");
+        self::assertSame([], $given('member:' . $member), 'a background delegation is listed as such');
+
         $this->steps->forgetBetween('ws:p1', 0, (int) $this->steps->ofRun($call)[0]->pos + 1);
         self::assertSame([[], []], [$this->steps->ofRun($call), $this->steps->ofRun($sub)]);
         self::assertCount(1, $this->steps->ofRun($other), 'another call of the run keeps its own');

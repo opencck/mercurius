@@ -557,7 +557,7 @@ $runningSteps = new \OpenCCK\App\Agent\Step\RunningSteps();
 $runQueue->useRunning($runningSteps);
 // spec: brief/client-app.md#ход-субагента — what subagents do is kept under the chat of their orchestrator; a run of
 //      a job has no chat, so nothing is kept of its subagents
-$subagents->useSteps(new \OpenCCK\App\Agent\Delegation\SubagentSteps(
+$subagentSteps = new \OpenCCK\App\Agent\Delegation\SubagentSteps(
     $runSteps,
     $runningSteps,
     static function (int $conversation) use ($conversations): ?string {
@@ -570,7 +570,8 @@ $subagents->useSteps(new \OpenCCK\App\Agent\Delegation\SubagentSteps(
         }
     },
     $logger,
-));
+);
+$subagents->useSteps($subagentSteps);
 $appSteps->useRunning($runningSteps, static fn(int $run): bool => $runs->find($run)?->status->isActive() === true);
 $pruneSteps = static function () use ($runSteps, $logger): void {
     try {
@@ -733,11 +734,56 @@ if ($browserClient !== null) {
             return $project === null ? null : ($project->ownerId ?? $members->agentOwner()?->id);
         },
         static fn(string $context) => $appProtocol->contextChanged('browser', $context),
+        // a chat, a job or a daemon by its name, for who may see it
+        static function (\OpenCCK\Domain\Entity\Member $m, string $holder) use ($conversations, $appChats, $appJobs, $jobRepository, $daemonRepository): string {
+            if (preg_match('/^(chat|job|daemon):(\d{1,18})$/D', $holder, $p) !== 1) {
+                return '';
+            }
+            $id = (int) $p[2];
+            if ($p[1] === 'job') {
+                $job = $jobRepository->find($id);
+                return $job !== null && $appJobs->seesJob($m, $job) ? $job->title : '';
+            }
+            if ($p[1] === 'daemon') {
+                return $daemonRepository?->find($id)->name ?? '';
+            }
+            $meta = $conversations->meta($id);
+            $address = $meta === null ? '' : \OpenCCK\App\Service\RunLinks::chatOfSteps($meta->chatId, $meta->threadId === '' ? null : $meta->threadId);
+            if ($meta === null || !$appChats->canRead($m, $address)) {
+                return '';
+            }
+            $place = \OpenCCK\App\Api\AppPlaces::parse($address) ?? new \OpenCCK\Domain\Messenger\Place(\Mercurius\Messenger\Websocket\WebsocketMessenger::NAME, $meta->chatId);
+            $title = $appChats->titleOf($place);
+            return $title === $meta->chatId ? '' : $title;
+        },
     ));
     $browserTool?->onTabs(static fn(string $context) => $appProtocol->contextChanged('browser', $context));
 }
 // spec: brief/client-app.md#задания-и-службы-в-приложении — the subagents of a context, in a panel
-$appProtocol->useSubagents(new \OpenCCK\App\Api\AppSubagents($delegationRepository, $background, $appJobs->sees(...)));
+$appProtocol->useSubagents($appSubagents = new \OpenCCK\App\Api\AppSubagents($delegationRepository, $background, $appJobs->sees(...)));
+$contextOfRun = static function (int $run) use ($runs, $conversations): ?string {
+    $of = $runs->find($run);
+    return $of === null ? null : $conversations->meta($of->conversationId)->context ?? 'member:' . $of->memberId;
+};
+$appSubagents->useGiven(static function (\OpenCCK\Domain\Entity\Member $m, string $context) use ($runningSteps, $runSteps, $appSteps, $contextOfRun): array {
+    $out = [];
+    // the running ones first: a call that ends in between is told once, by its key, and never lost
+    foreach ($runningSteps->given() as $g) {
+        $parts = $contextOfRun($g['run']) === $context ? $appSteps->given($m, $g['run'], $g['chat'], $g['parts']) : null;
+        if ($parts !== null) {
+            $out[] = ['run' => $g['run'], 'call' => $g['call'], 'parts' => $parts, 'going' => true];
+        }
+    }
+    foreach ($runSteps->givenInContext($context, 30) as $step) {
+        /** @var list<array{run: ?int, goal: string, state: string}> $given */
+        $given = is_array($step->info['parts'] ?? null) ? $step->info['parts'] : [];
+        $parts = $appSteps->given($m, $step->runId, $step->chatId, $given);
+        if ($parts !== null) {
+            $out[] = ['run' => $step->runId, 'call' => $step->callId, 'parts' => $parts, 'going' => false];
+        }
+    }
+    return $out;
+});
 if ($daemonCommands !== null) {
     $appProtocol->useDaemons($daemonCommands);
 }
@@ -768,6 +814,12 @@ $appProtocol->useMachinesPanel($appMachines = new \OpenCCK\App\Api\AppMachines($
 $machinesTool->useSkills(static fn(\OpenCCK\Domain\Entity\Member $m, \OpenCCK\Domain\Machine\Machine $machine, ?int $project): array => $appMachines->skillCounts($machine, $project));
 $delegationRepository->watch(static function (int $conversation, int $member) use ($appProtocol, $conversations): void {
     $appProtocol->contextChanged('subagents', $conversations->meta($conversation)->context ?? 'member:' . $member);
+});
+$subagentSteps->watch(static function (int $run) use ($appProtocol, $contextOfRun): void {
+    $context = $contextOfRun($run);
+    if ($context !== null) {
+        $appProtocol->contextChanged('subagents', $context);
+    }
 });
 $jobRepository->watch(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));
 $jobQuestions->useChanged(static fn(\OpenCCK\Domain\Job\Job $job) => $appProtocol->jobChanged($job));

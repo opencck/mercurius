@@ -36,6 +36,8 @@ final class SubagentStepsTest extends AsyncTestCase {
     private array $told = [];
     /** @var list<list<string>> the kinds of the subagent's steps seen while its tool ran */
     private array $seen = [];
+    /** @var list<list<int|string>> what a panel of subagents reads at every change: the run that gave the work, the states of the parts */
+    private array $panels = [];
     private string $subagent = '';
     private ?BackgroundDelegations $background = null;
 
@@ -49,7 +51,7 @@ final class SubagentStepsTest extends AsyncTestCase {
         $stack = new AgentStack($llm, new RunLimits(30, 1_000_000, 900, 120));
         $stack->registry->register(new FakeTool('read', delay: 0.05));
         $runner = new SubagentRunner($stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->registry, $roles, 15, 100_000, new NullLogger());
-        $runner->useSteps(new SubagentSteps(
+        $steps = new SubagentSteps(
             $this->kept,
             $this->running,
             static fn(int $conversation): ?string => $chat,
@@ -58,7 +60,11 @@ final class SubagentStepsTest extends AsyncTestCase {
                 $this->seen[] = [(string) $this->running->chatOf(2), ...array_map(static fn(array $s): string => $s['info']->tool, $this->running->of(2))];
             },
             new NullLogger(),
-        ));
+        );
+        $steps->watch(function (int $run): void {
+            $this->panels[] = [$run, ...array_column($this->running->given()[0]['parts'] ?? [], 'state')];
+        });
+        $runner->useSteps($steps);
         $this->background = new BackgroundDelegations($runner, new InMemoryDelegationRepository(), $stack->runs, $stack->members, $stack->policies, new NullLogger());
         $this->background->useScheduler($stack->scheduler);
         $stack->scheduler->useBackground($this->background);
@@ -109,6 +115,8 @@ final class SubagentStepsTest extends AsyncTestCase {
         ], $this->parts());
         self::assertSame(['ws:p1', ['type' => 'step.parts', 'step' => StepKey::of(1, 'd1')]], [$this->told[0][0], array_diff_key($this->told[0][1], ['parts' => 0])]);
         self::assertSame('ws:p1', $this->seen[1][0], 'the part can be opened as soon as it is told');
+        self::assertSame([[1, 'waiting'], [1, 'running'], [1, 'done']], $this->panels);
+        self::assertSame([], $this->running->given());
         $call = $this->kept->ofRun(1)[0];
         self::assertSame([['run' => 2, 'goal' => $goal, 'state' => 'done']], $call->info['parts'] ?? null, 'the step of the call keeps them for the history');
     }

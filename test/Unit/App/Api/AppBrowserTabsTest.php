@@ -56,4 +56,54 @@ final class AppBrowserTabsTest extends AsyncTestCase {
         }
         self::assertSame([], $panel->list($anya, 'global')['items']);
     }
+
+    /** spec: brief/internet.md#просмотр-вкладки */
+    public function testATabIsWatchedByWhoManagesTheContext(): void {
+        $json = ['content-type' => 'application/json'];
+        $tab = ['id' => 'a1b2c3', 'name' => 'main', 'profile' => 'shop', 'holder' => 'job:15', 'mark' => '', 'idleMinutes' => 0, 'url' => 'https://ya.ru/', 'title' => 'Я',
+            'steps' => [['op' => 'navigate', 'ago' => 5, 'host' => 'ya.ru', 'state' => 'done'], ['op' => 'click', 'ago' => 1, 'host' => 'ya.ru', 'state' => 'running'], ['op' => '<b>', 'ago' => 1]]];
+        $http = new FakeHttpClient([
+            'http://browser:3000/tabs' => [200, $json, json_encode(['tabs' => [$tab]], JSON_THROW_ON_ERROR)],
+            'http://browser:3000/tabs/act' => [200, $json, '{"ok":true}'],
+            'http://browser:3000/tabs/shot' => [200, $json, '{"url":"https://ya.ru/","jpeg":"/9j/4AAQ"}'],
+        ]);
+        $panel = new AppBrowserTabs(
+            new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'),
+            static fn(Member $m, string $context): bool => $context === 'project:3',
+            static fn(Member $m, string $context): bool => $m->id === 7,
+            static fn(int $project): int => 7,
+            null,
+            static fn(Member $m, string $holder): string => $holder . ' for ' . $m->id,
+        );
+        $anya = new Member(7, MemberType::Human, Role::user(), 'Аня');
+        $boris = new Member(8, MemberType::Human, Role::user(), 'Борис');
+        $row = $panel->list($anya, 'project:3')['items'][0] ?? [];
+        self::assertSame(['job:15 for 7', 'shop', true], [$row['who'] ?? null, $row['profile'] ?? null, $row['watch'] ?? null]);
+        self::assertSame([
+            ['op' => 'navigate', 'ago' => 5, 'host' => 'ya.ru', 'state' => 'done'],
+            ['op' => 'click', 'ago' => 1, 'host' => 'ya.ru', 'state' => 'running'],
+        ], $row['steps'] ?? null);
+        self::assertFalse(($panel->list($boris, 'project:3')['items'][0] ?? [])['watch'] ?? null);
+        self::assertStringContainsString('"set":true', $http->bodies[0] ?? '', 'every profile of the context');
+        self::assertStringNotContainsString('holders', $http->bodies[0] ?? '', 'the service refuses an empty list of holders');
+
+        self::assertSame(['jpeg' => '/9j/4AAQ', 'url' => 'https://ya.ru/'], $panel->shot($anya, 'project:3', 'shop', 'a1b2c3', true));
+        self::assertSame(['profile' => 'p7/projects/3/shop', 'id' => 'a1b2c3', 'width' => 480], json_decode($http->bodies[2] ?? '', true));
+        $panel->act($anya, 'project:3', 'a1b2c3', 'close');
+        self::assertStringContainsString('p7\/projects\/3\/shop', $http->bodies[4] ?? '', 'closed in its own profile');
+        foreach ([[$boris, 'shop'], [$anya, '../main'], [$anya, "shop\n"]] as [$who, $profile]) {
+            try {
+                $panel->shot($who, 'project:3', $profile, 'a1b2c3', false);
+                self::fail('not theirs to watch, or no name of a profile');
+            } catch (AppChatError) {
+            }
+        }
+    }
+
+    /** A browser that does not answer is told, not shown as a browser without tabs. */
+    public function testAFailureIsNotAnEmptyList(): void {
+        $http = new FakeHttpClient(['http://browser:3000/tabs' => [400, ['content-type' => 'application/json'], '{"error":"no"}']]);
+        $panel = new AppBrowserTabs(new BrowserClient(new HttpClient($http, []), 'http://browser:3000', 'token-token-token'), static fn(): bool => true, static fn(): bool => true, static fn(): int => 7);
+        self::assertNotSame('', $panel->list(new Member(7, MemberType::Human, Role::user(), 'Аня'), 'member:7')['note']);
+    }
 }

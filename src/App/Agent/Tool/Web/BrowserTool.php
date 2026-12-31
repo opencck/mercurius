@@ -504,20 +504,29 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
         if (Args::string($args, 'action') === 'help') {
             return ToolResult::own(self::help());
         }
-        $result = $this->act($args, $context);
-        // any action but the list may change a tab: its page, its title, the time it was used
-        if (!$result->isError && $this->tabWatchers !== [] && Args::string($args, 'action') !== 'tabs') {
-            $project = $this->projectOf === null ? null : ($this->projectOf)($context->conversationId);
-            $where = $project === null ? 'member:' . $context->member->id : 'project:' . $project;
-            foreach ($this->tabWatchers as $watcher) {
-                try {
-                    $watcher($where);
-                } catch (\Throwable) {
-                    // the action is done; only the telling failed
-                }
+        if ($this->tabWatchers === [] || Args::string($args, 'action') === 'tabs') {
+            return $this->act($args, $context);
+        }
+        // any action but the list may change a tab: its page, its title, what goes on in it; a page that did not open
+        // leaves a tab as well
+        $this->tellTabs($context);
+        try {
+            return $this->act($args, $context);
+        } finally {
+            $this->tellTabs($context);
+        }
+    }
+
+    private function tellTabs(ToolContext $context): void {
+        $project = $this->projectOf === null ? null : ($this->projectOf)($context->conversationId);
+        $where = $project === null ? 'member:' . $context->member->id : 'project:' . $project;
+        foreach ($this->tabWatchers as $watcher) {
+            try {
+                $watcher($where);
+            } catch (\Throwable) {
+                // only the telling failed
             }
         }
-        return $result;
     }
 
     /** How the rarer actions work: not in every request, spec: brief/agent-loop.md#потолок-постоянной-части */

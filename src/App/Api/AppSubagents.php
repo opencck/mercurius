@@ -6,6 +6,7 @@ namespace OpenCCK\App\Api;
 
 use Closure;
 use OpenCCK\App\Agent\Delegation\BackgroundDelegations;
+use OpenCCK\App\Agent\Step\StepKey;
 use OpenCCK\Domain\Agent\BackgroundDelegation;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Repository\DelegationRepository;
@@ -15,7 +16,8 @@ use function Mercurius\I18n\t;
 /**
  * The subagents of a context for the client app: the background delegations of its conversations — running ones and
  * those of the last week — with their parts (the goal, the state, the summary of the report), and the actions on them:
- * stop the whole delegation, stop a part, give a running part a word. Who sees a context is the rule of jobs; who acts
+ * stop the whole delegation, stop a part, give a running part a word. Among them the parts a turn gave away and waited
+ * for: these stop with their turn, so they have no actions here. Who sees a context is the rule of jobs; who acts
  * is the member who started the delegation, or an owner of the agent.
  *
  * spec: brief/client-app.md#задания-и-службы-в-приложении
@@ -32,6 +34,18 @@ final class AppSubagents {
         private readonly Closure $sees,
     ) {}
 
+    /** @var (Closure(Member, string): list<array{run: int, call: string, parts: list<array{run: ?int, goal: string, state: string}>, going: bool}>)|null */
+    private ?Closure $given = null;
+
+    /**
+     * The parts turns gave away and waited for, as the member may see them.
+     *
+     * @param Closure(Member, string): list<array{run: int, call: string, parts: list<array{run: ?int, goal: string, state: string}>, going: bool}> $given
+     */
+    public function useGiven(Closure $given): void {
+        $this->given = $given;
+    }
+
     /**
      * @return list<array<string, mixed>>
      * @throws AppChatError not_found — a context the member does not see
@@ -40,8 +54,9 @@ final class AppSubagents {
         if (preg_match('/^(member:\d{1,10}|project:\d{1,10}|global)$/D', $context) !== 1 || !($this->sees)($m, $context)) {
             throw new AppChatError(AppChatError::NOT_FOUND);
         }
-        $rows = [];
+        $rows = $known = [];
         foreach ($this->delegations->inContext($context, self::ROWS_MAX) as $d) {
+            $known[StepKey::of($d->runId, $d->callId)] = true;
             $running = $d->status === BackgroundDelegation::RUNNING;
             $may = $running && $this->acts($m, $d);
             $parts = [];
@@ -62,6 +77,7 @@ final class AppSubagents {
                 ];
             }
             $rows[] = [
+                'run' => $d->runId,
                 'id' => $d->id,
                 'status' => $d->status,
                 'stopping' => $d->stopRequested,
@@ -71,7 +87,33 @@ final class AppSubagents {
                 'actions' => $may ? ['stop'] : [],
             ];
         }
-        return $rows;
+        foreach ($this->given === null ? [] : ($this->given)($m, $context) as $g) {
+            $key = StepKey::of($g['run'], $g['call']);
+            if (isset($known[$key])) {
+                continue;
+            }
+            $known[$key] = true;
+            $rows[] = self::turn($key, $g['run'], $g['parts'], $g['going']);
+        }
+        // of one run — the later one first, as they come
+        usort($rows, static fn(array $a, array $b): int => $b['run'] <=> $a['run']);
+        return array_slice($rows, 0, self::ROWS_MAX);
+    }
+
+    /**
+     * @param list<array{run: ?int, goal: string, state: string}> $parts
+     * @return array{run: int, ...<string, mixed>}
+     */
+    private static function turn(string $key, int $run, array $parts, bool $going): array {
+        $out = [];
+        $states = [];
+        foreach ($parts as $i => $part) {
+            // the process that ran them is gone: nobody will end them
+            $states[] = $state = !$going && in_array($part['state'], ['waiting', 'running'], true) ? 'stopped' : $part['state'];
+            $out[] = ['position' => $i + 1, 'run' => $part['run'], 'goal' => $part['goal'], 'state' => $state, 'summary' => '', 'tokens' => 0, 'actions' => []];
+        }
+        $status = array_intersect($states, ['waiting', 'running']) !== [] ? 'running' : (array_diff($states, ['stopped']) === [] ? 'stopped' : 'done');
+        return ['run' => $run, 'id' => 0, 'key' => $key, 'status' => $status, 'stopping' => false, 'secondsLeft' => 0, 'report' => '', 'parts' => $out, 'actions' => []];
     }
 
     /**

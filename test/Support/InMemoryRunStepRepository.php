@@ -17,6 +17,9 @@ final class InMemoryRunStepRepository implements RunStepRepository {
     /** @var list<array{int, string}> the calls whose subagents' steps were dropped */
     public array $forgotten = [];
 
+    /** @var array<int, string> run => the context of its conversation */
+    public array $contexts = [];
+
     /** @param InMemoryAppMessageRepository $messages whose sequence gives the places */
     public function __construct(private readonly InMemoryAppMessageRepository $messages = new InMemoryAppMessageRepository()) {}
 
@@ -42,6 +45,10 @@ final class InMemoryRunStepRepository implements RunStepRepository {
 
     public function ofRun(int $runId): array {
         return $this->lines(static fn(RunStep $s): bool => $s->runId === $runId);
+    }
+
+    public function givenInContext(string $context, int $limit): array {
+        return array_slice(array_reverse($this->lines(fn(RunStep $s): bool => ($s->info['parts'] ?? []) !== [] && ($this->contexts[$s->runId] ?? '') === $context)), 0, $limit);
     }
 
     /**

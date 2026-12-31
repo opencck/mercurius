@@ -599,7 +599,7 @@ final class AppProtocol {
                 'machines.list', 'machine.act' => $this->machinesCall($m, $deviceId, $method, $p),
                 // spec: brief/connections.md#живой-экран-и-звук
                 'machine.displays', 'machine.watch.open', 'machine.watch.next', 'machine.watch.close', 'machine.watcher.forget' => $this->machineWatchCall($m, $deviceId, $method, $p),
-                'browser.tabs', 'browser.tab' => $this->browserTabsCall($m, $deviceId, $method, $p),
+                'browser.tabs', 'browser.tab', 'browser.shot' => $this->browserTabsCall($m, $deviceId, $method, $p),
                 'sidebar.get' => $this->sidebarGet($m, $deviceId),
                 'sidebar.put' => $this->sidebarPut($m, $deviceId, $p),
                 'commands.list' => ['items' => CommandCatalog::for($m->isAgentOwner())],
@@ -2389,6 +2389,8 @@ final class AppProtocol {
         return ['context' => $context, 'items' => $daemons->rows($m, $context) ?? throw new AppChatError(AppChatError::NOT_FOUND)];
     }
 
+    /** a watched tab asks for a picture every two seconds, a list — one for each tab */
+    private const SHOTS_PER_MINUTE = 240;
     private ?AppBrowserTabs $browserTabs = null;
 
     public function useBrowserTabs(AppBrowserTabs $tabs): void {
@@ -2407,6 +2409,10 @@ final class AppProtocol {
         if ($method === 'browser.tab') {
             $this->bound($deviceId, 'layout', self::WRITES_PER_MINUTE);
             return $tabs->act($m, $context, self::string($p, 'id', 80), self::string($p, 'action', 20));
+        }
+        if ($method === 'browser.shot') {
+            $this->bound($deviceId, 'browser.shot', self::SHOTS_PER_MINUTE);
+            return $tabs->shot($m, $context, self::string($p, 'profile', 32), self::string($p, 'id', 80), ($p['small'] ?? false) === true);
         }
         $this->bound($deviceId, 'reads', self::READS_PER_MINUTE);
         return $tabs->list($m, $context);

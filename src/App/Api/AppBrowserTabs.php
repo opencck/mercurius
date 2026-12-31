@@ -14,11 +14,12 @@ use Throwable;
 use function Mercurius\I18n\t;
 
 /**
- * The tabs of the browser profile of a context for the client app: the member's own profile, or the profile of a
- * project (that of its owner — the one the jobs and the members of the project use). Each tab tells whose it is (a
- * chat, a job, a daemon), whether it waits for a person and how long it stands idle. Who manages the context may close
- * a tab or release the tabs of its holder; the shared context has no profile of its own.
+ * The tabs of the browser profiles of a context for the client app: the member's own profiles, or those of a project
+ * (they are its owner's — the ones the jobs and the members of the project use). Each tab tells whose it is (a chat, a
+ * job, a daemon), what the agent did in it, whether it waits for a person and how long it stands idle. Who manages the
+ * context may watch the page, close a tab or release the tabs of its holder; the shared context has no profile of its own.
  *
+ * spec: brief/internet.md#просмотр-вкладки
  * spec: brief/client-app.md#задания-и-службы-в-приложении
  * spec: brief/internet.md#вкладки-браузера
  */
@@ -26,6 +27,9 @@ final class AppBrowserTabs {
     public const ACTIONS = ['close', 'release'];
     private const PROFILE = 'main';
     private const TIMEOUT = 20;
+    private const NAME = '/^[a-z0-9][a-z0-9_-]{0,31}$/D';
+    /** a frame of the socket holds a megabyte */
+    private const JPEG_MAX = 900_000;
 
     /**
      * @param Closure(Member, string): bool $sees whether a member sees a context
@@ -39,6 +43,8 @@ final class AppBrowserTabs {
         private readonly Closure $profileOwner,
         /** @var (Closure(string): void)|null told the context whose tabs were closed or released */
         private readonly ?Closure $changed = null,
+        /** @var (Closure(Member, string): string)|null what a holder is called, as far as the member may know it */
+        private readonly ?Closure $called = null,
     ) {}
 
     /**
@@ -52,11 +58,18 @@ final class AppBrowserTabs {
         }
         $may = ($this->manages)($m, $context);
         $items = [];
-        foreach ($this->tabs($profile) as $tab) {
+        $tabs = $this->tabs($profile);
+        foreach ($tabs ?? [] as $tab) {
+            $holder = self::str($tab, 'holder', 100);
             $items[] = [
                 'id' => self::str($tab, 'id', 80),
                 'name' => self::str($tab, 'name', 80),
-                'holder' => self::str($tab, 'holder', 100),
+                'holder' => $holder,
+                'who' => $this->called === null ? '' : mb_substr(($this->called)($m, $holder), 0, 200),
+                'profile' => self::str($tab, 'profile', 32),
+                // the page of a sign-in shows more than its address: only who may act there sees it
+                'watch' => $may,
+                'steps' => self::steps($tab),
                 'handoff' => self::str($tab, 'mark', 20) !== '',
                 'idleMinutes' => is_int($tab['idleMinutes'] ?? null) ? $tab['idleMinutes'] : 0,
                 'url' => SecretMasker::mask(self::str($tab, 'url', 400)),
@@ -64,7 +77,66 @@ final class AppBrowserTabs {
                 'actions' => $may ? self::ACTIONS : [],
             ];
         }
-        return ['context' => $context, 'items' => $items, 'note' => ''];
+        return ['context' => $context, 'items' => $items, 'note' => $tabs === null ? t('app.browser_tabs.failed') : ''];
+    }
+
+    /**
+     * How a tab looks now, as a JPEG in base64; `$small` — for a line of the list. Watching neither moves the page nor
+     * counts as work in it.
+     *
+     * spec: brief/internet.md#просмотр-вкладки
+     *
+     * @return array{jpeg: ?string, url: string} null — the page does not draw now
+     * @throws AppChatError not_found — no such tab the member may watch
+     */
+    public function shot(Member $m, string $context, string $profile, string $id, bool $small): array {
+        $own = $this->profileOf($m, $context);
+        if ($own === null || !($this->manages)($m, $context) || preg_match(self::NAME, $profile) !== 1 || preg_match('/^[a-z0-9]{1,16}$/D', $id) !== 1) {
+            throw new AppChatError(AppChatError::NOT_FOUND);
+        }
+        try {
+            $got = $this->browser->call('tabs/shot', ['profile' => self::beside($own, $profile), 'id' => $id, 'width' => $small ? 480 : 1280], new TimeoutCancellation(self::TIMEOUT));
+        } catch (Throwable) {
+            return ['jpeg' => null, 'url' => ''];
+        }
+        $jpeg = self::str($got, 'jpeg', self::JPEG_MAX + 1);
+        return [
+            'jpeg' => $jpeg !== '' && strlen($jpeg) <= self::JPEG_MAX && preg_match('~^[A-Za-z0-9+/]+={0,2}$~D', $jpeg) === 1 ? $jpeg : null,
+            'url' => SecretMasker::mask(self::str($got, 'url', 400)),
+        ];
+    }
+
+    /**
+     * What the agent did in a tab, the last calls, oldest first.
+     *
+     * @param array<array-key, mixed> $tab
+     * @return list<array{op: string, ago: int, host: string, state: string}>
+     */
+    private static function steps(array $tab): array {
+        $out = [];
+        /** @var mixed $steps */
+        $steps = $tab['steps'] ?? null;
+        /** @var mixed $step */
+        foreach (is_array($steps) ? array_slice($steps, -20) : [] as $step) {
+            $op = is_array($step) ? self::str($step, 'op', 20) : '';
+            if (is_array($step) && preg_match('/^[a-z]+$/D', $op) === 1) {
+                $state = self::str($step, 'state', 10);
+                /** @var mixed $ago */
+                $ago = $step['ago'] ?? null;
+                $out[] = [
+                    'op' => $op,
+                    'ago' => is_int($ago) ? $ago : 0,
+                    'host' => self::str($step, 'host', 253),
+                    'state' => in_array($state, ['running', 'failed'], true) ? $state : 'done',
+                ];
+            }
+        }
+        return $out;
+    }
+
+    /** The path of another profile of the same set. */
+    private static function beside(string $path, string $name): string {
+        return substr($path, 0, (int) strrpos($path, '/') + 1) . $name;
     }
 
     /**
@@ -77,7 +149,7 @@ final class AppBrowserTabs {
             throw new AppChatError(AppChatError::NOT_FOUND);
         }
         $found = null;
-        foreach ($this->tabs($profile) as $tab) {
+        foreach ($this->tabs($profile) ?? [] as $tab) {
             if (($tab['id'] ?? null) === $id) {
                 $found = $tab;
             }
@@ -85,6 +157,8 @@ final class AppBrowserTabs {
         if ($found === null) {
             throw new AppChatError(AppChatError::NOT_FOUND);
         }
+        $name = self::str($found, 'profile', 32);
+        $profile = preg_match(self::NAME, $name) === 1 ? self::beside($profile, $name) : $profile;
         try {
             if ($action === 'close') {
                 $this->browser->call('tabs/act', ['profile' => $profile, 'op' => 'close', 'id' => $id], new TimeoutCancellation(self::TIMEOUT));
@@ -116,12 +190,12 @@ final class AppBrowserTabs {
         return $holder === null ? null : 'p' . $holder . '/projects/' . $p[2] . '/' . self::PROFILE;
     }
 
-    /** @return list<array<array-key, mixed>> */
-    private function tabs(string $profile): array {
+    /** @return list<array<array-key, mixed>>|null the tabs of every open profile of the set; null — the browser did not answer */
+    private function tabs(string $profile): ?array {
         try {
-            $list = $this->browser->call('tabs', ['profile' => $profile, 'holders' => [], 'all' => true], new TimeoutCancellation(self::TIMEOUT));
+            $list = $this->browser->call('tabs', ['profile' => $profile, 'all' => true, 'set' => true], new TimeoutCancellation(self::TIMEOUT));
         } catch (Throwable) {
-            return [];
+            return null;
         }
         /** @var mixed $tabs */
         $tabs = $list['tabs'] ?? null;

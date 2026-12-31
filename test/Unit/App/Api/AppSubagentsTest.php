@@ -63,6 +63,33 @@ final class AppSubagentsTest extends AsyncTestCase {
         self::assertSame([], ($panel->list($anya, 'member:7')[0] ?? [])['actions'] ?? null, 'stopped: nothing more to do');
     }
 
+    /** spec: brief/client-app.md#задания-и-службы-в-приложении — the parts a turn waited for stand among the background ones */
+    public function testThePartsATurnWaitsForAreListedToo(): void {
+        $stack = new AgentStack(new ScriptedLlm([]), new RunLimits(30, 1_000_000, 900, 120));
+        $stores = new InMemoryModelStores();
+        $roles = new ModelRoles($stores, $stores);
+        $roles->seed();
+        $delegations = new InMemoryDelegationRepository();
+        $runner = new SubagentRunner($stack->loop, $stack->runs, $stack->transcript, $stack->conversations, $stack->registry, $roles, 15, 100_000, new NullLogger());
+        $background = new BackgroundDelegations($runner, $delegations, $stack->runs, $stack->members, $stack->policies, new NullLogger());
+        $delegations->create(10, 5, 7, 'c1', 1000, [['part' => ['goal' => 'фон'], 'share' => 500]]);
+        $panel = new AppSubagents($delegations, $background, static fn(): bool => true);
+        $part = static fn(string $state): array => ['run' => 9, 'goal' => 'x', 'state' => $state];
+        $panel->useGiven(static fn(): array => [
+            ['run' => 8, 'call' => 'a', 'parts' => [$part('done'), $part('running')], 'going' => true],
+            // the same call read a moment later, a background one, one a restart cut off
+            ['run' => 8, 'call' => 'a', 'parts' => [$part('done')], 'going' => false],
+            ['run' => 5, 'call' => 'c1', 'parts' => [$part('running')], 'going' => true],
+            ['run' => 4, 'call' => 'b', 'parts' => [$part('waiting')], 'going' => false],
+            ['run' => 3, 'call' => 'b', 'parts' => [$part('failed'), $part('done')], 'going' => false],
+        ]);
+
+        $rows = $panel->list(new Member(7, MemberType::Human, Role::user(), 'Аня'), 'member:7');
+        self::assertSame([[8, 'running'], [5, 'running'], [4, 'stopped'], [3, 'done']], array_map(static fn(array $r): array => [$r['run'], $r['status']], $rows));
+        self::assertSame([0, \OpenCCK\App\Agent\Step\StepKey::of(8, 'a'), []], [$rows[0]['id'], $rows[0]['key'], $rows[0]['actions']]);
+        self::assertArrayNotHasKey('key', $rows[1]);
+    }
+
     /** spec: brief/client-app.md#события-панелей — a change of a delegation is told with its conversation and member */
     public function testAChangeOfADelegationIsTold(): void {
         $watched = new \OpenCCK\App\Agent\Delegation\WatchedDelegations(new InMemoryDelegationRepository());
