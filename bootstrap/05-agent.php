@@ -85,7 +85,12 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  */
 
 // Agent: runs, tools, scheduler.
-$conversations = new PostgresConversationRepository($db);
+// spec: brief/agent-loop.md#начало-истории — before any message is taken: conversations opened under the window keep the
+//       beginning they have now
+$conversations = new PostgresConversationRepository($db, $llmSettings->historyPinned);
+if ($llmSettings->historyPinned) {
+    $logger->info('History starts pinned', ['conversations' => $conversations->pinHistoryStarts($llmSettings->historyLimit)]);
+}
 // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the limits of a conversation: its project's, its member's
 //       in a private chat, the agent's; read at each check, a change works at once
 $contextLimitRepository = new \OpenCCK\Infrastructure\Repository\PostgresContextLimitRepository($db);

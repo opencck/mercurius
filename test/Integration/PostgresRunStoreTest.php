@@ -23,7 +23,7 @@ final class PostgresRunStoreTest extends RunStoreContract {
         [$this->memberId, $this->conversationId] = TestDatabase::conversation($this->db);
         $this->runs = new PostgresRunRepository($this->db);
         $this->transcript = new PostgresTranscriptRepository($this->db);
-        $this->conversations = new PostgresConversationRepository($this->db);
+        $this->conversations = new PostgresConversationRepository($this->db, true);
     }
 
     /** spec: brief/operations.md#шаги-и-хранение */
@@ -45,5 +45,9 @@ final class PostgresRunStoreTest extends RunStoreContract {
     protected function tearDown(): void {
         $this->db->close();
         parent::tearDown();
+    }
+
+    protected function forgetStart(): void {
+        $this->db->execute('UPDATE conversations SET history_start = NULL');
     }
 }

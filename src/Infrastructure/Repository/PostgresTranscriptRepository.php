@@ -190,6 +190,32 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         return $entries;
     }
 
+    public function contextOrigins(int $conversationId, int $afterId): \OpenCCK\Domain\Agent\ContextOrigins {
+        $members = [];
+        $marks = [];
+        foreach ($this->db->execute(
+            "SELECT DISTINCT r.member_id, r.narrowed_by::text AS narrowed, r.outside, (m.view -> 'authors')::text AS authors
+             FROM messages m JOIN runs r ON r.id = m.run_id
+             WHERE m.conversation_id = ? AND m.id > ? AND r.parent_run_id IS NULL",
+            [$conversationId, $afterId],
+        ) as $row) {
+            $member = $row['member_id'] ?? null;
+            $members[] = is_int($member) ? $member : 0;
+            foreach (['narrowed', 'authors'] as $column) {
+                /** @var mixed $ids */
+                $ids = json_decode(self::nullableString($row, $column) ?? '[]', true);
+                /** @var mixed $id */
+                foreach (is_array($ids) ? $ids : [] as $id) {
+                    if (is_int($id)) {
+                        $members[] = $id;
+                    }
+                }
+            }
+            $marks[] = self::nullableString($row, 'outside') ?? '';
+        }
+        return \OpenCCK\Domain\Agent\ContextOrigins::of($members, $marks);
+    }
+
     public function compactContent(int $messageId, string $content): void {
         $this->db->execute('UPDATE messages SET compact_content = ? WHERE id = ?', [$content, $messageId]);
     }

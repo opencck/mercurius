@@ -61,6 +61,8 @@ final class LlmSettings {
         public readonly array $baseUrls = [],
         /** The owner's own addresses of models. */
         public readonly OwnProviders $own = new OwnProviders([]),
+        /** the history of a conversation begins at a pinned message instead of the last $historyLimit (spec: brief/agent-loop.md#начало-истории) */
+        public readonly bool $historyPinned = false,
     ) {
         $this->keys = $keys;
         $this->routeUri = $routeUri;
@@ -170,6 +172,7 @@ final class LlmSettings {
             kimiCodeBaseUrl: $kimiCodeBaseUrl,
             baseUrls: $baseUrls,
             own: $own,
+            historyPinned: Env::oneOf($env, 'LLM_HISTORY_PINNED', ['on', 'off'], 'off') === 'on',
         );
     }
 
@@ -347,6 +350,7 @@ final class LlmSettings {
             'reasoningEffort' => $this->reasoningEffort,
             'maxTokens' => $this->maxTokens,
             'historyLimit' => $this->historyLimit,
+            'historyPinned' => $this->historyPinned ? 'on' : 'off',
             'contextWindow' => $this->contextWindow,
             'cheapModel' => $this->cheapModel,
         ];

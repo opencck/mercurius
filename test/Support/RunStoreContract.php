@@ -62,6 +62,57 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertSame(1, $this->runs->childCount($parent));
     }
 
+    /** spec: brief/agent-loop.md#начало-истории */
+    public function testHistoryStartsArePinnedWhereTheWindowStands(): void {
+        $ids = [];
+        for ($i = 0; $i < 5; $i++) {
+            $ids[] = $this->transcript->appendUser($this->conversationId, null, 'm' . $i);
+        }
+        $this->forgetStart();
+        self::assertNull($this->conversations->compaction($this->conversationId)->historyStart);
+
+        self::assertSame(1, $this->conversations->pinHistoryStarts(3));
+        self::assertSame($ids[1], $this->conversations->compaction($this->conversationId)->historyStart);
+        $this->transcript->appendUser($this->conversationId, null, 'm5');
+        self::assertSame(0, $this->conversations->pinHistoryStarts(3), 'a pinned start does not move');
+
+        $this->forgetStart();
+        $this->conversations->pinHistoryStarts(40);
+        self::assertSame(0, $this->conversations->compaction($this->conversationId)->historyStart, 'a short conversation begins at its first message');
+
+        $this->forgetStart();
+        $this->conversations->saveSummary($this->conversationId, 's', $ids[3]);
+        $this->conversations->pinHistoryStarts(1);
+        $compaction = $this->conversations->compaction($this->conversationId);
+        self::assertSame($ids[4], $compaction->historyStart, 'the window is counted from the summary');
+        self::assertSame($ids[4], $compaction->after());
+        self::assertSame(\OpenCCK\Domain\Agent\Compaction::HISTORY_CAP, $compaction->limit(40));
+    }
+
+    /** The conversation as it was opened before the history was pinned. */
+    abstract protected function forgetStart(): void;
+
+    /** spec: brief/agent-loop.md#происхождение-контекста */
+    public function testTheOriginsOfTheContextNameItsPeopleAndOutsideSources(): void {
+        $first = $this->startRun();
+        $old = $this->transcript->appendUser($this->conversationId, $first, 'a', null, new \OpenCCK\Domain\Agent\MessageView('member', [], [0, 7]));
+        $this->runs->markOutside($first, 'group chat');
+        $this->runs->markOutside($first, 'web_read');
+        $this->runs->finish($first, RunStatus::Done, StopReason::Answered);
+        $second = $this->startRun();
+        $this->transcript->appendUser($this->conversationId, $second, 'b');
+        $this->runs->narrow($second, 9);
+        $this->runs->markOutside($second, 'media');
+
+        $all = $this->transcript->contextOrigins($this->conversationId, 0);
+        self::assertEqualsCanonicalizing([$this->memberId, 0, 7, 9], $all->members);
+        self::assertEqualsCanonicalizing(['web_read', 'media'], $all->outside, 'the mark of a group is not inherited');
+
+        $late = $this->transcript->contextOrigins($this->conversationId, $old);
+        self::assertEqualsCanonicalizing([$this->memberId, 9], $late->members);
+        self::assertSame(['media'], $late->outside);
+    }
+
     public function testOutsideSourcesAreKeptOnTheRun(): void {
         $id = $this->startRun();
         self::assertNull($this->runs->find($id)?->outside);

@@ -47,6 +47,7 @@ use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Agent\StopReason;
 use OpenCCK\Domain\Agent\StoredToolCall;
 use OpenCCK\Domain\Agent\ToolCallStatus;
+use OpenCCK\Domain\Agent\Compaction;
 use OpenCCK\Domain\Agent\TranscriptEntry;
 use OpenCCK\Domain\Entity\LlmCall;
 use OpenCCK\Domain\Entity\Member;
@@ -441,7 +442,7 @@ final class AgentLoop {
         }
         $state->anchored = self::anchored($state->run);
         $state->predicted = $this->estimate($state);
-        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $state->predicted, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state)) === true) {
+        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $state->predicted, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state), full: $state->historyFull) === true) {
             $this->announceCompaction($state);
             $this->loadContext($state);
             // what was expected is compared with the request that goes out, not with the one before the compaction
@@ -879,8 +880,10 @@ final class AgentLoop {
         $state->uptoId = $compaction->uptoId;
         $state->history = array_map(
             static fn(TranscriptEntry $e): Message => $e->message,
-            $this->transcript->historyEntries($state->run->conversationId, $state->run->id, $this->historyLimit, $compaction->uptoId),
+            $this->transcript->historyEntries($state->run->conversationId, $state->run->id, $compaction->limit($this->historyLimit), $compaction->after()),
         );
+        // spec: brief/agent-loop.md#начало-истории — so many messages are a reason to compact, not a window over them
+        $state->historyFull = $compaction->historyStart !== null && count($state->history) >= Compaction::HISTORY_CAP;
         // spec: brief/agent-loop.md#контекст-модели — a compaction cuts old results: «the same as above» would point at a text
         //       that is gone, and the call that gave it may be made again
         $state->seenResults = [];

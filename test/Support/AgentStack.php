@@ -60,6 +60,8 @@ final class AgentStack {
         $this->runs = new InMemoryRunRepository();
         $this->transcript = new InMemoryTranscriptRepository();
         $this->conversations = new InMemoryConversationRepository();
+        $this->transcript->runs = $this->runs;
+        $this->conversations->transcript = $this->transcript;
         $this->members = new InMemoryMemberRepository();
         $this->calls = new InMemoryLlmCallRepository();
         $this->registry = new ToolRegistry();

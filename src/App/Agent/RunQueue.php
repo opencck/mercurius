@@ -340,8 +340,10 @@ final class RunQueue {
             return $policy;
         }
         $visitor = null;
-        foreach ($senders($messenger, $chatId, $meta->threadId) as $userId) {
-            $sender = $this->members->findByMessengerAccount($messenger, $userId);
+        $present = array_map(fn(string $userId): ?Member => $this->members->findByMessengerAccount($messenger, $userId), $senders($messenger, $chatId, $meta->threadId));
+        // spec: brief/agent-loop.md#происхождение-контекста — the words of someone who wrote last week are still in the history
+        $written = array_map(fn(int $id): ?Member => $id === 0 ? null : $this->members->find($id), $this->origins($conversationId)->members ?? []);
+        foreach ([...$present, ...$written] as $sender) {
             if ($sender !== null && $sender->id === $member->id) {
                 continue;
             }
@@ -357,6 +359,28 @@ final class RunQueue {
             $policy = $policy->narrowedBy($this->policies->forMember($sender), agentOwnersRun: $member->isAgentOwner());
         }
         return $policy;
+    }
+
+    /** Where the context of the conversation came from; null — its history is not pinned, and the last day decides. */
+    private function origins(int $conversationId): ?\OpenCCK\Domain\Agent\ContextOrigins {
+        $compaction = $this->conversations->compaction($conversationId);
+        if ($compaction->historyStart === null) {
+            return null;
+        }
+        // a summary tells of everything since the conversation was opened
+        return $this->transcript->contextOrigins($conversationId, $compaction->summary !== null ? 0 : $compaction->historyStart);
+    }
+
+    /**
+     * Whose words the message of a run in a group may hold: the observed talk is shown with it.
+     *
+     * @param list<int> $narrowedBy
+     * @return list<int>
+     */
+    private function authors(ConversationMeta $meta, Member $member, array $narrowedBy): array {
+        $spoke = $this->senders === null || !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId) ? [] : ($this->senders)($meta->messenger, $meta->chatId, $meta->threadId);
+        $ids = array_map(fn(string $userId): int => $this->members->findByMessengerAccount($meta->messenger, $userId)->id ?? 0, $spoke);
+        return array_values(array_diff(array_unique([...$narrowedBy, ...$ids]), [$member->id]));
     }
 
     /** What someone who joins a run brings: the project's rights for its member, their own otherwise. */
@@ -1295,7 +1319,7 @@ final class RunQueue {
         $policy = $this->policyIn($conversationId, $member);
         // spec: brief/agent-loop.md#разрешения-навсегда — in a group other people's words are in the context: saved grants do not apply
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the mark is set at the start, before the model reads anything
-        $sources = array_values(array_unique([...($this->othersSpoke($meta, $member) ? ['group chat'] : []), ...$outside]));
+        $sources = array_values(array_unique([...($this->othersSpoke($meta, $member) ? [\OpenCCK\Domain\Agent\ContextOrigins::GROUP] : []), ...$outside, ...($this->origins($conversationId)->outside ?? [])]));
         // spec: brief/models.md#усилие-мышления — the run keeps its role and the context of its effort, read at every request
         $role = $this->roleOf === null ? null : ($this->roleOf)($conversationId);
         $scope = $this->places?->effortScope($meta, $member)?->toString();
@@ -1336,7 +1360,7 @@ final class RunQueue {
             $add('questions', $this->withQuestions($member, $meta, $said));
             $machineNote = $this->machineNote($member, $conversationId, $policy, $upto);
             $add('machines', $machineNote === null ? $said : $said . "\n\n" . $machineNote['text']);
-            $row = $this->transcript->appendUser($conversationId, $run->id, $said, $messageId, new MessageView(MessageView::MEMBER, $blocks));
+            $row = $this->transcript->appendUser($conversationId, $run->id, $said, $messageId, new MessageView(MessageView::MEMBER, $blocks, $this->authors($meta, $member, $narrowedBy)));
             $this->planTold($conversationId, $said);
             // after the message: cut off between them, the next message tells it once more
             foreach ([ChangeNotice::SKILLS => $skillNote, ChangeNotice::MACHINES => $machineNote] as $kind => $note) {

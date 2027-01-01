@@ -26,6 +26,7 @@ use OpenCCK\App\Agent\Trace\RunEvents;
 use OpenCCK\App\Agent\Trace\NullRunEvents;
 use OpenCCK\Domain\Agent\CacheMissCause;
 use OpenCCK\Domain\Agent\Run;
+use OpenCCK\Domain\Agent\Compaction;
 use OpenCCK\Domain\Agent\TranscriptEntry;
 use OpenCCK\Domain\Entity\LlmCall;
 use OpenCCK\Domain\Repository\ConversationRepository;
@@ -147,10 +148,12 @@ final class ContextCompactor {
      * @param positive-int $historyLimit
      * @param (Closure(): void)|null $began called when a model is about to be asked for a summary: that takes time
      * @param int $fixed tokens of the system prompt and the tools: they are in the estimate, and nothing here shortens them
+     * @param bool $full the history holds as many messages as are read at once: a summary is due whatever their size,
+     *        but no more often than a failed one may be tried again (spec: brief/agent-loop.md#начало-истории)
      */
-    public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null, ?Closure $began = null, int $fixed = 0): bool {
+    public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null, ?Closure $began = null, int $fixed = 0, bool $full = false): bool {
         // no other run can come between this line and the caller: the change is read right after the answer
-        $this->change = $this->compact($run, $systemPrompt, $historyLimit, $estimate, $force, $cancellation, $began, $fixed);
+        $this->change = $this->compact($run, $systemPrompt, $historyLimit, $estimate, $force, $cancellation, $began, $fixed, $full);
         return $this->change !== null;
     }
 
@@ -168,15 +171,21 @@ final class ContextCompactor {
      * @param positive-int $historyLimit
      * @param (Closure(): void)|null $began
      */
-    private function compact(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force, ?Cancellation $cancellation, ?Closure $began, int $fixed): ?CacheMissCause {
+    private function compact(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force, ?Cancellation $cancellation, ?Closure $began, int $fixed, bool $full): ?CacheMissCause {
         $window = $this->windowOfRun($run, $fixed);
         $threshold = $this->threshold($run, $fixed);
         $critical = $fixed + ContextBudget::critical($window);
-        if (!$force && $estimate < $threshold) {
+        if (!$force && !$full && $estimate < $threshold) {
             return null;
         }
         $compaction = $this->conversations->compaction($run->conversationId);
-        $entries = $this->entries($run, $historyLimit, $compaction->uptoId);
+        $now = ($this->clock)();
+        $cooling = $compaction->cooldownUntil !== null && $now < $compaction->cooldownUntil;
+        $full = $full && !$cooling && $compaction->failures < count(self::BACKOFF);
+        if (!$force && !$full && $estimate < $threshold) {
+            return null;
+        }
+        $entries = $this->entries($run, $historyLimit, $compaction);
         $tailStart = self::boundary($entries, ContextBudget::tail($window));
         $before = self::sizes($entries);
         // Down to a quarter of the volume under the threshold and no further: what the agent read last stays whole, and
@@ -187,7 +196,7 @@ final class ContextCompactor {
             $this->logger->info('Old tool results pruned', ['run' => $run->id]);
             // The anchor counted the old texts: from now on the estimate goes by characters until the next call.
             $this->runs->resetAnchor($run->id);
-            $entries = $this->entries($run, $historyLimit, $compaction->uptoId);
+            $entries = $this->entries($run, $historyLimit, $compaction);
             // The estimate of the caller counts the whole request, the tools offered too; the texts alone say less.
             $estimate = max($this->estimate($systemPrompt, ($this->summaryMessage($run->conversationId) ?? '') . ($this->inProgress($run) ?? ''), $entries), $estimate - max(0, $before - self::sizes($entries)));
             // Little left to cut: a step or two later the request is over the threshold again, and each cut writes the
@@ -195,7 +204,7 @@ final class ContextCompactor {
             // ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3277 — in hermes the cut is only the first
             //      phase of a compaction and the summary is the next one; here a cut that frees enough goes without one
             $fits = $estimate < $threshold;
-            if (!$force && $estimate < $threshold - intdiv($window, self::ROOM)) {
+            if (!$force && !$full && $estimate < $threshold - intdiv($window, self::ROOM)) {
                 return CacheMissCause::Prune;
             }
         }
@@ -203,7 +212,7 @@ final class ContextCompactor {
         if ($middle === []) {
             return $pruned ? CacheMissCause::Prune : null;
         }
-        if (!$force && self::sizes($middle) < intdiv(ContextBudget::tail($window), self::WORTH)) {
+        if (!$force && !$full && self::sizes($middle) < intdiv(ContextBudget::tail($window), self::WORTH)) {
             // Over the threshold is the prompt with its tools or the tail, not this part: a summary of a few lines at
             // each step would free nothing and break the prompt cache.
             // ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3019-L3025 (_tripped) — hermes stops after
@@ -211,8 +220,6 @@ final class ContextCompactor {
             return $pruned ? CacheMissCause::Prune : null;
         }
 
-        $now = ($this->clock)();
-        $cooling = $compaction->cooldownUntil !== null && $now < $compaction->cooldownUntil;
         if ($cooling && !$force && $estimate < $critical) {
             return $pruned ? CacheMissCause::Prune : null;
         }
@@ -645,10 +652,9 @@ final class ContextCompactor {
      *
      * @return list<TranscriptEntry>
      */
-    private function entries(Run $run, int $historyLimit, int $uptoId): array {
-        /** @var positive-int $limit */
-        $limit = max(1, $historyLimit);
-        return self::ordered($this->transcript->historyEntries($run->conversationId, $run->id, $limit, $uptoId), $this->transcript->runEntries($run->id, $uptoId));
+    private function entries(Run $run, int $historyLimit, Compaction $compaction): array {
+        $history = $this->transcript->historyEntries($run->conversationId, $run->id, $compaction->limit(max(1, $historyLimit)), $compaction->after());
+        return self::ordered($history, $this->transcript->runEntries($run->id, $compaction->uptoId));
     }
 
     /**

@@ -12,15 +12,16 @@ use OpenCCK\Domain\Repository\ConversationRepository;
 use UnexpectedValueException;
 
 final class PostgresConversationRepository implements ConversationRepository {
-    public function __construct(private readonly PostgresLink $db) {}
+    /** @param bool $pinned the history of a conversation begins at a pinned message (spec: brief/agent-loop.md#начало-истории) */
+    public function __construct(private readonly PostgresLink $db, private readonly bool $pinned = false) {}
 
     public function openConversation(int $memberId, string $messenger, string $chatId, string $threadId = ''): int {
         // spec: brief/client-app.md#чаты-клиентского-приложения — a private app chat of a project talks in the context
         //       of the project: its conversation opens there, after /new too; every other chat opens personal
         $row = $this->db->execute(
             "WITH inserted AS (
-                INSERT INTO conversations (member_id, messenger, chat_id, thread_id, context)
-                VALUES (?, ?, ?, ?, (
+                INSERT INTO conversations (member_id, messenger, chat_id, thread_id, history_start, context)
+                VALUES (?, ?, ?, ?, ?, (
                     SELECT 'project:' || a.project_id FROM app_chats a
                     WHERE ? = 'ws' AND ? = '' AND ? = 'ws:c' || a.id AND a.kind = 'private' AND a.project_id IS NOT NULL
                 ))
@@ -31,7 +32,7 @@ final class PostgresConversationRepository implements ConversationRepository {
              UNION ALL
              SELECT id FROM conversations WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND closed_at IS NULL
              LIMIT 1",
-            [$memberId, $messenger, $chatId, $threadId, $messenger, $threadId, $chatId, $messenger, $chatId, $threadId],
+            [$memberId, $messenger, $chatId, $threadId, $this->pinned && $messenger !== 'job' ? 0 : null, $messenger, $threadId, $chatId, $messenger, $chatId, $threadId],
         )->fetchRow();
 
         $id = $row['id'] ?? null;
@@ -121,13 +122,14 @@ final class PostgresConversationRepository implements ConversationRepository {
 
     public function compaction(int $conversationId): Compaction {
         $row = $this->db->execute(
-            'SELECT summary, summary_message, summary_upto, compaction_failures, extract(epoch FROM compaction_cooldown_until)::bigint AS cooldown
+            'SELECT summary, summary_message, summary_upto, history_start, compaction_failures, extract(epoch FROM compaction_cooldown_until)::bigint AS cooldown
              FROM conversations WHERE id = ?',
             [$conversationId],
         )->fetchRow() ?? [];
         $summary = $row['summary'] ?? null;
         $message = $row['summary_message'] ?? null;
         $upto = $row['summary_upto'] ?? 0;
+        $start = $row['history_start'] ?? null;
         $failures = $row['compaction_failures'] ?? 0;
         $cooldown = $row['cooldown'] ?? null;
         return new Compaction(
@@ -136,6 +138,7 @@ final class PostgresConversationRepository implements ConversationRepository {
             is_int($failures) ? $failures : 0,
             is_int($cooldown) ? (new DateTimeImmutable())->setTimestamp($cooldown) : null,
             is_string($message) ? $message : null,
+            $this->pinned && is_int($start) ? $start : null,
         );
     }
 
@@ -144,6 +147,23 @@ final class PostgresConversationRepository implements ConversationRepository {
             'UPDATE conversations SET summary = ?, summary_message = ?, summary_upto = GREATEST(summary_upto, ?), compaction_failures = 0, compaction_cooldown_until = NULL WHERE id = ?',
             [$summary, $message, $uptoId, $conversationId],
         );
+    }
+
+    public function pinHistoryStarts(int $window): int {
+        $pinned = 0;
+        foreach ($this->db->execute(
+            "UPDATE conversations c SET history_start = COALESCE((
+                SELECT m.id FROM messages m
+                WHERE m.conversation_id = c.id AND m.id > c.summary_upto
+                  AND (m.role = 'user' OR (m.role = 'assistant' AND m.tool_calls IS NULL AND m.content <> ''))
+                ORDER BY m.id DESC OFFSET ? LIMIT 1
+             ), 0)
+             WHERE c.history_start IS NULL AND c.messenger <> 'job' RETURNING id",
+            [$window],
+        ) as $_) {
+            $pinned++;
+        }
+        return $pinned;
     }
 
     public function keepSummaryMessage(int $conversationId, int $uptoId, string $message): bool {

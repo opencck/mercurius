@@ -23,6 +23,9 @@ final class InMemoryConversationRepository implements ConversationRepository {
         if (!isset($this->open[$key])) {
             $this->open[$key] = $this->next++;
             $this->meta[$this->open[$key]] = new ConversationMeta($this->open[$key], $memberId, $messenger, $chatId, null, null, $threadId);
+            if ($this->pinned && $messenger !== 'job') {
+                $this->starts[$this->open[$key]] = 0;
+            }
         }
         return $this->open[$key];
     }
@@ -68,7 +71,25 @@ final class InMemoryConversationRepository implements ConversationRepository {
     }
 
     public function compaction(int $conversationId): Compaction {
-        return $this->compactions[$conversationId] ?? new Compaction(null, 0, 0, null);
+        $c = $this->compactions[$conversationId] ?? new Compaction(null, 0, 0, null);
+        return new Compaction($c->summary, $c->uptoId, $c->failures, $c->cooldownUntil, $c->message, $this->starts[$conversationId] ?? null);
+    }
+
+    public ?InMemoryTranscriptRepository $transcript = null;
+    public bool $pinned = false;
+    /** @var array<int, int> conversation => the message its history begins after */
+    public array $starts = [];
+
+    public function pinHistoryStarts(int $window): int {
+        $pinned = 0;
+        foreach (array_keys($this->meta) as $id) {
+            if (!isset($this->starts[$id]) && $this->meta[$id]->messenger !== 'job') {
+                $last = $this->transcript?->historyEntries($id, PHP_INT_MAX, $window + 1, $this->compaction($id)->uptoId) ?? [];
+                $this->starts[$id] = count($last) > $window ? $last[0]->id : 0;
+                $pinned++;
+            }
+        }
+        return $pinned;
     }
 
     public function saveSummary(int $conversationId, string $summary, int $uptoId, ?string $message = null): void {

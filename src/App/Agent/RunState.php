@@ -112,6 +112,8 @@ final class RunState {
         public ?string $summary = null,
         /** id of the last compacted message: only later ones go to the model */
         public int $uptoId = 0,
+        /** the history holds as many messages as are read at once; spec: brief/agent-loop.md#начало-истории */
+        public bool $historyFull = false,
     ) {
         $this->responseLimit = $run->responseLimit;
         $this->guard = new LoopGuard($run->loopHistory);

@@ -132,6 +132,27 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertTrue($compactor->ensure($this->run, 'system', 40, 5100, fixed: 2000));
     }
 
+    /** spec: brief/agent-loop.md#начало-истории */
+    public function testAFullHistoryIsCompactedUnderTheThresholdButNotRightAfterAFailure(): void {
+        $this->longRun();
+        $no = static fn(): LlmException => new LlmException(ErrorKind::BadRequest, 'no');
+        $this->llm = new ScriptedLlm([$no(), $no(), ScriptedLlm::text('Резюме')]);
+        $compactor = $this->compactor();
+
+        self::assertFalse($compactor->ensure($this->run, 'system', 40, 2000), 'the volume alone is no reason');
+        self::assertSame([], $this->llm->requests);
+
+        $compactor->ensure($this->run, 'system', 40, 2000, full: true);
+        self::assertNull($this->conversations->compaction(1)->summary, 'a failed summary leaves no stub in place of the history');
+        $asked = count($this->llm->requests);
+        $compactor->ensure($this->run, 'system', 40, 2000, full: true);
+        self::assertCount($asked, $this->llm->requests, 'the pause after a failure holds');
+
+        $this->now = $this->now->modify('+1 day');
+        self::assertTrue($compactor->ensure($this->run, 'system', 40, 2000, full: true));
+        self::assertSame('Резюме', $this->conversations->compaction(1)->summary);
+    }
+
     private function user(string $text): void {
         $this->transcript->appendUser(1, $this->run->id, $text);
     }

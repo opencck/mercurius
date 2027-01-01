@@ -124,6 +124,26 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         return array_slice($entries, -$limit);
     }
 
+    public ?InMemoryRunRepository $runs = null;
+
+    public function contextOrigins(int $conversationId, int $afterId): \OpenCCK\Domain\Agent\ContextOrigins {
+        $members = [];
+        $marks = [];
+        $user = -1;
+        foreach ($this->messages as $index => $row) {
+            $user += $row['message']->role === MessageRole::User ? 1 : 0;
+            $run = $row['run'] === null ? null : $this->runs?->find($row['run']);
+            if ($row['conversation'] === $conversationId && $index + 1 > $afterId && $run !== null && $run->parentRunId === null) {
+                array_push($members, $run->memberId, ...$run->narrowedBy);
+                if ($row['message']->role === MessageRole::User) {
+                    array_push($members, ...($this->views[$user]->authors ?? []));
+                }
+                $marks[] = $run->outside ?? '';
+            }
+        }
+        return \OpenCCK\Domain\Agent\ContextOrigins::of($members, $marks);
+    }
+
     public function compactContent(int $messageId, string $content): void {
         $this->compact[$messageId] = $content;
     }

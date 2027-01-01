@@ -76,6 +76,9 @@ interface TranscriptRepository {
      */
     public function historyEntries(int $conversationId, int $beforeRunId, int $limit, int $afterId = 0): array;
 
+    /** Whose words and which outside sources are in the messages of the conversation after $afterId. */
+    public function contextOrigins(int $conversationId, int $afterId): \OpenCCK\Domain\Agent\ContextOrigins;
+
     /** Text the model gets instead of the message from now on; the original stays in the store. */
     public function compactContent(int $messageId, string $content): void;
 

@@ -15,8 +15,11 @@ final class MessageView {
     public const SYSTEM = 'system';
     public const ASSIGNMENT = 'assignment';
 
-    /** @param list<string> $blocks in the order of the text */
-    public function __construct(public readonly string $kind, public readonly array $blocks = []) {}
+    /**
+     * @param list<string> $blocks in the order of the text
+     * @param list<int> $authors members whose words may be in the text besides the member of the run; 0 — someone unknown
+     */
+    public function __construct(public readonly string $kind, public readonly array $blocks = [], public readonly array $authors = []) {}
 
     public static function system(): self {
         return new self(self::SYSTEM);
@@ -27,6 +30,6 @@ final class MessageView {
     }
 
     public function toJson(): string {
-        return json_encode(['kind' => $this->kind, 'blocks' => $this->blocks], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        return json_encode(['kind' => $this->kind, 'blocks' => $this->blocks] + ($this->authors === [] ? [] : ['authors' => $this->authors]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 }

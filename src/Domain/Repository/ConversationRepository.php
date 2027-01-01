@@ -57,6 +57,14 @@ interface ConversationRepository {
     public function compaction(int $conversationId): Compaction;
 
     /**
+     * Pins the history of conversations opened before it was pinned where the window of $window messages stands now, so
+     * the change moves nothing; conversations of jobs keep the window. Returns how many were pinned.
+     *
+     * @param positive-int $window
+     */
+    public function pinHistoryStarts(int $window): int;
+
+    /**
      * Saves a new summary covering messages up to $uptoId and clears failed attempts. $message is what the model gets
      * with it; null — built at the first request.
      */
