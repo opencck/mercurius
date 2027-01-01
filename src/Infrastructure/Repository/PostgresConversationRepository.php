@@ -121,11 +121,12 @@ final class PostgresConversationRepository implements ConversationRepository {
 
     public function compaction(int $conversationId): Compaction {
         $row = $this->db->execute(
-            'SELECT summary, summary_upto, compaction_failures, extract(epoch FROM compaction_cooldown_until)::bigint AS cooldown
+            'SELECT summary, summary_message, summary_upto, compaction_failures, extract(epoch FROM compaction_cooldown_until)::bigint AS cooldown
              FROM conversations WHERE id = ?',
             [$conversationId],
         )->fetchRow() ?? [];
         $summary = $row['summary'] ?? null;
+        $message = $row['summary_message'] ?? null;
         $upto = $row['summary_upto'] ?? 0;
         $failures = $row['compaction_failures'] ?? 0;
         $cooldown = $row['cooldown'] ?? null;
@@ -134,14 +135,49 @@ final class PostgresConversationRepository implements ConversationRepository {
             is_int($upto) ? $upto : 0,
             is_int($failures) ? $failures : 0,
             is_int($cooldown) ? (new DateTimeImmutable())->setTimestamp($cooldown) : null,
+            is_string($message) ? $message : null,
         );
     }
 
-    public function saveSummary(int $conversationId, string $summary, int $uptoId): void {
+    public function saveSummary(int $conversationId, string $summary, int $uptoId, ?string $message = null): void {
         $this->db->execute(
-            'UPDATE conversations SET summary = ?, summary_upto = GREATEST(summary_upto, ?), compaction_failures = 0, compaction_cooldown_until = NULL WHERE id = ?',
-            [$summary, $uptoId, $conversationId],
+            'UPDATE conversations SET summary = ?, summary_message = ?, summary_upto = GREATEST(summary_upto, ?), compaction_failures = 0, compaction_cooldown_until = NULL WHERE id = ?',
+            [$summary, $message, $uptoId, $conversationId],
         );
+    }
+
+    public function keepSummaryMessage(int $conversationId, int $uptoId, string $message): bool {
+        foreach ($this->db->execute(
+            'UPDATE conversations SET summary_message = ? WHERE id = ? AND summary IS NOT NULL AND summary_message IS NULL AND summary_upto = ? RETURNING id',
+            [$message, $conversationId, $uptoId],
+        ) as $_) {
+            return true;
+        }
+        return false;
+    }
+
+    public function redactSummaries(string $text, string $replacement): int {
+        if ($text === '') {
+            return 0;
+        }
+        $changed = 0;
+        foreach ($this->db->execute(
+            'UPDATE conversations SET summary = replace(summary, ?, ?), summary_message = replace(summary_message, ?, ?)
+             WHERE strpos(summary, ?) > 0 OR strpos(summary_message, ?) > 0 RETURNING id',
+            [$text, $replacement, $text, $replacement, $text, $text],
+        ) as $_) {
+            $changed++;
+        }
+        return $changed;
+    }
+
+    public function todoTold(int $conversationId): bool {
+        $row = $this->db->execute('SELECT todo_told FROM conversations WHERE id = ?', [$conversationId])->fetchRow();
+        return ($row['todo_told'] ?? false) === true;
+    }
+
+    public function setTodoTold(int $conversationId, bool $told): void {
+        $this->db->execute('UPDATE conversations SET todo_told = ? WHERE id = ? AND todo_told <> ?', [$told, $conversationId, $told]);
     }
 
     public function compactionFailed(int $conversationId, DateTimeImmutable $cooldownUntil): int {

@@ -71,13 +71,46 @@ final class InMemoryConversationRepository implements ConversationRepository {
         return $this->compactions[$conversationId] ?? new Compaction(null, 0, 0, null);
     }
 
-    public function saveSummary(int $conversationId, string $summary, int $uptoId): void {
-        $this->compactions[$conversationId] = new Compaction($summary, max($uptoId, $this->compaction($conversationId)->uptoId), 0, null);
+    public function saveSummary(int $conversationId, string $summary, int $uptoId, ?string $message = null): void {
+        $this->compactions[$conversationId] = new Compaction($summary, max($uptoId, $this->compaction($conversationId)->uptoId), 0, null, $message);
+    }
+
+    public function keepSummaryMessage(int $conversationId, int $uptoId, string $message): bool {
+        $c = $this->compaction($conversationId);
+        if ($c->summary === null || $c->message !== null || $c->uptoId !== $uptoId) {
+            return false;
+        }
+        $this->compactions[$conversationId] = new Compaction($c->summary, $c->uptoId, $c->failures, $c->cooldownUntil, $message);
+        return true;
+    }
+
+    public function redactSummaries(string $text, string $replacement): int {
+        $changed = 0;
+        foreach ($this->compactions as $id => $c) {
+            if ($text === '' || !str_contains($c->summary . "\0" . $c->message, $text)) {
+                continue;
+            }
+            $clean = static fn(?string $s): ?string => $s === null ? null : str_replace($text, $replacement, $s);
+            $this->compactions[$id] = new Compaction($clean($c->summary), $c->uptoId, $c->failures, $c->cooldownUntil, $clean($c->message));
+            $changed++;
+        }
+        return $changed;
+    }
+
+    /** @var array<int, bool> */
+    private array $todoTold = [];
+
+    public function todoTold(int $conversationId): bool {
+        return $this->todoTold[$conversationId] ?? false;
+    }
+
+    public function setTodoTold(int $conversationId, bool $told): void {
+        $this->todoTold[$conversationId] = $told;
     }
 
     public function compactionFailed(int $conversationId, DateTimeImmutable $cooldownUntil): int {
         $c = $this->compaction($conversationId);
-        $this->compactions[$conversationId] = new Compaction($c->summary, $c->uptoId, $c->failures + 1, $cooldownUntil);
+        $this->compactions[$conversationId] = new Compaction($c->summary, $c->uptoId, $c->failures + 1, $cooldownUntil, $c->message);
         return $c->failures + 1;
     }
 

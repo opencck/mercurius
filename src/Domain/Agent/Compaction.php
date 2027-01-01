@@ -18,5 +18,7 @@ final class Compaction {
         public readonly int $uptoId,
         public readonly int $failures,
         public readonly ?DateTimeImmutable $cooldownUntil,
+        /** the message with the summary as the model gets it; null — not built yet (spec: brief/agent-loop.md#готовое-сообщение-резюме) */
+        public readonly ?string $message = null,
     ) {}
 }

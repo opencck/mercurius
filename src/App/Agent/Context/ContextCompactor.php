@@ -242,34 +242,72 @@ final class ContextCompactor {
         $stubbed = $body === null;
         $body ??= $this->stub($compaction->summary, $read);
 
-        // Only the body is stored; the header and the user messages are added when the context is built.
-        $this->conversations->saveSummary($run->conversationId, trim($body), $uptoId);
+        $todo = $this->plan?->snapshot($run->conversationId);
+        $body = $this->clean(trim($body));
+        $message = $this->clean($this->compose($run->conversationId, $body, max($uptoId, $compaction->uptoId), $todo));
+        $this->conversations->saveSummary($run->conversationId, $body, $uptoId, $message);
+        if ($this->clean($message) !== $message || $this->clean($body) !== $body) {
+            // a fact forgotten while the summary was being saved: the store was cleaned before it got there
+            $this->conversations->saveSummary($run->conversationId, $this->clean($body), $uptoId, $this->clean($message));
+        }
+        if ($todo !== null) {
+            $this->conversations->setTodoTold($run->conversationId, true);
+        }
         $this->runs->resetAnchor($run->id);
         $this->logger->info('Context compacted', ['run' => $run->id, 'messages' => count($read), 'upto' => $uptoId, 'stub' => $stubbed]);
         return CacheMissCause::Compaction;
     }
 
-    /**
-     * The message the model gets in place of the compacted part: the reference-only header, the summary, then the
-     * user messages of that part verbatim — the newest first to fit, each at most 2000 characters, all of them at
-     * most a tenth of the window; null when nothing was compacted.
-     */
     private ?\OpenCCK\App\Agent\ConversationTodoList $plan = null;
+    private ?\OpenCCK\App\Memory\ForgottenTexts $forgotten = null;
 
-    /** spec: brief/agent-loop.md#список-дел-беседы — the plan as it is now goes next to the summary */
+    /** spec: brief/memory.md#запись-сведения-о-людях-и-забывание — what was forgotten while a summary was written */
+    public function useForgotten(\OpenCCK\App\Memory\ForgottenTexts $forgotten): void {
+        $this->forgotten = $forgotten;
+    }
+
+    private function clean(string $text): string {
+        return $this->forgotten?->apply($text) ?? $text;
+    }
+
+    /** spec: brief/agent-loop.md#список-дел-беседы — the plan as it is at the compaction goes next to the summary */
     public function usePlan(\OpenCCK\App\Agent\ConversationTodoList $plan): void {
         $this->plan = $plan;
     }
 
+    /**
+     * The message the model gets in place of the compacted part; null when nothing was compacted. It is written once,
+     * with the summary, and sent as it is until the next compaction: built anew it followed the todo list and the
+     * window of the model, and each change of theirs threw away the cache of the whole request.
+     *
+     * spec: brief/agent-loop.md#готовое-сообщение-резюме
+     * ref: references/hermes-agent/agent/turn_context.py@e96221fa:L1429-L1435 — what was sent is repeated byte for byte
+     */
     public function summaryMessage(int $conversationId): ?string {
         $compaction = $this->conversations->compaction($conversationId);
-        if ($compaction->summary === null) {
-            return null;
+        if ($compaction->summary === null || $compaction->message !== null) {
+            return $compaction->message;
         }
-        $plan = $this->plan?->active($conversationId);
+        // a summary written before its message was kept
+        $message = $this->clean($this->compose($conversationId, $compaction->summary, $compaction->uptoId, $this->plan?->snapshot($conversationId)));
+        if ($this->conversations->keepSummaryMessage($conversationId, $compaction->uptoId, $message)) {
+            return $message;
+        }
+        return $this->conversations->compaction($conversationId)->message ?? $message;
+    }
+
+    /**
+     * The reference-only header, the summary, then the user messages of that part verbatim — the newest first to fit,
+     * each at most 2000 characters, all of them at most a tenth of the window — and the todo list of that moment.
+     *
+     * ref: references/hermes-agent/agent/conversation_compression.py@e96221fa:L2974-L3000 (_fold_todo_snapshot) — the
+     *      list is folded into the summary at the boundary of a compaction; here it says that it is of that moment,
+     *      since the live list goes with the last message
+     */
+    private function compose(int $conversationId, string $summary, int $uptoId, ?string $todo): string {
         $budget = intdiv($this->windowFor($this->conversations->meta($conversationId)?->model) * 4, 10);
         $shown = [];
-        $users = $this->transcript->userMessages($conversationId, 0, $compaction->uptoId);
+        $users = $this->transcript->userMessages($conversationId, 0, $uptoId);
         for ($i = count($users) - 1; $i >= 0; $i--) {
             if ($budget < 100) {
                 break;
@@ -283,7 +321,7 @@ final class ContextCompactor {
         $list = $shown === [] && $hidden === 0 ? '' : "\n\n" . \Mercurius\I18n\t(CompactionSummary::USERS) . "\n"
             . ($hidden > 0 ? sprintf(t('context.context_compactor.rannih_soobscheniy_ne_pokazano_oni'), $hidden) : '')
             . implode("\n", $shown);
-        return \Mercurius\I18n\t(CompactionSummary::HEADER) . "\n\n" . $compaction->summary . $list . ($plan === null ? '' : "\n\n" . $plan);
+        return \Mercurius\I18n\t(CompactionSummary::HEADER) . "\n\n" . $summary . $list . ($todo === null ? '' : "\n\n" . $todo);
     }
 
     /**

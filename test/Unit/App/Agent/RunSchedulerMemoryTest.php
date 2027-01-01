@@ -80,6 +80,30 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
             ->days('Собирается купить билеты', [[$stored, 1_763_337_600]], new \DateTimeZone('UTC')), 'the plan of the agent does not confirm a fact');
     }
 
+    /** spec: brief/agent-loop.md#список-дел-беседы — an open list told before stays in the conversation */
+    public function testAClosedTodoListIsToldOnce(): void {
+        $llm = new ScriptedLlm(array_fill(0, 4, ScriptedLlm::text('ок')));
+        $stack = new AgentStack($llm);
+        $todo = new \Mercurius\Todo\Infrastructure\InMemoryTodoStore();
+        $stack->scheduler->usePlan(new \OpenCCK\App\Agent\ConversationTodoList($todo));
+        $closed = \Mercurius\I18n\t('agent.todo.closed');
+        $say = static function (string $text) use ($stack, $llm): string {
+            $stack->say($text);
+            $stack->scheduler->awaitIdle();
+            $messages = $llm->requests[count($llm->requests) - 1]->messages;
+            return (array_slice($messages, -1)[0] ?? \Mercurius\Llm\Message::user(''))->content;
+        };
+        self::assertSame('раз', $say('раз'), 'no list — nothing to close');
+        $place = \OpenCCK\App\Agent\Tool\Todo\TodoListTool::place(1);
+        $todo->save($place, $todo->load($place)->write([['id' => '1', 'content' => 'купить билеты', 'status' => 'pending']]), 0);
+        self::assertStringContainsString('купить билеты', $say('два'));
+        $todo->save($place, $todo->load($place)->write([['id' => '1', 'content' => 'купить билеты', 'status' => 'completed']]), 1);
+
+        self::assertSame("три\n\n" . $closed, $say('три'));
+        self::assertSame('четыре', $say('четыре'));
+        self::assertSame('три', \OpenCCK\App\Agent\MemberWords::of("три\n\n" . $closed), 'not the words of the person');
+    }
+
     /**
      * spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by the member's own words only: the
      * answer of someone else (relay) and what the files of a message said bring none

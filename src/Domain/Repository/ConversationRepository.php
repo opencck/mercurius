@@ -56,8 +56,22 @@ interface ConversationRepository {
 
     public function compaction(int $conversationId): Compaction;
 
-    /** Saves a new summary covering messages up to $uptoId and clears failed attempts. */
-    public function saveSummary(int $conversationId, string $summary, int $uptoId): void;
+    /**
+     * Saves a new summary covering messages up to $uptoId and clears failed attempts. $message is what the model gets
+     * with it; null — built at the first request.
+     */
+    public function saveSummary(int $conversationId, string $summary, int $uptoId, ?string $message = null): void;
+
+    /** Keeps the message of the summary up to $uptoId; false — it has one already or the summary is another one by now. */
+    public function keepSummaryMessage(int $conversationId, int $uptoId, string $message): bool;
+
+    /** Replaces a text in the summaries of every conversation and in their messages; returns how many changed. */
+    public function redactSummaries(string $text, string $replacement): int;
+
+    /** Whether the conversation was last told of an open todo list. spec: brief/agent-loop.md#список-дел-беседы */
+    public function todoTold(int $conversationId): bool;
+
+    public function setTodoTold(int $conversationId, bool $told): void;
 
     /** Records a failed summary and the pause before the next attempt; returns failures in a row. */
     public function compactionFailed(int $conversationId, DateTimeImmutable $cooldownUntil): int;

@@ -588,6 +588,73 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertStringNotContainsString('Собрать ленты', $summary);
     }
 
+    private function todo(\Mercurius\Todo\Infrastructure\InMemoryTodoStore $store, string $item): void {
+        $place = $store->load('conversation:1');
+        $store->save('conversation:1', $place->write([['id' => '1', 'content' => $item, 'status' => 'pending']]), 0);
+    }
+
+    /** spec: brief/agent-loop.md#готовое-сообщение-резюме — it stands at the start of every request: a change of it costs the whole cache */
+    public function testTheSummaryMessageIsKeptAsWritten(): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('резюме')]);
+        $store = new \Mercurius\Todo\Infrastructure\InMemoryTodoStore();
+        $this->todo($store, 'Собрать ленты');
+        $compactor = $this->compactor();
+        $compactor->usePlan(new \OpenCCK\App\Agent\ConversationTodoList($store));
+        $compactor->ensure($this->run, 'system', 40, 4000);
+        $message = (string) $compactor->summaryMessage(1);
+
+        $this->todo($store, 'Другое дело');
+
+        self::assertSame($message, $compactor->summaryMessage(1));
+        self::assertStringContainsString(\Mercurius\I18n\t('context.summary_prompt.todo_snapshot'), $message, 'it says that the list is of that moment');
+        self::assertStringContainsString('Собрать ленты', $message);
+        self::assertTrue($this->conversations->todoTold(1), 'when the list closes, this has to be said');
+    }
+
+    public function testTheSummaryMessageDoesNotFollowTheModelOfTheConversation(): void {
+        for ($i = 1; $i <= 20; $i++) {
+            $this->user(sprintf('сообщение %02d ', $i) . str_repeat('а', 3000));
+        }
+        $this->conversations->setMeta(1, 'system', 'small/model');
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), windowOf: static fn(string $model): int => $model === 'small/model' ? 4000 : 100_000);
+        $this->conversations->saveSummary(1, 'резюме', 1000);
+        $message = $compactor->summaryMessage(1);
+
+        $this->conversations->switchModel(1, 'large/model');
+
+        self::assertNotNull($message);
+        self::assertSame($message, $compactor->summaryMessage(1));
+    }
+
+    public function testAnOlderSummaryIsKeptFromItsFirstLoad(): void {
+        $this->user('вопрос');
+        $this->conversations->saveSummary(1, 'резюме', 1);
+        self::assertNull($this->conversations->compaction(1)->message);
+
+        $message = $this->compactor()->summaryMessage(1);
+
+        self::assertStringContainsString('резюме', (string) $message);
+        self::assertSame($message, $this->conversations->compaction(1)->message);
+    }
+
+    /** spec: brief/memory.md#запись-сведения-о-людях-и-забывание */
+    public function testAFactForgottenDuringACompactionIsNotWritten(): void {
+        $this->longRun();
+        $forgotten = new \OpenCCK\App\Memory\ForgottenTexts();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Итог: код от сейфа 11-22, лента собрана')]);
+        $compactor = $this->compactor();
+        $compactor->useForgotten($forgotten);
+
+        $compactor->ensure($this->run, 'system', 40, 4000, began: static fn() => $forgotten->remember('код от сейфа 11-22', '(забыто)'));
+
+        $saved = $this->conversations->compaction(1);
+        foreach ([$saved->summary, $saved->message] as $text) {
+            self::assertStringNotContainsString('11-22', (string) $text);
+            self::assertStringContainsString('(забыто), лента собрана', (string) $text);
+        }
+    }
+
     public function testSecondCompactionUpdatesTheSummary(): void {
         $this->longRun();
         $this->llm = new ScriptedLlm([ScriptedLlm::text('первое резюме'), ScriptedLlm::text('второе резюме')]);

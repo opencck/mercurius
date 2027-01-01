@@ -29,8 +29,20 @@ final class ConversationTodoList {
 
     /** The active items with a header; null — nothing is left to do or the plan cannot be read now. */
     public function active(int $conversationId): ?string {
+        $list = $this->read($conversationId, t('agent.todo.header'));
+        return $list === '' ? null : $list;
+    }
+
+    /** The active items as they are at a compaction: they stay in the message of the summary and grow old there. */
+    public function snapshot(int $conversationId): ?string {
+        $list = $this->read($conversationId, t('context.summary_prompt.todo_snapshot'));
+        return $list === '' ? null : $list;
+    }
+
+    /** '' — nothing is left to do; null — the plan cannot be read now. */
+    public function read(int $conversationId, string $header): ?string {
         try {
-            return $this->store->load(TodoListTool::place($conversationId))->render(t('agent.todo.header'));
+            return $this->store->load(TodoListTool::place($conversationId))->render($header) ?? '';
         } catch (Throwable $e) {
             $this->logger->warning('The plan of the conversation was not read', ['conversation' => $conversationId, 'error' => $e::class]);
             return null;

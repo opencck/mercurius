@@ -367,6 +367,39 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertNull($saved->cooldownUntil);
     }
 
+    /** spec: brief/agent-loop.md#готовое-сообщение-резюме */
+    public function testTheMessageOfASummaryIsKeptOnce(): void {
+        $this->conversations->saveSummary($this->conversationId, 'резюме', 42, 'сообщение');
+        self::assertSame('сообщение', $this->conversations->compaction($this->conversationId)->message);
+        self::assertFalse($this->conversations->keepSummaryMessage($this->conversationId, 42, 'другое'), 'it has one');
+
+        $this->conversations->saveSummary($this->conversationId, 'новое резюме', 50);
+        self::assertNull($this->conversations->compaction($this->conversationId)->message, 'the message of the earlier summary does not stay');
+        self::assertFalse($this->conversations->keepSummaryMessage($this->conversationId, 42, 'от прежнего'), 'built from another summary');
+        self::assertTrue($this->conversations->keepSummaryMessage($this->conversationId, 50, 'новое'));
+        self::assertSame('новое', $this->conversations->compaction($this->conversationId)->message);
+    }
+
+    /** spec: brief/memory.md#запись-сведения-о-людях-и-забывание */
+    public function testAForgottenTextGoesFromTheSummaryAndItsMessage(): void {
+        $this->conversations->saveSummary($this->conversationId, 'код 11-22 сказан', 42, 'Справка: код 11-22 сказан');
+
+        self::assertSame(1, $this->conversations->redactSummaries('код 11-22', '(забыто)'));
+        self::assertSame(0, $this->conversations->redactSummaries('код 11-22', '(забыто)'));
+        self::assertSame(0, $this->conversations->redactSummaries('', '(забыто)'));
+
+        $saved = $this->conversations->compaction($this->conversationId);
+        self::assertSame(['(забыто) сказан', 'Справка: (забыто) сказан'], [$saved->summary, $saved->message]);
+    }
+
+    public function testTheConversationRemembersThatAnOpenTodoListWasTold(): void {
+        self::assertFalse($this->conversations->todoTold($this->conversationId));
+        $this->conversations->setTodoTold($this->conversationId, true);
+        self::assertTrue($this->conversations->todoTold($this->conversationId));
+        $this->conversations->setTodoTold($this->conversationId, false);
+        self::assertFalse($this->conversations->todoTold($this->conversationId));
+    }
+
     /** spec: brief/agent-loop.md#лимиты */
     public function testTheReserveIsCappedAndNeverRaised(): void {
         $id = $this->startRun(1000);

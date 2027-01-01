@@ -1016,8 +1016,22 @@ final class RunQueue {
     }
 
     private function withPlan(int $conversationId, string $text): string {
-        $plan = $this->plan?->active($conversationId);
-        return $plan === null ? $text : $text . "\n\n" . $plan;
+        $plan = $this->plan?->read($conversationId, t('agent.todo.header'));
+        if ($plan === null || ($plan === '' && !$this->conversations->todoTold($conversationId))) {
+            return $text;
+        }
+        // an open list told before stays in the conversation: that it is closed is said once
+        return $text . "\n\n" . ($plan === '' ? t('agent.todo.closed') : $plan);
+    }
+
+    /** The message with the todo list is in the conversation: the next one starts from what it told. */
+    private function planTold(int $conversationId, string $message): void {
+        if ($this->plan !== null) {
+            $closed = str_contains($message, "\n\n" . t('agent.todo.closed'));
+            if ($closed || str_contains($message, "\n\n" . t('agent.todo.header'))) {
+                $this->conversations->setTodoTold($conversationId, !$closed);
+            }
+        }
     }
 
     /** @param ConversationAudience|null $audience shared with the memory tools */
@@ -1319,7 +1333,9 @@ final class RunQueue {
         }
         $run = $this->runs->find($run->id) ?? $run;
         try {
-            $this->transcript->appendUser($conversationId, $run->id, $this->withMachines($member, $conversationId, $policy, $this->withQuestions($member, $meta, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text)))), $messageId);
+            $said = $this->withMachines($member, $conversationId, $policy, $this->withQuestions($member, $meta, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text))));
+            $this->transcript->appendUser($conversationId, $run->id, $said, $messageId);
+            $this->planTold($conversationId, $said);
             $observer = new MessengerRunObserver($this->messenger, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps, summary: $this->summary === null ? 'off' : ($this->summary)(), link: $this->links?->of($meta->chatId), running: $this->running);
             $observer->start();
         } catch (Throwable $e) {
