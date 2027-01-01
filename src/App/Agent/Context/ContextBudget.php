@@ -90,4 +90,14 @@ final class ContextBudget {
     public static function summaryCeiling(int $full): int {
         return max(1, min(12_000, intdiv($full, 4)));
     }
+
+    /**
+     * The same for the summary written by the model of the turn with the effort of the turn: its thinking is in the
+     * answer, and there is more of it than the cheap role has.
+     *
+     * @return positive-int
+     */
+    public static function turnSummaryCeiling(int $full): int {
+        return max(1, min(24_000, intdiv($full, 4)));
+    }
 }

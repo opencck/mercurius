@@ -92,10 +92,13 @@ final class ContextCompactor {
     /** how long a cheap model that gave no summary is not asked for another: each time the person waits for it */
     private const REST = '+15 minutes';
 
+    /** before the name of a model in $resting: asked over the request of the turn */
+    private const TURN = 'turn:';
+
     /** what the last ensure() did */
     private ?CacheMissCause $change = null;
 
-    /** @var array<string, DateTimeImmutable> cheap model => not asked before */
+    /** @var array<string, DateTimeImmutable> cheap model, or the one of the turn => not asked before */
     private array $resting = [];
 
     /** @var Closure(): DateTimeImmutable */
@@ -150,10 +153,12 @@ final class ContextCompactor {
      * @param int $fixed tokens of the system prompt and the tools: they are in the estimate, and nothing here shortens them
      * @param bool $full the history holds as many messages as are read at once: a summary is due whatever their size,
      *        but no more often than a failed one may be tried again (spec: brief/agent-loop.md#начало-истории)
+     * @param (Closure(string, positive-int): ChatRequest)|null $turn the request of the turn with an instruction as its last
+     *        message and a limit of the answer (spec: brief/agent-loop.md#резюме-поверх-запроса-хода)
      */
-    public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null, ?Closure $began = null, int $fixed = 0, bool $full = false): bool {
+    public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null, ?Closure $began = null, int $fixed = 0, bool $full = false, ?Closure $turn = null): bool {
         // no other run can come between this line and the caller: the change is read right after the answer
-        $this->change = $this->compact($run, $systemPrompt, $historyLimit, $estimate, $force, $cancellation, $began, $fixed, $full);
+        $this->change = $this->compact($run, $systemPrompt, $historyLimit, $estimate, $force, $cancellation, $began, $fixed, $full, $turn);
         return $this->change !== null;
     }
 
@@ -170,8 +175,9 @@ final class ContextCompactor {
     /**
      * @param positive-int $historyLimit
      * @param (Closure(): void)|null $began
+     * @param (Closure(string, positive-int): ChatRequest)|null $turn
      */
-    private function compact(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force, ?Cancellation $cancellation, ?Closure $began, int $fixed, bool $full): ?CacheMissCause {
+    private function compact(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force, ?Cancellation $cancellation, ?Closure $began, int $fixed, bool $full, ?Closure $turn): ?CacheMissCause {
         $window = $this->windowOfRun($run, $fixed);
         $threshold = $this->threshold($run, $fixed);
         $critical = $fixed + ContextBudget::critical($window);
@@ -191,7 +197,19 @@ final class ContextCompactor {
         // Down to a quarter of the volume under the threshold and no further: what the agent read last stays whole, and
         // the next steps have room before the prompt cache is broken again.
         $fits = false;
-        $pruned = $this->prune(array_slice($entries, 0, $tailStart), $force ? null : $estimate - $threshold + intdiv($window, 4));
+        $need = $force ? null : $estimate - $threshold + intdiv($window, 4);
+        $middle = array_slice($entries, 0, $tailStart);
+        // The cut comes first only where it is enough: made before the summary, it writes the prompt cache anew for a
+        // request that lives until the next line.
+        if ($turn !== null && !$force && !$cooling && $compaction->failures < count(self::BACKOFF) && $middle !== []
+            && ($full || (self::sizes($middle) >= intdiv(ContextBudget::tail($window), self::WORTH) && $estimate - $this->prune($middle, $need, dry: true) >= $threshold - intdiv($window, self::ROOM)))) {
+            $read = $this->unsummarised($run, $compaction->uptoId, $middle[count($middle) - 1]->id);
+            $body = $this->overTheTurn($run, $compaction->summary, $middle, $read, count($entries) - $tailStart, $estimate, $turn, $began, $cancellation);
+            if ($body !== null) {
+                return $this->keep($run, $compaction, $body, $middle[count($middle) - 1]->id, count($read), false);
+            }
+        }
+        $pruned = $this->prune($middle, $need) > 0;
         if ($pruned) {
             $this->logger->info('Old tool results pruned', ['run' => $run->id]);
             // The anchor counted the old texts: from now on the estimate goes by characters until the next call.
@@ -247,8 +265,11 @@ final class ContextCompactor {
             }
         }
         $stubbed = $body === null;
-        $body ??= $this->stub($compaction->summary, $read);
+        return $this->keep($run, $compaction, $body ?? $this->stub($compaction->summary, $read), $uptoId, count($read), $stubbed);
+    }
 
+    /** Saves the summary with the message the model gets instead of everything up to $uptoId. */
+    private function keep(Run $run, Compaction $compaction, string $body, int $uptoId, int $messages, bool $stubbed): CacheMissCause {
         $todo = $this->plan?->snapshot($run->conversationId);
         $body = $this->clean(trim($body));
         $message = $this->clean($this->compose($run->conversationId, $body, max($uptoId, $compaction->uptoId), $todo));
@@ -261,7 +282,7 @@ final class ContextCompactor {
             $this->conversations->setTodoTold($run->conversationId, true);
         }
         $this->runs->resetAnchor($run->id);
-        $this->logger->info('Context compacted', ['run' => $run->id, 'messages' => count($read), 'upto' => $uptoId, 'stub' => $stubbed]);
+        $this->logger->info('Context compacted', ['run' => $run->id, 'messages' => $messages, 'upto' => $uptoId, 'stub' => $stubbed]);
         return CacheMissCause::Compaction;
     }
 
@@ -394,7 +415,7 @@ final class ContextCompactor {
         // Masked whole: the earlier summary may carry what a user typed.
         $text = SecretMasker::mask(($previous === null ? '' : t('context.context_compactor.prezhnee_rezyume_obnovi_ego') . $previous . "\n\n") . t('context.context_compactor.novaya_chast_perepiski') . $this->render($middle));
         $size = sprintf(t('context.context_compactor.summary_size'), ContextBudget::summaryTokens(ContextBudget::tokens($text), $window));
-        // spec: brief/agent-loop.md#шаблон-пересказа-скилл-context-compact — the template lives in the skill
+        // spec: brief/agent-loop.md#шаблон-резюме-сжатия-скилл-context-compact — the template lives in the skill
         //       the rule about framed text is added to either: what a web page asked for is not a request of the person
         $system = ($this->instructions ?? \Mercurius\I18n\t(CompactionSummary::SYSTEM)) . "\n\n" . t('context.summary_prompt.outside_rule') . "\n\n" . $size;
         $cheap = $this->cheapModelOf !== null ? ($this->cheapModelOf)() : $this->cheapModel;
@@ -423,12 +444,16 @@ final class ContextCompactor {
      *      later summary is written over the cut text
      */
     private function ask(Run $run, string $model, string $system, string $text, int $maxTokens, ?Cancellation $cancellation): ?string {
-        $reserved = ContextBudget::tokens($system . $text) + $maxTokens;
+        $request = new ChatRequest($model, [Message::system($system), Message::user($text)], [], $maxTokens, reasoningEffort: $this->effortOf === null ? null : ($this->effortOf)());
+        return $this->send($run, $request, ContextBudget::tokens($system . $text) + $maxTokens, $cancellation);
+    }
+
+    private function send(Run $run, ChatRequest $request, int $reserved, ?Cancellation $cancellation): ?string {
+        $model = $request->model;
         if (!$this->runs->reserve($run->id, $reserved)) {
             $this->logger->warning('No budget for a context summary', ['run' => $run->id]);
             return null;
         }
-        $request = new ChatRequest($model, [Message::system($system), Message::user($text)], [], $maxTokens, reasoningEffort: $this->effortOf === null ? null : ($this->effortOf)());
         $started = microtime(true);
         $usage = new Usage();
         $error = null;
@@ -438,6 +463,11 @@ final class ContextCompactor {
             $usage = $response->usage;
             if ($response->finishReason === FinishReason::Length) {
                 $this->logger->warning('Context summary broke off at the limit of the answer', ['run' => $run->id, 'model' => $model, 'tokens' => $usage->outputTokens]);
+                return null;
+            }
+            if ($response->toolCalls !== []) {
+                // the words beside a call are about the call; none of it is run
+                $this->logger->notice('The model called tools instead of a summary; not run', ['run' => $run->id, 'calls' => count($response->toolCalls)]);
                 return null;
             }
             $summary = AnchorIndex::strip($response->text);
@@ -482,6 +512,55 @@ final class ContextCompactor {
         } finally {
             EventLoop::cancel($timer);
         }
+    }
+
+    /**
+     * The summary written by the model of the run over the request it just had: the beginning of it is in the prompt cache,
+     * and nothing was cut from it. Null — there is no room, or no whole summary came: then the cheap model writes from
+     * the text of the messages.
+     *
+     * spec: brief/agent-loop.md#резюме-поверх-запроса-хода
+     * ref: references/kimi-code/packages/agent-core-v2/src/agent/fullCompaction/fullCompactionService.ts@a6ac07d:L690-L728
+     *      — the request of a summary is the history and an instruction, through the same call as a turn; there is no
+     *      other way there, here a request that does not fit goes the earlier one
+     *
+     * @param list<TranscriptEntry> $middle what the request shows of the part that goes
+     * @param list<TranscriptEntry> $read all of that part, older messages than the request shows too
+     * @param Closure(string, positive-int): ChatRequest $turn
+     * @param (Closure(): void)|null $began
+     */
+    private function overTheTurn(Run $run, ?string $previous, array $middle, array $read, int $kept, int $estimate, Closure $turn, ?Closure $began, ?Cancellation $cancellation): ?string {
+        $unseen = array_values(array_filter($read, static fn(TranscriptEntry $e): bool => $e->id < $middle[0]->id));
+        $text = SecretMasker::mask(($previous === null ? '' : $previous . "\n\n") . $this->render($this->originals($read)));
+        $words = [
+            sprintf(t('context.summary_prompt.instruction'), $kept),
+            $this->instructions ?? \Mercurius\I18n\t(CompactionSummary::SYSTEM),
+            t('context.summary_prompt.outside_rule'),
+        ];
+        if ($unseen !== []) {
+            $words[] = t('context.summary_prompt.earlier') . "\n" . $this->render($unseen);
+        }
+        $words[] = sprintf(t('context.context_compactor.summary_size'), ContextBudget::summaryTokens(ContextBudget::tokens($text), $this->windowFor($run->model)));
+        $instruction = implode("\n\n", $words);
+        $limit = ContextBudget::turnSummaryCeiling($this->fullWindowFor($run->model));
+        $request = $turn($instruction, $limit);
+        // a run that went over to a fallback model asks that one
+        $window = $this->fullWindowFor($request->model);
+        $size = $estimate + ContextBudget::tokens($instruction);
+        if ($size + $limit > $window || (isset($this->resting[self::TURN . $request->model]) && ($this->clock)() < $this->resting[self::TURN . $request->model])) {
+            return null;
+        }
+        if ($began !== null) {
+            $began();
+        }
+        $summary = $this->send($run, $request, $size + $limit, $cancellation);
+        if ($summary === null) {
+            $this->resting[self::TURN . $request->model] = ($this->clock)()->modify(self::REST);
+            $this->logger->warning('No context summary over the request of the turn', ['run' => $run->id, 'model' => $request->model]);
+            return null;
+        }
+        $anchors = AnchorIndex::build($text);
+        return SecretMasker::mask($summary) . ($anchors === '' ? '' : "\n\n" . $anchors);
     }
 
     /**
@@ -704,12 +783,12 @@ final class ContextCompactor {
     }
 
     /**
-     * Cuts the results of tools, the oldest first, until $need tokens are freed; null — all of them.
+     * Cuts the results of tools, the oldest first, until $need tokens are freed; null — all of them. Returns how many
+     * tokens that frees; $dry — only counts.
      *
      * @param list<TranscriptEntry> $entries
      */
-    private function prune(array $entries, ?int $need): bool {
-        $changed = false;
+    private function prune(array $entries, ?int $need, bool $dry = false): int {
         $freed = 0;
         foreach ($entries as $entry) {
             if ($need !== null && $freed >= $need) {
@@ -726,11 +805,13 @@ final class ContextCompactor {
                 mb_strlen($content),
                 $path,
             );
-            $this->transcript->compactContent($entry->id, $short);
-            $freed += intdiv(max(0, mb_strlen($content) - mb_strlen($short)), 4);
-            $changed = true;
+            if (!$dry) {
+                $this->transcript->compactContent($entry->id, $short);
+            }
+            // one at the least: a result that was replaced is a change, however little it frees
+            $freed += max(1, intdiv(mb_strlen($content) - mb_strlen($short), 4));
         }
-        return $changed;
+        return $freed;
     }
 
     /** @param list<TranscriptEntry> $entries */

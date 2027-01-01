@@ -442,7 +442,7 @@ final class AgentLoop {
         }
         $state->anchored = self::anchored($state->run);
         $state->predicted = $this->estimate($state);
-        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $state->predicted, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state), full: $state->historyFull) === true) {
+        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $state->predicted, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state), full: $state->historyFull, turn: fn(string $instruction, int $limit): ChatRequest => $this->request($state, $this->offered($state), max(1, $limit), $instruction)) === true) {
             $this->announceCompaction($state);
             $this->loadContext($state);
             // what was expected is compared with the request that goes out, not with the one before the compaction

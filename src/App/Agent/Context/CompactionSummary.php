@@ -31,7 +31,7 @@ final class CompactionSummary {
      * SKILL.md; null when the skill is not there (the submodule is not checked out) or is not a skill — then the
      * built-in text is used.
      *
-     * spec: brief/agent-loop.md#шаблон-пересказа-скилл-context-compact
+     * spec: brief/agent-loop.md#шаблон-резюме-сжатия-скилл-context-compact
      */
     public static function fromSkills(string $skillsDirectory): ?string {
         $root = $skillsDirectory . '/' . self::SKILL;

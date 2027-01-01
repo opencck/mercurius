@@ -153,6 +153,48 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame('Резюме', $this->conversations->compaction(1)->summary);
     }
 
+    /** spec: brief/agent-loop.md#резюме-поверх-запроса-хода */
+    public function testOldResultsAreNotCutBeforeTheSummaryOfTheTurn(): void {
+        $this->longRun();
+        $before = $this->contents();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме, ключ sk-ant-api03-' . str_repeat('a', 40))]);
+        $asked = [];
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, fullWindowOf: static fn(string $model): int => 100_000);
+        $turn = static function (string $instruction, int $limit) use (&$asked): \Mercurius\Llm\ChatRequest {
+            $asked[] = $limit;
+            return new \Mercurius\Llm\ChatRequest('main/model', [Message::user($instruction)], [], max(1, $limit));
+        };
+
+        self::assertTrue($compactor->ensure($this->run, 'system', 40, 20_000, turn: $turn));
+
+        self::assertSame([24_000], $asked);
+        self::assertSame($before, $this->contents(), 'nothing was cut');
+        $summary = (string) $this->conversations->compaction(1)->summary;
+        self::assertStringStartsWith('Резюме', $summary);
+        self::assertStringNotContainsString(str_repeat('a', 40), $summary);
+
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('x')]);
+        self::assertFalse((new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now))->ensure($this->run, 'system', 40, 100, turn: $turn), 'under the threshold');
+    }
+
+    public function testWithoutRoomTheTurnIsNotAsked(): void {
+        $this->assertTheCheapModelWrites(25_000, false);
+    }
+
+    public function testAfterTheProviderRefusedTheLengthTheTurnIsNotAsked(): void {
+        $this->assertTheCheapModelWrites(100_000, true);
+    }
+
+    private function assertTheCheapModelWrites(int $full, bool $force): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+        $turn = static fn(string $instruction, int $limit): \Mercurius\Llm\ChatRequest => new \Mercurius\Llm\ChatRequest('main/model', [Message::user($instruction)], [], max(1, $limit));
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, fullWindowOf: static fn(string $model): int => $full);
+
+        self::assertTrue($compactor->ensure($this->run, 'system', 40, 20_000, force: $force, turn: $turn));
+        self::assertSame('cheap/model', $this->llm->requests[0]->model);
+    }
+
     private function user(string $text): void {
         $this->transcript->appendUser(1, $this->run->id, $text);
     }

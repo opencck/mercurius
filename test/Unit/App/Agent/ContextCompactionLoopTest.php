@@ -137,6 +137,51 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         self::assertSame(MessageRole::User, $last->messages[1]->role);
     }
 
+    /** A model whose real window is far over the volume of the conversation. */
+    private function wideLoop(ScriptedLlm $llm): AgentLoop {
+        $compactor = new ContextCompactor($llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), 4096, 'cheap/model', new NullLogger(), fullWindowOf: static fn(string $model): int => 200_000);
+        return new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, new InMemoryLlmCallRepository(), $this->registry, new ToolExecutor(), 100, null, 40, compactor: $compactor);
+    }
+
+    /** spec: brief/agent-loop.md#резюме-поверх-запроса-хода */
+    public function testTheSummaryIsAskedOverTheRequestOfTheTurn(): void {
+        $llm = new ScriptedLlm([self::call('c1', str_repeat('думаю ', 1000)), self::call('c2'), self::answer('резюме хода'), self::answer('готово')]);
+
+        $final = $this->execute($this->wideLoop($llm), 'исходная задача');
+
+        self::assertSame(RunStatus::Done, $final->status);
+        self::assertSame(['test/model'], array_values(array_unique(array_map(static fn(ChatRequest $r): string => $r->model, $llm->requests))), 'the cheap model is not asked');
+        $asked = self::summaryRequest($llm);
+        $before = $llm->requests[$asked - 1];
+        $summary = $llm->requests[$asked];
+        self::assertEquals($before->tools, $summary->tools);
+        self::assertEquals($before->messages, array_slice($summary->messages, 0, count($before->messages)), 'the request begins with the one before it, nothing cut');
+        self::assertStringContainsString('резюме хода', self::text(self::lastMain($llm)));
+    }
+
+    /** the place of the request for a summary among all of them */
+    private static function summaryRequest(ScriptedLlm $llm): int {
+        $words = explode('%d', \Mercurius\I18n\t('context.summary_prompt.instruction'))[0];
+        foreach ($llm->requests as $i => $request) {
+            $last = array_slice($request->messages, -1);
+            if ($last !== [] && str_contains($last[0]->content, $words)) {
+                return $i;
+            }
+        }
+        self::fail('no summary was asked over the request of a turn');
+    }
+
+    public function testACallInTheSummaryIsNotRunAndTheCheapModelWrites(): void {
+        $llm = new ScriptedLlm([self::call('c1', str_repeat('думаю ', 1000)), self::call('c2'), self::call('bad', 'сейчас прочту'), ScriptedLlm::text('резюме дешёвой'), self::answer('готово')]);
+
+        $this->execute($this->wideLoop($llm), 'исходная задача');
+
+        $asked = self::summaryRequest($llm);
+        self::assertSame('cheap/model', $llm->requests[$asked + 1]->model);
+        self::assertStringContainsString('резюме дешёвой', self::text(self::lastMain($llm)));
+        self::assertArrayNotHasKey('bad', $this->transcript->calls[1] ?? []);
+    }
+
     /** @return list<int> places of the message with the request in progress */
     private static function inProgress(ChatRequest $request): array {
         $header = \Mercurius\I18n\t('context.in_progress.header');
