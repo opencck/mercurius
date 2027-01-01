@@ -69,6 +69,8 @@ final class RunState {
     public array $withheld = [];
     /** @var list<string>|null rare tools this run has in sight, decided once: a change breaks the prompt cache */
     public ?array $inSight = null;
+    /** @var array<string, int> milliseconds each call of the turn took by itself: the results are saved together */
+    public array $callMs = [];
     /** the request of the last call that went through and what it took */
     public ?\Mercurius\Llm\ChatRequest $lastRequest = null;
     public ?\Mercurius\Llm\Usage $lastUsage = null;

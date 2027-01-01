@@ -434,7 +434,10 @@ final class ToolRound {
         if ($result->outside !== null) {
             $this->runs->markOutside($state->run->id, $result->outside);
         }
-        $this->events->toolFinished($state->run->id, $call->call->name, $call->args, $result, ($this->clock)() - $started);
+        $took = ($this->clock)() - $started;
+        // spec: brief/operations.md#шаги-и-хранение — the calls of a turn end together in the store, each keeps its own time
+        $state->callMs[$call->call->id] = (int) round($took * 1000.0);
+        $this->events->toolFinished($state->run->id, $call->call->name, $call->args, $result, $took);
         // spec: brief/client-app.md#подробности-шага — the step ends with its own outcome, not with the next one
         $state->observer->toolFinished($state->run, $call->call->id, StepOutcome::of($call, $result, $approved));
         if ($call->tool instanceof RequestsAccess && !$result->isError) {
@@ -449,7 +452,8 @@ final class ToolRound {
     private function writeResult(RunState $state, ValidatedCall $call, ToolResult $result): void {
         $status = $result->isError ? ToolCallStatus::Failed : ToolCallStatus::Done;
         // spec: brief/self-improvement.md#самоулучшение — a call the policy did not allow is marked for the review
-        $this->transcript->appendToolResult($state->run->conversationId, $state->run->id, $call->call->id, $status, $result->content, $call->tool === null);
+        $this->transcript->appendToolResult($state->run->conversationId, $state->run->id, $call->call->id, $status, $result->content, $call->tool === null, $state->callMs[$call->call->id] ?? null);
+        unset($state->callMs[$call->call->id]);
     }
     /**
      * ref: references/hermes-agent/agent/turn_iteration_prep.py@e96221fa:L41-L99, L183-L186 — one-time budget warning

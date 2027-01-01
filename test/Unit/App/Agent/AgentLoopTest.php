@@ -1139,6 +1139,20 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertLessThan(1.5, microtime(true) - $started);
     }
 
+    /** spec: brief/operations.md#шаги-и-хранение — a quick call beside a slow one is not written down as slow */
+    public function testParallelCallsKeepTheirOwnDurations(): void {
+        $this->registry->register(new FakeTool('quick'));
+        $this->registry->register(new FakeTool('slow', delay: 0.5));
+        $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'quick', '{}'), new ToolCall('c2', 'slow', '{}'), new ToolCall('c3', 'unknown', '{}')), ScriptedLlm::text('ок')]);
+
+        $this->execute($llm, $this->start());
+
+        self::assertLessThan(300, $this->transcript->durations['c1'] ?? 9999);
+        self::assertGreaterThanOrEqual(450, $this->transcript->durations['c2'] ?? 0);
+        self::assertArrayHasKey('c3', $this->transcript->durations);
+        self::assertNull($this->transcript->durations['c3'], 'a call that did not run took no time of its own');
+    }
+
     public function testPendingCallsAreExecutedFirstOnResume(): void {
         $tool = new FakeTool('t');
         $this->registry->register($tool);
