@@ -13,7 +13,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `7386d4d` | 2027-01-01 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `eef86ee` | 2026-12-16 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `08fec95` | 2027-01-01 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
-| [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `8774049` | 2027-01-02 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
+| [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `9508d87` | 2027-01-02 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
 | [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `14b2e94` | 2027-01-02 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `73fa8a2` | 2026-12-09 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `c2195f9` | 2027-01-02 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
@@ -77,6 +77,8 @@ compose, по умолчанию выключен ([Модули: сервисы
 - **2027-01-02 — наблюдение запроса.** `mercurius-llm` `dd4f878`: отпечаток частей запроса (`Observation\RequestFingerprint`) —
   хеши с ключом, без текста; `mercurius-search` `8774049`: токены размышления у поиска через модель;
   `mercurius-claude-code` `f0e7bc1`: строка журнала о вызове называет места меток кеша.
+- **2027-01-02 — обрыв ответа поиска.** `mercurius-search` `9508d87`: оборванный ответ помечен, пустой оборванный — ошибка, оплаченные
+  вызовы без ответа отдаются вызывающему.
 - **2027-01-02 — слова человека.** `mercurius-memory` `c2195f9`: счёт дней факта берёт слова человека разбором, который дал
   вызывающий.
 - **2027-01-02 — обрыв ответа.** `mercurius-llm` `9601b16`: вызов, оборванный пределом, отдаётся как есть, с настоящей

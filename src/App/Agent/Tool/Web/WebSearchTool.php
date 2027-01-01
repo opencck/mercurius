@@ -131,25 +131,32 @@ final class WebSearchTool implements Tool, ReadsOutside, \OpenCCK\App\Agent\Tool
         try {
             $result = $search->search(Args::string($args, 'query') ?? '', $limit, $context->cancellation);
         } catch (SearchException $e) {
+            $this->accountFailed($e->spent, $context);
             return ToolResult::error($e->getMessage());
         }
-        $this->account($result, $context, intdiv(hrtime(true) - $started, 1_000_000));
-        return ToolResult::ok($result->toText());
+        $this->accountFailed($result->failed, $context);
+        if ($result->usage !== null) {
+            $this->account($result->provider, $result->usage, $context, intdiv(hrtime(true) - $started, 1_000_000), $result->cut ? 'length' : 'stop');
+        }
+        return ToolResult::ok($result->toText())->withNotice($result->cut ? t('tool.web_search.cut_note') : null);
     }
 
-    private function account(\Mercurius\Search\SearchResult $result, ToolContext $context, int $ms): void {
-        $usage = $result->usage;
-        if ($usage === null) {
-            return;
+    /** @param list<array{string, \Mercurius\Search\SearchUsage}> $failed calls that were paid and gave no answer */
+    private function accountFailed(array $failed, ToolContext $context): void {
+        foreach ($failed as [$provider, $usage]) {
+            $this->account($provider, $usage, $context, 0, 'length', 'empty');
         }
-        $model = $result->provider . ':' . $usage->model;
+    }
+
+    private function account(string $provider, \Mercurius\Search\SearchUsage $usage, ToolContext $context, int $ms, string $finish, ?string $error = null): void {
+        $model = $provider . ':' . $usage->model;
         try {
             $this->calls?->record(new \OpenCCK\Domain\Entity\LlmCall(
                 $context->conversationId,
                 self::NAME,
                 $model,
-                'stop',
-                null,
+                $finish,
+                $error,
                 max(0, $usage->inputTokens),
                 max(0, $usage->outputTokens),
                 0,

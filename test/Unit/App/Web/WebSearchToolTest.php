@@ -71,6 +71,39 @@ final class WebSearchToolTest extends TestCase {
         self::assertSame(4, $calls->calls[0]->reasoningTokens);
     }
 
+    public function testACutSearchTellsTheAgentFirstAndAFailedPaidAttemptIsAccounted(): void {
+        $usage = new SearchUsage('perplexity/sonar', 100, 10, 0.01);
+        foreach ([
+            new SearchResult('openrouter', [], 'Полов', $usage, true, [['gemini', $usage]]),
+            new \Mercurius\Search\SearchException('оборван', [['gemini', $usage]]),
+        ] as $outcome) {
+            $runs = new InMemoryRunRepository();
+            $run = $runs->start(5, 1, 'm', new RunLimits(30, 100_000, 900, 120));
+            self::assertNotNull($run);
+            $calls = new InMemoryLlmCallRepository();
+            $tool = new WebSearchTool(new class($outcome) implements SearchProvider {
+                public function __construct(private readonly SearchResult|\Mercurius\Search\SearchException $outcome) {}
+
+                public function name(): string {
+                    return 'openrouter';
+                }
+
+                public function search(string $query, int $limit = 5, ?Cancellation $cancellation = null): SearchResult {
+                    return $this->outcome instanceof SearchResult ? $this->outcome : throw $this->outcome;
+                }
+            });
+            $tool->useAccounting($calls, $runs);
+
+            $result = $tool->execute(['query' => 'php'], new ToolContext($run->id, 5, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation()));
+
+            $answered = $outcome instanceof SearchResult;
+            self::assertSame(['gemini:perplexity/sonar', 'length', 'empty'], [$calls->calls[0]->model, $calls->calls[0]->finishReason, $calls->calls[0]->errorKind]);
+            self::assertSame($answered ? 'length' : null, $calls->calls[1]->finishReason ?? null);
+            self::assertSame($answered ? \Mercurius\I18n\t('tool.web_search.cut_note') : null, $result->notice);
+            self::assertSame($answered ? 220 : 110, $runs->find($run->id)?->tokensUsed, 'all of it in the budget of the run');
+        }
+    }
+
     public function testASearchWithoutAModelCostsTheRunNothing(): void {
         $runs = new InMemoryRunRepository();
         $run = $runs->start(5, 1, 'm', new RunLimits(30, 100_000, 900, 120));
