@@ -15,6 +15,8 @@ final class SilentObserver implements RunObserver {
 
     public function textDelta(Run $run, string $text): void {}
 
+    public function retracted(Run $run): void {}
+
     public function commentary(Run $run, string $text): void {}
 
     public function busy(Run $run, string $text): void {}

@@ -37,6 +37,13 @@ final class RecordingObserver implements RunObserver {
         $this->streamed .= $text;
     }
 
+    /** times the text written so far was taken back */
+    public int $retracted = 0;
+
+    public function retracted(Run $run): void {
+        $this->retracted++;
+    }
+
     public function finished(Run $run, string $finalText, ?StopReason $reason): void {
         $this->final = $finalText;
         $this->reason = $reason;

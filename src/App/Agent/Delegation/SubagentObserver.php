@@ -57,6 +57,8 @@ final class SubagentObserver implements RunObserver {
 
     public function textDelta(Run $run, string $text): void {}
 
+    public function retracted(Run $run): void {}
+
     public function busy(Run $run, string $text): void {}
 
     public function waiting(Run $run, string $text): void {}

@@ -588,6 +588,25 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame('Ответ', $stop[0]['text'] ?? null, 'the final text replaces the draft');
     }
 
+    /** spec: brief/agent-loop.md#обрыв-ответа-по-пределу — the model is asked again: its old words do not stand before the new */
+    public function testARetractedDraftDoesNotKeepTheOldWords(): void {
+        [$routing, $client] = self::websocket();
+        $observer = new MessengerRunObserver($routing, 'ws:p1', null, 0.0, fn(): float => $this->now);
+
+        $observer->start();
+        $observer->textDelta(self::finishedRun(), 'Сейчас запишу.');
+        $observer->retracted(self::finishedRun());
+        $this->now += 1.0;
+        $observer->textDelta(self::finishedRun(), 'Готово');
+        $observer->finished(self::finishedRun(), 'Готово', StopReason::Answered);
+
+        $deltas = array_values(array_map(static fn(array $f): mixed => $f['text'] ?? null,
+            array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.delta')));
+        self::assertSame(['Сейчас запишу.', "\n\n", 'Готово'], $deltas);
+        $stop = array_values(array_filter($client->frames, static fn(array $f): bool => ($f['type'] ?? null) === 'stream.stop'));
+        self::assertSame('Готово', $stop[0]['text'] ?? null);
+    }
+
     /**
      * spec: brief/client-app.md#мысли-агента — the loop names a thought whole once the model ended it: it becomes a step in
      *       its place, and what the chat already shows of it is not written again

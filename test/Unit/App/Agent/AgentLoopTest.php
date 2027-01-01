@@ -546,6 +546,64 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame([], $tool->calls);
     }
 
+    /** @return array<string, array{list<ToolCall>}> */
+    public static function callsOfACutAnswer(): array {
+        return [
+            'a whole call next to a cut one' => [[new ToolCall('c1', 't', '{"q":"abc"}'), new ToolCall('c2', 't', '{"q": "ab')]],
+            'whole calls only' => [[new ToolCall('c1', 't', '{"q":"abc"}')]],
+            'cut right after the name' => [[new ToolCall('c1', 'bare', '{}')]],
+        ];
+    }
+
+    /**
+     * spec: brief/agent-loop.md#обрыв-ответа-по-пределу
+     * @param list<ToolCall> $calls
+     * @dataProvider callsOfACutAnswer
+     */
+    public function testNoCallOfACutAnswerIsRunHoweverWholeItLooks(array $calls): void {
+        $tool = new FakeTool('t');
+        $bare = new FakeTool('bare', parameters: ['type' => 'object']);
+        $this->registry->register($tool);
+        $this->registry->register($bare);
+        $llm = new ScriptedLlm([ScriptedLlm::truncated(...$calls), ScriptedLlm::text('готово')]);
+
+        $run = $this->execute($llm, $this->start());
+
+        self::assertSame(StopReason::Answered, $run->stopReason);
+        self::assertSame([[], []], [$tool->calls, $bare->calls]);
+        self::assertSame([100, 200], array_map(static fn(\Mercurius\Llm\ChatRequest $r): ?int => $r->maxTokens, $llm->requests));
+        foreach ($this->transcript->runMessages($run->id) as $message) {
+            self::assertSame([], $message->toolCalls);
+            self::assertNotSame(LlmRole::Tool, $message->role);
+        }
+    }
+
+    public function testTextBeforeACutCallIsNotKeptAsTheAnswer(): void {
+        $this->registry->register(new FakeTool('t'));
+        $said = new \Mercurius\Llm\ChatResponse('Сейчас запишу.', [new ToolCall('c1', 't', '{"q": "ab')], \Mercurius\Llm\FinishReason::Length, new \Mercurius\Llm\Usage(100, 10), 'test/model', 'gen');
+        $llm = new ScriptedLlm([$said, ScriptedLlm::truncated(new ToolCall('c2', 't', '{"q": "ab')), ScriptedLlm::calls(new ToolCall('c3', 't', '{"q":"abc"}')), ScriptedLlm::text('Записал.')]);
+
+        $run = $this->execute($llm, $this->start());
+
+        self::assertSame('Записал.', $this->observer->final);
+        self::assertSame(2, $this->observer->retracted);
+        self::assertStringNotContainsString('Сейчас запишу', implode("\n", array_map(static fn(Message $m): string => $m->content, $this->transcript->runMessages($run->id))));
+    }
+
+    /** the fifth cut of a text goes out with a mark, and no check asks for it again: it would be cut again */
+    public function testAnAnswerStillCutAfterItsContinuationsSaysSo(): void {
+        $llm = new ScriptedLlm([...array_fill(0, 5, ScriptedLlm::cut('Я не умею этого. ')), ScriptedLlm::text('лишний')]);
+
+        $run = $this->execute($llm, $this->start());
+
+        self::assertSame(StopReason::Answered, $run->stopReason);
+        self::assertCount(5, $llm->requests);
+        self::assertStringEndsWith("\n\n" . \Mercurius\I18n\t('agent.agent_loop.cut_note'), (string) $this->observer->final);
+        $kept = $this->transcript->runMessages($run->id);
+        self::assertSame($this->observer->final, (end($kept) ?: Message::user(''))->content);
+        self::assertSame(0, $this->observer->retracted, 'a continued answer is the same answer');
+    }
+
     public function testAnAnswerCutWithoutTextIsAskedAgainWithAHigherCeiling(): void {
         // the cut tool call is dropped by the stream: what is left is a cut answer with no text and little reasoning
         $cut = new \Mercurius\Llm\ChatResponse('', [], \Mercurius\Llm\FinishReason::Length, new \Mercurius\Llm\Usage(100, 100, reasoningTokens: 10), 'test/model', 'gen');

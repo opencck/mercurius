@@ -361,6 +361,15 @@ final class MessengerRunObserver implements RunObserver {
         return str_starts_with($this->chatId, \Mercurius\Messenger\Websocket\WebsocketMessenger::PREFIX);
     }
 
+    /** What a chat has shown stays until the next text takes its place; in a live stream a break parts the two. */
+    public function retracted(Run $run): void {
+        if ($this->streamed > 0) {
+            $this->flushLive("\n\n");
+        }
+        $this->text = '';
+        $this->streamed = 0;
+    }
+
     public function textDelta(Run $run, string $text): void {
         $this->text .= $text;
         $head = ltrim($this->text);

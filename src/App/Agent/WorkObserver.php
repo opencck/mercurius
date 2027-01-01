@@ -41,6 +41,10 @@ final class WorkObserver implements RunObserver {
         $this->kept?->textDelta($run, $text);
     }
 
+    public function retracted(Run $run): void {
+        $this->kept?->retracted($run);
+    }
+
     public function commentary(Run $run, string $text): void {
         $this->kept?->commentary($run, $text);
     }

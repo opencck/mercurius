@@ -464,7 +464,7 @@ final class AgentLoop {
         // ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L313-L379 (_continue_text) — an answer
         //      cut off by the output limit is continued and stitched, up to 4 times
         // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — a cut answer with no text whose output did not go to reasoning
-        //       was a tool call the stream dropped unfinished: it is asked again with a higher ceiling
+        //       is asked again with a higher ceiling
         if ($response->finishReason === FinishReason::Length && trim($response->text) === '' && $state->partial === ''
             && $response->usage->reasoningTokens * 2 < $response->usage->outputTokens && $this->raiseCeiling($state)) {
             return PhaseVerdict::next();
@@ -476,6 +476,17 @@ final class AgentLoop {
             return PhaseVerdict::next();
         }
         $text = $state->partial . $response->text;
+        // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — still cut after its continuations: what there is goes out and
+        //       says that it is not whole. The checks below would ask for it again, and it would be cut again
+        // ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L313-L379 (_continue_text) — the partial answer is
+        //      kept there too; here the run stays answered, and the mark stands in the text for the person and for a caller
+        if ($response->finishReason === FinishReason::Length && trim($text) !== '') {
+            $this->logger->notice('An answer stayed cut after its continuations', ['run' => $state->run->id, 'continuations' => $state->continuations]);
+            $state->partial = '';
+            $state->finalText = rtrim($text) . "\n\n" . t('agent.agent_loop.cut_note');
+            $this->saveAnswer($state, $state->finalText);
+            return PhaseVerdict::stop(StopReason::Answered);
+        }
         // ref: references/hermes-agent/agent/turn_empty_response.py@e96221fa:L105-L155 (_retry_empty) — an empty
         //      answer is asked again with a hint, up to 3 times
         if (trim($text) === '' && $this->retryEmpty($state, $response)) {
@@ -491,7 +502,7 @@ final class AgentLoop {
         if (!$state->textActionRetried && self::reportsAnAction($text) && $this->actionsNote($state->run->id, $state->policy) === '') {
             $state->textActionRetried = true;
             $state->textAction = $text;
-            $state->partial = '';
+            $this->retract($state);
             $this->logger->notice('An action was written as text, not called', ['run' => $state->run->id]);
             return PhaseVerdict::next();
         }
@@ -505,7 +516,7 @@ final class AgentLoop {
         if (!$state->silenceRetried && $silent && $this->actionsNote($state->run->id, $state->policy, $alone ? DangerClass::Irreversible : DangerClass::Write) !== '') {
             $state->silenceRetried = true;
             $state->silenceAfterActions = true;
-            $state->partial = '';
+            $this->retract($state);
             $this->logger->notice('A silent answer after actions: asked to report', ['run' => $state->run->id]);
             return PhaseVerdict::next();
         }
@@ -517,7 +528,7 @@ final class AgentLoop {
         if (!$state->selfCheckRetried && self::deniesAbility($text) && $this->registry->allows($state->policy, self::SELF_INFO) && $this->registry->get(self::SELF_INFO) !== null && !$this->called($state->run->id, self::SELF_INFO)) {
             $state->selfCheckRetried = true;
             $state->selfCheck = $text;
-            $state->partial = '';
+            $this->retract($state);
             $this->logger->notice('An ability was denied without self_info: asked to check', ['run' => $state->run->id]);
             return PhaseVerdict::next();
         }
@@ -529,7 +540,7 @@ final class AgentLoop {
         if (!$state->laterRetried && self::promisesLater($text) && !$this->called($state->run->id, self::JOB_CREATE)) {
             $state->laterRetried = true;
             $state->laterPromise = $text;
-            $state->partial = '';
+            $this->retract($state);
             $this->logger->notice('A promise to come back later without a job: shown back', ['run' => $state->run->id]);
             return PhaseVerdict::next();
         }
@@ -542,6 +553,34 @@ final class AgentLoop {
             $this->nextMessage?->answered($state->run, $state->lastRequest, $text, $state->policy->dailySpendUsd);
         }
         return PhaseVerdict::stop(StopReason::Answered);
+    }
+
+    /** What was written is asked anew: it is not continued, and the draft of the chat starts from nothing. */
+    private function retract(RunState $state): void {
+        $state->partial = '';
+        $state->observer->retracted($state->run);
+    }
+
+    /**
+     * An answer with calls that ended at its limit: none of them is checked, saved or run, however whole they look —
+     * arguments cut in the middle may still parse, and a call cut right after its name has empty ones.
+     *
+     * spec: brief/agent-loop.md#обрыв-ответа-по-пределу
+     * ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L533-L540 (recover_from_truncation), L408-L454
+     *      (_retry_truncated_tool_call) — calls in a cut answer: asked again with more room, the broken answer not kept
+     */
+    private function cutCall(RunState $state, ChatResponse $response): PhaseVerdict {
+        $name = $response->toolCalls[0]->name ?? '';
+        $this->logger->notice('An answer with calls was cut; none of them is run', ['run' => $state->run->id, 'tool' => $this->registry->get($name) === null ? 'unknown' : $name, 'calls' => count($response->toolCalls)]);
+        return $this->askAgainWithRoom($state);
+    }
+
+    private function askAgainWithRoom(RunState $state): PhaseVerdict {
+        if (!$this->raiseCeiling($state)) {
+            return PhaseVerdict::stop(StopReason::Truncated);
+        }
+        $this->retract($state);
+        return PhaseVerdict::next();
     }
 
     /** An answer with tool calls: validated, saved, run as a round; three turns without one valid call stop the run. */
@@ -563,10 +602,13 @@ final class AgentLoop {
         $state->silenceAfterActions = false;
         $state->laterPromise = null;
 
+        if ($response->finishReason === FinishReason::Length) {
+            return $this->cutCall($state, $response);
+        }
         $outcome = $this->validator->validate($response->toolCalls, $state->policy, $this->transcript->callIds($state->run->id));
         if ($outcome->truncated) {
-            // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — cut-off arguments are asked again with a higher ceiling
-            return $this->raiseCeiling($state) ? PhaseVerdict::next() : PhaseVerdict::stop(StopReason::Truncated);
+            // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — some providers cut an answer and call its end ordinary
+            return $this->askAgainWithRoom($state);
         }
         $state->ceiling = null;
         $state->ceilingBoosts = 0;

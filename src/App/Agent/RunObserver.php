@@ -26,6 +26,14 @@ interface RunObserver {
     public function textDelta(Run $run, string $text): void;
 
     /**
+     * The text written since the last step or answer is not the answer: the model is asked again, and what it writes next
+     * starts from nothing.
+     *
+     * spec: brief/agent-loop.md#обрыв-ответа-по-пределу
+     */
+    public function retracted(Run $run): void;
+
+    /**
      * Text the model wrote together with tool calls: it is said to the person, so it stays in the chat.
      *
      * ref: references/hermes-agent/gateway/run_turn_runner.py@e96221fa:L368-L398 (interim_assistant_cb) — commentary
