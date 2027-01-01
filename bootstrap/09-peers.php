@@ -315,6 +315,11 @@ $placeFeed = new \OpenCCK\App\Peer\PlaceFeed(
     static fn(): DateTimeImmutable => new DateTimeImmutable(),
 );
 $messenger->useFeed($placeFeed);
+// spec: brief/channels.md#ответ-на-сообщение-агента — what the bot sent is kept by its message, for the replies to it
+$sentTextRepository = new \OpenCCK\Infrastructure\Repository\PostgresSentTextRepository($db);
+$sentTexts = new \OpenCCK\App\Service\SentTexts($sentTextRepository, $logger);
+$messenger->useSentTexts($sentTexts);
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, $sentTexts->prune(...)));
 // spec: brief/channels.md#правка-и-удаление-своих-сообщений — the feed knows which messages are the agent's own
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\OwnMessagesTool($messenger, $conversations, $recipients, $placeFeedRepository));
 // spec: brief/client-app.md#большие-файлы-чатов — files over the bounds of the memory and the base, on the disk

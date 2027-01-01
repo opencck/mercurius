@@ -803,7 +803,7 @@ final class RunQueue {
             );
         } catch (Throwable $e) {
             $this->logger->error('Could not start a run', ['conversation' => $conversationId, 'error' => $e::class]);
-            $this->messenger->send(new OutgoingMessage($message->chatId, \Mercurius\I18n\t(self::NOT_STARTED), $message->messageId));
+            $this->messenger->send(new OutgoingMessage($message->chatId, \Mercurius\I18n\t(self::NOT_STARTED), $message->messageId, threadId: \OpenCCK\App\Service\MessageMeta::topicKey($message) ?: null));
         }
     }
 

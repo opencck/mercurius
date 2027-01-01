@@ -411,6 +411,13 @@ final class ChatService implements MessageHandler {
         return $replied === null ? null : $this->runMessages?->runOf($message->messenger, $message->chatId, $replied);
     }
 
+    private ?RepliedLookup $replied = null;
+
+    /** spec: brief/channels.md#ответ-на-сообщение-агента — a reply whose text the messenger did not give gets it */
+    public function useReplied(RepliedLookup $replied): void {
+        $this->replied = $replied;
+    }
+
     private ?\OpenCCK\App\Peer\PlaceFeed $feed = null;
 
     /** spec: brief/network.md#чтение-мест-агентами */
@@ -515,6 +522,7 @@ final class ChatService implements MessageHandler {
 
     public function handle(IncomingMessage $message): void {
         $this->gone = [];
+        $message = $this->replied?->fill($message) ?? $message;
         // spec: brief/channels.md#домашний-мессенджер — a person is written to in the messenger they wrote from last
         if (!$message->fromBot && $this->seen !== null) {
             try {
@@ -683,7 +691,7 @@ final class ChatService implements MessageHandler {
         }
         // spec: brief/agent-loop.md#запреты — bans by command: the owner of the agent, and the owner of a project for it
         if ($command === '/deny' && $this->bans !== null) {
-            $this->bans->command($member, trim(substr($text, strlen($command))), $message->chatId, $message->messageId);
+            $this->bans->command($member, trim(substr($text, strlen($command))), $message->chatId, $message->messageId, MessageMeta::topicKey($message) ?: null);
             return;
         }
         if ($command === '/grants') {
@@ -693,7 +701,7 @@ final class ChatService implements MessageHandler {
             } elseif (str_starts_with(strtolower($argument), 'allow') && $this->approvals !== null) {
                 // spec: brief/agent-loop.md#разрешения-навсегда — a grant for an area as a whole, by the owner's command
                 $this->reply($message, $this->approvals->allow($member, substr($argument, 5)));
-            } elseif ($this->approvals?->showGrants($message->chatId, $message->messageId, $argument) !== true) {
+            } elseif ($this->approvals?->showGrants($message->chatId, $message->messageId, $argument, MessageMeta::topicKey($message) ?: null) !== true) {
                 $this->reply($message, t(self::NO_GRANTS));
             }
             return;
@@ -1201,7 +1209,7 @@ final class ChatService implements MessageHandler {
             $visible = $member->isAgentOwner() || $this->runVisible === null || ($this->runVisible)($run, $member);
             $payload = $visible ? $this->reports->payload($run, (int) $words[1]) : null;
             if ($payload !== null && $payload['json'] !== null) {
-                $this->messenger->sendFile($message->chatId, sprintf('trace-%d-%d.json', $run, (int) $words[1]), $payload['json'], t('service.chat.otchet_tselikom'));
+                $this->messenger->sendFile($message->chatId, sprintf('trace-%d-%d.json', $run, (int) $words[1]), $payload['json'], t('service.chat.otchet_tselikom'), MessageMeta::topicKey($message) ?: null);
                 return;
             }
             $this->reply($message, $payload['note'] ?? \Mercurius\I18n\t(RunReports::NO_RUN));
@@ -1218,14 +1226,16 @@ final class ChatService implements MessageHandler {
             default => ctype_digit($argument) && ($member->isAgentOwner() || $this->runVisible === null || ($this->runVisible)((int) $argument, $member)) ? $this->reports->trace((int) $argument) : null,
         } ?? \Mercurius\I18n\t(RunReports::NO_RUN);
         if (mb_strlen($text) > self::REPORT_LIMIT) {
-            $this->messenger->sendFile($message->chatId, sprintf('%s-%s.txt', ltrim($command, '/'), $argument === '' ? 'report' : $argument), $text, t('service.chat.otchet_tselikom'));
+            $this->messenger->sendFile($message->chatId, sprintf('%s-%s.txt', ltrim($command, '/'), $argument === '' ? 'report' : $argument), $text, t('service.chat.otchet_tselikom'), MessageMeta::topicKey($message) ?: null);
             return;
         }
         $this->reply($message, $text);
     }
 
     private function reply(IncomingMessage $message, string $text): void {
-        $result = $this->messenger->send(new OutgoingMessage($message->chatId, $text, $message->messageId));
+        $result = // spec: brief/channels.md#ответ-на-команду-в-теме — the answer goes to the topic of the command: the feed of the
+        //       topic, which the client app shows, keeps it there
+        $result = $this->messenger->send(new OutgoingMessage($message->chatId, $text, $message->messageId, threadId: MessageMeta::topicKey($message) ?: null));
         if (!$result->success) {
             $this->logger->warning('Reply was not delivered', ['kind' => $result->errorKind?->value]);
         }

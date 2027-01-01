@@ -52,6 +52,20 @@ final class MessageMeta {
     }
 
     /**
+     * What the agent is told of a forwarded message: whose words it carries and that they are not the sender's request.
+     * The name is one short inert line, as every name from outside.
+     *
+     * spec: brief/channels.md#пересланные-сообщения
+     */
+    public static function forward(IncomingMessage $message): ?string {
+        if (!$message->forwarded) {
+            return null;
+        }
+        $from = $message->forwardedFrom === null ? '' : self::inline($message->forwardedFrom, 64);
+        return sprintf(t('service.message_meta.forwarded'), $from === '' ? '' : sprintf(t('service.message_meta.forwarded_from'), SecretMasker::mask($from)));
+    }
+
+    /**
      * Whether the message was forwarded: its text is what someone else wrote.
      *
      * spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by the member's own words
@@ -70,6 +84,10 @@ final class MessageMeta {
         $reply = self::reply($message, $botId, $run);
         if ($reply !== null) {
             $parts[] = $reply;
+        }
+        $forward = self::forward($message);
+        if ($forward !== null) {
+            $parts[] = $forward;
         }
         if ($parts === [] && !$always) {
             return '';

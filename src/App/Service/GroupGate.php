@@ -194,7 +194,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         // conversation, the talk does not repeat it (a root message of Slack has its own conversation, its thread)
         $own = $thread === MessageMeta::topicKey($message) ? $message->userId : '';
         $context = $this->talk->recent($message->messenger, $message->chatId, $thread, self::RECENT, self::RECENT_SECONDS, $own);
-        $this->remember($message->messenger, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $sender, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', mb_substr(MessageMeta::content($message), 0, 500)));
+        $this->remember($message->messenger, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $sender, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', ($message->forwarded ? '[' . t('service.group_gate.forwarded') . ($message->forwardedFrom === null ? '' : sprintf(t('service.message_meta.forwarded_from'), MessageMeta::inline($message->forwardedFrom, 64))) . '] ' : '') . mb_substr(MessageMeta::content($message), 0, 500)));
         if ($group->status !== Group::APPROVED) {
             return null;
         }
@@ -206,8 +206,11 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         if ($this->commandToAnother(ltrim($message->text))) {
             return null;
         }
-        $addressed = $this->addressed($message);
         $exchange = $message->chatId . "\0" . MessageMeta::topicKey($message);
+        $addressed = $this->addressed($message) || $this->follows($message, $exchange);
+        if ($addressed && !$message->forwarded && !$message->fromBot) {
+            $this->called($exchange, $message->userId);
+        }
         if (!$message->fromBot) {
             $this->bots?->human($exchange);
         } elseif (!$addressed) {
@@ -248,7 +251,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $own = MessageMeta::forwarded($message) ? '' : $text;
         // a sticker or a voice reply to the agent: it is told what came instead of an empty message
         $text = $text === '' ? MessageMeta::content($message) : $text;
-        $meta = array_filter([MessageMeta::topic($message), MessageMeta::reply($message, $this->botId, $this->runOfReply($message))]);
+        $meta = array_filter([MessageMeta::topic($message), MessageMeta::reply($message, $this->botId, $this->runOfReply($message)), MessageMeta::forward($message)]);
         // ref: references/hermes-agent/gateway/session.py@e96221fa:L296-L307 (neutralize_untrusted_inline_text) — a name or a
         //      title is one short line: a line break could pose as a new section of the prompt
         $prefix = sprintf(t('service.group_gate.gruppa_pishet_eto_soobschenie'), MessageMeta::inline($group->title), MessageMeta::inline($sender), $message->messageId, $meta === [] ? '' : '; ' . implode('; ', $meta));
@@ -413,6 +416,29 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     private function commandToAnother(string $text): bool {
         return preg_match('~^/\w+@(\w+)~u', $text, $match) === 1
             && ($this->botUsername === null || strcasecmp($match[1], $this->botUsername) !== 0);
+    }
+
+    /** seconds a forwarded message follows the words that called the agent: Telegram sends them one after another */
+    private const FOLLOW_SECONDS = 10;
+    /** @var array<string, int> place and person => when they last called the agent there */
+    private array $calls = [];
+
+    private function called(string $exchange, string $userId): void {
+        if (count($this->calls) > 2000) {
+            $this->calls = [];
+        }
+        $this->calls[$exchange . "\0" . $userId] = time();
+    }
+
+    /**
+     * A forwarded message right after the sender's own words to the agent in the same place is sent with them: a comment
+     * and what is forwarded with it come as two messages, and only the comment can name the agent.
+     *
+     * spec: brief/channels.md#пересланные-сообщения
+     */
+    private function follows(IncomingMessage $message, string $exchange): bool {
+        $at = $message->forwarded && !$message->fromBot ? ($this->calls[$exchange . "\0" . $message->userId] ?? null) : null;
+        return $at !== null && time() - $at <= self::FOLLOW_SECONDS;
     }
 
     /**

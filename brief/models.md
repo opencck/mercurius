@@ -592,6 +592,9 @@ lite, а большие модели — 503 «high demand»; с `google_search`
 
 **Как устроено:**
 
+- **По умолчанию — `medium`** (решение владельца агента 2027-01-01, было `low`): как у hermes
+  (`references/hermes-agent/cli-config.yaml.example`, `reasoning_effort: "medium"`). Установка, у которой в `.env`
+  записано своё значение, работает с ним.
 - **Уровни** — прежние: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Как уровень ложится на провайдера,
   решает его клиент (Kimi: `medium`→`high`, `xhigh`→`max`; OpenAI: `max`→`xhigh`); у модели, которая усилия не
   принимает, поле не шлётся (по каталогу, как сейчас).

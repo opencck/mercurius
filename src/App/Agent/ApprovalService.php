@@ -296,13 +296,13 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
      *
      * spec: brief/agent-loop.md#список-разрешений
      */
-    public function showGrants(string $chatId, ?string $replyTo, string $argument = ''): bool {
+    public function showGrants(string $chatId, ?string $replyTo, string $argument = '', ?string $threadId = null): bool {
         $bans = count($this->approvals->bans());
         if ($this->approvals->grants() === []) {
             if ($bans === 0) {
                 return false;
             }
-            $this->messenger->send(new OutgoingMessage($chatId, sprintf(t('agent.bans.in_list'), $bans), $replyTo));
+            $this->messenger->send(new OutgoingMessage($chatId, sprintf(t('agent.bans.in_list'), $bans), $replyTo, threadId: $threadId));
             return true;
         }
         $selector = GrantList::selectorOf($argument);
@@ -311,7 +311,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         if ($selector === '' && $bans > 0) {
             $text .= "\n\n" . sprintf(t('agent.bans.in_list'), $bans);
         }
-        $this->messenger->send(new OutgoingMessage($chatId, $text, $replyTo, disableLinkPreview: true, buttons: $rows));
+        $this->messenger->send(new OutgoingMessage($chatId, $text, $replyTo, threadId: $threadId, disableLinkPreview: true, buttons: $rows));
         return true;
     }
 

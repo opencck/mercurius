@@ -76,7 +76,7 @@ final class ServiceSettingsTest extends TestCase {
         $settings = LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'sk-or-secret']);
 
         self::assertSame('z-ai/glm-5.3-flash', $settings->model);
-        self::assertSame('low', $settings->reasoningEffort);
+        self::assertSame('medium', $settings->reasoningEffort);
         self::assertSame(16384, $settings->maxTokens);
         self::assertSame(40, $settings->historyLimit);
         self::assertNull($settings->routeUri());
@@ -320,6 +320,11 @@ final class ServiceSettingsTest extends TestCase {
         $this->expectException(ConfigException::class);
         $this->expectExceptionMessage('AGENT_DAILY_SPEND_CAP');
         \OpenCCK\Infrastructure\Config\AgentSettings::fromEnv(['AGENT_DAILY_SPEND_CAP' => '-1']);
+    }
+
+    /** spec: brief/models.md#усилие-мышления — with no setting the models think with the medium effort */
+    public function testTheCommonEffortIsMediumByDefault(): void {
+        self::assertSame('medium', LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k'])->reasoningEffort);
     }
 
     public function testLlmBadEffort(): void {

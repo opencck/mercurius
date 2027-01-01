@@ -16,8 +16,9 @@ final class MessageCopy {
     /**
      * @param bool|null $isPrivate another privacy of the copy (a group message handed on as shared); null — the same
      * @param bool|null $forwarded the text is someone else's (another voice of a live conversation); null — the same
+     * @param \Mercurius\Messenger\RepliedMessage|null $replied the message it answers, found for it; null — the same
      */
-    public static function withText(IncomingMessage $message, string $text, ?bool $isPrivate = null, ?bool $forwarded = null): IncomingMessage {
+    public static function withText(IncomingMessage $message, string $text, ?bool $isPrivate = null, ?bool $forwarded = null, ?\Mercurius\Messenger\RepliedMessage $replied = null): IncomingMessage {
         return new IncomingMessage(
             messenger: $message->messenger,
             chatId: $message->chatId,
@@ -44,11 +45,12 @@ final class MessageCopy {
             topicOpened: $message->topicOpened,
             forwarded: $forwarded ?? $message->forwarded,
             quote: $message->quote,
-            replied: $message->replied,
+            replied: $replied ?? $message->replied,
             moved: $message->moved,
             contentSummary: $message->contentSummary,
             threadStarterId: $message->threadStarterId,
             moreFiles: $message->moreFiles,
+            forwardedFrom: $message->forwardedFrom,
         );
     }
 }

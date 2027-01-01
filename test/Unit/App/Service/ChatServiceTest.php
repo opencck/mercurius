@@ -31,6 +31,38 @@ final class ChatServiceTest extends AsyncTestCase {
         self::assertSame([\Mercurius\I18n\t(ChatService::NOT_TEXT)], $stack->messenger->texts('send'));
     }
 
+    /** spec: brief/channels.md#ответ-на-команду-в-теме — the answer to a command stays in the topic the command came from */
+    public function testACommandIsAnsweredInItsTopic(): void {
+        $stack = new AgentStack();
+        $command = static fn(?string $thread, bool $own, bool $private = false): \Mercurius\Messenger\IncomingMessage => new \Mercurius\Messenger\IncomingMessage(
+            'telegram', $private ? '42' : '-100500', '42', 'u42', 'Owner', '/start', '7', null, $private, new \DateTimeImmutable(), bin2hex(random_bytes(4)), $thread, threadIsConversation: $own,
+        );
+
+        $stack->chat->handle($command('189', true));
+        $stack->chat->handle($command('55', false));
+        $stack->chat->handle($command(null, false, true));
+
+        self::assertSame(['189', null, null], $stack->messenger->threads);
+    }
+
+    /** spec: brief/channels.md#ответ-на-сообщение-агента — the agent reads what a reply answers, found by its message */
+    public function testAReplyToWhatTheBotSentOnARequestBringsItsText(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ок')]));
+        $sent = new \OpenCCK\Test\Support\InMemorySentTextRepository();
+        $sent->put('telegram', '42', '50', 'Иван просил передать: встреча в пять');
+        $stack->chat->useReplied(new \OpenCCK\App\Service\RepliedLookup($sent, new \OpenCCK\Test\Support\InMemoryAppMessageRepository(), '', new \Psr\Log\NullLogger()));
+
+        $stack->chat->handle(new \Mercurius\Messenger\IncomingMessage(
+            'telegram', '42', '42', 'u42', 'Owner', 'ответь ему тоже', '55', '50', true, new \DateTimeImmutable(), 'u55',
+            replied: new \Mercurius\Messenger\RepliedMessage('50', '', 'Bot', null),
+        ));
+        $stack->scheduler->awaitIdle();
+
+        $asked = implode("\n", array_map(static fn($m) => $m->content, $stack->llm->requests[0]->messages));
+        self::assertStringContainsString('«Иван просил передать: встреча в пять»', $asked);
+        self::assertStringEndsWith('ответь ему тоже', $asked);
+    }
+
     public function testStartGreets(): void {
         $stack = new AgentStack();
         $stack->say('/start');

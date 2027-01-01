@@ -144,6 +144,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var OpenCCK\App\Settings\Restarter $restarter
  * @var OpenCCK\App\Service\RoleCatalog $roleCatalog
  * @var OpenCCK\Infrastructure\Repository\PostgresRunMessageRepository $runMessages
+ * @var OpenCCK\Infrastructure\Repository\PostgresSentTextRepository $sentTextRepository
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
  * @var OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository|null $sshKeys
@@ -317,6 +318,8 @@ $chat = new ChatService(
     new \OpenCCK\App\Service\PromptCommands($promptNotes, $evalScores),
 );
 $chat->useFeed($placeFeed);
+// spec: brief/channels.md#ответ-на-сообщение-агента — a reply to what the bot sent is shown to the agent with its text
+$chat->useReplied(new \OpenCCK\App\Service\RepliedLookup($sentTextRepository, new \OpenCCK\Infrastructure\Repository\PostgresAppMessageRepository($db), explode(':', $telegram->token(), 2)[0], $logger));
 // spec: brief/members.md#связь-аккаунтов — /link and /unlink; a merged member's own memory file is carried over
 $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     $members,

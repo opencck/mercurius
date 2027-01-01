@@ -93,6 +93,13 @@ final class AgentOwnersBroadcast implements
         $this->feed = $feed;
     }
 
+    private ?SentTexts $sentTexts = null;
+
+    /** spec: brief/channels.md#ответ-на-сообщение-агента — what the bot sent is kept for the replies to it */
+    public function useSentTexts(SentTexts $texts): void {
+        $this->sentTexts = $texts;
+    }
+
     /** @var (\Closure(string, ?string, SessionStatus): void)|null */
     private ?\Closure $statusListener = null;
 
@@ -146,6 +153,7 @@ final class AgentOwnersBroadcast implements
             $sent = $this->refused($this->inner->send($message), $message->chatId);
             if ($sent->success && $sent->messageId !== null) {
                 $this->feed?->sent($message->chatId, $message->threadId, $sent->messageId, $message->text, $message->replyToMessageId, $message->buttons !== [], $sent->continuationMessageIds);
+                $this->sentTexts?->sent($message->chatId, $sent->messageId, $message->text, $sent->continuationMessageIds);
             }
             return $sent;
         }
@@ -169,6 +177,7 @@ final class AgentOwnersBroadcast implements
             $edited = $this->refused($this->inner->edit($chatId, $messageId, $text, $parseMode, $buttons), $chatId);
             if ($edited->success) {
                 $this->feed?->edited($chatId, $messageId, $text, $buttons !== []);
+                $this->sentTexts?->sent($chatId, $messageId, $text);
             }
             return $edited;
         }

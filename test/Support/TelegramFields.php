@@ -14,7 +14,7 @@ use Mercurius\Messenger\Telegram\UpdateParser;
 final class TelegramFields {
     /**
      * @param array<array-key, mixed> $raw a part of a Telegram `Message` (reply_to_message, quote, chat, forward_…)
-     * @return array{chatTitle: ?string, isForum: bool, threadIsConversation: bool, topicName: ?string, topicOpened: ?string, forwarded: bool, quote: ?string, replied: ?\Mercurius\Messenger\RepliedMessage, moved: ?\Mercurius\Messenger\ChatMove, contentSummary: ?string, threadStarterId: ?string, raw: array<array-key, mixed>}
+     * @return array{chatTitle: ?string, isForum: bool, threadIsConversation: bool, topicName: ?string, topicOpened: ?string, forwarded: bool, quote: ?string, replied: ?\Mercurius\Messenger\RepliedMessage, moved: ?\Mercurius\Messenger\ChatMove, contentSummary: ?string, threadStarterId: ?string, forwardedFrom: ?string, raw: array<array-key, mixed>}
      */
     public static function of(array $raw, string $chatId = '-100'): array {
         $message = (new UpdateParser())->parse(['update_id' => 1, 'message' => $raw + [
@@ -38,6 +38,7 @@ final class TelegramFields {
             'moved' => $message->moved,
             'contentSummary' => $message->contentSummary,
             'threadStarterId' => $message->threadStarterId,
+            'forwardedFrom' => $message->forwardedFrom,
             'raw' => $raw,
         ];
     }

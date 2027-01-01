@@ -157,7 +157,7 @@ final class LlmSettings {
             keys: $keys,
             routeUri: Env::raw($env, 'VLESS_URI'),
             model: $model,
-            reasoningEffort: self::effort(Env::oneOf($env, 'LLM_REASONING_EFFORT', self::EFFORTS, 'low')),
+            reasoningEffort: self::effort(Env::oneOf($env, 'LLM_REASONING_EFFORT', self::EFFORTS, 'medium')),
             maxTokens: Env::positiveInt($env, 'LLM_MAX_TOKENS', 16384, 200_000),
             historyLimit: Env::positiveInt($env, 'LLM_HISTORY_LIMIT', 40, 1000),
             contextWindow: $window,

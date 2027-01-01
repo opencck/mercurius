@@ -119,6 +119,30 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertCount(0, $this->stack->llm->requests, 'opening a topic is not a question to the agent');
     }
 
+    /**
+     * Telegram sends a comment and what is forwarded with it as two messages: the forwarded one follows the words that
+     * called the agent, so it is for the agent too. A forwarded message alone is as any message nobody addressed.
+     *
+     * spec: brief/channels.md#пересланные-сообщения
+     */
+    public function testAForwardThatFollowsWordsToTheAgentIsForTheAgent(): void {
+        $this->stack(new ScriptedLlm([]));
+        $this->groups->create('telegram', self::GROUP, 'Дом');
+        $this->groups->decide('telegram', self::GROUP, Group::APPROVED, Group::MENTION);
+        $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $forward = ['forward_origin' => ['type' => 'user', 'date' => 1, 'sender_user' => ['id' => 5, 'first_name' => 'Пётр']]];
+        $message = fn(string $text, string $user, array $extra = []): IncomingMessage => new IncomingMessage('telegram', self::GROUP, $user, 'u' . $user, 'User ' . $user, $text, (string) ++$this->id, null, false, new DateTimeImmutable(), (string) $this->id, null, ...\OpenCCK\Test\Support\TelegramFields::of($extra + ['chat' => ['id' => (int) self::GROUP, 'title' => 'Дом', 'type' => 'supergroup']]));
+
+        self::assertNull($this->gate->route($message('счёт за свет 1200', '42', $forward)), 'nobody called the agent');
+        self::assertNotNull($this->gate->route($message('@mrcuribot что скажешь?', '42')));
+        $routed = $this->gate->route($message('счёт за свет 1200', '42', $forward));
+
+        self::assertNotNull($routed);
+        self::assertStringContainsString('оно переслано от Пётр', $routed[1]->text);
+        self::assertStringEndsWith('счёт за свет 1200', $routed[1]->text);
+        self::assertSame('', $routed[3], 'a forwarded text is not the words of the sender');
+    }
+
     /** Telegram sends every file of an album as a message, the words with the mention are in one of them only. */
     public function testAnAlbumWithAMentionReachesTheAgentWhole(): void {
         // spec: brief/internet.md#несколько-файлов-сразу

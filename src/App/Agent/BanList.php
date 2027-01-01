@@ -39,20 +39,20 @@ final class BanList implements CallbackHandler {
         private readonly ?ProjectRepository $projects = null,
     ) {}
 
-    public function command(Member $sender, string $argument, string $chatId, ?string $replyTo): void {
+    public function command(Member $sender, string $argument, string $chatId, ?string $replyTo, ?string $threadId = null): void {
         $argument = trim($argument);
         if ($argument === '') {
             [$text, $rows] = $this->view($sender);
-            $this->messenger->send(new OutgoingMessage($chatId, $text, $replyTo, disableLinkPreview: true, buttons: $rows));
+            $this->messenger->send(new OutgoingMessage($chatId, $text, $replyTo, threadId: $threadId, disableLinkPreview: true, buttons: $rows));
             return;
         }
         /** @var list<string> $parts */
         $parts = preg_split('~\s+~u', $argument) ?: [];
         if (strtolower($parts[0]) === 'remove') {
-            $this->messenger->send(new OutgoingMessage($chatId, $this->remove($sender, (int) ltrim($parts[1] ?? '', '#')), $replyTo));
+            $this->messenger->send(new OutgoingMessage($chatId, $this->remove($sender, (int) ltrim($parts[1] ?? '', '#')), $replyTo, threadId: $threadId));
             return;
         }
-        $this->messenger->send(new OutgoingMessage($chatId, $this->set($sender, $parts), $replyTo, disableLinkPreview: true));
+        $this->messenger->send(new OutgoingMessage($chatId, $this->set($sender, $parts), $replyTo, threadId: $threadId, disableLinkPreview: true));
     }
 
     /** @param list<string> $parts the words of the command: a scope, then what */
