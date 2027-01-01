@@ -103,6 +103,8 @@ $runQueue = new RunQueue(
     answers: $deliveryRepository,
 );
 $runQueue->useApprovals($approvals);
+// spec: brief/agent-loop.md#объявления-изменений
+$runQueue->useChanges(new \OpenCCK\App\Agent\ChangeNotices(new \OpenCCK\Infrastructure\Repository\PostgresChangeNoticeRepository($db)));
 // spec: brief/agent-loop.md#вопрос-с-вариантами — a question with options the run waits on, briefly; presses go by the prefix cq
 // the wait stays inside the time of a tool call: what is left of it closes the question
 $questionSeconds = max(10, min($agentSettings->questionTimeout, $agentSettings->toolTimeout - 20));

@@ -776,7 +776,7 @@ final class Scheduler implements ChatlessRuns {
                 'message' => 'job.message.said',
                 default => 'job.job_scheduler.watch_changed',
             }) . UntrustedWrapper::wrap($source, $event),
-        ) . $others . "\n\n" . t('job.job_scheduler.lacking') . (in_array(self::FINISH, $policy->tools ?? [], true) ? ' ' . t('job.finish.hint') : ''));
+        ) . $others . "\n\n" . t('job.job_scheduler.lacking') . (in_array(self::FINISH, $policy->tools ?? [], true) ? ' ' . t('job.finish.hint') : ''), null, \OpenCCK\Domain\Agent\MessageView::assignment());
         return $this->complete($job, $number, $this->loop->run($run, $policy, $member, new SilentObserver(), new NullCancellation()));
     }
 

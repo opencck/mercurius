@@ -42,6 +42,7 @@ final class PostgresMemberMerge implements MemberMerge {
         'app_layouts' => ['project_key', 'window_key'],
         'app_windows' => ['window_key'],
         'app_chat_marks' => ['chat'],
+        'change_notices' => ['conversation_id', 'kind'],
     ];
 
     /** columns that hold a member without a foreign key */

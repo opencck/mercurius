@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Domain\Repository;
 
 use Mercurius\Llm\Message;
+use OpenCCK\Domain\Agent\MessageView;
 use OpenCCK\Domain\Agent\StoredToolCall;
 use OpenCCK\Domain\Agent\TranscriptEntry;
 use OpenCCK\Domain\Agent\ToolCallStatus;
@@ -15,7 +16,11 @@ use OpenCCK\Domain\Agent\ToolCallStatus;
  * spec: brief/agent-loop.md#запуск-и-цикл — save before execution, history of earlier runs
  */
 interface TranscriptRepository {
-    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null): void;
+    /**
+     * @param MessageView|null $view what the message is for the model; null — not told, read by its text
+     * @return int the number of the message, as Compaction::$uptoId counts
+     */
+    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null, ?MessageView $view = null): int;
 
     /**
      * The model's answer with its tool calls, in one transaction: if it fails, nothing is saved.

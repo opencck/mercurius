@@ -16,13 +16,16 @@ use OpenCCK\App\Agent\Model\ModelRouter;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use OpenCCK\App\Agent\Trace\RunEvents;
 use OpenCCK\App\Agent\Trace\NullRunEvents;
+use OpenCCK\App\Machine\MachineLine;
 use OpenCCK\App\Service\PolicyService;
 use OpenCCK\App\Service\CorePrompt;
 use OpenCCK\App\Skill\SkillLibrary;
+use OpenCCK\Domain\Agent\ChangeNotice;
 use OpenCCK\Domain\Agent\ConversationMeta;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Agent\MemberPolicy;
+use OpenCCK\Domain\Agent\MessageView;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Agent\StopReason;
@@ -88,8 +91,7 @@ final class RunQueue {
     private ?\OpenCCK\App\Improve\PromptNotes $notes = null;
     private string $instance = '';
     private ?SkillLibrary $skills = null;
-    /** @var array<string, string> "conversation:member" => the index of skills its prompt or last note had */
-    private array $skillSnapshots = [];
+    private ?ChangeNotices $changes = null;
     private ?ConversationAudience $audience = null;
     /** @var array<int, Future<void>> deliveries waiting for the conversation's run to end */
     private array $deliveries = [];
@@ -948,45 +950,40 @@ final class RunQueue {
         $this->plan = $plan;
     }
 
-    /** @var (Closure(Member, MemberPolicy, bool): string)|null the lines about the machines a run can work on; true — a shared conversation */
+    /** @var (Closure(Member, MemberPolicy, bool): list<MachineLine>)|null the machines a run can work on; true — a shared conversation */
     private ?Closure $machines = null;
-    /** @var array<string, string> conversation:member => the machine lines the conversation was last told */
-    private array $machineLines = [];
+
+    /** spec: brief/agent-loop.md#объявления-изменений — without it nothing is told of machines and changed skills */
+    public function useChanges(ChangeNotices $changes): void {
+        $this->changes = $changes;
+    }
 
     /**
      * spec: brief/connections.md#рабочий-каталог-машины — the agent knows of the machines from the context of the run
      *
-     * @param Closure(Member, MemberPolicy, bool): string $lines
+     * @param Closure(Member, MemberPolicy, bool): list<MachineLine> $lines
      */
     public function useMachines(Closure $lines): void {
         $this->machines = $lines;
     }
 
     /**
-     * The machines the run can work on, after the text of the turn — when they changed since the conversation was last
-     * told (or nothing is remembered, as after a restart): machines come and go between runs, the system prompt stays.
+     * What to say of the machines the run can work on: machines come and go between runs, the system prompt stays.
+     *
+     * @return array{text: string, told: array<string, string>}|null
      */
-    private function withMachines(Member $member, int $conversationId, MemberPolicy $policy, string $text): string {
-        if ($this->machines === null) {
-            return $text;
+    private function machineNote(Member $member, int $conversationId, MemberPolicy $policy, int $upto): ?array {
+        if ($this->machines === null || $this->changes === null) {
+            return null;
         }
         try {
             // spec: brief/connections.md#рабочий-каталог-машины — no paths of a member in a conversation others read
-            $now = ($this->machines)($member, $policy, !$this->audience()->isPrivate($conversationId));
+            $shared = !$this->audience()->isPrivate($conversationId);
+            return $this->changes->machines($member, $conversationId, ($this->machines)($member, $policy, $shared), $upto, $shared);
         } catch (Throwable $e) {
             $this->logger->warning('Machine lines are not available', ['error' => $e::class]);
-            return $text;
+            return null;
         }
-        $key = $conversationId . ':' . $member->id;
-        $before = $this->machineLines[$key] ?? null;
-        $this->machineLines[$key] = $now;
-        if (count($this->machineLines) > 500) {
-            $this->machineLines = array_slice($this->machineLines, -250, null, true);
-        }
-        if ($before === $now || ($before === null && $now === '')) {
-            return $text;
-        }
-        return $text . "\n\n" . ($now === '' ? t('machine.context.gone') : $now);
     }
 
     /** The active items of the conversation's plan after the text of the turn. */
@@ -1190,30 +1187,22 @@ final class RunQueue {
     /**
      * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a change of the catalog in the middle of a conversation is a one-off note on the
      *       next message, the prompt stays as it was
+     *
+     * @return array{text: string, told: array<string, string>}|null
      */
-    private function withSkillNote(Member $member, ConversationMeta $meta, int $conversationId, string $text): string {
-        if ($this->skills === null || !$member->role->may(Permission::Skills)) {
-            return $text;
+    private function skillNote(Member $member, ConversationMeta $meta, int $conversationId, int $upto): ?array {
+        if ($this->skills === null || $this->changes === null || !$member->role->may(Permission::Skills)) {
+            return null;
         }
-        // the index depends on who writes (a project's skills only for its members): one snapshot per member
-        $key = $conversationId . ':' . $member->id;
         try {
-            $before = $this->skillSnapshots[$key] ?? null;
-            $now = $this->skills->index($member, $this->projects?->active($meta->messenger, $meta->chatId, $meta->threadId));
-            $this->skillSnapshots[$key] = $now;
-        } catch (Throwable) {
-            return $text;
+            // the index depends on who writes (a project's skills only for its members); the prompt may have been made
+            // just now, after the meta was read
+            $index = $this->skills->index($member, $this->projects?->active($meta->messenger, $meta->chatId, $meta->threadId));
+            return $this->changes->skills($member, $conversationId, $meta->systemPrompt ?? $this->conversations->meta($conversationId)->systemPrompt ?? '', $index, $upto);
+        } catch (Throwable $e) {
+            $this->logger->warning('Skills index is not available', ['error' => $e::class]);
+            return null;
         }
-        if ($before === null) {
-            // nothing in memory (a restart, another member): the prompt holds the index the model was given; a
-            // conversation opened before a skill was saved would otherwise never hear of it
-            $prompt = $meta->systemPrompt ?? '';
-            $before = $prompt === '' || $now === '' || str_contains($prompt, $now) ? $now : '';
-        }
-        if (count($this->skillSnapshots) > 500) {
-            $this->skillSnapshots = array_slice($this->skillSnapshots, -250, null, true);
-        }
-        return $before === $now ? $text : $text . "\n\n" . t('skill.library.changed') . "\n" . ($now === '' ? '—' : $now);
     }
 
     /** @param string $own the member's own words: facts are looked up by them, they come after the whole text */
@@ -1262,7 +1251,7 @@ final class RunQueue {
             $this->conversations->switchModel($conversationId, $chosen);
             $this->logger->notice('Conversation moves to the model chosen for its chat', ['conversation' => $conversationId, 'from' => $model, 'to' => $chosen]);
             // spec: brief/agent-loop.md#смена-модели-беседы — the new model learns the answers above were another's
-            $this->transcript->appendUser($conversationId, null, \OpenCCK\App\Agent\Model\ModelChangeNote::text($model, $chosen, t('agent.model_change.chat')));
+            $this->transcript->appendUser($conversationId, null, \OpenCCK\App\Agent\Model\ModelChangeNote::text($model, $chosen, t('agent.model_change.chat')), null, MessageView::system());
             $model = $chosen;
         }
         // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — the conversation was opened with a provider whose key
@@ -1283,7 +1272,7 @@ final class RunQueue {
                 $this->conversations->switchModel($conversationId, $next);
                 $this->logger->notice('Conversation model left the lists; the conversation moves', ['conversation' => $conversationId, 'from' => $model, 'to' => $next]);
                 // spec: brief/agent-loop.md#смена-модели-беседы — the new model learns the answers above were another's
-                $this->transcript->appendUser($conversationId, null, \OpenCCK\App\Agent\Model\ModelChangeNote::text($model, $next, t('agent.model_change.lists')));
+                $this->transcript->appendUser($conversationId, null, \OpenCCK\App\Agent\Model\ModelChangeNote::text($model, $next, t('agent.model_change.lists')), null, MessageView::system());
                 $model = $next;
             }
         }
@@ -1295,7 +1284,6 @@ final class RunQueue {
             if ($this->skills !== null && $member->role->may(Permission::Skills)) {
                 try {
                     $skills = $this->skills->index($member, $this->projects?->active($meta->messenger, $meta->chatId, $meta->threadId));
-                    $this->skillSnapshots[$conversationId . ':' . $member->id] = $skills;
                 } catch (Throwable $e) {
                     $this->logger->warning('Skills index is not available', ['error' => $e::class]);
                 }
@@ -1333,9 +1321,29 @@ final class RunQueue {
         }
         $run = $this->runs->find($run->id) ?? $run;
         try {
-            $said = $this->withMachines($member, $conversationId, $policy, $this->withQuestions($member, $meta, $this->withPlan($conversationId, $this->withSkillNote($member, $meta, $conversationId, $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $text, $own ?? $text) : $text))));
-            $this->transcript->appendUser($conversationId, $run->id, $said, $messageId);
+            $blocks = [];
+            $said = $text;
+            $add = static function (string $block, string $with) use (&$said, &$blocks): void {
+                if ($with !== $said) {
+                    [$said, $blocks[]] = [$with, $block];
+                }
+            };
+            $add('facts', $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $said, $own ?? $text) : $said);
+            $upto = $this->conversations->compaction($conversationId)->uptoId;
+            $skillNote = $this->skillNote($member, $meta, $conversationId, $upto);
+            $add('skills', $skillNote === null ? $said : $said . "\n\n" . $skillNote['text']);
+            $add('todo', $this->withPlan($conversationId, $said));
+            $add('questions', $this->withQuestions($member, $meta, $said));
+            $machineNote = $this->machineNote($member, $conversationId, $policy, $upto);
+            $add('machines', $machineNote === null ? $said : $said . "\n\n" . $machineNote['text']);
+            $row = $this->transcript->appendUser($conversationId, $run->id, $said, $messageId, new MessageView(MessageView::MEMBER, $blocks));
             $this->planTold($conversationId, $said);
+            // after the message: cut off between them, the next message tells it once more
+            foreach ([ChangeNotice::SKILLS => $skillNote, ChangeNotice::MACHINES => $machineNote] as $kind => $note) {
+                if ($note !== null) {
+                    $this->changes?->told($member, $conversationId, $kind, $note['told'], $row);
+                }
+            }
             $observer = new MessengerRunObserver($this->messenger, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps, summary: $this->summary === null ? 'off' : ($this->summary)(), link: $this->links?->of($meta->chatId), running: $this->running);
             $observer->start();
         } catch (Throwable $e) {

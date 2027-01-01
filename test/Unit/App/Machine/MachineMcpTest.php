@@ -47,6 +47,8 @@ final class MachineMcpTest extends AsyncTestCase {
     private ToolRegistry $registry;
     private McpManager $manager;
     private MachineMcp $mcp;
+    private MachineHub $hub;
+    private float $now = 1000.0;
     private Machine $machine;
     private Member $holder;
     private Member $other;
@@ -62,7 +64,7 @@ final class MachineMcpTest extends AsyncTestCase {
         $members = new InMemoryMemberRepository();
         $this->holder = $members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->other = $members->createVisitor('telegram', '77', 'Other');
-        $hub = new MachineHub();
+        $this->hub = $hub = new MachineHub(now: fn(): float => $this->now);
         $this->machines = new InMemoryMachineRepository();
         $m = $this->machines->add($this->holder->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $this->machines->seen($m->id, 'mercurius-connect/v0.6.0', $m->info, ['files', 'mcp'], '/home/u/work', [7 => '/home/u/game']);
@@ -73,7 +75,7 @@ final class MachineMcpTest extends AsyncTestCase {
         $client->useMachine(new StdioMcpClient($streams, new SandboxLimits(1, 1, 1, 1, 1), null, new NullLogger(), prefix: MachineMcp::PREFIX));
         $this->registry = new ToolRegistry();
         $this->manager = new McpManager($this->servers, $client, new Vault(new InMemorySecretRepository(), random_bytes(32)), $this->registry, fn(string $c): Member => $this->holder, static function (string $t): void {}, new NullLogger());
-        $this->mcp = new MachineMcp($this->servers, $this->manager, $this->machines, $hub, $streams, new McpEntryGuard(), new NullLogger(), 0.0);
+        $this->mcp = new MachineMcp($this->servers, $this->manager, $this->machines, $hub, $streams, new McpEntryGuard(), new NullLogger(), 0.0, 0.2);
         $this->manager->useMachines($this->mcp->holderOf(...));
         $this->mcp->useProjects(static fn(int $member, int $project): bool => $project === 7);
         [$server, $device] = MemoryDeviceTransport::pair();
@@ -209,6 +211,58 @@ final class MachineMcpTest extends AsyncTestCase {
         \Amp\delay(0.3);
         self::assertSame(McpConnection::CONNECTED, $this->servers->find('member:' . $this->holder->id, 'notes')?->status);
         self::assertSame([], $this->mcp->retryFailed(), 'nothing failed: nothing is listed');
+    }
+
+    private function lose(): void {
+        $session = $this->hub->session($this->machine->id) ?? self::fail();
+        $this->hub->detach($this->machine->id, $session);
+        $this->mcp->soon($this->machine->id);
+        \Amp\delay(0.05);
+    }
+
+    private function offered(): bool {
+        $policy = (new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $this->holder->id);
+        return $this->registry->get('mcp_gh_issues', $policy) !== null;
+    }
+
+    /** spec: brief/connections.md#работа-при-обрывах-связи */
+    public function testTheToolsOfAMachineStayForAMinuteAfterTheLoss(): void {
+        $this->entries['/home/u/work'] = [self::entry('gh')];
+        $this->mcp->refresh($this->machine, new NullCancellation());
+        $names = $this->mcp->namesOf($this->machine, $this->holder, null);
+        self::assertSame(['gh'], $names);
+        $session = $this->hub->session($this->machine->id) ?? self::fail();
+
+        $this->lose();
+        self::assertTrue($this->offered(), 'lost a moment ago: the request stays as it was');
+        self::assertSame($names, $this->mcp->namesOf($this->machine, $this->holder, null));
+        $this->hub->attach($this->machine->id, $session);
+        $this->mcp->soon($this->machine->id);
+        \Amp\delay(0.4);
+        self::assertTrue($this->offered(), 'it came back: nothing is waited for');
+
+        $this->lose();
+        $this->now += MachineHub::SOON + 1.0;
+        \Amp\delay(0.4);
+        self::assertFalse($this->offered(), 'it did not come back');
+        self::assertSame(McpConnection::ERROR, $this->servers->find('member:' . $this->holder->id, 'gh')?->status);
+    }
+
+    public function testARevokedMachineLosesItsToolsAtOnce(): void {
+        $this->entries['/home/u/work'] = [self::entry('gh')];
+        $this->mcp->refresh($this->machine, new NullCancellation());
+        $policy = (new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $this->holder->id);
+        $tool = $this->registry->get('mcp_gh_issues', $policy) ?? self::fail();
+        $calls = count($this->opened);
+        $this->lose();
+        $this->machines->setStatus($this->machine->id, Machine::REVOKED);
+        self::assertTrue($tool->execute([], new ToolContext(1, 1, $this->holder, new NullCancellation()))->isError, 'a call at once is refused');
+        self::assertCount($calls, $this->opened);
+        $this->hub->close($this->machine->id);
+        $this->mcp->soon($this->machine->id);
+        \Amp\delay(0.05);
+        self::assertFalse($this->offered());
+        self::assertSame([], $this->servers->all());
     }
 
     public function testTheAddressOfAnEntryReadsBack(): void {

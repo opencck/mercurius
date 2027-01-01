@@ -1056,7 +1056,7 @@ final class AgentLoop {
         // spec: brief/agent-loop.md#смена-модели-беседы — the note belongs to the run: the stand-in reads who it is in the
         // very request it answers, and later runs learn this one answer came from another model
         try {
-            $this->transcript->appendUser($state->run->conversationId, $state->run->id, \OpenCCK\App\Agent\Model\ModelChangeNote::forRun($from, $next));
+            $this->transcript->appendUser($state->run->conversationId, $state->run->id, \OpenCCK\App\Agent\Model\ModelChangeNote::forRun($from, $next), null, \OpenCCK\Domain\Agent\MessageView::system());
         } catch (Throwable $e) {
             $this->logger->warning('The note of a new model was not kept', ['run' => $state->run->id, 'error' => $e::class]);
         }
@@ -1249,11 +1249,11 @@ final class AgentLoop {
             $this->transcript->appendAssistant($state->run->conversationId, $state->run->id, $text, []);
             $note = $this->actionsNote($state->run->id, $state->policy);
             if ($note !== '') {
-                $this->transcript->appendUser($state->run->conversationId, $state->run->id, $note);
+                $this->transcript->appendUser($state->run->conversationId, $state->run->id, $note, null, \OpenCCK\Domain\Agent\MessageView::system());
             }
             $pages = $this->pagesNote($state->run->id);
             if ($pages !== '') {
-                $this->transcript->appendUser($state->run->conversationId, $state->run->id, $pages);
+                $this->transcript->appendUser($state->run->conversationId, $state->run->id, $pages, null, \OpenCCK\Domain\Agent\MessageView::system());
             }
         } catch (Throwable $e) {
             $this->logger->error('Could not save the final answer', ['run' => $state->run->id, 'error' => $e::class]);

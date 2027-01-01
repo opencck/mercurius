@@ -73,7 +73,8 @@ final class MachineMcpStreams implements SandboxStreams {
         $machine = $this->machines->byId($entry['machine']);
         $dir = $machine === null ? null : (MachineSkills::folders($machine)[$entry['folder']] ?? null);
         $session = $machine === null ? null : $this->hub->session($machine->id);
-        if ($machine === null || $dir === null || $session === null) {
+        // spec: brief/connections.md#работа-при-обрывах-связи — a revoked machine is not called, whatever tools are left
+        if ($machine === null || $machine->status !== \OpenCCK\Domain\Machine\Machine::ACTIVE || $dir === null || $session === null) {
             throw new SandboxFailure(t('machine.mcp.offline'));
         }
         $id = 'm' . (++$this->next);

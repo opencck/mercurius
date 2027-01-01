@@ -254,7 +254,7 @@ final class ChatModels {
         try {
             $this->conversations->switchModel($id, $main);
             // spec: brief/agent-loop.md#смена-модели-беседы — the next model learns the answers above were another's
-            $this->transcript?->appendUser($id, null, ModelChangeNote::text($was, $main, t('agent.model_change.chat_auto')));
+            $this->transcript?->appendUser($id, null, ModelChangeNote::text($was, $main, t('agent.model_change.chat_auto')), null, \OpenCCK\Domain\Agent\MessageView::system());
         } catch (Throwable $e) {
             $this->logger->warning('A conversation did not go back to the model of the main role', ['conversation' => $id, 'error' => $e::class]);
         }

@@ -989,7 +989,7 @@ final class A2aServer implements ChatlessRuns {
             t('peer.a2a_server.via_' . (in_array($via, ['ws', 'http', 'out', 'mcp'], true) ? $via : 'http')),
             self::INPUT_REQUIRED_MARKER,
             $text,
-        ));
+        ), null, \OpenCCK\Domain\Agent\MessageView::assignment());
         $this->peers->updateTask($taskId, A2aTask::WORKING, $run->id, null);
         $task = $this->peers->task($taskId);
         if ($task !== null) {
@@ -1136,7 +1136,7 @@ final class A2aServer implements ChatlessRuns {
         if ($run === null) {
             return false;
         }
-        $this->transcript->appendUser($previous->conversationId, $run->id, sprintf(t('peer.a2a_server.chain_answered'), self::INPUT_REQUIRED_MARKER));
+        $this->transcript->appendUser($previous->conversationId, $run->id, sprintf(t('peer.a2a_server.chain_answered'), self::INPUT_REQUIRED_MARKER), null, \OpenCCK\Domain\Agent\MessageView::system());
         $this->peers->updateTask($task->id, A2aTask::WORKING, $run->id, null);
         $this->launch($this->peers->task($task->id) ?? $task, $agent, $run);
         return true;

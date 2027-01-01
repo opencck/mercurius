@@ -34,10 +34,10 @@ final class RunSchedulerContextTest extends AsyncTestCase {
 
     /**
      * spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — the prompt keeps the index it was opened
-     *       with; a skill saved later is told by a note even after a restart emptied the memory of what was told
+     *       with; a skill saved later is told by a note, and what was told is kept with the conversation
      *       (otherwise skills saved a day after the topic's conversation opened are never seen in it)
      */
-    public function testASkillSavedLaterIsToldAfterARestartToo(): void {
+    public function testASkillSavedLaterIsToldOnce(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ok'), ScriptedLlm::text('ok'), ScriptedLlm::text('ok')]));
         $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
@@ -47,8 +47,6 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         $stack->say('привет');
         $stack->scheduler->awaitIdle();
         $sandbox->files[1]['.mercurius/skills/yt-audit/SKILL.md'] = "---\nname: yt-audit\ndescription: Аудит канала\n---\n\nШаги.";
-        // a restart: what each conversation was told lives in memory only
-        (new \ReflectionProperty(\OpenCCK\App\Agent\RunQueue::class, 'skillSnapshots'))->setValue($stack->scheduler, []);
         $stack->say('что умеешь?');
         $stack->scheduler->awaitIdle();
         $stack->say('а ещё?');
@@ -64,6 +62,35 @@ final class RunSchedulerContextTest extends AsyncTestCase {
         self::assertStringNotContainsString('yt-audit', $stack->llm->requests[1]->messages[0]->content, 'the prompt stays as it was');
         self::assertStringContainsString('yt-audit: Аудит канала', $last($stack->llm->requests[1]));
         self::assertStringNotContainsString('yt-audit', $last($stack->llm->requests[2]), 'told once');
+    }
+
+    /** spec: brief/agent-loop.md#объявления-изменений */
+    public function testSkillsAreToldAsADifferenceToThePrompt(): void {
+        $stack = new AgentStack();
+        $member = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $notices = new \OpenCCK\App\Agent\ChangeNotices($stack->changes);
+        $index = static fn(string ...$lines): string => \Mercurius\I18n\t('skill.library.index') . "\n" . implode("\n", $lines);
+        $prompt = "Правила.\n\n" . $index('- a: Первый [мои]', '- b: Второй [проект «X»]') . "\n\nЕщё.";
+        $note = function (string $now, int $row, int $upto = 0) use ($notices, $member, $prompt): ?string {
+            $note = $notices->skills($member, 1, $prompt, $now, $upto);
+            if ($note !== null) {
+                $notices->told($member, 1, \OpenCCK\Domain\Agent\ChangeNotice::SKILLS, $note['told'], $row);
+            }
+            return $note['text'] ?? null;
+        };
+        self::assertNull($note($index('- a: Первый [мои]', '- b: Второй [проект «X»]'), 1));
+        self::assertNull($note($index('- a [мои]', '- b: Второй [проект «X»]'), 1), 'a description left out of a long index is no change');
+        $changed = $index('- a: Иначе [мои]', '- c: Третий [мои]');
+        $said = $note($changed, 2) ?? '';
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('skill.library.updated'), 'a: Иначе [мои]'), $said);
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('skill.library.added'), 'c: Третий [мои]'), $said);
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('skill.library.removed'), 'b'), $said);
+        self::assertNull($note($changed, 3), 'the same difference is told once');
+        self::assertNull($note($index('- a: Иначе [мои]', '- c [мои]'), 3));
+        self::assertSame($said, $note($changed, 5, 4), 'a compaction took the message with it');
+        self::assertSame(\Mercurius\I18n\t('skill.library.same'), $note($index('- a: Первый [мои]', '- b: Второй [проект «X»]'), 6));
+        self::assertNull($note($index('- a: Первый [мои]', '- b: Второй [проект «X»]'), 7));
+        self::assertStringContainsString('a, b', $note('', 8) ?? '', 'no skills left');
     }
 
     public function testARunInAProjectWorksInTheFolderOfTheProjectAndTheAgentOwnersContextInTheRoot(): void {

@@ -78,7 +78,7 @@ final class RoleConversations {
             $this->logger->notice('Conversation moved to the new model of its role', ['conversation' => $conversationId, 'role' => $role, 'from' => (string) $old, 'to' => (string) $new]);
             // spec: brief/agent-loop.md#смена-модели-беседы
             try {
-                $this->transcript?->appendUser($conversationId, null, ModelChangeNote::text($model, (string) $new, sprintf(t('agent.model_change.role'), $role)));
+                $this->transcript?->appendUser($conversationId, null, ModelChangeNote::text($model, (string) $new, sprintf(t('agent.model_change.role'), $role)), null, \OpenCCK\Domain\Agent\MessageView::system());
             } catch (Throwable $e) {
                 $this->logger->warning('The note of a new model was not kept', ['conversation' => $conversationId, 'error' => $e::class]);
             }

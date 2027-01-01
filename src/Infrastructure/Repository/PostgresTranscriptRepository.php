@@ -8,6 +8,7 @@ use Amp\Postgres\PostgresLink;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\ToolCall;
 use OpenCCK\Domain\Agent\DangerClass;
+use OpenCCK\Domain\Agent\MessageView;
 use OpenCCK\Domain\Agent\SteeringNote;
 use OpenCCK\Domain\Agent\StoredToolCall;
 use OpenCCK\Domain\Agent\TranscriptEntry;
@@ -25,11 +26,13 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null): void {
-        $this->db->execute(
-            "INSERT INTO messages (conversation_id, run_id, role, content, external_message_id) VALUES (?, ?, 'user', ?, ?)",
-            [$conversationId, $runId, $content, $externalId],
-        );
+    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null, ?MessageView $view = null): int {
+        $row = $this->db->execute(
+            "INSERT INTO messages (conversation_id, run_id, role, content, external_message_id, view) VALUES (?, ?, 'user', ?, ?, ?::jsonb) RETURNING id",
+            [$conversationId, $runId, $content, $externalId, $view?->toJson()],
+        )->fetchRow();
+        $id = $row['id'] ?? null;
+        return is_int($id) ? $id : throw new UnexpectedValueException('The message was not stored');
     }
 
     /** Bytes of the reasoning of one turn kept for the provider that wants it back. */

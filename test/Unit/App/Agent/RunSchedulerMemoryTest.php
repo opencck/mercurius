@@ -65,7 +65,7 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
         $sandbox->files[1]['.mercurius/skills/yt-audit/SKILL.md'] = "---\nname: yt-audit\ndescription: Аудит канала\n---\n\nШаги.";
         $stack->scheduler->useJobQuestions(static fn(): string => \Mercurius\I18n\t('job.question.block') . "\nВопрос #1");
-        $stack->scheduler->useMachines(static fn(): string => \Mercurius\I18n\t('machine.context.head') . "\n- ноутбук");
+        $stack->scheduler->useMachines(static fn(): array => [new \OpenCCK\App\Machine\MachineLine(1, 'ноутбук', 'ноутбук (#1)')]);
 
         $stack->say('Какой кофе я пью?');
         $stack->scheduler->awaitIdle();

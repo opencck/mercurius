@@ -25,6 +25,9 @@ final class TextCopiesTest extends TestCase {
     ];
     /** table.column => why nothing cleans it */
     private const LEFT = [
+        'messages.view' => 'names of blocks, not their text',
+        'change_notices.kind' => 'a name of the code',
+        'change_notices.told' => 'names and prints: no text of a conversation',
         'messages.role' => 'a name of the code',
         'messages.external_message_id' => 'a number',
         'messages.tool_call_id' => 'a number',
@@ -46,7 +49,7 @@ final class TextCopiesTest extends TestCase {
         $files = glob(dirname(__DIR__, 4) . '/migrations/*.sql');
         foreach ($files === false ? [] : $files as $file) {
             $sql = preg_replace('~--.*$~m', '', (string) file_get_contents($file)) ?? '';
-            preg_match_all('~(?:CREATE TABLE|ALTER TABLE)(?: IF (?:NOT )?EXISTS)?\s+(conversations|messages|steering_notes|run_inbox)\b(.*?);~is', $sql, $tables, PREG_SET_ORDER);
+            preg_match_all('~(?:CREATE TABLE|ALTER TABLE)(?: IF (?:NOT )?EXISTS)?\s+(conversations|messages|steering_notes|run_inbox|change_notices)\b(.*?);~is', $sql, $tables, PREG_SET_ORDER);
             foreach ($tables as $table) {
                 preg_match_all('~(?:^|,|\(|COLUMN(?: IF NOT EXISTS)?)\s*(\w+)\s+(?:text|jsonb|varchar)\b~im', $table[2], $found);
                 foreach ($found[1] as $column) {

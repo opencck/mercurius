@@ -178,17 +178,18 @@ $machineControl->onChange(static function (\OpenCCK\Domain\Machine\Machine $m) u
 // spec: brief/skills-mcp.md#места-и-порядок — the skills of the machines a run reaches join its catalog
 $skillLibrary->useMachines($machineSkillList, $machineSkills, static fn(\OpenCCK\Domain\Entity\Member $member, ?\OpenCCK\Domain\Project\Project $project): array => array_values(array_filter(
     $machineRepository->inContext($member->id, $project?->id),
-    static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->status === \OpenCCK\Domain\Machine\Machine::ACTIVE && $machineHub->online($m->id),
+    static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->status === \OpenCCK\Domain\Machine\Machine::ACTIVE && $machineHub->reachable($m->id),
 )));
 
-// spec: brief/agent-loop.md#редкие-инструменты--за-мостом — a run with a machine on the line has its tools in sight, a run of
+// spec: brief/agent-loop.md#редкие-инструменты--за-мостом — a run with a machine has its tools in sight, also for a minute after
+//       the machine was lost (spec: brief/connections.md#работа-при-обрывах-связи), a run of
 //       a job the question to a person and the end of the job
 $loop->useToolSearch($toolSearch, static function (\OpenCCK\Domain\Agent\Run $run, \OpenCCK\Domain\Agent\MemberPolicy $policy) use ($machineRepository, $machineHub, $conversations, $machineShares): array {
     $inSight = [];
-    if ($machineHub->onlineMachineIds() !== []) {
+    if ($machineHub->reachableMachineIds() !== []) {
         $project = \OpenCCK\App\Machine\MachineRunContext::project($policy);
         foreach ([...$machineRepository->inContext($run->memberId, $project), ...($policy->readOnly ? [] : $machineShares->of($run->memberId, $project))] as $machine) {
-            if ($machine->status === \OpenCCK\Domain\Machine\Machine::ACTIVE && $machineHub->online($machine->id)) {
+            if ($machine->status === \OpenCCK\Domain\Machine\Machine::ACTIVE && $machineHub->reachable($machine->id)) {
                 $inSight = ['machine_run', 'machine_file', 'machine_screen'];
                 break;
             }
@@ -263,10 +264,10 @@ $tools->register($machinesTool);
 // spec: brief/connections.md#рабочий-каталог-машины — a run hears of the machines it can work on and their folders
 $machineRunContext = new \OpenCCK\App\Machine\MachineRunContext($machineRepository, $machineHub);
 $machineRunContext->useShares($machineShares, $machineCards->holder(...));
-$runQueue->useMachines($machineRunContext->text(...));
+$runQueue->useMachines($machineRunContext->lines(...));
 // spec: brief/skills-mcp.md#раскрытие-по-проводу — the skills of a machine come with the note of a run, next to its line
 // spec: brief/skills-mcp.md#запись-агентом — and the MCP entries of each machine
-$machineRunContext->useMcp($machineMcp->linesOf(...));
+$machineRunContext->useMcp($machineMcp->namesOf(...));
 $machineRunContext->useSkills(static fn(\OpenCCK\Domain\Entity\Member $member, ?int $projectId): array => $skillLibrary->machineSkills($member, $projectId === null ? null : $projectRepository->find($projectId)));
 // spec: brief/connections.md#команды-на-машине — bash with the policy of SSH (and its rules the owner took off), CMD and
 //       PowerShell with their own

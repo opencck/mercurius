@@ -8,6 +8,7 @@ use Closure;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\ToolCall;
+use OpenCCK\Domain\Agent\MessageView;
 use OpenCCK\Domain\Agent\StoredToolCall;
 use OpenCCK\Domain\Agent\TranscriptEntry;
 use OpenCCK\Domain\Agent\ToolCallStatus;
@@ -28,12 +29,14 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
     public ?Closure $beforeToolResult = null;
     /** @var (Closure(): void)|null called first in appendUser */
     public ?Closure $beforeUser = null;
+    /** @var list<MessageView|null> of the user messages, in order */
+    public array $views = [];
     /** @var list<array{int, string, int}> lines with a channel message id: conversation, text, unix seconds */
     private array $spoken = [];
     /** @var array<int, int> conversation => its person; a conversation not here belongs to the person of its number */
     public array $agentOwners = [];
 
-    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null): void {
+    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null, ?MessageView $view = null): int {
         if ($this->beforeUser !== null) {
             ($this->beforeUser)();
         }
@@ -41,6 +44,8 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         if ($externalId !== null) {
             $this->spoken[] = [$conversationId, $content, time()];
         }
+        $this->views[] = $view;
+        return count($this->messages);
     }
 
     public function spokenBy(int $memberId, int $since, int $limit): array {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Machine;
 
-use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Machine\Machine;
@@ -36,7 +35,7 @@ final class MachineRunContext {
     private ?MachineShares $shares = null;
     /** @var (\Closure(int): string)|null */
     private ?\Closure $holder = null;
-    /** @var (\Closure(Machine, Member, ?int): list<string>)|null the MCP entries of a machine a run reaches */
+    /** @var (\Closure(Machine, Member, ?int): list<string>)|null the names of the MCP entries of a machine a run reaches */
     private ?\Closure $mcpOf = null;
 
     /**
@@ -92,44 +91,50 @@ final class MachineRunContext {
     }
 
     /**
-     * The lines of the run; empty — no machine to work on. In a shared conversation (a group, a project chat) the
+     * The machines of the run; empty — no machine to work on. In a shared conversation (a group, a project chat) the
      * folders are not shown: they are paths on a member's computer, and the conversation is read by the others too;
-     * the default folder still works for a command without a folder and a relative path.
+     * the default folder still works for a command without a folder and a relative path. Nothing that changes by
+     * itself is in a line: how many times the machine was lost and the state of its MCP are in the tool machines.
+     *
+     * spec: brief/agent-loop.md#объявления-изменений
+     *
+     * @return list<MachineLine>
      */
-    public function text(Member $member, MemberPolicy $policy, bool $shared = false): string {
+    public function lines(Member $member, MemberPolicy $policy, bool $shared = false): array {
         $project = self::project($policy);
         $lines = [];
         $skills = $this->skillsOf === null ? [] : ($this->skillsOf)($member, $project);
         foreach ($this->usable($member, $policy) as $m) {
             $folder = $m->defaultFolder($project);
-            $lines[] = match (true) {
+            $text = match (true) {
                 $folder === null => sprintf(t('machine.context.line_no_folder'), $m->name, $m->id, self::system($m)),
                 $shared => sprintf(t('machine.context.line_hidden'), $m->name, $m->id, self::system($m)),
                 default => sprintf(t('machine.context.line'), $m->name, $m->id, self::system($m), self::shown($folder)),
             };
-            $lines[count($lines) - 1] .= MachineCards::rights($m) . MachineCards::shaky($this->hub->losses($m->id));
+            $text .= MachineCards::rights($m);
             $own = $skills[$m->id] ?? [];
             if ($own !== []) {
                 $named = array_map(static fn(array $s): string => $s['name'] . ' — ' . (mb_strlen($s['description']) > self::SKILL_DESCRIPTION ? mb_substr($s['description'], 0, self::SKILL_DESCRIPTION - 1) . '…' : $s['description']), array_slice($own, 0, self::SKILLS_SHOWN));
                 $more = count($own) - count($named);
-                $lines[] = sprintf(t('machine.context.skills'), implode('; ', $named)) . ($more > 0 ? sprintf(t('machine.context.skills_more'), $more) : '');
+                $text .= "\n" . sprintf(t('machine.context.skills'), implode('; ', $named)) . ($more > 0 ? sprintf(t('machine.context.skills_more'), $more) : '');
             }
             $mcp = $this->mcpOf === null ? [] : ($this->mcpOf)($m, $member, $project);
             if ($mcp !== []) {
-                $lines[] = sprintf(t('machine.context.mcp'), implode('; ', $mcp));
+                $text .= "\n" . sprintf(t('machine.context.mcp'), implode('; ', $mcp));
             }
+            $lines[] = new MachineLine($m->id, $m->name, $text);
         }
         foreach ($policy->readOnly ? [] : ($this->shares?->of($member->id, $project) ?? []) as $m) {
             if ($m->status === Machine::ACTIVE && $this->hub->reachable($m->id)) {
-                $lines[] = $this->sharedLine($m);
+                $lines[] = new MachineLine($m->id, $m->name, $this->sharedLine($m));
             }
         }
-        return $lines === [] ? '' : t('machine.context.head') . "\n" . UntrustedWrapper::wrap('machines', implode("\n", $lines));
+        return $lines;
     }
 
     /** A machine of another member: whose it is, and nothing of its paths, host and user. */
     private function sharedLine(Machine $m): string {
-        return sprintf(t('machine.context.line_shared'), $m->name, $m->id, self::system($m), $this->holder === null ? '#' . $m->memberId : ($this->holder)($m->memberId)) . MachineCards::shaky($this->hub->losses($m->id));
+        return sprintf(t('machine.context.line_shared'), $m->name, $m->id, self::system($m), $this->holder === null ? '#' . $m->memberId : ($this->holder)($m->memberId));
     }
 
     /**

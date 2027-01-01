@@ -42,6 +42,7 @@ final class AgentStack {
     public readonly AgentLoop $loop;
     public readonly VisitorService $visitors;
     public readonly PolicyService $policies;
+    public readonly InMemoryChangeNoticeRepository $changes;
     private int $messageId = 0;
 
     public function __construct(
@@ -68,6 +69,7 @@ final class AgentStack {
         $this->approvalService->useRuns($this->runs);
         $loop = $this->loop = new AgentLoop($this->llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10, approvals: $this->approvals, gate: $this->approvalService, budget: $budget);
         $this->policies = new PolicyService(new InMemoryPolicyRepository(), $limits);
+        $this->changes = new InMemoryChangeNoticeRepository();
         $this->scheduler = new RunQueue(
             $loop,
             $this->runs,
@@ -84,6 +86,7 @@ final class AgentStack {
             events: $events,
         );
         $this->scheduler->useApprovals($this->approvalService);
+        $this->scheduler->useChanges(new \OpenCCK\App\Agent\ChangeNotices($this->changes));
         $this->approvalService->onDecision($this->scheduler->resumeRun(...));
         $this->visitors = new VisitorService($this->members, $this->messenger, '42', retryDelays: [0.01, 0.01]);
         $this->callbacks = new CallbackRouter($this->messenger, '42', ['ap' => $this->approvalService, 'pg' => $this->approvalService, 'gn' => $this->approvalService, 'pv' => $this->visitors], openPrefixes: ['pv']);

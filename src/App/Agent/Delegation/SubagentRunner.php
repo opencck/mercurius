@@ -876,7 +876,7 @@ final class SubagentRunner {
                 if ($onStarted !== null) {
                     $onStarted($run->id);
                 }
-                $this->transcript->appendUser($conversation, $run->id, $message ?? $this->brief($parent, $part));
+                $this->transcript->appendUser($conversation, $run->id, $message ?? $this->brief($parent, $part), null, \OpenCCK\Domain\Agent\MessageView::assignment());
             }
             // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a subagent is in its parent's context
             $policy = (new MemberPolicy($this->tools($parent, $part), $limits, $parent->policy?->sandbox, false, $readOnly || $part->mode === 'read', false))->withMcpContext($parent->policy?->mcpContext, holder: $parent->policy?->holder);

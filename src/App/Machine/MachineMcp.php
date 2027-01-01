@@ -17,6 +17,7 @@ use OpenCCK\Domain\Mcp\McpConnection;
 use OpenCCK\Domain\Repository\MachineRepository;
 use OpenCCK\Domain\Repository\McpServerRepository;
 use Psr\Log\LoggerInterface;
+use Revolt\EventLoop;
 use Throwable;
 
 use function Amp\async;
@@ -49,6 +50,8 @@ final class MachineMcp {
     private array $again = [];
     /** @var array<int, float> */
     private array $last = [];
+    /** @var array<int, string> machine => the timer that takes its tools out when it does not come back */
+    private array $leaving = [];
 
     /** @var (Closure(Machine, list<array{context: string, name: string, entry: array{name: string, kind: string, command: string, args: list<string>, env: list<string>, headers: list<string>, url: string, disabled: bool, sha256: string}}>): mixed)|null tells the holder */
     private ?Closure $tell = null;
@@ -80,6 +83,8 @@ final class MachineMcp {
         private readonly McpEntryGuard $guard,
         private readonly LoggerInterface $logger,
         private readonly float $every = 10.0,
+        /** a little over the time the hub expects a lost machine */
+        private readonly float $grace = MachineHub::SOON + 1.0,
     ) {}
 
     /**
@@ -126,6 +131,26 @@ final class MachineMcp {
             $out[] = $server->name . ' (' . t('service.mcp_commands.state.' . $server->status) . ($tools === [] ? '' : ': ' . implode(', ', array_slice($tools, 0, 8)) . (count($tools) > 8 ? ', …' : '')) . ')';
         }
         return $out;
+    }
+
+    /**
+     * The names of the entries of a machine a run reaches, for the note of a run: what the holder turned off or did
+     * not approve is not named. Their state and tools change by themselves and are in the tool machines.
+     *
+     * spec: brief/agent-loop.md#объявления-изменений
+     *
+     * @return list<string>
+     */
+    public function namesOf(Machine $machine, \OpenCCK\Domain\Entity\Member $member, ?int $project): array {
+        $contexts = ['member:' . $member->id, ...($project === null ? [] : ['project:' . $project])];
+        $names = [];
+        foreach ($this->connectionsOf($machine->id) as $server) {
+            if (in_array($server->context, $contexts, true) && $server->status !== McpConnection::DISABLED && $server->status !== McpConnection::PENDING) {
+                $names[] = $server->name;
+            }
+        }
+        sort($names);
+        return $names;
     }
 
     /** The context of a folder of a machine: the holder's own for the working folder, the project's for its folder. */
@@ -196,6 +221,8 @@ final class MachineMcp {
                     }
                     if ($machine->status === Machine::ACTIVE && $this->hub->online($machineId)) {
                         $this->refresh($machine, new TimeoutCancellation(self::REFRESH_TIMEOUT));
+                    } elseif ($machine->status === Machine::ACTIVE && $this->hub->reachable($machineId)) {
+                        $this->leave($machineId);
                     } else {
                         $this->away($machineId);
                     }
@@ -237,14 +264,39 @@ final class MachineMcp {
 
     /** The machine is gone for good: its connections go. */
     public function drop(int $machineId): void {
+        $this->stay($machineId);
         $this->streams->closeMachine($machineId);
         foreach ($this->connectionsOf($machineId) as $server) {
             $this->manager->remove($server->context, $server->name);
         }
     }
 
+    /**
+     * The machine was lost a moment ago: its tools stay, as the machine tools do, so a short loss changes nothing in
+     * the requests of its conversations; a call meanwhile gets the error of the connection. A machine that does not
+     * come back loses them; one a person disconnected is not waited for (MachineHub::close).
+     *
+     * spec: brief/connections.md#работа-при-обрывах-связи
+     */
+    private function leave(int $machineId): void {
+        $this->streams->closeMachine($machineId);
+        $this->leaving[$machineId] ??= EventLoop::unreference(EventLoop::delay($this->grace, function () use ($machineId): void {
+            unset($this->leaving[$machineId]);
+            $this->soon($machineId);
+        }));
+    }
+
+    /** The machine is back or gone for good: nothing waits for it. */
+    private function stay(int $machineId): void {
+        if (isset($this->leaving[$machineId])) {
+            EventLoop::cancel($this->leaving[$machineId]);
+            unset($this->leaving[$machineId]);
+        }
+    }
+
     /** The machine is not on the line: its connections wait for it, without tools. */
     private function away(int $machineId): void {
+        $this->stay($machineId);
         $this->streams->closeMachine($machineId);
         foreach ($this->connectionsOf($machineId) as $server) {
             if ($server->status !== McpConnection::DISABLED && $server->status !== McpConnection::PENDING) {
@@ -268,6 +320,7 @@ final class MachineMcp {
             $this->away($machine->id);
             return;
         }
+        $this->stay($machine->id);
         $known = [];
         foreach ($this->connectionsOf($machine->id) as $server) {
             $a = self::addressOf($server);

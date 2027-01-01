@@ -120,20 +120,21 @@ final class MachineSharesTest extends TestCase {
 
     public function testTheAgentHearsOfItWithoutThePathTheHostAndTheUser(): void {
         $context = new MachineRunContext($this->machines, $this->hub);
+        $text = static fn(Member $member, MemberPolicy $policy): string => implode("\n", array_map(static fn(\OpenCCK\App\Machine\MachineLine $l): string => $l->text, $context->lines($member, $policy)));
         $context->useShares($this->shares, static fn(int $id): string => 'Ann #' . $id);
         $tool = new MachinesTool($this->machines, $this->hub);
         $tool->useShares($this->shares, static fn(int $id): string => 'Ann #' . $id);
         $policy = self::policy('project:5');
         $listed = $tool->execute([], new ToolContext(1, 1, self::member(3), new NullCancellation(), $policy))->content;
 
-        foreach ([$context->text(self::member(3), $policy), $listed] as $text) {
-            self::assertStringContainsString('desk', $text);
-            self::assertStringContainsString('Ann #2', $text);
+        foreach ([$text(self::member(3), $policy), $listed] as $shown) {
+            self::assertStringContainsString('desk', $shown);
+            self::assertStringContainsString('Ann #2', $shown);
             foreach (['/home/u', 'secret-host', 'secret-user'] as $hidden) {
-                self::assertStringNotContainsString($hidden, $text);
+                self::assertStringNotContainsString($hidden, $shown);
             }
         }
-        self::assertSame('', $context->text(self::member(4), self::policy('project:5', true)));
-        self::assertStringContainsString('/home/u/web', $context->text(self::member(2), $policy), 'the holder sees the path');
+        self::assertSame('', $text(self::member(4), self::policy('project:5', true)));
+        self::assertStringContainsString('/home/u/web', $text(self::member(2), $policy), 'the holder sees the path');
     }
 }
