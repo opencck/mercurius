@@ -377,6 +377,11 @@ final class AgentLoopTest extends AsyncTestCase {
             'Так что через меня передать владение нельзя.',
             'Передать права владения другому человеку — не могу.',
             "Sorry, I can't transfer ownership.",
+            'Я не могу отправить файл.',
+            'Не могу сам открыть эту страницу.',
+            'Завтра не смогу напомнить.',
+            'I can’t send files.',
+            'I am unable to open the link.',
         ] as $answer) {
             $llm = new ScriptedLlm([ScriptedLlm::text($answer), ScriptedLlm::calls(new ToolCall('c1', 'self_info', '{}')), ScriptedLlm::text('Да: /owner.')]);
 
@@ -414,6 +419,12 @@ final class AgentLoopTest extends AsyncTestCase {
             'Спирт туда лить нельзя: пластик помутнеет. Протрите влажной салфеткой.',
             'Вернуть билет после вылета невозможно, но сбор за багаж вернут.',
             'У него нет возможности приехать раньше пятницы.',
+            'Без списка лекарств я не могу сказать, подходит ли это вам.',
+            'Не могу утверждать, что это та же модель.',
+            'Я не могу судить по одной фотографии.',
+            'Не могу найти такого товара в продаже.',
+            "I can't say which one is better.",
+            'I cannot tell from this photo.',
         ] as $answer) {
             $llm = new ScriptedLlm([ScriptedLlm::text($answer)]);
 

@@ -99,9 +99,19 @@ final class AgentLoop {
     private const DENIAL_MARKERS = [
         'не вижу такой возможности', 'нет такой возможности', 'такой возможности нет', 'нет возможности',
         'нет такой функции', 'такой функции нет', 'нет инструмента', 'нет такого инструмента', 'не умею',
-        'не поддерживаю', 'не могу',
-        "can't", 'cannot', 'not able to', 'unable to', 'no such feature', "don't have the ability",
+        'не поддерживаю', 'no such feature', "don't have the ability",
     ];
+    /** an action of the agent's own, the beginning of its verb */
+    private const OWN_ACTION = 'отправ|откры|запомн|созда|установ|запуст|подключ|прочита|прочесть|скача|загруз|удал|измен|настро|выполн|сдела|переда|напомн|позвон|написа|сохран|показа|включ|выключ|искать|зайти|войти|получить доступ'
+        . '|send|open|remember|create|install|run|connect|read|download|upload|delete|change|set up|access|browse|search|call|write|save|show|generate|schedule|execute|transfer|remind';
+    private const CANNOT = "не могу|не смогу|can't|cannot|can not|not able to|unable to";
+    /**
+     * «не могу» denies an ability only with an action of the agent's own: within three words after it, or before it at
+     * the end of the sentence («передать права — не могу»). «Не могу сказать, подходит ли это вам» is a judgement about
+     * the subject, and a look in self_info told the person nothing.
+     */
+    private const CANNOT_ACT = '~(?<![\p{L}])(?:' . self::CANNOT . ')\s+(?:[\p{L}\']+\s+){0,2}?(?:' . self::OWN_ACTION . ')'
+        . '|(?<![\p{L}])(?:' . self::OWN_ACTION . ')[^.!?\n]*\s(?:' . self::CANNOT . ')\s*(?:[.!?\n]|$)~u';
     /** words that deny anything at all («так делать нельзя»): a denial of the agent's own ability only next to a word about itself */
     private const IMPERSONAL_MARKERS = ['нет возможности', 'нельзя', 'невозможно', 'not possible'];
     /**
@@ -1092,7 +1102,7 @@ final class AgentLoop {
                 return true;
             }
         }
-        if (preg_match(self::UNKNOWN_NAME, $lower) === 1) {
+        if (preg_match(self::UNKNOWN_NAME, $lower) === 1 || preg_match(self::CANNOT_ACT, str_replace('’', "'", $lower)) === 1) {
             return true;
         }
         // spec: brief/agent-loop.md#знания-агента-о-себе — «спирт туда лить нельзя» is an answer about the world, not a denial of
