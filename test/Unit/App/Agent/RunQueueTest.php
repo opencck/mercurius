@@ -75,7 +75,8 @@ final class RunQueueTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
 
         $run = $stack->runs->find(1);
-        self::assertSame([$guest->id], $run?->narrowedBy);
+        self::assertNotNull($run);
+        self::assertSame([$guest->id], $run->narrowedBy);
         self::assertSame('group chat', $run->outside, 'the group marks the run, the words of a member add nothing');
         $limits = $stack->scheduler->policyFor($run->conversationId, $stack->members->find($run->memberId) ?? $guest, $run->id);
         self::assertFalse($limits->allowsTool('secret'), 'who narrowed it is read from the store: a delegation after a restart is narrowed too');
@@ -96,9 +97,11 @@ final class RunQueueTest extends AsyncTestCase {
         $stack->sayInGroup('задача');
         $stack->scheduler->awaitIdle();
 
-        self::assertSame($guest->id, $stack->runs->find(2)?->memberId);
-        self::assertSame([], $stack->runs->find(2)->narrowedBy);
-        self::assertSame('group chat', $stack->runs->find(2)->outside);
+        $next = $stack->runs->find(2);
+        self::assertNotNull($next);
+        self::assertSame($guest->id, $next->memberId);
+        self::assertSame([], $next->narrowedBy);
+        self::assertSame('group chat', $next->outside);
     }
 
     /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными — a note of unknown origin marks the run and gives no rights */
@@ -113,8 +116,10 @@ final class RunQueueTest extends AsyncTestCase {
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        self::assertSame([0], $stack->runs->find(2)?->narrowedBy);
-        self::assertSame('steering note', $stack->runs->find(2)->outside);
+        $next = $stack->runs->find(2);
+        self::assertNotNull($next);
+        self::assertSame([0], $next->narrowedBy);
+        self::assertSame('steering note', $next->outside);
     }
 
     /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными — kept with the conversation, so a restart does not lose it */

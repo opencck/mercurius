@@ -63,13 +63,14 @@ final class PeerSuspensionTest extends AsyncTestCase {
 
             public function request(Request $request, Cancellation $cancellation): Response {
                 $key = ($this->key)();
-                if ($request->getHeader('authorization') === null) {
+                $token = $request->getHeader('authorization');
+                if ($token === null) {
                     parse_str($request->getUri()->getQuery(), $query);
                     $nonce = isset($query['nonce']) && is_string($query['nonce']) ? $query['nonce'] : '';
                     $card = ['name' => 'F', 'mercurius' => ['publicKey' => $key->publicKey, 'proof' => $key->sign(AgentIdentity::cardProofData($nonce, 'https://follower.example'))]];
                     return new Response('1.1', 200, null, [], json_encode($card, JSON_THROW_ON_ERROR), $request);
                 }
-                ($this->seen)($request->getHeader('authorization'));
+                ($this->seen)($token);
                 $body = '{"result":{"task":{"id":"t1","status":{"state":"TASK_STATE_WORKING"}}}}';
                 return new Response('1.1', 200, null, ['x-a2a-signature' => $key->sign(AgentIdentity::responseData($request->getHeader('x-a2a-nonce') ?? '', $body))], $body, $request);
             }
