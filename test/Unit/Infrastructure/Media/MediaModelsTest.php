@@ -132,7 +132,7 @@ final class MediaModelsTest extends AsyncTestCase {
         $answer = $models->look('anthropic:claude-haiku-5-5', [['bytes' => 'JPEG', 'mime' => 'image/jpeg']], 'Что на фото?', self::call());
 
         self::assertSame(['Кот.', null], [$answer->text, $answer->error]);
-        self::assertSame([800, 4000], [$thinker->requests[0]->maxTokens, $thinker->requests[1]->maxTokens]);
+        self::assertSame([4000, 8000], [$thinker->requests[0]->maxTokens, $thinker->requests[1]->maxTokens]);
         // both calls were paid for: the spend holds the two
         self::assertSame([200, 20], [$this->calls->calls[0]->inputTokens, $this->calls->calls[0]->outputTokens]);
     }
@@ -145,8 +145,22 @@ final class MediaModelsTest extends AsyncTestCase {
         $answer = $models->look('anthropic:claude-haiku-5-5', [['bytes' => 'JPEG', 'mime' => 'image/jpeg']], 'Что на фото?', self::call());
 
         self::assertNull($answer->text);
-        self::assertSame('ответ не поместился в 4000 токенов: модель потратила их на размышление', $answer->error);
+        self::assertSame('ответ не поместился в 8000 токенов: модель потратила их на размышление', $answer->error);
         self::assertCount(2, $thinker->requests);
+    }
+
+    public function testACutAnswerIsMarkedAndNotAskedAgain(): void {
+        $llm = new \OpenCCK\Test\Support\ScriptedLlm([\OpenCCK\Test\Support\ScriptedLlm::cut('Кот и соб')]);
+        $this->calls = new InMemoryLlmCallRepository();
+        $models = new MediaModels(new HttpClient(new FakeHttpClient([]), []), null, null, MediaSettings::fromEnv([]), static fn(string $n): ?string => null, $this->calls, clients: ['anthropic' => $llm]);
+
+        $answer = $models->look('anthropic:claude-haiku-5-5', [['bytes' => 'JPEG', 'mime' => 'image/jpeg']], 'Кто на фото?', self::call());
+
+        self::assertCount(1, $llm->requests);
+        self::assertSame(['Кот и соб', true], [$answer->text, $answer->cut]);
+        self::assertSame($this->calls->calls[0]->outputTokens, $answer->outputTokens);
+        self::assertSame('length', $this->calls->calls[0]->finishReason, 'the spend keeps how the answer ended');
+        self::assertStringEndsWith("\nКот и соб", (string) $answer->marked());
     }
 
     public function testSpeechIsAFileUploadToItsEndpoint(): void {

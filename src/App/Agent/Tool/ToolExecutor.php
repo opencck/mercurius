@@ -129,6 +129,9 @@ final class ToolExecutor {
         if ($tool->untrusted() && !$result->own) {
             $content = UntrustedWrapper::wrap($name, $content);
         }
+        if ($result->notice !== null) {
+            $content = $result->notice . "\n" . $content;
+        }
         return new ToolResult($content, $result->isError, $result->step, outside: $result->outside);
     }
 

@@ -185,6 +185,42 @@ final class MediaToolTest extends AsyncTestCase {
         self::assertSame(['fetch 1 inbox/dog.mp4'], $this->sandbox->calls, 'nothing runs in the sandbox, the video is only read');
     }
 
+    /** spec: brief/internet.md#модели-вложений — an error of a model is not what is on the video */
+    public function testFramesWithNoAnswerAtAllAreAnErrorAndOneFailedPartIsNamed(): void {
+        $frames = json_encode(['seconds' => 4.0, 'frames' => [base64_encode('F1')], 'audio' => base64_encode('M4A')], JSON_THROW_ON_ERROR);
+        foreach ([[500, true], [200, false]] as [$speech, $failed]) {
+            $tool = $this->tool(
+                ['MEDIA_VISION_MODELS' => 'openrouter:z-ai/glm-5.3-flash', 'MEDIA_SPEECH_MODELS' => 'openrouter:openai/whisper-1'],
+                [
+                    'https://openrouter.ai/api/v1/chat/completions' => [400, [], '{"error":{"message":"bad picture"}}'],
+                    'https://openrouter.ai/api/v1/audio/transcriptions' => [$speech, [], '{"text":"Апорт!"}'],
+                    'http://media-video:8091/health' => [200, [], '{"status":"ok"}'],
+                    'http://media-video:8091/frames?count=8' => [200, [], $frames],
+                ],
+                video: true,
+            );
+            $this->sandbox->files[1]['inbox/dog.mp4'] = 'MP4';
+
+            $result = $tool->execute(['action' => 'video', 'path' => 'inbox/dog.mp4', 'question' => 'Что на видео?'], self::context());
+
+            self::assertSame($failed, $result->isError, $result->content);
+            self::assertStringContainsString('bad picture', $result->content);
+            self::assertStringNotContainsString(explode('%s', \Mercurius\I18n\t('tool.media.frames'))[0], $result->content);
+        }
+        self::assertStringContainsString('Апорт!', $result->content);
+    }
+
+    public function testACutLookTellsTheAgentFirst(): void {
+        $cut = json_encode(['choices' => [['message' => ['content' => 'Кот и соб'], 'finish_reason' => 'length']], 'usage' => ['prompt_tokens' => 9, 'completion_tokens' => 4000]], JSON_THROW_ON_ERROR);
+        $tool = $this->tool(['MEDIA_VISION_MODELS' => 'openrouter:z-ai/glm-5.3-flash'], ['https://openrouter.ai/api/v1/chat/completions' => [200, [], $cut]]);
+        $this->sandbox->files[1]['a.jpg'] = 'JPEG';
+
+        $result = $tool->execute(['action' => 'look', 'path' => 'a.jpg', 'question' => 'Кто?'], self::context());
+
+        self::assertFalse($result->isError);
+        self::assertSame(sprintf(\Mercurius\I18n\t('tool.media.cut_note'), 4000), $result->notice);
+    }
+
     public function testWithoutTheVideoModuleTheAgentIsToldHowToTurnItOn(): void {
         $tool = $this->tool(['MEDIA_VISION_MODELS' => 'openrouter:z-ai/glm-5.3-flash']);
         $this->sandbox->files[1]['inbox/dog.mp4'] = 'MP4';

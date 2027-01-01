@@ -283,7 +283,8 @@ final class AttachmentIntake {
             // the member said it: their words, not data from outside
             return '🎤 ' . $text;
         }
-        return sprintf(t('media.intake.by_model'), $answer->model) . "\n" . UntrustedWrapper::wrap('file:' . $name, $text) . $principles;
+        $cut = $answer->notice();
+        return ($cut === null ? '' : $cut . "\n") . sprintf(t('media.intake.by_model'), $answer->model) . "\n" . UntrustedWrapper::wrap('file:' . $name, $text) . $principles;
     }
 
     /** The owner's and the member's principles for the model kind, as a line for the agent; '' — none. */

@@ -15,7 +15,14 @@ final class ToolResult {
         /** where outside data in the text came from: the run is marked before the model reads it; null — none, or the tool
          *  marks the run itself (ReadsOutside); spec: brief/agent-loop.md#запуск-начатый-внешними-данными */
         public readonly ?string $outside = null,
+        /** words of the application about the result: they stand first and outside the frame of outside data, where the
+         *  text of the result cannot write them */
+        public readonly ?string $notice = null,
     ) {}
+
+    public function withNotice(?string $notice): self {
+        return new self($this->content, $this->isError, $this->step, $this->own, $this->outside, $notice);
+    }
 
     /** A result whose text someone outside wrote, or may have: known only once the call has ended. */
     public static function outside(string $content, string $source): self {

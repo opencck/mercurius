@@ -740,10 +740,10 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
     private function screenshot(string $png, string $url, ToolContext $context, ?string $question, bool $send): ToolResult {
         $seen = $question === null || trim($question) === '' ? null : $this->look($png, trim($question), $context);
         if ($seen !== null && !$send) {
-            return $seen->isError ? $seen : ToolResult::ok(sprintf(t('tool.browser.shot_seen'), $url) . "\n" . $seen->content);
+            return $seen->isError ? $seen : ToolResult::ok(sprintf(t('tool.browser.shot_seen'), $url) . "\n" . $seen->content)->withNotice($seen->notice);
         }
         $result = $this->deliver($png, $url, $context);
-        return $seen === null || $result->isError ? $result : ToolResult::ok($result->content . "\n" . $seen->content);
+        return $seen === null || $result->isError ? $result : ToolResult::ok($result->content . "\n" . $seen->content)->withNotice($seen->notice);
     }
 
     /**
@@ -769,7 +769,7 @@ final class BrowserTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool\Wid
         if ($answer->text === null) {
             return ToolResult::error(sprintf(t('media.intake.failed_models'), $answer->error ?? ''));
         }
-        return ToolResult::ok(sprintf(t('tool.media.frames'), $answer->model, SecretMasker::mask($answer->text)));
+        return ToolResult::ok(sprintf(t('tool.media.frames'), $answer->model, SecretMasker::mask($answer->text)))->withNotice($answer->notice());
     }
 
     private function deliver(string $png, string $url, ToolContext $context): ToolResult {

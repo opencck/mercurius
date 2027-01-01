@@ -179,17 +179,32 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
         }
         $frames = array_map(static fn(string $frame): array => ['bytes' => $frame, 'mime' => 'image/jpeg'], $video['frames']);
         $parts = [];
+        $seen = null;
+        $heard = null;
         $models = $this->models;
         if ($frames !== [] && $vision !== []) {
             $seen = $models->first($vision, static fn(string $ref): MediaAnswer => $models->look($ref, $frames, $question . ' ' . t('tool.media.frames_note'), $call));
-            $parts[] = sprintf(t('tool.media.frames'), $seen->model, $seen->text ?? ($seen->error ?? ''));
+            $parts[] = self::part($seen, 'tool.media.frames', 'tool.media.part_frames');
         }
         $sound = $video['audio'];
         if ($sound !== null && $speech !== []) {
             $heard = $models->first($speech, static fn(string $ref): MediaAnswer => $models->transcribe($ref, $sound, 'audio.m4a', $call));
-            $parts[] = sprintf(t('tool.media.speech'), $heard->model, $heard->text ?? ($heard->error ?? ''));
+            $parts[] = self::part($heard, 'tool.media.speech', 'tool.media.part_speech');
         }
-        return $parts === [] ? ToolResult::error(t('tool.media.nothing')) : ToolResult::ok(implode("\n\n", $parts));
+        if ($parts === []) {
+            return ToolResult::error(t('tool.media.nothing'));
+        }
+        // an error of a model passed for what is on the video: a read without a word of either model is a failure
+        if (($seen->text ?? null) === null && ($heard->text ?? null) === null) {
+            return ToolResult::error(sprintf(t('tool.media.frames_failed'), $seen->error ?? '—', $heard->error ?? '—'));
+        }
+        return ToolResult::ok(implode("\n\n", $parts))->withNotice($seen?->notice());
+    }
+
+    private static function part(MediaAnswer $answer, string $template, string $name): string {
+        return $answer->text === null
+            ? sprintf(t('tool.media.part_failed'), t($name), $answer->error ?? '')
+            : sprintf(t($template), $answer->model, SecretMasker::mask($answer->text));
     }
 
     /** The text of a document from the offset on, up to the limit: office and PDF read by media-docs, the rest as text. */
@@ -223,7 +238,7 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
     private static function answer(MediaAnswer $answer): ToolResult {
         return $answer->text === null
             ? ToolResult::error(sprintf(t('media.intake.failed_models'), $answer->error ?? ''))
-            : ToolResult::ok(sprintf(t('media.intake.by_model'), $answer->model) . "\n" . SecretMasker::mask($answer->text));
+            : ToolResult::ok(sprintf(t('media.intake.by_model'), $answer->model) . "\n" . SecretMasker::mask($answer->text))->withNotice($answer->notice());
     }
 
     private static function notSet(string $model): ToolResult {

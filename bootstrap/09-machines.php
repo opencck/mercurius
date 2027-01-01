@@ -292,7 +292,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineScreenTool(
         }
         $call = new \OpenCCK\Infrastructure\Media\MediaCall($context->conversationId, $context->runId, $context->cancellation);
         $answer = $mediaModels->first($refs, static fn(string $ref): \OpenCCK\Infrastructure\Media\MediaAnswer => $mediaModels->look($ref, [['bytes' => $png, 'mime' => 'image/png']], $question, $call));
-        return ['text' => $answer->text, 'model' => $answer->model, 'error' => $answer->error];
+        return ['text' => $answer->marked(), 'model' => $answer->model, 'error' => $answer->error];
     },
     $logger,
 ));

@@ -47,9 +47,10 @@ use function Mercurius\I18n\t;
 final class MediaModels {
     public const OPENROUTER = 'https://openrouter.ai/api/v1';
     public const OPENAI = 'https://api.openai.com/v1';
-    private const MAX_TOKENS = 800;
     /** the room of an answer together with the reasoning of a model that thinks first */
-    private const MAX_TOKENS_REASONING = 4000;
+    private const MAX_TOKENS = 4000;
+    /** the room of the second try, when the reasoning took all of the first */
+    private const MAX_TOKENS_RETRY = 8000;
     private const RESPONSE_MAX = 1_048_576;
 
     /**
@@ -599,6 +600,7 @@ final class MediaModels {
         $text = null;
         $error = null;
         $usage = new Usage();
+        $finish = FinishReason::Stop;
         try {
             $response = $client->complete(new ChatRequest($model, [Message::user($prompt, $media)], [], self::MAX_TOKENS), $call->cancellation);
             $usage = $response->usage;
@@ -608,7 +610,7 @@ final class MediaModels {
             // ref: references/hermes-agent/tools/vision_tools.py@e96221fa:L825-L835 (_call_vision_llm) — one retry on an
             //      empty answer of a reasoning model; hermes repeats the same call, here the second one gets more room
             if (trim($response->text) === '' && $response->finishReason === FinishReason::Length) {
-                $room = self::MAX_TOKENS_REASONING;
+                $room = self::MAX_TOKENS_RETRY;
                 $response = $client->complete(new ChatRequest($model, [Message::user($prompt, $media)], [], $room), $call->cancellation);
                 $usage = new Usage(
                     $usage->inputTokens + $response->usage->inputTokens,
@@ -620,6 +622,7 @@ final class MediaModels {
                 );
             }
             $text = trim($response->text) === '' ? null : trim($response->text);
+            $finish = $response->finishReason;
             $error = match (true) {
                 $text !== null => null,
                 $response->finishReason === FinishReason::Length => sprintf(t('media.models.cut'), $room),
@@ -632,11 +635,12 @@ final class MediaModels {
         } catch (Throwable $e) {
             $error = t('media.models.no_answer') . (new \ReflectionClass($e))->getShortName();
         }
-        $this->record($ref, $purpose, ['usage' => ['prompt_tokens' => $usage->promptTokens(), 'completion_tokens' => $usage->outputTokens, 'cache_read_tokens' => $usage->cacheReadTokens, 'cache_write_tokens' => $usage->cacheWriteTokens, 'reasoning_tokens' => $usage->reasoningTokens, 'cost' => $usage->costUsd]], $error, $call, (int) round((microtime(true) - $started) * 1000.0));
+        $this->record($ref, $purpose, ['usage' => ['prompt_tokens' => $usage->promptTokens(), 'completion_tokens' => $usage->outputTokens, 'cache_read_tokens' => $usage->cacheReadTokens, 'cache_write_tokens' => $usage->cacheWriteTokens, 'reasoning_tokens' => $usage->reasoningTokens, 'cost' => $usage->costUsd]], $error, $call, (int) round((microtime(true) - $started) * 1000.0), $finish->value);
         if ($error !== null) {
             $this->logger->notice('Media model did not answer', ['model' => $ref, 'purpose' => $purpose, 'error' => mb_substr($error, 0, 200)]);
         }
-        return new MediaAnswer($text, $error, $ref);
+        // a cut answer is not asked again: it would be cut again, the agent asks about a part of the picture
+        return new MediaAnswer($text, $error, $ref, cut: $text !== null && $finish === FinishReason::Length, outputTokens: $usage->outputTokens);
     }
 
     /**
@@ -762,7 +766,7 @@ final class MediaModels {
      * @param non-empty-string $purpose
      * @param array<array-key, mixed> $data
      */
-    private function record(string $ref, string $purpose, array $data, ?string $error, MediaCall $call, int $durationMs): void {
+    private function record(string $ref, string $purpose, array $data, ?string $error, MediaCall $call, int $durationMs, string $finish = 'stop'): void {
         /** @var mixed $usage */
         $usage = $data['usage'] ?? [];
         $usage = is_array($usage) ? $usage : [];
@@ -788,7 +792,7 @@ final class MediaModels {
                 $call->conversationId,
                 $purpose,
                 $ref,
-                $error === null ? 'stop' : null,
+                $error === null ? $finish : null,
                 $error === null ? null : 'media',
                 $int($usage['prompt_tokens'] ?? $usage['input_tokens'] ?? 0),
                 $int($usage['completion_tokens'] ?? $usage['output_tokens'] ?? 0),

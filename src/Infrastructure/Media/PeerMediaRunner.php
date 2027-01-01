@@ -73,12 +73,12 @@ final class PeerMediaRunner implements MediaRunner {
             case 'vision':
                 $images = array_map(static fn(array $f): array => ['bytes' => $f['bytes'], 'mime' => $f['mime']], self::files($args, 'files'));
                 $answer = $this->models->look($ref, $images, self::text($args, 'question'), $call);
-                [$text, $error] = [$answer->text, $answer->error];
+                [$text, $error] = [$answer->marked(), $answer->error];
                 break;
             case 'video':
                 $clip = self::files($args, 'files')[0] ?? throw new DomainException(t('media.mcp.no_file'));
                 $answer = $this->models->video($ref, $clip['bytes'], $clip['mime'], self::text($args, 'question'), $call);
-                [$text, $error] = [$answer->text, $answer->error];
+                [$text, $error] = [$answer->marked(), $answer->error];
                 break;
             default:
                 throw new DomainException(sprintf(t('peer.models.bad_request'), 'kind'));
