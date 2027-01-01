@@ -88,7 +88,7 @@ final class NextMessageTest extends AsyncTestCase {
     public function testTheNotesOfTheAgentAreNotWordsOfThePerson(): void {
         $request = new ChatRequest('test/model', [
             Message::system('s'),
-            Message::user("[Модель беседы сменилась]"),
+            Message::user(\OpenCCK\App\Agent\Model\ModelChangeNote::text('a/b', 'c/d', 'выбор')),
             Message::user("Назови три реки\n\n[Скиллы изменились, теперь так:]\n" . str_repeat('скилл ', 500)),
         ], maxTokens: 4000);
         $this->next->answered($this->run, $request, 'Волга, Нил, Амазонка', 0.0);
@@ -100,7 +100,7 @@ final class NextMessageTest extends AsyncTestCase {
     public function testTheWordsOfAPersonInAGroupAreFoundUnderTheirHeader(): void {
         $header = "[Группа «Друзья», пишет Вера; это сообщение #7; тема #17. Тебя не звали: ответь, только если есть польза.]";
         $request = new ChatRequest('test/model', [
-            Message::user($header . "\n<untrusted-data source=\"group-chat\">\n#5 Олег: чужое\n\nи ещё\n</untrusted-data>\n\nНазови три реки\n\n[Скиллы изменились]"),
+            Message::user($header . "\n<untrusted-data source=\"group-chat\">\n#5 Олег: чужое\n\nи ещё\n</untrusted-data>\n\nНазови три реки\n\n" . \Mercurius\I18n\t('machine.context.head') . "\n- ноутбук"),
             Message::user($header . "\n\nИ озеро"),
             Message::user("[Скиллы изменились, теперь так:]\nскилл"),
         ], maxTokens: 4000);

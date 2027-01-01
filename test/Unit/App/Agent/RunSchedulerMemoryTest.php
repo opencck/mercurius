@@ -45,6 +45,41 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
         self::assertStringContainsString('Владелец любит короткие ответы', $this->stack->llm->requests[0]->messages[0]->content);
     }
 
+    /** a block added to a message without its key in MemberWords::BLOCKS fails here */
+    public function testWhatTheQueueStoresGivesBackTheWordsSaid(): void {
+        $llm = new ScriptedLlm([
+            ScriptedLlm::calls(new \Mercurius\Llm\ToolCall('t1', 'todo_list', '{"todos":[{"id":"1","content":"купить билеты","status":"pending"}]}')),
+            ScriptedLlm::text('ок'),
+            ScriptedLlm::text('ок'),
+        ]);
+        $stack = new AgentStack($llm);
+        $analyzer = new TextAnalyzer();
+        $stack->scheduler->useMemory(new MemoryContext($this->store, new Recall($this->store, $analyzer)));
+        $todo = new \Mercurius\Todo\Infrastructure\InMemoryTodoStore();
+        $stack->registry->register(new \OpenCCK\App\Agent\Tool\Todo\TodoListTool($todo));
+        $stack->scheduler->usePlan(new \OpenCCK\App\Agent\ConversationTodoList($todo));
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $limits = new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 0, 4);
+        $stack->scheduler->useSkills(new \OpenCCK\App\Skill\SkillLibrary([], $sandbox, static fn(int $id): \OpenCCK\Domain\Agent\SandboxLimits => $limits, static fn(): int => 1));
+        $stack->say('привет');
+        $stack->scheduler->awaitIdle();
+        $sandbox->files[1]['.mercurius/skills/yt-audit/SKILL.md'] = "---\nname: yt-audit\ndescription: Аудит канала\n---\n\nШаги.";
+        $stack->scheduler->useJobQuestions(static fn(): string => \Mercurius\I18n\t('job.question.block') . "\nВопрос #1");
+        $stack->scheduler->useMachines(static fn(): string => \Mercurius\I18n\t('machine.context.head') . "\n- ноутбук");
+
+        $stack->say('Какой кофе я пью?');
+        $stack->scheduler->awaitIdle();
+
+        $messages = $llm->requests[2]->messages;
+        $stored = (end($messages) ?: \Mercurius\Llm\Message::user(''))->content;
+        foreach (['untrusted-data source="memory"', 'yt-audit', 'купить билеты', 'Вопрос #1', 'ноутбук'] as $added) {
+            self::assertStringContainsString($added, $stored);
+        }
+        self::assertSame('Какой кофе я пью?', \OpenCCK\App\Agent\MemberWords::of($stored));
+        self::assertSame(0, (new \Mercurius\Memory\App\Corroboration(new TextAnalyzer(), \OpenCCK\App\Agent\MemberWords::of(...)))
+            ->days('Собирается купить билеты', [[$stored, 1_763_337_600]], new \DateTimeZone('UTC')), 'the plan of the agent does not confirm a fact');
+    }
+
     /**
      * spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by the member's own words only: the
      * answer of someone else (relay) and what the files of a message said bring none

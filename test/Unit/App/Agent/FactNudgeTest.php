@@ -72,5 +72,7 @@ final class FactNudgeTest extends AsyncTestCase {
         self::assertSame('просто текст', FactNudge::said('просто текст'));
         $kept = "глянь\n\n" . \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::wrap('attachments', 'фото: чашка');
         self::assertSame($kept, FactNudge::said($kept), 'what a file said stays: only the memory block is taken out');
+        self::assertSame('ок', FactNudge::said("ок\n\n" . \Mercurius\I18n\t('agent.todo.header') . "\n- купить билеты в Казань"), 'the plan of the agent is no fact about a person');
+        self::assertSame('', FactNudge::said(sprintf(\Mercurius\I18n\t('agent.agent_loop.actions_note'), 'mail ×1')));
     }
 }

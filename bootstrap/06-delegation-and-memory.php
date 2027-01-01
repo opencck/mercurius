@@ -228,7 +228,7 @@ $memoryProposals = new MemoryProposals(
 $memoryCards = new MemoryCards($memoryProposals, $memoryStore, $messenger, $agentOwnerDirectory, $members, $logger);
 $memoryProposals->onForget($memoryCards->forgotten(...));
 // spec: brief/memory.md#консолидация-dreaming — the card says on how many days the person said it, by their own messages
-$corroboration = new \Mercurius\Memory\App\Corroboration($textAnalyzer);
+$corroboration = new \Mercurius\Memory\App\Corroboration($textAnalyzer, \OpenCCK\App\Agent\MemberWords::of(...));
 $memoryCards->useCorroboration(static function (int $memberId, string $text) use ($corroboration, $transcript): int {
     $zone = new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_OWNER_TIMEZONE') ?? '+03:00');
     $since = time() - \Mercurius\Memory\App\Corroboration::WINDOW_DAYS * 86400;
