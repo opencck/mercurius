@@ -265,6 +265,8 @@ final class AgentLoop {
 
         try {
             // finish() is inside: /stop during the closing summary call must stop the run, not escape.
+            // spec: brief/channels.md#права-запуска-в-группе — who joined before the pause or the restart narrows it still
+            $this->applyCap($state);
             $reason = $this->resumePending($state);
             if (!$state->paused) {
                 $reason ??= $this->iterate($state);
@@ -348,14 +350,19 @@ final class AgentLoop {
         }
     }
 
-    /** The ceiling of a group, steering messages, limits, spend and compaction before the call; null — go on. */
-    private function prepareTurn(RunState $state): ?PhaseVerdict {
-        // spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member
+    /** spec: brief/channels.md#права-запуска-в-группе — in a group the rights of the weakest active member */
+    private function applyCap(RunState $state): void {
         $ceiling = $this->cap === null ? null : ($this->cap)($state->run->id);
         if ($ceiling !== null) {
             $state->policy = $state->policy->narrowedBy($ceiling, agentOwnersRun: $state->member->isAgentOwner());
         }
+    }
+
+    /** Steering messages, the ceiling of a group, limits, spend and compaction before the call; null — go on. */
+    private function prepareTurn(RunState $state): ?PhaseVerdict {
+        // the notes first: who wrote them narrows the run before the model reads their words
         $this->deliverInbox($state);
+        $this->applyCap($state);
         $reason = $this->checkLimits($state);
         if ($reason !== null) {
             return PhaseVerdict::stop($reason);
@@ -572,6 +579,13 @@ final class AgentLoop {
     private function deliverInbox(RunState $state): void {
         $taken = [];
         foreach ($this->transcript->consumeInbox($state->run->id) as $note) {
+            $narrows = $note->narrows($state->run->memberId);
+            if ($narrows !== null) {
+                $this->runs->narrow($state->run->id, $narrows);
+            }
+            foreach ($note->sources() as $source) {
+                $this->runs->markOutside($state->run->id, $source);
+            }
             $this->transcript->appendUser($state->run->conversationId, $state->run->id, $note->content);
             if ($note->messageId !== null) {
                 $taken[] = $note->messageId;

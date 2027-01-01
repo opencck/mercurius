@@ -97,7 +97,7 @@ interface TranscriptRepository {
     /** @return list<string> */
     public function callIds(int $runId): array;
 
-    public function inbox(int $runId, string $content, ?string $externalId = null): void;
+    public function inbox(int $runId, \OpenCCK\Domain\Agent\SteeringNote $note): void;
 
     /** @return list<\OpenCCK\Domain\Agent\SteeringNote> steering notes not delivered yet, in order, each returned once */
     public function consumeInbox(int $runId): array;

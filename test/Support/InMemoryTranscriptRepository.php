@@ -234,8 +234,8 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         return $ids;
     }
 
-    public function inbox(int $runId, string $content, ?string $externalId = null): void {
-        $this->inboxes[$runId][] = new \OpenCCK\Domain\Agent\SteeringNote($content, $externalId);
+    public function inbox(int $runId, \OpenCCK\Domain\Agent\SteeringNote $note): void {
+        $this->inboxes[$runId][] = $note;
     }
 
     public function consumeInbox(int $runId): array {

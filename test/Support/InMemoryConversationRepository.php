@@ -35,6 +35,19 @@ final class InMemoryConversationRepository implements ConversationRepository {
         unset($this->open[$messenger . ':' . $chatId . ':' . $threadId]);
     }
 
+    /** @var array<int, list<string>> */
+    private array $tainted = [];
+
+    public function taint(int $conversationId, string $source): void {
+        $this->tainted[$conversationId] = array_values(array_unique([...($this->tainted[$conversationId] ?? []), $source]));
+    }
+
+    public function takeTaint(int $conversationId): array {
+        $sources = $this->tainted[$conversationId] ?? [];
+        unset($this->tainted[$conversationId]);
+        return $sources;
+    }
+
     /** @var array<int, bool> */
     private array $privateChats = [];
 

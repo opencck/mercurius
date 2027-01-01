@@ -46,19 +46,30 @@ final class DelegationPart {
         public readonly array $after = [],
         /** the effort of thinking the orchestrator gave the part; null — the effort of its role. spec: brief/orchestration.md#усилие-и-модель-субагента */
         public readonly ?string $reasoningEffort = null,
+        /** where outside data in the context came from besides the orchestrator: the subagent's run is marked; null — none */
+        public readonly ?string $outside = null,
     ) {
         $this->contextOf = array_values(array_unique(array_filter($contextOf, static fn(string $c): bool => in_array($c, self::CONTEXT_OF, true))));
     }
 
     /** @param list<string> $tools */
     public function withTools(array $tools): self {
-        return new self($this->goal, $this->context, $this->output, $tools, $this->role, $this->profile, $this->verify, $this->mode, $this->memory, $this->contextOf, $this->outputSchema, $this->todo, $this->after, $this->reasoningEffort);
+        return new self($this->goal, $this->context, $this->output, $tools, $this->role, $this->profile, $this->verify, $this->mode, $this->memory, $this->contextOf, $this->outputSchema, $this->todo, $this->after, $this->reasoningEffort, $this->outside);
     }
 
     /** The same part with more background: the reports of the parts it waited for. */
     public function withMoreContext(string $more): self {
         $context = trim($this->context . "\n\n" . $more);
-        return new self($this->goal, $context, $this->output, $this->tools, $this->role, $this->profile, $this->verify, $this->mode, $this->memory, $this->contextOf, $this->outputSchema, $this->todo, $this->after, $this->reasoningEffort);
+        return new self($this->goal, $context, $this->output, $this->tools, $this->role, $this->profile, $this->verify, $this->mode, $this->memory, $this->contextOf, $this->outputSchema, $this->todo, $this->after, $this->reasoningEffort, $this->outside);
+    }
+
+    /** The same part that also reads the text of a run with this mark. */
+    public function withOutside(?string $source): self {
+        if ($source === null) {
+            return $this;
+        }
+        $outside = $this->outside === null ? $source : $this->outside . ', ' . $source;
+        return new self($this->goal, $this->context, $this->output, $this->tools, $this->role, $this->profile, $this->verify, $this->mode, $this->memory, $this->contextOf, $this->outputSchema, $this->todo, $this->after, $this->reasoningEffort, $outside);
     }
 
     /**

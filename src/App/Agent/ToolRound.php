@@ -431,6 +431,9 @@ final class ToolRound {
         $context = $this->contextOf($state, $call, $approved);
         $started = ($this->clock)();
         $result = $this->executor->run($call, $context, $timeout, $this->budget->perResult);
+        if ($result->outside !== null) {
+            $this->runs->markOutside($state->run->id, $result->outside);
+        }
         $this->events->toolFinished($state->run->id, $call->call->name, $call->args, $result, ($this->clock)() - $started);
         // spec: brief/client-app.md#подробности-шага — the step ends with its own outcome, not with the next one
         $state->observer->toolFinished($state->run, $call->call->id, StepOutcome::of($call, $result, $approved));

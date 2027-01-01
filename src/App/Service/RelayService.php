@@ -86,7 +86,7 @@ final class RelayService {
         $this->logger->info('Answer relayed', ['relay' => $relay->id, 'conversation' => $relay->originConversationId]);
         // in a group the agent may stay silent there after answering in private, as it was asked
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — someone's answer is data from outside: no saved grant in its run
-        $this->scheduler->submit($originMember, $relayed, $relay->originConversationId, $shared, 'relay');
+        $this->scheduler->submit($originMember, $relayed, $relay->originConversationId, $shared, 'relay', author: $sender);
         return true;
     }
 }

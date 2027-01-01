@@ -241,6 +241,11 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         ) as $row) {
             $changed++;
         }
+        $this->db->execute(
+            'UPDATE steering_notes SET content = replace(content, ?, ?), own_text = replace(own_text, ?, ?)
+             WHERE strpos(content, ?) > 0 OR strpos(own_text, ?) > 0',
+            [$text, $replacement, $text, $replacement, $text, $text],
+        );
         return $changed;
     }
 
@@ -302,10 +307,10 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         return $ids;
     }
 
-    public function inbox(int $runId, string $content, ?string $externalId = null): void {
+    public function inbox(int $runId, SteeringNote $note): void {
         $this->db->execute(
-            'INSERT INTO steering_notes (run_id, content, external_message_id) VALUES (?, ?, ?)',
-            [$runId, $content, $externalId],
+            'INSERT INTO steering_notes (run_id, content, external_message_id, kind, author_member_id, outside_source, own_text) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$runId, $note->content, $note->messageId, $note->kind->value, $note->authorId, $note->outside, $note->own],
         );
     }
 
@@ -313,12 +318,19 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         $notes = [];
         foreach ($this->db->execute(
             'WITH consumed AS (
-                UPDATE steering_notes SET consumed_at = now() WHERE run_id = ? AND consumed_at IS NULL RETURNING id, content, external_message_id
+                UPDATE steering_notes SET consumed_at = now() WHERE run_id = ? AND consumed_at IS NULL RETURNING id, content, external_message_id, kind, author_member_id, outside_source, own_text
              )
-             SELECT content, external_message_id FROM consumed ORDER BY id',
+             SELECT content, external_message_id, kind, author_member_id, outside_source, own_text FROM consumed ORDER BY id',
             [$runId],
         ) as $row) {
-            $notes[] = new SteeringNote(self::string($row, 'content'), self::nullableString($row, 'external_message_id'));
+            $notes[] = new SteeringNote(
+                self::string($row, 'content'),
+                self::nullableString($row, 'external_message_id'),
+                \OpenCCK\Domain\Agent\SteeringNoteKind::from(self::string($row, 'kind')),
+                isset($row['author_member_id']) ? self::int($row, 'author_member_id') : null,
+                self::nullableString($row, 'outside_source'),
+                self::nullableString($row, 'own_text') ?? '',
+            );
         }
         return $notes;
     }

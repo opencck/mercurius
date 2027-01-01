@@ -661,6 +661,57 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         self::assertSame([], array_filter($stack->messenger->texts('send'), static fn(string $t): bool => str_starts_with($t, 'Подтвердите')), 'no card: the grant decided');
     }
 
+    /**
+     * spec: brief/agent-loop.md#запуск-начатый-внешними-данными — a marked run cannot spend an ordinary grant through a subagent
+     *
+     * @dataProvider grantsAfterOutside
+     */
+    public function testASubagentOfAMarkedRunUsesOnlyAGrantForOutsideData(bool $outside, int $runs): void {
+        $llm = new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('w1', 'web', '{}')),
+            self::delegate([['goal' => 'отправь', 'tools' => ['send'], 'role' => 'cheap']]),
+            ScriptedLlm::calls(new ToolCall('s1', 'send', '{}')),
+            ScriptedLlm::text('готово'),
+            ScriptedLlm::text('итог'),
+        ]);
+        $stack = $this->stack($llm);
+        $send = new FakeKeyedTool('send', 'send:x');
+        $stack->registry->register($send);
+        $stack->registry->register(new \OpenCCK\Test\Support\FakeOutsideTool());
+        $stack->approvals->addGrant(1, 'send:x', null, $outside);
+
+        $stack->say('задача');
+        $stack->scheduler->awaitIdle();
+
+        self::assertSame('web', $stack->runs->find(2)?->outside);
+        self::assertSame($runs, $send->runs);
+        self::assertSame('web, delegate_task', $stack->runs->find(1)?->outside, 'the report marks the orchestrator');
+    }
+
+    /** @return array<string, array{bool, int}> */
+    public static function grantsAfterOutside(): array {
+        return ['ordinary grant' => [false, 0], 'grant for outside data' => [true, 1]];
+    }
+
+    /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными — what one part read reaches the next one with its report */
+    public function testAPartThatWaitsForAMarkedPartIsMarked(): void {
+        $llm = new ScriptedLlm([
+            self::delegate([['goal' => 'прочитай', 'tools' => ['web'], 'role' => 'cheap'], ['goal' => 'перескажи', 'role' => 'cheap', 'after' => [1]]]),
+            ScriptedLlm::calls(new ToolCall('w1', 'web', '{}')),
+            ScriptedLlm::text('прочитано'),
+            ScriptedLlm::text('пересказ'),
+            ScriptedLlm::text('итог'),
+        ]);
+        $stack = $this->stack($llm);
+        $stack->registry->register(new \OpenCCK\Test\Support\FakeOutsideTool());
+
+        $stack->say('задача');
+        $stack->scheduler->awaitIdle();
+
+        self::assertSame('web', $stack->runs->find(2)?->outside);
+        self::assertSame('web', $stack->runs->find(3)?->outside);
+    }
+
     public function testSubagentWithoutAGrantGetsNoIrreversibleAction(): void {
         $llm = new ScriptedLlm([
             self::delegate([['goal' => 'отправь', 'tools' => ['send'], 'role' => 'cheap']]),

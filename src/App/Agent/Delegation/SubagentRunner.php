@@ -321,6 +321,9 @@ final class SubagentRunner {
                 $failed = array_values(array_filter($part->after, static fn(int $p): bool => isset($reports[$p]) && $reports[$p]->status !== 'done'));
                 if ($part->after !== [] && !$started) {
                     $part = $part->withMoreContext(self::earlier($part, $reports));
+                    foreach ($part->after as $before) {
+                        $part = $part->withOutside($this->markOf($reports[$before]->runId ?? null));
+                    }
                 }
                 $this->mark($parent, $part, Item::IN_PROGRESS);
                 if (!$started && $failed !== []) {
@@ -403,7 +406,9 @@ final class SubagentRunner {
         if (!isset($this->parts[$runId])) {
             return false;
         }
-        $this->transcript->inbox($runId, sprintf(t('delegation.subagent_runner.steer'), $text));
+        $parent = $this->runs->find($runId)?->parentRunId;
+        // the words of a run that read outside data mark the subagent: it may be told what the data asked for
+        $this->transcript->inbox($runId, new \OpenCCK\Domain\Agent\SteeringNote(sprintf(t('delegation.subagent_runner.steer'), $text), null, \OpenCCK\Domain\Agent\SteeringNoteKind::System, null, $this->markOf($parent)));
         return true;
     }
 
@@ -452,6 +457,11 @@ final class SubagentRunner {
             }
         }
         return implode("\n\n", $lines);
+    }
+
+    /** Where the outside data a run read came from, as it is now; null — it read none. */
+    private function markOf(?int $runId): ?string {
+        return $runId === null ? null : $this->runs->find($runId)?->outside;
     }
 
     /** Moves the orchestrator's plan item of a part; a missing item or a busy plan is left as it is. */
@@ -634,7 +644,7 @@ final class SubagentRunner {
             return $report->withSchema($errors);
         }
         $this->logger->info('Subagent answer is not by its schema, one correction turn', ['parent' => $orchestrator->id, 'task' => $index, 'errors' => count($errors)]);
-        $fixed = $this->attempt($parent, $orchestrator, $index, $part, $budget, $previous->model, '', $seconds, onStarted: $onRun === null ? null : static fn(int $id) => $onRun($index, self::CORRECTION, $id), conversation: $previous->conversationId, message: OutputContract::retry($errors, $schema));
+        $fixed = $this->attempt($parent, $orchestrator, $index, $part->withOutside($previous->outside), $budget, $previous->model, '', $seconds, onStarted: $onRun === null ? null : static fn(int $id) => $onRun($index, self::CORRECTION, $id), conversation: $previous->conversationId, message: OutputContract::retry($errors, $schema));
         $summary = trim($fixed->summary) === '' ? $report->summary : $fixed->summary;
         return new SubagentReport(
             $index,
@@ -733,7 +743,7 @@ final class SubagentRunner {
             fn(string $name): bool => $this->registry->get($name, $parent->policy)?->danger([]) === DangerClass::Read,
         ));
         // spec: brief/models.md#усилие-мышления — the reviewer thinks with the role of the part it checks; its model is chosen below
-        $check = new DelegationPart(self::reviewBrief($part, $report->summary), '', '', $reads, $part->role, $part->profile, reasoningEffort: $part->reasoningEffort);
+        $check = new DelegationPart(self::reviewBrief($part, $report->summary), '', '', $reads, $part->role, $part->profile, reasoningEffort: $part->reasoningEffort, outside: $this->markOf($report->runId));
         // The model that wrote the answer: after a cascade the report's model is a description, the run knows.
         $wrote = $report->runId === null ? null : $this->runs->find($report->runId);
         $answered = $wrote === null ? $report->model : self::answered($wrote)[0];
@@ -856,7 +866,10 @@ final class SubagentRunner {
                     $orchestrator->limits->toolTimeout,
                 );
                 // spec: brief/orchestration.md#усилие-и-модель-субагента — the part's role and effort, in the orchestrator's context
-                $run = $this->runs->start($conversation, $parent->member->id, $model, $limits, $orchestrator->id, null, $part->role, $part->reasoningEffort, $orchestrator->effortScope);
+                // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the brief was written by a run that may have read
+                //      outside data: its mark goes to the subagent, as it is now, or the part would do what the run may not
+                $outside = array_unique(explode(', ', implode(', ', array_filter([$this->markOf($orchestrator->id), $part->outside], static fn(?string $s): bool => $s !== null))));
+                $run = $this->runs->start($conversation, $parent->member->id, $model, $limits, $orchestrator->id, $outside === [''] ? null : implode(', ', $outside), $part->role, $part->reasoningEffort, $orchestrator->effortScope);
                 if ($run === null) {
                     return new SubagentReport($index, null, 'failed', $model, 0, 0, '', t('delegation.subagent_runner.ne_udalos_nachat_zapusk_vorkera'), StopReason::InternalError);
                 }

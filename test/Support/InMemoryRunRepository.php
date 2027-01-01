@@ -15,11 +15,11 @@ final class InMemoryRunRepository implements RunRepository {
     public array $runs = [];
     private int $next = 1;
 
-    public function start(int $conversationId, int $memberId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null): ?Run {
+    public function start(int $conversationId, int $memberId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null, array $narrowedBy = []): ?Run {
         if ($this->active($conversationId) !== null) {
             return null;
         }
-        $run = new Run($this->next++, $conversationId, $memberId, $parentRunId, $model, RunStatus::Running, null, $limits, outside: $outside, role: $role, reasoningEffort: $reasoningEffort, effortScope: $effortScope);
+        $run = new Run($this->next++, $conversationId, $memberId, $parentRunId, $model, RunStatus::Running, null, $limits, outside: $outside, role: $role, reasoningEffort: $reasoningEffort, effortScope: $effortScope, narrowedBy: $narrowedBy);
         return $this->runs[$run->id] = $run;
     }
 
@@ -85,6 +85,13 @@ final class InMemoryRunRepository implements RunRepository {
         }
     }
 
+    public function narrow(int $runId, int $memberId): void {
+        $narrowed = $this->runs[$runId]->narrowedBy;
+        if (!in_array($memberId, $narrowed, true)) {
+            $this->runs[$runId] = $this->with($this->runs[$runId], narrowedBy: [...$narrowed, $memberId]);
+        }
+    }
+
     public function switchModel(int $runId, string $model): void {
         $this->runs[$runId] = $this->with($this->runs[$runId], fallbackModel: $model);
     }
@@ -121,7 +128,10 @@ final class InMemoryRunRepository implements RunRepository {
         return array_values(array_filter($this->runs, static fn(Run $r): bool => $r->status === RunStatus::WaitingApproval));
     }
 
-    /** @param list<string>|null $loopHistory */
+    /**
+     * @param list<string>|null $loopHistory
+     * @param list<int>|null $narrowedBy
+     */
     private function with(
         Run $run,
         ?RunStatus $status = null,
@@ -135,6 +145,7 @@ final class InMemoryRunRepository implements RunRepository {
         ?string $outside = null,
         ?string $fallbackModel = null,
         ?array $loopHistory = null,
+        ?array $narrowedBy = null,
     ): Run {
         return new Run(
             $run->id,
@@ -157,6 +168,7 @@ final class InMemoryRunRepository implements RunRepository {
             $run->role,
             $run->reasoningEffort,
             $run->effortScope,
+            $narrowedBy ?? $run->narrowedBy,
         );
     }
 }

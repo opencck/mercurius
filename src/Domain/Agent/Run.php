@@ -37,5 +37,7 @@ final class Run {
         public readonly ?string $reasoningEffort = null,
         /** the context whose overrides of the effort apply ("owners", "project:12", "member:7"); null — none */
         public readonly ?string $effortScope = null,
+        /** @var list<int> members who joined the run and narrowed its rights; 0 — someone who is no member */
+        public readonly array $narrowedBy = [],
     ) {}
 }

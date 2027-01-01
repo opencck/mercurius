@@ -20,17 +20,17 @@ use UnexpectedValueException;
  */
 final class PostgresRunRepository implements RunRepository {
     private const COLUMNS = 'id, conversation_id, member_id, parent_run_id, model, status, stop_reason, max_turns, token_budget,
-        run_timeout, tool_timeout, turns, tokens_used, tokens_reserved, active_ms, prompt_anchor, warned, outside, fallback_model, loop_history, role, reasoning_effort, effort_scope';
+        run_timeout, tool_timeout, turns, tokens_used, tokens_reserved, active_ms, prompt_anchor, warned, outside, fallback_model, loop_history, role, reasoning_effort, effort_scope, narrowed_by';
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function start(int $conversationId, int $memberId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null): ?Run {
+    public function start(int $conversationId, int $memberId, string $model, RunLimits $limits, ?int $parentRunId = null, ?string $outside = null, ?string $role = null, ?string $reasoningEffort = null, ?string $effortScope = null, array $narrowedBy = []): ?Run {
         try {
             $row = $this->db->execute(
-                'INSERT INTO runs (conversation_id, member_id, parent_run_id, model, status, max_turns, token_budget, run_timeout, tool_timeout, outside, role, reasoning_effort, effort_scope)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                'INSERT INTO runs (conversation_id, member_id, parent_run_id, model, status, max_turns, token_budget, run_timeout, tool_timeout, outside, role, reasoning_effort, effort_scope, narrowed_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
                  RETURNING ' . self::COLUMNS,
-                [$conversationId, $memberId, $parentRunId, $model, RunStatus::Running->value, $limits->maxTurns, $limits->tokenBudget, $limits->runTimeout, $limits->toolTimeout, $outside, $role, $reasoningEffort, $effortScope],
+                [$conversationId, $memberId, $parentRunId, $model, RunStatus::Running->value, $limits->maxTurns, $limits->tokenBudget, $limits->runTimeout, $limits->toolTimeout, $outside, $role, $reasoningEffort, $effortScope, json_encode($narrowedBy, JSON_THROW_ON_ERROR)],
             )->fetchRow();
         } catch (SqlQueryError $e) {
             if (str_contains($e->getMessage(), 'runs_one_active_per_conversation')) {
@@ -108,6 +108,14 @@ final class PostgresRunRepository implements RunRepository {
         );
     }
 
+    public function narrow(int $runId, int $memberId): void {
+        $member = json_encode([$memberId], JSON_THROW_ON_ERROR);
+        $this->db->execute(
+            'UPDATE runs SET narrowed_by = narrowed_by || ?::jsonb, updated_at = now() WHERE id = ? AND NOT narrowed_by @> ?::jsonb',
+            [$member, $runId, $member],
+        );
+    }
+
     public function switchModel(int $runId, string $model): void {
         $this->db->execute('UPDATE runs SET fallback_model = ?, updated_at = now() WHERE id = ?', [$model, $runId]);
     }
@@ -176,7 +184,27 @@ final class PostgresRunRepository implements RunRepository {
             role: isset($row['role']) ? self::string($row, 'role') : null,
             reasoningEffort: isset($row['reasoning_effort']) ? self::string($row, 'reasoning_effort') : null,
             effortScope: isset($row['effort_scope']) ? self::string($row, 'effort_scope') : null,
+            narrowedBy: self::members($row['narrowed_by'] ?? null),
         );
+    }
+
+    /**
+     * A value that cannot be read narrows to the rights of a stranger instead of giving full rights.
+     *
+     * @return list<int>
+     */
+    private static function members(mixed $json): array {
+        /** @var mixed $list */
+        $list = is_string($json) ? json_decode($json, true, 4) : $json;
+        if (!is_array($list)) {
+            return [0];
+        }
+        $ids = [];
+        /** @var mixed $id */
+        foreach ($list as $id) {
+            $ids[] = is_int($id) ? $id : 0;
+        }
+        return $ids;
     }
 
     /** @return list<string> */

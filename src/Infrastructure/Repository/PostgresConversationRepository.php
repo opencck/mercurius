@@ -60,6 +60,25 @@ final class PostgresConversationRepository implements ConversationRepository {
         $this->db->execute('UPDATE conversations SET context = ? WHERE id = ?', [$context, $conversationId]);
     }
 
+    public function taint(int $conversationId, string $source): void {
+        $this->db->execute(
+            "UPDATE conversations SET pending_outside = CASE WHEN pending_outside IS NULL THEN ? ELSE pending_outside || ', ' || ? END
+             WHERE id = ? AND (pending_outside IS NULL OR NOT (? = ANY (string_to_array(pending_outside, ', '))))",
+            [$source, $source, $conversationId, $source],
+        );
+    }
+
+    public function takeTaint(int $conversationId): array {
+        $row = $this->db->execute(
+            'WITH was AS (SELECT id, pending_outside FROM conversations WHERE id = ? AND pending_outside IS NOT NULL FOR UPDATE)
+             UPDATE conversations c SET pending_outside = NULL FROM was WHERE c.id = was.id RETURNING was.pending_outside AS sources',
+            [$conversationId],
+        )->fetchRow();
+        /** @var mixed $sources */
+        $sources = $row['sources'] ?? null;
+        return is_string($sources) ? explode(', ', $sources) : [];
+    }
+
     public function setPrivateChat(int $conversationId, bool $private): void {
         $this->db->execute('UPDATE conversations SET private_chat = ? WHERE id = ? AND private_chat IS DISTINCT FROM ?', [$private, $conversationId, $private]);
     }

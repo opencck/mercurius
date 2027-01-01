@@ -35,6 +35,9 @@ final class ScriptedLlm implements LlmClient {
      */
     public array $byModel = [];
 
+    /** @var (\Closure(int): void)|null told of every request by its number from 1, before the answer */
+    public ?\Closure $onRequest = null;
+
     /** @param list<ChatResponse|LlmException|BrokenStream> $script */
     public function __construct(private array $script = []) {}
 
@@ -69,6 +72,9 @@ final class ScriptedLlm implements LlmClient {
 
     public function complete(ChatRequest $request, ?Cancellation $cancellation = null): ChatResponse {
         $this->requests[] = $request;
+        if ($this->onRequest !== null) {
+            ($this->onRequest)(count($this->requests));
+        }
         if ($this->delay > 0) {
             delay($this->delay, cancellation: $cancellation);
         }
@@ -84,6 +90,9 @@ final class ScriptedLlm implements LlmClient {
 
     public function stream(ChatRequest $request, ?Cancellation $cancellation = null): iterable {
         $this->requests[] = $request;
+        if ($this->onRequest !== null) {
+            ($this->onRequest)(count($this->requests));
+        }
         if ($this->delay > 0) {
             delay($this->delay, cancellation: $cancellation);
         }

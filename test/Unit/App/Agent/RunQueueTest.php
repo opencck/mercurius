@@ -49,6 +49,92 @@ final class RunQueueTest extends AsyncTestCase {
         self::assertSame('и ещё X', $messages[4]->content);
     }
 
+    private static function member(AgentStack $stack, string $account): \OpenCCK\Domain\Entity\Member {
+        $visitor = $stack->members->createVisitor('telegram', $account, 'Guest ' . $account);
+        $member = $stack->members->decideVisitor($visitor->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        self::assertNotNull($member);
+        return $member;
+    }
+
+    /** spec: brief/channels.md#права-запуска-в-группе — who joined a run is kept with it: a card or a restart gives nothing back */
+    public function testAMemberWhoJoinsNarrowsTheRunAndIsNoOutsideData(): void {
+        $stack = new AgentStack(new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('c1', 'slow', '{}')),
+            ScriptedLlm::calls(new ToolCall('c2', 'secret', '{}')),
+            ScriptedLlm::text('ок'),
+        ]));
+        $stack->registry->register(new FakeTool('slow', delay: 0.3));
+        $stack->registry->register($secret = new FakeTool('secret', DangerClass::Write));
+        $guest = self::member($stack, '77');
+        $stack->sayInGroup('задача');
+        delay(0.1);
+        $run = $stack->runs->find(1);
+        self::assertNotNull($run);
+        self::assertSame([], $run->narrowedBy);
+        $stack->scheduler->submit($guest, $stack->message('сделай secret', '77', false), $run->conversationId);
+        $stack->scheduler->awaitIdle();
+
+        $run = $stack->runs->find(1);
+        self::assertSame([$guest->id], $run?->narrowedBy);
+        self::assertSame('group chat', $run->outside, 'the group marks the run, the words of a member add nothing');
+        $limits = $stack->scheduler->policyFor($run->conversationId, $stack->members->find($run->memberId) ?? $guest, $run->id);
+        self::assertFalse($limits->allowsTool('secret'), 'who narrowed it is read from the store: a delegation after a restart is narrowed too');
+        self::assertSame([], $secret->calls, 'the guest has no such tool, so the run has none');
+    }
+
+    /** spec: brief/agent-loop.md#запуск-и-цикл — what is left of a run starts the next one as its author, not as the run's member */
+    public function testALeftoverNoteStartsARunOfItsAuthor(): void {
+        $llm = new ScriptedLlm([ScriptedLlm::text('раз'), ScriptedLlm::text('два')]);
+        $stack = new AgentStack($llm);
+        $guest = self::member($stack, '77');
+        $note = new \OpenCCK\Domain\Agent\SteeringNote('и моё', '9', \OpenCCK\Domain\Agent\SteeringNoteKind::Member, $guest->id, null, 'и моё');
+        $llm->onRequest = static function (int $number) use ($stack, $note): void {
+            if ($number === 1) {
+                $stack->transcript->inbox(1, $note);
+            }
+        };
+        $stack->sayInGroup('задача');
+        $stack->scheduler->awaitIdle();
+
+        self::assertSame($guest->id, $stack->runs->find(2)?->memberId);
+        self::assertSame([], $stack->runs->find(2)->narrowedBy);
+        self::assertSame('group chat', $stack->runs->find(2)->outside);
+    }
+
+    /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными — a note of unknown origin marks the run and gives no rights */
+    public function testALeftoverNoteWithoutAnAuthorMarksAndNarrowsTheNextRun(): void {
+        $llm = new ScriptedLlm([ScriptedLlm::text('раз'), ScriptedLlm::text('два')]);
+        $stack = new AgentStack($llm);
+        $llm->onRequest = static function (int $number) use ($stack): void {
+            if ($number === 1) {
+                $stack->transcript->inbox(1, new \OpenCCK\Domain\Agent\SteeringNote('старая строка'));
+            }
+        };
+        $stack->say('задача');
+        $stack->scheduler->awaitIdle();
+
+        self::assertSame([0], $stack->runs->find(2)?->narrowedBy);
+        self::assertSame('steering note', $stack->runs->find(2)->outside);
+    }
+
+    /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными — kept with the conversation, so a restart does not lose it */
+    public function testOutsideDataBetweenRunsMarksTheNextRunOnly(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('раз'), ScriptedLlm::text('два'), ScriptedLlm::text('три')]));
+        $stack->say('задача');
+        $stack->scheduler->awaitIdle();
+        $conversation = $stack->runs->find(1)?->conversationId;
+        self::assertNotNull($conversation);
+        $stack->scheduler->taint($conversation, 'peer');
+        $stack->scheduler->taint($conversation, 'peer');
+        $stack->say('дальше');
+        $stack->scheduler->awaitIdle();
+        $stack->say('ещё');
+        $stack->scheduler->awaitIdle();
+
+        self::assertSame('peer', $stack->runs->find(2)?->outside);
+        self::assertNull($stack->runs->find(3)?->outside);
+    }
+
     /** spec: brief/client-app.md#протокол-обозревателя */
     public function testTheEndOfARunIsToldWithTheFolderItWorkedIn(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ок')]));
@@ -297,6 +383,31 @@ final class RunQueueTest extends AsyncTestCase {
         self::assertCount(1, $tool->calls);
         self::assertSame(RunStatus::Done, $stack->runs->runs[1]->status);
         self::assertContains('Продолжаю задачу после перезапуска.', $stack->messenger->texts('send'));
+    }
+
+    /** spec: brief/agent-loop.md#устойчивость — a run of a job goes on through its own scheduler, its cut off write is closed first */
+    public function testAnInterruptedWriteOfAChatlessRunIsClosedBeforeItGoesOn(): void {
+        $stack = new AgentStack();
+        $this->interruptedRun($stack, DangerClass::Write);
+        $jobs = new class ($stack) implements \OpenCCK\App\Agent\ChatlessRuns {
+            /** @var list<?ToolCallStatus> */
+            public array $seen = [];
+
+            public function __construct(private readonly AgentStack $stack) {}
+
+            public function owns(\OpenCCK\Domain\Agent\Run $run): bool {
+                return true;
+            }
+
+            public function continueRun(\OpenCCK\Domain\Agent\Run $run, bool $decided): void {
+                $this->seen[] = $this->stack->transcript->status($run->id, 'c1');
+            }
+        };
+        $stack->scheduler->useChatlessRuns($jobs);
+
+        $stack->scheduler->resumeAll();
+
+        self::assertSame([ToolCallStatus::Interrupted], $jobs->seen);
     }
 
     public function testResumeDoesNotRepeatInterruptedWrite(): void {

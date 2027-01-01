@@ -1082,7 +1082,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $runRef = $this->start();
         $runId = $runRef->id;
         $this->registry->register(new FakeTool('t', handler: function () use ($runId): ToolResult {
-            $this->transcript->inbox($runId, 'и ещё проверь X');
+            $this->transcript->inbox($runId, new \OpenCCK\Domain\Agent\SteeringNote('и ещё проверь X'));
             return ToolResult::ok('r');
         }));
         $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 't', '{}')), ScriptedLlm::text('ок')]);

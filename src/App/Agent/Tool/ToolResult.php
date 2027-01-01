@@ -12,7 +12,15 @@ final class ToolResult {
         public readonly ?\OpenCCK\App\Agent\Step\StepDetail $step = null,
         /** the text is the agent's own although the tool usually brings outside data: no frame around it */
         public readonly bool $own = false,
+        /** where outside data in the text came from: the run is marked before the model reads it; null — none, or the tool
+         *  marks the run itself (ReadsOutside); spec: brief/agent-loop.md#запуск-начатый-внешними-данными */
+        public readonly ?string $outside = null,
     ) {}
+
+    /** A result whose text someone outside wrote, or may have: known only once the call has ended. */
+    public static function outside(string $content, string $source): self {
+        return new self($content, outside: $source);
+    }
 
     /** A result of a tool of outside data that this time holds only the agent's own text. */
     public static function own(string $content): self {

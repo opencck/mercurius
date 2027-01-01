@@ -271,7 +271,7 @@ final class BackgroundDelegations {
             $this->close($delegation, BackgroundDelegation::STOPPED, t('delegation.background_delegations.zapusk_orkestrator_ili_uchastnik_bolshe'));
             return;
         }
-        $context = new ToolContext($orchestrator->id, $delegation->conversationId, $member, $cancellation, $this->scheduler?->policyFor($delegation->conversationId, $member) ?? $this->policies->forMember($member), $delegation->callId);
+        $context = new ToolContext($orchestrator->id, $delegation->conversationId, $member, $cancellation, $this->scheduler?->policyFor($delegation->conversationId, $member, $orchestrator->id) ?? $this->policies->forMember($member), $delegation->callId);
         $parts = [];
         $existing = [];
         $share = 0;

@@ -382,19 +382,40 @@ abstract class RunStoreContract extends AsyncTestCase {
 
     public function testConsumeInboxReturnsEachMessageOnce(): void {
         $id = $this->startRun();
-        $this->transcript->inbox($id, 'раз');
-        $this->transcript->inbox($id, 'два');
+        $this->transcript->inbox($id, new \OpenCCK\Domain\Agent\SteeringNote('раз'));
+        $this->transcript->inbox($id, new \OpenCCK\Domain\Agent\SteeringNote('два'));
 
         self::assertSame(['раз', 'два'], array_column($this->transcript->consumeInbox($id), 'content'));
         self::assertSame([], $this->transcript->consumeInbox($id));
     }
 
+    /** spec: brief/agent-loop.md#запуск-и-цикл — what is left of a note starts the next run as its author */
+    public function testANoteKeepsItsKindAuthorSourceAndOwnWords(): void {
+        $id = $this->startRun();
+        $note = new \OpenCCK\Domain\Agent\SteeringNote('глянь фото', 'c1', \OpenCCK\Domain\Agent\SteeringNoteKind::Member, $this->memberId, 'attachments', 'глянь');
+        $this->transcript->inbox($id, $note);
+        $this->transcript->inbox($id, new \OpenCCK\Domain\Agent\SteeringNote('без автора'));
+
+        self::assertEquals([$note, new \OpenCCK\Domain\Agent\SteeringNote('без автора')], $this->transcript->consumeInbox($id));
+    }
+
+    /** spec: brief/channels.md#права-запуска-в-группе */
+    public function testNarrowingIsKeptWithTheRun(): void {
+        $id = $this->startRun();
+        self::assertSame([], $this->runs->find($id)?->narrowedBy);
+        $this->runs->narrow($id, 7);
+        $this->runs->narrow($id, 7);
+        $this->runs->narrow($id, 0);
+
+        self::assertSame([7, 0], $this->runs->find($id)?->narrowedBy);
+    }
+
     /** spec: brief/agent-loop.md#отзыв-дописки — a note is either withdrawn or delivered, never both */
     public function testANoteIsWithdrawnOnlyWhileItWaits(): void {
         $id = $this->startRun();
-        $this->transcript->inbox($id, 'раз', 'c1');
-        $this->transcript->inbox($id, 'от субагента');
-        $this->transcript->inbox($id, 'два', 'c2');
+        $this->transcript->inbox($id, new \OpenCCK\Domain\Agent\SteeringNote('раз', 'c1'));
+        $this->transcript->inbox($id, new \OpenCCK\Domain\Agent\SteeringNote('от субагента'));
+        $this->transcript->inbox($id, new \OpenCCK\Domain\Agent\SteeringNote('два', 'c2'));
         self::assertSame(['c1', 'c2'], $this->transcript->waitingNotes($id));
 
         self::assertTrue($this->transcript->withdrawNote($id, 'c1'));

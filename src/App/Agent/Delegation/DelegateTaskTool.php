@@ -24,7 +24,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/delegate_tool_results.py@e96221fa:L254-L309 (_apply_summary_budget) — a cap on
  *      each summary so the reports do not crowd out the orchestrator's context
  */
-final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\Tool\ReadsOutside {
+final class DelegateTaskTool implements Tool, LongRunning {
     public const NAME = 'delegate_task';
     private const MAX_PARTS = 5;
 
@@ -107,11 +107,6 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
     }
 
     /** Subagents read pages and files: their reports carry what they read, so they are data, not instructions. */
-    /** spec: brief/agent-loop.md#внешние-данные-не-тратят-разрешений — a subagent may have read pages: its report carries their text */
-    public function readsOutside(array $args): bool {
-        return true;
-    }
-
     public function untrusted(): bool {
         return true;
     }
@@ -195,7 +190,10 @@ final class DelegateTaskTool implements Tool, LongRunning, \OpenCCK\App\Agent\To
         } catch (DomainException $e) {
             return ToolResult::error($e->getMessage());
         }
-        return ToolResult::ok(SubagentReports::text($reports, $this->subagents->reportRoom($context)));
+        // spec: brief/agent-loop.md#внешние-данные-не-тратят-разрешений — a subagent may have read pages: its report carries
+        //       their text. The run is marked by the report, not by the call: the subagents take the mark the run had when
+        //       it wrote their briefs. A background report marks the run it is delivered to
+        return ToolResult::outside(SubagentReports::text($reports, $this->subagents->reportRoom($context)), self::NAME);
     }
 
     /**

@@ -30,6 +30,12 @@ interface ConversationRepository {
     /** spec: brief/members.md#контекст-беседы-в-личном-чате — null — the member's own, 'owners' or 'project:<id>' */
     public function setContext(int $conversationId, ?string $context): void;
 
+    /** Outside data came to the conversation between its runs: kept until the next run takes it. */
+    public function taint(int $conversationId, string $source): void;
+
+    /** @return list<string> the sources kept by taint(), each once; they are kept no more */
+    public function takeTaint(int $conversationId): array;
+
     /** Keeps whether the conversation is a private chat. */
     public function setPrivateChat(int $conversationId, bool $private): void;
 
