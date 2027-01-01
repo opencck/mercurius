@@ -21,6 +21,8 @@ final class VisitorServiceTest extends AsyncTestCase {
 
     protected function setUp(): void {
         parent::setUp();
+        // roles are kept by the class: another test may have left its own
+        \OpenCCK\Domain\Entity\Role::reset();
         $this->stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('Здравствуйте!')]));
         $this->stack->registry->register(new FakeTool('read'));
         // The owner exists before any visitor writes.
