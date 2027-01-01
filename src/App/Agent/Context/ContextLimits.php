@@ -70,12 +70,35 @@ final class ContextLimits {
         };
     }
 
-    /** One line of what holds now, for the tools. */
-    public static function describe(?int $tokens, ?int $percent): string {
-        return sprintf(
-            \Mercurius\I18n\t('agent.context_limits.now'),
-            $tokens === null ? \Mercurius\I18n\t('agent.context_limits.window') : (string) $tokens,
-            $percent === null ? \Mercurius\I18n\t('agent.context_limits.auto') : $percent . '%',
-        );
+    /** @return array{?int, ?int} the agent's own tokens and percent: what a place without its own goes by */
+    public function agent(): array {
+        return ($this->agent)();
+    }
+
+    /**
+     * One line of what holds now, for the tools: what is set, what is in force and, when the model or the setting of
+     * the agent holds less than was asked, why. «The whole window of the model» was said of a conversation that held
+     * a tenth of it.
+     *
+     * spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия
+     *
+     * @param array{string, int, int}|null $windows the model, its window for compaction and its real window; null — not known here
+     * @param array{?int, ?int} $agent the agent's own values
+     */
+    public static function describe(?int $tokens, ?int $percent, ?array $windows = null, array $agent = [null, null]): string {
+        $percent ??= $windows === null ? null : $agent[1];
+        $from = $percent === null ? \Mercurius\I18n\t('agent.context_limits.auto') : $percent . '%';
+        if ($windows === null) {
+            return sprintf(\Mercurius\I18n\t('agent.context_limits.now'), $tokens === null ? \Mercurius\I18n\t('agent.context_limits.window') : (string) $tokens, $from);
+        }
+        [$model, $compact, $full] = $windows;
+        $asked = $tokens ?? $agent[0];
+        $holds = ContextBudget::window($compact, $asked);
+        $why = match (true) {
+            $asked !== null && $asked <= $compact => '',
+            $compact < $full => sprintf(\Mercurius\I18n\t('agent.context_limits.why_cap'), $model, $full, $compact),
+            default => sprintf(\Mercurius\I18n\t('agent.context_limits.why_model'), $model, $full),
+        };
+        return sprintf(\Mercurius\I18n\t('agent.context_limits.in_force'), $tokens === null ? \Mercurius\I18n\t('agent.context_limits.unset') : (string) $tokens, (string) $holds, $from) . $why;
     }
 }

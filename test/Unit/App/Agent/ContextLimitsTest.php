@@ -82,6 +82,43 @@ final class ContextLimitsTest extends AsyncTestCase {
         self::assertSame([null, 70], $this->limits->get(ContextLimitRepository::PROJECT, $project->id), '0 — back to the agent\'s');
     }
 
+    /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the line tells what holds, not what was asked */
+    public function testTheLineTellsWhatHoldsAndWhy(): void {
+        $big = ['a/big', 131_072, 1_000_000];
+        $small = ['a/small', 32_000, 32_000];
+
+        $unset = ContextLimits::describe(null, null, $big);
+        self::assertStringContainsString(t('agent.context_limits.unset'), $unset);
+        self::assertStringNotContainsString(t('agent.context_limits.window'), $unset);
+        self::assertStringEndsWith(sprintf(t('agent.context_limits.why_cap'), 'a/big', 1_000_000, 131_072), $unset);
+        self::assertSame(
+            sprintf(t('agent.context_limits.in_force'), '300000', '131072', '60%') . sprintf(t('agent.context_limits.why_cap'), 'a/big', 1_000_000, 131_072),
+            ContextLimits::describe(300_000, 60, $big),
+        );
+        self::assertSame(
+            sprintf(t('agent.context_limits.in_force'), '60000', '32000', '60%') . sprintf(t('agent.context_limits.why_model'), 'a/small', 32_000),
+            ContextLimits::describe(60_000, 60, $small),
+        );
+        self::assertSame(sprintf(t('agent.context_limits.in_force'), '60000', '60000', '60%'), ContextLimits::describe(60_000, 60, $big));
+        self::assertSame(sprintf(t('agent.context_limits.in_force'), t('agent.context_limits.unset'), '50000', '40%'), ContextLimits::describe(null, null, $big, [50_000, 40]), 'the agent\'s own values hold');
+    }
+
+    public function testTheToolsTellWhatIsInForceInTheConversationAsked(): void {
+        $agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $projects = new InMemoryProjectRepository();
+        $projects->create('Новости', '');
+        $line = static fn(int $conversation, ?int $tokens, ?int $percent): string => "беседа $conversation: действует " . ($tokens ?? 0);
+        $edit = new ProjectEditTool($projects, $this->stack->conversations);
+        $edit->useLimits($this->limits);
+        $edit->useLimitsInForce($line);
+        $prefs = new InMemoryMemberPrefRepository();
+        $mine = new MyPreferencesTool($prefs, new MemberClock($prefs, new \DateTimeZone('UTC'), null), $this->limits, null, $line);
+        $context = $this->as($agentOwner, 'a');
+
+        self::assertStringContainsString("беседа {$context->conversationId}: действует 60000", $edit->execute(['action' => 'context', 'project' => 'Новости', 'tokens' => 60_000], $context)->content);
+        self::assertStringContainsString("беседа {$context->conversationId}: действует 0", $mine->execute([], $context)->content);
+    }
+
     public function testAMemberSetsTheLimitsOfTheirOwnPrivateChats(): void {
         $sender = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
         $prefs = new InMemoryMemberPrefRepository();

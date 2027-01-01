@@ -44,6 +44,8 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var Monolog\Logger $logger
  * @var OpenCCK\App\Agent\AgentLoop $loop
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
+ * @var OpenCCK\App\Agent\Model\ModelRouter $modelRouter
+ * @var OpenCCK\App\Agent\Context\ContextLimits $contextLimits
  * @var OpenCCK\Domain\Entity\Member $configAgentOwner
  * @var OpenCCK\App\Service\AgentOwnerDirectory $agentOwnerDirectory
  * @var OpenCCK\App\Service\PolicyService $policies
@@ -94,7 +96,12 @@ $memberClock = new \OpenCCK\App\Job\MemberClock($memberPrefs, $agentOwnerZone, $
 // spec: brief/scheduler.md#часовой-пояс-проекта — a project keeps its own clock, the environment's by default
 $projectPrefs = new \OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository($db);
 $memberClock->useProjects($projectPrefs);
-$tools->register(new \OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool($memberPrefs, $memberClock, $contextLimitRepository, $gitPeople));
+// spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the line names the model of the conversation asked in
+$limitsInForce = static function (int $conversationId, ?int $tokens, ?int $percent) use ($conversations, $modelRoles, $modelRouter, $contextLimits): string {
+    $model = $conversations->meta($conversationId)->model ?? (string) $modelRoles->model(\OpenCCK\Domain\Agent\ModelRole::MAIN);
+    return \OpenCCK\App\Agent\Context\ContextLimits::describe($tokens, $percent, [$model, $modelRouter->window($model), $modelRouter->fullWindow($model)], $contextLimits->agent());
+};
+$tools->register(new \OpenCCK\App\Agent\Tool\Memory\MyPreferencesTool($memberPrefs, $memberClock, $contextLimitRepository, $gitPeople, $limitsInForce));
 $scheduler = new Scheduler($jobRepository, $loop, $runs, $transcript, $conversations, $members, $policies, $tools, $messenger, $llmSettings->model, $agentOwnerZone, $quietHours, $logger, tokenBudget: $jobTokens, budget: $proactiveBudget, clock: $memberClock, fetch: static function (string $url) use ($jobWatchHttp, $jobWatchText): string {
     $request = new \Amp\Http\Client\Request($url);
     $request->setTransferTimeout(30);
@@ -225,6 +232,7 @@ $projectLinks = new \OpenCCK\Infrastructure\Repository\PostgresProjectLinkReposi
 // spec: brief/network.md#слежение-за-проектом — an agent of the network enters a project, listens to it, leaves it
 $projectWatch = new \OpenCCK\App\Peer\ProjectWatch($projectRepository, $projectLinks);
 $projectEditTool = new ProjectEditTool($projectRepository, $conversations, $forumTopics, $members, $projectTransfers);
+$projectEditTool->useLimitsInForce($limitsInForce);
 $projectEditTool->useProjectWatch($projectWatch);
 // spec: brief/skills-mcp.md#подстановка-секретов — the agent opens a wider layer of secrets to a project, with the owner's card
 $projectEditTool->useInheritance($secretInheritance, static fn(): ?int => $members->agentOwner()?->id);

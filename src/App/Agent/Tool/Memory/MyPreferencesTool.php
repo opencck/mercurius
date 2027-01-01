@@ -31,6 +31,8 @@ final class MyPreferencesTool implements Tool {
         private readonly ?\OpenCCK\Domain\Repository\ContextLimitRepository $limits = null,
         /** spec: brief/client-app.md#автор-коммитов-участника — whose name stands in the member's commits */
         private readonly ?\OpenCCK\Domain\Repository\GitPersonRepository $people = null,
+        /** @var (\Closure(int, ?int, ?int): string)|null what is in force in a conversation with these tokens and percent */
+        private readonly ?\Closure $describeLimits = null,
     ) {}
 
     public function definition(): ToolDefinition {
@@ -108,6 +110,7 @@ final class MyPreferencesTool implements Tool {
             $author = $this->people->author($id);
             $commits = "\n" . ($author === null ? t('tool.my_preferences.no_author') : sprintf(t('tool.my_preferences.author'), $author->name, $author->mail));
         }
+        $conversationId = $context->conversationId;
         $context = '';
         if ($this->limits !== null) {
             [$tokens, $percent] = $this->limits->get(\OpenCCK\Domain\Repository\ContextLimitRepository::MEMBER, $id);
@@ -128,7 +131,9 @@ final class MyPreferencesTool implements Tool {
             if ($askedTokens !== null || $askedPercent !== null) {
                 $this->limits->save(\OpenCCK\Domain\Repository\ContextLimitRepository::MEMBER, $id, $tokens, $percent);
             }
-            $context = "\n" . \OpenCCK\App\Agent\Context\ContextLimits::describe($tokens, $percent);
+            $context = "\n" . ($this->describeLimits === null
+                ? \OpenCCK\App\Agent\Context\ContextLimits::describe($tokens, $percent)
+                : ($this->describeLimits)($conversationId, $tokens, $percent));
         }
         $hours = $this->clock->quiet($id);
         return ToolResult::ok(sprintf(
