@@ -90,8 +90,8 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
         $say = static function (string $text) use ($stack, $llm): string {
             $stack->say($text);
             $stack->scheduler->awaitIdle();
-            $messages = $llm->requests[count($llm->requests) - 1]->messages;
-            return (array_slice($messages, -1)[0] ?? \Mercurius\Llm\Message::user(''))->content;
+            $request = array_slice($llm->requests, -1)[0] ?? null;
+            return $request === null ? '' : (array_slice($request->messages, -1)[0] ?? \Mercurius\Llm\Message::user(''))->content;
         };
         self::assertSame('раз', $say('раз'), 'no list — nothing to close');
         $place = \OpenCCK\App\Agent\Tool\Todo\TodoListTool::place(1);

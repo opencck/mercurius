@@ -116,7 +116,7 @@ final class ToolCallValidatorTest extends TestCase {
         $outcome = (new ToolCallValidator($registry))->validate($calls, new MemberPolicy(null, $limits, null, true));
         self::assertSame(sprintf(\Mercurius\I18n\t('tool.tool_call_validator.off_machine'), 'machine_stub'), $outcome->calls[0]->error);
         self::assertSame(sprintf(\Mercurius\I18n\t('tool.tool_call_validator.off_service'), 'docs'), $outcome->calls[1]->error);
-        self::assertStringNotContainsString('media-docs', (string) $outcome->calls[1]->error, 'which service it is — only for the owner of the agent');
+        self::assertStringNotContainsString('media-docs', $outcome->calls[1]->error, 'which service it is — only for the owner of the agent');
         self::assertSame([false, true], [$outcome->hasValid(), $outcome->onlyOff()]);
 
         $outcome = (new ToolCallValidator($registry))->validate($calls, new MemberPolicy(['a'], $limits, null, true));

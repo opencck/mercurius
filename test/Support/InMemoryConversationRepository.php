@@ -87,7 +87,7 @@ final class InMemoryConversationRepository implements ConversationRepository {
     public function redactSummaries(string $text, string $replacement): int {
         $changed = 0;
         foreach ($this->compactions as $id => $c) {
-            if ($text === '' || !str_contains($c->summary . "\0" . $c->message, $text)) {
+            if ($text === '' || !str_contains(($c->summary ?? '') . "\0" . ($c->message ?? ''), $text)) {
                 continue;
             }
             $clean = static fn(?string $s): ?string => $s === null ? null : str_replace($text, $replacement, $s);
