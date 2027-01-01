@@ -77,7 +77,7 @@ final class ServiceSettingsTest extends TestCase {
 
         self::assertSame('z-ai/glm-5.3-flash', $settings->model);
         self::assertSame('medium', $settings->reasoningEffort);
-        self::assertSame(16384, $settings->maxTokens);
+        self::assertSame(32768, $settings->maxTokens);
         self::assertSame(40, $settings->historyLimit);
         self::assertNull($settings->routeUri());
         self::assertStringNotContainsString('sk-or-secret', print_r($settings, true));
@@ -335,7 +335,7 @@ final class ServiceSettingsTest extends TestCase {
 
     public function testTheDefaultCeilingOfAnAnswerHoldsAWholeSkill(): void {
         // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — seen live: 4096 cut a skill written in one skill_save
-        self::assertSame(16384, LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k'])->maxTokens);
+        self::assertSame(32768, LlmSettings::fromEnv(['OPENROUTER_API_KEY' => 'k'])->maxTokens);
     }
 
     public function testTheEffortOfARoleIsAKnownLevelOrEmpty(): void {
