@@ -265,6 +265,8 @@ $a2aServer = !$vault->enabled() ? null : new \OpenCCK\App\Peer\A2aServer(
 );
 // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the answer of a peer marks the run that reads it
 $peerNetwork->onAnswered($runQueue->taint(...));
+// spec: brief/network.md#приостановка-соседа
+$peerNetwork->useOwnerNotices($personalPlace->tell(...));
 // spec: brief/network.md#справочник-сети — who the agent knows and how to reach them, for the permission peers
 $peerDirectory = new \OpenCCK\App\Peer\PeerDirectory(
     $peerRepository,

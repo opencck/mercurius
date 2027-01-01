@@ -20,6 +20,7 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Entity\Role;
 use OpenCCK\Domain\Peer\A2aTask;
+use OpenCCK\Domain\Peer\OutboundPeer;
 use OpenCCK\Domain\Peer\OutgoingA2aTask;
 use OpenCCK\Domain\Repository\ConversationRepository;
 use OpenCCK\Domain\Repository\PeerRepository;
@@ -96,6 +97,54 @@ final class PeerNetwork {
         private readonly ?Closure $limitsOf = null,
     ) {
         $this->links?->onNotice($this->noticed(...));
+        $this->client->onKeyMismatch($this->suspend(...));
+    }
+
+    /** @var (Closure(Member, string): mixed)|null */
+    private ?Closure $tell = null;
+
+    /** @param Closure(Member, string): mixed $tell tells an agent owner something in their private place */
+    public function useOwnerNotices(Closure $tell): void {
+        $this->tell = $tell;
+    }
+
+    /**
+     * The token of the entrance of a peer, the only way to it: a suspended peer gets none.
+     *
+     * spec: brief/network.md#приостановка-соседа
+     *
+     * @throws DomainException
+     */
+    private function tokenFor(OutboundPeer $peer): string {
+        if ($peer->suspended()) {
+            throw new DomainException(sprintf(t('peer.peer_network.suspended'), $peer->name));
+        }
+        $agentOwner = ($this->agentOwner)() ?? throw new DomainException(t('peer.peer_network.vladelets_ne_nayden'));
+        return $this->vault->reveal($peer->secret, $agentOwner) ?? throw new DomainException(sprintf(t('peer.peer_network.net_tokena_soseda_sekret'), $peer->secret));
+    }
+
+    /**
+     * Someone at the address of a peer answered with another key: the peer gets no token until an agent owner pairs with
+     * it again, and the agent owners are told once. A late answer to a call made before that pairing suspends nothing.
+     *
+     * spec: brief/network.md#приостановка-соседа
+     */
+    private function suspend(\Mercurius\Peer\PeerEndpoint $peer): void {
+        try {
+            if (!$this->peers->suspendPeer($peer->peerName(), $peer->peerPublicKey(), OutboundPeer::KEY_MISMATCH)) {
+                return;
+            }
+            $this->logger->warning('Peer suspended: another key at its address', ['peer' => $peer->peerName()]);
+            $tell = $this->tell;
+            if ($tell === null) {
+                return;
+            }
+            foreach ($this->members->agentOwners() as $agentOwner) {
+                $tell($agentOwner, sprintf(t('peer.peer_network.suspended_notice'), $peer->peerName(), AgentIdentity::fingerprintOf($peer->peerPublicKey()) ?? '?', $peer->peerUrl()));
+            }
+        } catch (Throwable $e) {
+            $this->logger->error('Peer not suspended', ['peer' => $peer->peerName(), 'error' => $e->getMessage()]);
+        }
     }
 
     /**
@@ -185,8 +234,7 @@ final class PeerNetwork {
         if (A2aClient::transport($peer) !== 'ws') {
             throw new DomainException(sprintf(t('peer.peer_network.no_socket'), $peerName));
         }
-        $agentOwner = ($this->agentOwner)() ?? throw new DomainException(t('peer.peer_network.vladelets_ne_nayden'));
-        $token = $this->vault->reveal($peer->secret, $agentOwner) ?? throw new DomainException(sprintf(t('peer.peer_network.net_tokena_soseda_sekret'), $peer->secret));
+        $token = $this->tokenFor($peer);
         try {
             $this->client->connect($peer, $token);
         } catch (\RuntimeException $e) {
@@ -353,8 +401,7 @@ final class PeerNetwork {
             if ($peer === null) {
                 throw new DomainException(sprintf(t('peer.peer_network.soseda_net'), $peerName));
             }
-            $agentOwner = ($this->agentOwner)() ?? throw new DomainException(t('peer.peer_network.vladelets_ne_nayden'));
-            $token = $this->vault->reveal($peer->secret, $agentOwner) ?? throw new DomainException(sprintf(t('peer.peer_network.net_tokena_soseda_sekret'), $peer->secret));
+            $token = $this->tokenFor($peer);
             /** @var array<array-key, mixed> */
             return $this->followed($peer, static fn(\OpenCCK\Domain\Peer\OutboundPeer $p): array => $direct($p, $token));
         } catch (\RuntimeException $e) {
@@ -386,7 +433,7 @@ final class PeerNetwork {
         }
         $now = microtime(true);
         foreach ($this->peers->peers() as $peer) {
-            if (!$peer->keep || A2aClient::transport($peer) !== 'ws') {
+            if (!$peer->keep || $peer->suspended() || A2aClient::transport($peer) !== 'ws') {
                 continue;
             }
             if ($this->links->to(AgentIdentity::fingerprintOf($peer->publicKey) ?? '') !== null) {
@@ -411,10 +458,15 @@ final class PeerNetwork {
     /** The connections in both directions, as the owner and the agent see them. */
     public function linksText(): string {
         $all = $this->links?->all() ?? [];
-        if ($all === []) {
-            return t('peer.peer_network.no_links');
-        }
         $lines = [];
+        foreach ($this->peers->peers() as $peer) {
+            if ($peer->suspendedAt !== null) {
+                $lines[] = sprintf(t('peer.peer_network.suspended_line'), $peer->name, $peer->suspendedAt->format('Y-m-d H:i'));
+            }
+        }
+        if ($all === []) {
+            return implode("\n", [...$lines, t('peer.peer_network.no_links')]);
+        }
         foreach ($all as $link) {
             $lines[] = sprintf(
                 t($link['direction'] === A2aLinks::OUT ? 'peer.peer_network.link_out' : 'peer.peer_network.link_in'),
@@ -588,9 +640,12 @@ final class PeerNetwork {
             }
             return ['to' => $link, 'token' => '', 'name' => $name ?? substr($fingerprint, 0, 8), 'declares' => true, 'http' => false];
         }
-        $agentOwner = $peer === null ? null : ($this->agentOwner)();
-        $token = $peer === null || $agentOwner === null ? null : $this->vault->reveal($peer->secret, $agentOwner);
-        if ($peer === null || $token === null) {
+        if ($peer === null) {
+            return null;
+        }
+        try {
+            $token = $this->tokenFor($peer);
+        } catch (DomainException) {
             return null;
         }
         return ['to' => $peer, 'token' => $token, 'name' => $peer->name, 'declares' => A2aServer::declaresModels($peer->card), 'http' => A2aClient::transport($peer) === 'http'];
@@ -698,6 +753,8 @@ final class PeerNetwork {
         $publicKey = A2aClient::cardKey($card) ?? throw new DomainException(t('peer.peer_network.v_kartochke_soseda_net_klyucha'));
         $mine = $this->myKey($key);
         $this->peers->addPeer($name, rtrim($url, '/'), $secret, $publicKey, $card, $key);
+        // spec: brief/network.md#приостановка-соседа — only this step of an agent owner ends it
+        $this->peers->resumePeer($name);
         $title = isset($card['name']) && is_string($card['name']) ? $card['name'] : '?';
         return sprintf(
             t('peer.peer_network.sosed_dobavlen_ego_klyuch_sverte'),
@@ -789,8 +846,7 @@ final class PeerNetwork {
         } elseif ($peer === null) {
             throw new DomainException(sprintf(t('peer.peer_network.soseda_net'), $peerName));
         } else {
-            $agentOwner = ($this->agentOwner)() ?? throw new DomainException(t('peer.peer_network.vladelets_ne_nayden'));
-            $token = $this->vault->reveal($peer->secret, $agentOwner) ?? throw new DomainException(sprintf(t('peer.peer_network.net_tokena_soseda_sekret'), $peer->secret));
+            $token = $this->tokenFor($peer);
             $remote = $this->followed($peer, fn(\OpenCCK\Domain\Peer\OutboundPeer $p): array => $this->client->send($p, $token, $messageId, SecretMasker::forAgents($task), $depth + 1, $path, null, $files, $contextId, $lead));
         }
         $remoteId = A2aClient::taskId($remote) ?? throw new DomainException(t('peer.peer_network.sosed_ne_vernul_nomer_zadachi'));
@@ -862,11 +918,8 @@ final class PeerNetwork {
             if ($link !== null) {
                 A2aClient::over($link, 'CancelTask', ['id' => $out->remoteId]);
             } elseif ($peer !== null) {
-                $agentOwner = ($this->agentOwner)();
-                $token = $agentOwner === null ? null : $this->vault->reveal($peer->secret, $agentOwner);
-                if ($token !== null) {
-                    $this->followed($peer, fn(\OpenCCK\Domain\Peer\OutboundPeer $p): array => $this->client->cancel($p, $token, $out->remoteId));
-                }
+                $token = $this->tokenFor($peer);
+                $this->followed($peer, fn(\OpenCCK\Domain\Peer\OutboundPeer $p): array => $this->client->cancel($p, $token, $out->remoteId));
             }
         } catch (Throwable $e) {
             // the peer may be gone or the task ended there: here it ends anyway
@@ -906,10 +959,13 @@ final class PeerNetwork {
             }
             return;
         }
-        $agentOwner = ($this->agentOwner)();
-        $token = $peer === null || $agentOwner === null ? null : $this->vault->reveal($peer->secret, $agentOwner);
+        try {
+            $token = $peer === null ? null : $this->tokenFor($peer);
+        } catch (DomainException) {
+            $token = null;
+        }
         if ($peer === null || $token === null) {
-            $this->finish($out, A2aTask::FAILED, t('peer.peer_network.sosed_ili_ego_token_udaleny'));
+            $this->finish($out, A2aTask::FAILED, $peer?->suspended() === true ? sprintf(t('peer.peer_network.suspended'), $peer->name) : t('peer.peer_network.sosed_ili_ego_token_udaleny'));
             return;
         }
         try {
@@ -990,6 +1046,7 @@ final class PeerNetwork {
         } catch (A2aMoved) {
             $card = $this->client->provenCard($peer->url);
             if (A2aClient::cardKey($card) !== $peer->publicKey) {
+                $this->suspend($peer);
                 throw new DomainException(t('peer.a2a_client.otvet_podpisan_ne_klyuchom_etogo'));
             }
             $this->peers->addPeer($peer->name, $peer->url, $peer->secret, $peer->publicKey, $card, $peer->identity);

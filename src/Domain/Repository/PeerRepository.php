@@ -77,6 +77,16 @@ interface PeerRepository {
 
     public function peer(string $name): ?OutboundPeer;
 
+    /**
+     * The peer gets no token from now on. True — suspended by this call; false — it already was, is gone, or is pinned to
+     * another key by now.
+     *
+     * spec: brief/network.md#приостановка-соседа
+     */
+    public function suspendPeer(string $name, string $publicKey, string $reason): bool;
+
+    public function resumePeer(string $name): void;
+
     /** @return list<OutboundPeer> */
     public function peers(): array;
 

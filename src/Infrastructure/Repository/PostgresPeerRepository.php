@@ -162,14 +162,22 @@ final class PostgresPeerRepository implements PeerRepository {
         return $this->db->execute('UPDATE outbound_peers SET keep = ? WHERE name = ? RETURNING name', [$keep, $name])->fetchRow() !== null;
     }
 
+    public function suspendPeer(string $name, string $publicKey, string $reason): bool {
+        return $this->db->execute('UPDATE outbound_peers SET suspended_at = now(), suspended_reason = ? WHERE name = ? AND public_key = ? AND suspended_at IS NULL RETURNING name', [$reason, $name, $publicKey])->fetchRow() !== null;
+    }
+
+    public function resumePeer(string $name): void {
+        $this->db->execute('UPDATE outbound_peers SET suspended_at = NULL, suspended_reason = NULL WHERE name = ?', [$name]);
+    }
+
     public function peer(string $name): ?OutboundPeer {
-        $row = $this->db->execute('SELECT name, url, secret, public_key, card::text AS card, identity, keep FROM outbound_peers WHERE name = ?', [$name])->fetchRow();
+        $row = $this->db->execute('SELECT name, url, secret, public_key, card::text AS card, identity, keep, extract(epoch FROM suspended_at)::bigint AS suspended_at, suspended_reason FROM outbound_peers WHERE name = ?', [$name])->fetchRow();
         return $row === null ? null : self::peerRow($row);
     }
 
     public function peers(): array {
         $found = [];
-        foreach ($this->db->query('SELECT name, url, secret, public_key, card::text AS card, identity, keep FROM outbound_peers ORDER BY name') as $row) {
+        foreach ($this->db->query('SELECT name, url, secret, public_key, card::text AS card, identity, keep, extract(epoch FROM suspended_at)::bigint AS suspended_at, suspended_reason FROM outbound_peers ORDER BY name') as $row) {
             $found[] = self::peerRow($row);
         }
         return $found;
@@ -339,7 +347,8 @@ final class PostgresPeerRepository implements PeerRepository {
             $decoded = json_decode($row['card'], true, 32, JSON_THROW_ON_ERROR);
             $card = is_array($decoded) ? $decoded : null;
         }
-        return new OutboundPeer(self::str($row, 'name'), self::str($row, 'url'), self::str($row, 'secret'), self::str($row, 'public_key'), $card, self::str($row, 'identity'), ($row['keep'] ?? false) === true);
+        $suspended = isset($row['suspended_at']) && is_int($row['suspended_at']) ? new DateTimeImmutable('@' . $row['suspended_at']) : null;
+        return new OutboundPeer(self::str($row, 'name'), self::str($row, 'url'), self::str($row, 'secret'), self::str($row, 'public_key'), $card, self::str($row, 'identity'), ($row['keep'] ?? false) === true, $suspended, $suspended === null ? null : self::str($row, 'suspended_reason'));
     }
 
     /** @param array<string, mixed> $row */

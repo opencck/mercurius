@@ -11,6 +11,9 @@ namespace OpenCCK\Domain\Peer;
  * spec: brief/network.md#как-сделано-связь-двух-агентов
  */
 final class OutboundPeer implements \Mercurius\Peer\PeerEndpoint {
+    /** why a peer is suspended: an answer at its address was signed with another key */
+    public const KEY_MISMATCH = 'key_mismatch';
+
     /** @param array<array-key, mixed>|null $card */
     public function __construct(
         public readonly string $name,
@@ -22,7 +25,15 @@ final class OutboundPeer implements \Mercurius\Peer\PeerEndpoint {
         public readonly string $identity = '',
         /** the connection to it is kept: opened again after a drop or a restart */
         public readonly bool $keep = false,
+        /** since when it gets no token; null — it is not suspended */
+        public readonly ?\DateTimeImmutable $suspendedAt = null,
+        public readonly ?string $suspendedReason = null,
     ) {}
+
+    /** spec: brief/network.md#приостановка-соседа */
+    public function suspended(): bool {
+        return $this->suspendedAt !== null;
+    }
 
     public function peerName(): string {
         return $this->name;

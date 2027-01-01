@@ -157,7 +157,7 @@ final class InMemoryPeerRepository implements PeerRepository {
 
     /** @param array<array-key, mixed>|null $card */
     public function addPeer(string $name, string $url, string $secret, string $publicKey, ?array $card, string $identity = ''): void {
-        $this->peers[$name] = new OutboundPeer($name, $url, $secret, $publicKey, $card, $identity, $this->peers[$name]->keep ?? false);
+        $this->peers[$name] = new OutboundPeer($name, $url, $secret, $publicKey, $card, $identity, $this->peers[$name]->keep ?? false, $this->peers[$name]->suspendedAt ?? null, $this->peers[$name]->suspendedReason ?? null);
     }
 
     public function setKeep(string $name, bool $keep): bool {
@@ -165,7 +165,7 @@ final class InMemoryPeerRepository implements PeerRepository {
         if ($p === null) {
             return false;
         }
-        $this->peers[$name] = new OutboundPeer($p->name, $p->url, $p->secret, $p->publicKey, $p->card, $p->identity, $keep);
+        $this->peers[$name] = new OutboundPeer($p->name, $p->url, $p->secret, $p->publicKey, $p->card, $p->identity, $keep, $p->suspendedAt, $p->suspendedReason);
         return true;
     }
 
@@ -176,6 +176,22 @@ final class InMemoryPeerRepository implements PeerRepository {
         }
         $this->peers[$name] = new OutboundPeer($p->name, $p->url, $p->secret, $p->publicKey, $p->card, $identity, $p->keep);
         return true;
+    }
+
+    public function suspendPeer(string $name, string $publicKey, string $reason): bool {
+        $p = $this->peers[$name] ?? null;
+        if ($p === null || $p->suspended() || $p->publicKey !== $publicKey) {
+            return false;
+        }
+        $this->peers[$name] = new OutboundPeer($p->name, $p->url, $p->secret, $p->publicKey, $p->card, $p->identity, $p->keep, new \DateTimeImmutable(), $reason);
+        return true;
+    }
+
+    public function resumePeer(string $name): void {
+        $p = $this->peers[$name] ?? null;
+        if ($p !== null) {
+            $this->peers[$name] = new OutboundPeer($p->name, $p->url, $p->secret, $p->publicKey, $p->card, $p->identity, $p->keep);
+        }
     }
 
     public function peer(string $name): ?OutboundPeer {

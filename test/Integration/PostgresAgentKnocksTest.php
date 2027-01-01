@@ -43,6 +43,25 @@ final class PostgresAgentKnocksTest extends AsyncTestCase {
         $db->close();
     }
 
+    /** spec: brief/network.md#приостановка-соседа */
+    public function testAPeerIsSuspendedOnceForTheKeyItWasPinnedWith(): void {
+        $db = TestDatabase::connect();
+        $peers = new PostgresPeerRepository($db);
+        $name = 'stop-' . bin2hex(random_bytes(3));
+        $peers->addPeer($name, 'https://k.example', 'secret', 'key', null);
+
+        self::assertFalse($peers->suspendPeer($name, 'another', 'key_mismatch'));
+        self::assertTrue($peers->suspendPeer($name, 'key', 'key_mismatch'));
+        self::assertFalse($peers->suspendPeer($name, 'key', 'key_mismatch'), 'once');
+        self::assertSame('key_mismatch', $peers->peer($name)?->suspendedReason);
+        $peers->addPeer($name, 'https://k.example', 'secret', 'key', null);
+        self::assertTrue($peers->peer($name)?->suspended(), 'a card read again does not end it');
+        $peers->resumePeer($name);
+        self::assertFalse($peers->peer($name)?->suspended());
+        $peers->removePeer($name);
+        $db->close();
+    }
+
     public function testAKeptConnectionIsRemembered(): void {
         $db = TestDatabase::connect();
         $peers = new PostgresPeerRepository($db);
