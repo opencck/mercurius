@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Sandbox\ForwardsPorts;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Args;
-use OpenCCK\App\Agent\Tool\Available;
+use OpenCCK\App\Agent\Tool\NeedsMachine;
 use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\PreparesCall;
@@ -46,7 +46,7 @@ use function Mercurius\I18n\t;
  * ref: references/chisel/share/settings/remote.go@5ee6c74 — a forward names a local end and a remote host:port; here
  *      the local end is a socket in the member's folder and the remote end must be an open direction
  */
-final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, Available {
+final class MachineNetTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, NeedsMachine {
     public const NAME = 'machine_net';
     private const ACTIONS = ['allow', 'deny', 'list', 'route', 'forward', 'close'];
     private const MINUTES_DEFAULT = 60;

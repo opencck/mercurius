@@ -137,13 +137,56 @@ final class ToolRegistry {
         return $this->tools[$name] ?? ($context === null ? null : ($this->scoped[$context][$name] ?? null));
     }
 
-    /** @return list<string> tools the member may use, in registration order: the common ones, then the context's */
+    /**
+     * Tools the member may use: those of the core in registration order, then those of MCP servers by name. A server
+     * comes and goes with its connection, and the tools before the conversation must stay the same for the prompt cache.
+     *
+     * spec: brief/agent-loop.md#порядок-инструментов
+     * ref: references/hermes-agent/tools/mcp_tool_agent.py@e96221fa:L372-L402 (_merge_preserving_prefix) — a name sent to
+     *      the model keeps its place; hermes keeps the list of a session, here the order follows from the names: a kept
+     *      list would outlive a taken right
+     *
+     * @return list<string>
+     */
     public function names(MemberPolicy $policy): array {
         $context = $policy->mcpContext;
         // a common tool registered after a connection took its name (the mail module came back) is offered once
         $scoped = $context === null ? [] : array_keys(array_diff_key($this->scoped[$context] ?? [], $this->tools));
         $names = [...array_keys($this->tools), ...$scoped];
-        return array_values(array_filter($names, fn(string $name): bool => $this->allows($policy, $name)));
+        return self::ordered(array_values(array_filter($names, fn(string $name): bool => $this->allows($policy, $name))));
+    }
+
+    /**
+     * @param list<string> $names
+     * @return list<string>
+     */
+    private static function ordered(array $names): array {
+        $mcp = array_values(array_filter($names, ToolSearch::deferrable(...)));
+        sort($mcp, SORT_STRING);
+        return [...array_values(array_filter($names, static fn(string $n): bool => !ToolSearch::deferrable($n))), ...$mcp];
+    }
+
+    /**
+     * The tools the rights of the run hold that the agent itself does not offer now, with the first reason:
+     * `service:<module>`, `machine`, `model`.
+     *
+     * spec: brief/agent-loop.md#редкие-инструменты--за-мостом
+     * @return array<string, string>
+     */
+    public function offFor(MemberPolicy $policy): array {
+        $off = [];
+        foreach ($this->tools as $name => $tool) {
+            $why = $this->off($tool);
+            if ($why !== [] && $this->granted($policy, $name, $tool)) {
+                $off[$name] = $why[0];
+            }
+        }
+        return $off;
+    }
+
+    /** @return list<ToolDefinition> the tools of offFor() */
+    public function offDefinitions(MemberPolicy $policy): array {
+        return array_values(array_filter(array_map(fn(string $name): ?ToolDefinition => $this->get($name)?->definition(), array_keys($this->offFor($policy)))));
     }
 
     /**
@@ -160,7 +203,8 @@ final class ToolRegistry {
 
     /**
      * Every tool the run is not offered — the common ones and those of its own context of MCP connections, never of
-     * another — with why: `service:<module>` (its module is not up), `model` (its category of models is empty),
+     * another — with why: `service:<module>` (its module is not up), `machine` (no machine is
+     * connected), `model` (its category of models is empty),
      * `rights` (not in the rights of the run).
      *
      * spec: brief/agent-loop.md#чего-у-собеседника-нет-и-как-это-получить
@@ -191,7 +235,7 @@ final class ToolRegistry {
         }
         if ($tool instanceof Available && !$tool->available()) {
             // spec: brief/models.md#пустая-категория-и-провайдер-модели — a tool of an empty category is not offered
-            $why[] = 'model';
+            $why[] = $tool instanceof NeedsMachine ? 'machine' : 'model';
         }
         return $why;
     }

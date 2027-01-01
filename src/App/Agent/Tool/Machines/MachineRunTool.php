@@ -7,7 +7,7 @@ namespace OpenCCK\App\Agent\Tool\Machines;
 use Amp\Cancellation;
 use Mercurius\Llm\ToolDefinition;
 use OpenCCK\App\Agent\Tool\Args;
-use OpenCCK\App\Agent\Tool\Available;
+use OpenCCK\App\Agent\Tool\NeedsMachine;
 use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\PreparesCall;
@@ -42,7 +42,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/approval_detection.py@e96221fa:L541-L558 — hermes asks before destructive
  *      Windows verbs on its own host; here every command not proven a read asks, on someone else's machine
  */
-final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall, DecidedByMember, ReadsOutside, Available, ChangesMachine {
+final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall, DecidedByMember, ReadsOutside, NeedsMachine, ChangesMachine {
     public const NAME = 'machine_run';
     private ?\OpenCCK\App\Machine\MachineShares $shares = null;
 

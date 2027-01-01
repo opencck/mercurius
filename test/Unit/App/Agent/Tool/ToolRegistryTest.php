@@ -9,6 +9,7 @@ use OpenCCK\App\Agent\Tool\ToolRegistry;
 use OpenCCK\Domain\Agent\MemberPolicy;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Test\Support\FakeTool;
+use OpenCCK\Test\Support\MachineToolStub;
 use OpenCCK\Test\Support\ServiceToolStub;
 use PHPUnit\Framework\TestCase;
 
@@ -26,6 +27,33 @@ final class ToolRegistryTest extends TestCase {
         self::assertSame(['b', 'a'], $registry->names($this->policy(null)));
         self::assertSame(['a'], array_map(static fn($d) => $d->name, $registry->definitions($this->policy(['a']))));
         self::assertSame([], $registry->names($this->policy([])));
+    }
+
+    /** spec: brief/agent-loop.md#порядок-инструментов */
+    public function testMcpToolsGoAfterTheCoreOnesByName(): void {
+        $registry = new ToolRegistry();
+        foreach (['mcp_b_x', 'z', 'mcp_a_y', 'mcp_resources'] as $name) {
+            $registry->register(new FakeTool($name));
+        }
+        $registry->registerIn('project:1', new FakeTool('mcp_a_z'));
+        $policy = new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), null, true, mcpContext: 'project:1');
+        $names = ['z', 'mcp_resources', 'mcp_a_y', 'mcp_a_z', 'mcp_b_x'];
+        self::assertSame($names, $registry->names($policy));
+
+        $registry->remove('mcp_a_y');
+        $registry->register(new FakeTool('mcp_a_y'));
+        self::assertSame($names, $registry->names($policy), 'a server that came back stands where it stood');
+    }
+
+    public function testWhatIsOffIsToldOnlyForToolsOfTheRights(): void {
+        $registry = new ToolRegistry();
+        $registry->register(new ServiceToolStub());
+        $registry->register(new MachineToolStub(false));
+        $registry->withServices(static fn(string $name): bool => false);
+
+        self::assertSame(['docs' => 'service:media-docs', 'machine_stub' => 'machine'], $registry->offFor($this->policy(null)));
+        self::assertSame(['machine_stub' => 'machine'], $registry->offFor($this->policy(['machine_stub'])));
+        self::assertSame([], $registry->offFor($this->policy(['a'])), 'what the rights do not hold is not named');
     }
 
     public function testAToolOfAModuleServiceOnlyWhileTheServiceIsUp(): void {

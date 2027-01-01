@@ -67,6 +67,29 @@ final class ToolSearchTest extends TestCase {
         self::assertSame(self::names(self::core()), self::names((new ToolSearch(static fn(string $model): int => 1_000_000))->assemble(self::core(), 'm')));
     }
 
+    /** a service or a machine that comes and goes does not change the request */
+    public function testTheListingOfRareToolsDoesNotFollowWhatIsOff(): void {
+        $search = new ToolSearch(static fn(string $model): int => 1_000_000, deferred: ToolSearch::DEFERRED);
+        $core = self::core();
+        $whole = $search->assemble($core, 'm');
+
+        self::assertEquals($whole, $search->assemble([$core[0], $core[2], $core[3]], 'm', [], [$core[1]]));
+        self::assertEquals($search->assemble([$core[0], $core[2], $core[3]], 'm', ['spending']), $search->assemble([$core[0], $core[2], $core[3]], 'm', ['spending'], [$core[1]]), 'one in sight is not offered while it is off');
+        self::assertSame(['spending'], self::names($search->assemble([$core[1]], 'm', [], [$core[0]])), 'nor is one that is not rare');
+    }
+
+    public function testAToolThatIsOffIsDescribedWithTheReason(): void {
+        $registry = new ToolRegistry();
+        $registry->register(new \OpenCCK\Test\Support\MachineToolStub(false));
+        $tool = new ToolSearchTool(ToolSearchTool::DESCRIBE, $registry, ['machine_stub']);
+        $limits = new RunLimits(30, 100_000, 900, 120);
+        $member = new Member(1, MemberType::Human, Role::admin(), null);
+        $context = static fn(MemberPolicy $policy): ToolContext => new ToolContext(1, 1, $member, new NullCancellation(), policy: $policy);
+
+        self::assertStringContainsString('"off":"' . sprintf(\Mercurius\I18n\t('tool.tool_call_validator.off_machine'), 'machine_stub') . '"', $tool->execute(['names' => ['machine_stub']], $context(new MemberPolicy(null, $limits, null, true)))->content);
+        self::assertStringContainsString('not_found', $tool->execute(['names' => ['machine_stub']], $context(new MemberPolicy(['read_file'], $limits, null, true)))->content);
+    }
+
     /** «Which voices can you speak with» went to the voices of people: the lines tell the two tools apart. */
     public function testTheLinesTellSpeechFromKnownVoicesOfPeople(): void {
         self::assertStringContainsString('voice_generate', \Mercurius\I18n\t('tool.line.voices'));

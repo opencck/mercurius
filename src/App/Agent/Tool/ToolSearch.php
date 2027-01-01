@@ -100,11 +100,15 @@ final class ToolSearch {
      *
      * @param list<ToolDefinition> $defs
      * @param list<string> $inSight rare tools this run needs in sight
+     * @param list<ToolDefinition> $off tools of the run's rights that are off now: a rare one stays in the list, so that a
+     *        service or a machine that comes and goes does not change the request; the others are not offered
      * @return list<ToolDefinition>
      */
-    public function assemble(array $defs, string $model, array $inSight = []): array {
+    public function assemble(array $defs, string $model, array $inSight = [], array $off = []): array {
         $defs = array_values(array_filter($defs, static fn(ToolDefinition $d): bool => !in_array($d->name, self::BRIDGE, true)));
         $rare = array_values(array_filter($defs, fn(ToolDefinition $d): bool => in_array($d->name, $this->deferred, true) && !in_array($d->name, $inSight, true)));
+        $away = array_values(array_filter($off, fn(ToolDefinition $d): bool => in_array($d->name, $this->deferred, true) && !in_array($d->name, $inSight, true)));
+        $rare = $this->inOrder([...$rare, ...$away]);
         if (FixedPart::chars($rare) < self::MIN_SAVED) {
             $rare = [];
         }
@@ -231,6 +235,18 @@ final class ToolSearch {
     /** @param list<ToolDefinition> $defs */
     private static function tokens(array $defs): int {
         return (int) ceil(FixedPart::chars($defs) / self::CHARS_PER_TOKEN);
+    }
+
+    /**
+     * By the place in the list of rare tools: a tool that went off and came back stands where it stood.
+     *
+     * @param list<ToolDefinition> $rare
+     * @return list<ToolDefinition>
+     */
+    private function inOrder(array $rare): array {
+        $place = array_flip($this->deferred);
+        usort($rare, static fn(ToolDefinition $a, ToolDefinition $b): int => ($place[$a->name] ?? 0) <=> ($place[$b->name] ?? 0));
+        return $rare;
     }
 
     /** What a rare tool does, all of it, in a line of its own; a tool without one — by its description. */

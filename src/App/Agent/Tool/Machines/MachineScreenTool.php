@@ -11,7 +11,7 @@ use Mercurius\Llm\ToolDefinition;
 use OpenCCK\App\Agent\GrantKeys;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Tool\Args;
-use OpenCCK\App\Agent\Tool\Available;
+use OpenCCK\App\Agent\Tool\NeedsMachine;
 use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
@@ -50,7 +50,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/computer_use/tool.py@e96221fa:L44-L66 (_reject_unsafe) — the hard refusals before
  *      the approval; L458-L485 (_ACTIONS) — every input action asks, a capture does not
  */
-final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, Available {
+final class MachineScreenTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, NeedsMachine {
     public const NAME = 'machine_screen';
     private const SHOTS = ['screenshot', 'zoom'];
     private const ACTIONS = ['move', 'click', 'double_click', 'right_click', 'middle_click', 'drag', 'scroll', 'type', 'key'];

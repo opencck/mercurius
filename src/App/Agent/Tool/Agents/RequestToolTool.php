@@ -129,8 +129,10 @@ final class RequestToolTool implements Tool, GrantKeyed, RequestsAccess {
         return $this->projects->find((int) $m[1]);
     }
 
-    /** @return list<string> every registered tool but this one */
+    /** @return list<string> every registered tool but this one, by name: the order of connections must not change the request */
     private function others(): array {
-        return array_values(array_filter($this->registry->all(), static fn(string $n): bool => $n !== self::NAME));
+        $names = array_values(array_filter($this->registry->all(), static fn(string $n): bool => $n !== self::NAME));
+        sort($names, SORT_STRING);
+        return $names;
     }
 }

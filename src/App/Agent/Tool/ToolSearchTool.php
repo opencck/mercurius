@@ -61,12 +61,13 @@ final class ToolSearchTool implements Tool {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $known = [];
-        foreach ($context->policy === null ? [] : $this->registry->definitions($context->policy) as $definition) {
+        // a tool that is off now is found too: the list names it, and a call of it says why it does not work
+        foreach ($context->policy === null ? [] : [...$this->registry->definitions($context->policy), ...$this->registry->offDefinitions($context->policy)] as $definition) {
             $known[$definition->name] = $definition;
         }
         if ($this->mode === self::DESCRIBE) {
             // a tool in sight is described too: the model may ask for the one it already has
-            return $this->describe($args, $known);
+            return $this->describe($args, $known, $context->policy === null ? [] : $this->registry->offFor($context->policy));
         }
         return $this->search($args, array_values(array_filter($known, fn(ToolDefinition $d): bool => ToolSearch::deferrable($d->name) || in_array($d->name, $this->deferred, true))));
     }
@@ -107,8 +108,9 @@ final class ToolSearchTool implements Tool {
     /**
      * @param array<string, mixed> $args
      * @param array<string, ToolDefinition> $deferred
+     * @param array<string, string> $off
      */
-    private function describe(array $args, array $deferred): ToolResult {
+    private function describe(array $args, array $deferred, array $off): ToolResult {
         $tools = [];
         $missing = [];
         foreach (array_slice(array_values(array_unique(self::strings($args['names'] ?? []))), 0, self::MAX_NAMES) as $name) {
@@ -117,7 +119,8 @@ final class ToolSearchTool implements Tool {
                 $missing[] = $name;
                 continue;
             }
-            $tools[$name] = ['description' => $definition->description, 'parameters' => $definition->parameters === [] ? ['type' => 'object', 'properties' => new \stdClass()] : $definition->parameters];
+            $tools[$name] = ['description' => $definition->description, 'parameters' => $definition->parameters === [] ? ['type' => 'object', 'properties' => new \stdClass()] : $definition->parameters]
+                + (isset($off[$name]) ? ['off' => ToolCallValidator::offWords($name, $off[$name])] : []);
         }
         $out = ['tools' => $tools === [] ? new \stdClass() : $tools];
         if ($missing !== []) {

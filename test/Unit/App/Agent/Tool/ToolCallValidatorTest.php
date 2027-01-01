@@ -105,6 +105,24 @@ final class ToolCallValidatorTest extends TestCase {
         self::assertFalse($outcome->hasValid());
     }
 
+    /** spec: brief/agent-loop.md#редкие-инструменты--за-мостом */
+    public function testACallOfAToolThatIsOffGetsTheReason(): void {
+        $registry = new ToolRegistry();
+        $registry->register(new \OpenCCK\Test\Support\MachineToolStub(false));
+        $registry->register(new \OpenCCK\Test\Support\ServiceToolStub());
+        $limits = new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120);
+        $calls = [new ToolCall('1', 'machine_stub', '{}'), new ToolCall('2', 'tool_call', '{"name":"docs","arguments":{}}')];
+
+        $outcome = (new ToolCallValidator($registry))->validate($calls, new MemberPolicy(null, $limits, null, true));
+        self::assertSame(sprintf(\Mercurius\I18n\t('tool.tool_call_validator.off_machine'), 'machine_stub'), $outcome->calls[0]->error);
+        self::assertSame(sprintf(\Mercurius\I18n\t('tool.tool_call_validator.off_service'), 'docs'), $outcome->calls[1]->error);
+        self::assertStringNotContainsString('media-docs', (string) $outcome->calls[1]->error, 'which service it is — only for the owner of the agent');
+        self::assertSame([false, true], [$outcome->hasValid(), $outcome->onlyOff()]);
+
+        $outcome = (new ToolCallValidator($registry))->validate($calls, new MemberPolicy(['a'], $limits, null, true));
+        self::assertFalse($outcome->onlyOff(), 'without the right it is an unknown tool');
+    }
+
     public function testToolForbiddenByPolicyIsUnknown(): void {
         $outcome = $this->validator->validate([new ToolCall('c1', 'secret', '{}')], $this->policy());
 

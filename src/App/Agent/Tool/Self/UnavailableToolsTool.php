@@ -110,7 +110,7 @@ final class UnavailableToolsTool implements Tool, OfferedWithTools {
             $module = substr($why, 8);
             return sprintf(t('tool.unavailable_tools.module_how'), $module, ServiceReport::KNOWN[$module] ?? '');
         }
-        return t('tool.unavailable_tools.model_how');
+        return t($why === 'machine' ? 'tool.unavailable_tools.machine_how' : 'tool.unavailable_tools.model_how');
     }
 
     /** The first sentence of the description of a tool, as in the topic of tools of self_info. */

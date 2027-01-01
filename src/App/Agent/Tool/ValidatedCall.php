@@ -22,11 +22,13 @@ final class ValidatedCall {
         public readonly DangerClass $danger,
         /** the call as the model made it, when it went through tool_call: the transcript keeps this one */
         public readonly ?ToolCall $wire = null,
+        /** the name is right and the run has the right to it, but the tool is switched off now */
+        public readonly bool $off = false,
     ) {}
 
     /** The same call made through the bridge `tool_call`. */
     public function through(ToolCall $wire): self {
-        return new self($this->call, $this->tool, $this->args, $this->error, $this->danger, $wire);
+        return new self($this->call, $this->tool, $this->args, $this->error, $this->danger, $wire, $this->off);
     }
 
     public function executable(): bool {

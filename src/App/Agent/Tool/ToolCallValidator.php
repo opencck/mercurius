@@ -81,7 +81,10 @@ final class ToolCallValidator {
         $id = $call->id;
         $tool = $this->registry->allows($policy, $call->name) ? $this->registry->get($call->name, $policy) : null;
         if ($tool === null) {
-            return $this->invalid($call, null, null, $this->unknown($call->name, $policy));
+            $off = $this->registry->offFor($policy)[ToolRegistry::current($call->name)] ?? null;
+            return $off === null
+                ? $this->invalid($call, null, null, $this->unknown($call->name, $policy))
+                : new ValidatedCall($call, null, null, self::offWords($call->name, $off), DangerClass::Read, off: true);
         }
 
         try {
@@ -171,6 +174,16 @@ final class ToolCallValidator {
         }
         $taken[$unique] = true;
         return $unique;
+    }
+
+    /**
+     * Why a tool the run has the right to does not work now. Who asks is not known here: the service is not named, its
+     * name is for the owner of the agent.
+     *
+     * spec: brief/agent-loop.md#редкие-инструменты--за-мостом
+     */
+    public static function offWords(string $name, string $why): string {
+        return sprintf(t('tool.tool_call_validator.off_' . (str_starts_with($why, 'service:') ? 'service' : $why)), $name);
     }
 
     /** @param array<string, mixed>|null $args */

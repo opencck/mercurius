@@ -14,6 +14,16 @@ final class ValidationOutcome {
         public readonly bool $truncated,
     ) {}
 
+    /** Whether the model called right names only and all of them are off: that is not a model that cannot call tools. */
+    public function onlyOff(): bool {
+        foreach ($this->calls as $call) {
+            if (!$call->off) {
+                return false;
+            }
+        }
+        return $this->calls !== [];
+    }
+
     public function hasValid(): bool {
         foreach ($this->calls as $call) {
             if ($call->executable()) {

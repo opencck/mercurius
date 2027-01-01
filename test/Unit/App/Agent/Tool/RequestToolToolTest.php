@@ -36,8 +36,8 @@ final class RequestToolToolTest extends AsyncTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->registry = new ToolRegistry();
-        $this->registry->register(new FakeTool('peer_links'));
         $this->registry->register(new FakeTool('read_file'));
+        $this->registry->register(new FakeTool('peer_links'));
         $this->policies = new PolicyService(new InMemoryPolicyRepository(), new RunLimits(30, 100_000, 900, 120));
         $this->tool = new RequestToolTool($this->registry, $this->policies);
         $this->registry->register($this->tool);
@@ -57,7 +57,7 @@ final class RequestToolToolTest extends AsyncTestCase {
         self::assertStringContainsString('открыть подключение к peer', $this->tool->describe($args));
         /** @var array{properties: array{tool: array{enum: list<string>}}} $schema */
         $schema = $this->tool->definition()->parameters;
-        self::assertSame(['peer_links', 'read_file'], $schema['properties']['tool']['enum'], 'any tool but itself');
+        self::assertSame(['peer_links', 'read_file'], $schema['properties']['tool']['enum'], 'any tool but itself, by name: the order of registration must not change the request');
     }
 
     public function testTheToolIsTheMembersForGoodOnceApproved(): void {

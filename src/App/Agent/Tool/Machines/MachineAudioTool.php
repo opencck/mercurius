@@ -9,7 +9,7 @@ use Amp\CancelledException;
 use Mercurius\Llm\ToolDefinition;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Tool\Args;
-use OpenCCK\App\Agent\Tool\Available;
+use OpenCCK\App\Agent\Tool\NeedsMachine;
 use OpenCCK\App\Agent\Tool\DecidedByMember;
 use OpenCCK\App\Agent\Tool\GrantKeyed;
 use OpenCCK\App\Agent\Tool\PreparesCall;
@@ -40,7 +40,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/connections.md#звук-с-машины
  */
-final class MachineAudioTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, Available {
+final class MachineAudioTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, NeedsMachine {
     public const NAME = 'machine_audio';
 
     public function __construct(

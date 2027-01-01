@@ -515,6 +515,41 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertStringStartsWith('Неизвестный инструмент «nope»', self::lastMessages($llm)[3]->content);
     }
 
+    /** spec: brief/agent-loop.md#редкие-инструменты--за-мостом — the name is right: the model is not one that cannot call tools */
+    public function testThreeCallsOfAToolThatIsOffDoNotStopTheRun(): void {
+        $this->registry->register(new \OpenCCK\Test\Support\MachineToolStub(false));
+        $llm = new ScriptedLlm([
+            ...array_map(static fn(int $i): \Mercurius\Llm\ChatResponse => ScriptedLlm::calls(new ToolCall('c' . $i, 'machine_stub', '{"n":' . $i . '}')), [1, 2, 3]),
+            ScriptedLlm::text('Машина не на связи.'),
+        ]);
+
+        $run = $this->execute($llm, $this->start());
+
+        self::assertSame(StopReason::Answered, $run->stopReason);
+        self::assertCount(4, $llm->requests);
+    }
+
+    /** the tools stand before the conversation: a machine that leaves must not cost the whole prompt cache */
+    public function testTheToolsOfARequestAreTheSameWhenAMachineLeaves(): void {
+        $machine = new \OpenCCK\Test\Support\MachineToolStub(true);
+        $this->registry->register($machine);
+        $this->registry->register(new FakeTool('spending', parameters: ['type' => 'object', 'properties' => ['x' => ['type' => 'string', 'description' => str_repeat('about it ', 600)]]]));
+        $this->registry->register(new FakeTool('t', handler: static function () use ($machine): \OpenCCK\App\Agent\Tool\ToolResult {
+            $machine->connected = false;
+            return \OpenCCK\App\Agent\Tool\ToolResult::ok('ок');
+        }));
+        $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 't', '{}')), ScriptedLlm::text('готово')]);
+        $loop = $this->loop($llm);
+        $loop->useToolSearch(new \OpenCCK\App\Agent\Tool\ToolSearch(static fn(string $model): int => 1_000_000, deferred: ['machine_stub', 'spending']));
+        $run = $this->start();
+
+        $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $this->agentOwner, $this->observer, new NullCancellation());
+
+        self::assertFalse($machine->connected);
+        self::assertEquals($llm->requests[0]->tools, $llm->requests[1]->tools);
+        self::assertStringContainsString('machine_stub', $llm->requests[1]->tools[1]->description);
+    }
+
     public function testNothingExecutesWhenPersistFails(): void {
         $tool = new FakeTool('t');
         $this->registry->register($tool);

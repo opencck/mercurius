@@ -674,7 +674,7 @@ final class AgentLoop {
             return PhaseVerdict::stop($reason);
         }
 
-        $state->invalidTurns = $outcome->hasValid() ? 0 : $state->invalidTurns + 1;
+        $state->invalidTurns = $outcome->hasValid() || $outcome->onlyOff() ? 0 : $state->invalidTurns + 1;
         if ($state->invalidTurns >= 3) {
             return PhaseVerdict::stop(StopReason::InvalidCalls);
         }
@@ -784,7 +784,7 @@ final class AgentLoop {
             return $tools;
         }
         $state->inSight ??= $this->inSight === null ? [] : ($this->inSight)($state->run, $state->policy);
-        return $search->assemble($tools, $state->model ?? $state->run->model, $state->inSight);
+        return $search->assemble($tools, $state->model ?? $state->run->model, $state->inSight, $this->registry->offDefinitions($state->policy));
     }
 
     /**
