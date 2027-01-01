@@ -254,13 +254,15 @@ final class GitTool extends SandboxTool implements GrantKeyed {
         if ($hardened === []) {
             $env += $this->identity?->env($context->member, 'git') ?? [];
         }
+        $asked = Args::int($args, 'timeout');
+        $seconds = self::commandSeconds($asked, $this->defaultTimeout, $context);
         $outcome = $this->env->execEnv(
             $holder,
             $limits,
             $context->callId,
             $trust . $check . $git . substr(self::command($list, $hardened), strlen('git ')),
             Args::string($args, 'cwd') ?? '.',
-            max(1, Args::int($args, 'timeout') ?? $this->defaultTimeout),
+            $seconds,
             $env,
             $context->cancellation,
         );
@@ -276,7 +278,7 @@ final class GitTool extends SandboxTool implements GrantKeyed {
             $parts[] = t('tool.git.no_author');
         }
         if ($outcome->timedOut) {
-            $parts[] = t('tool.run_command.komanda_ne_ulozhilas_v_otvedennoe');
+            $parts[] = self::timedOutNote($asked, $seconds, $context);
         }
         return new ToolResult(implode("\n\n", $parts), $outcome->exitCode !== 0 || $outcome->timedOut);
     }

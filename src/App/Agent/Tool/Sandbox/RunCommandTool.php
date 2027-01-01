@@ -174,7 +174,8 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
         }
         $command = Args::string($args, 'command') ?? '';
         $cwd = Args::string($args, 'cwd') ?? '.';
-        $timeout = max(1, Args::int($args, 'timeout') ?? $this->defaultTimeout);
+        $asked = Args::int($args, 'timeout');
+        $timeout = self::commandSeconds($asked, $this->defaultTimeout, $context);
         // an environment has a bound of its own: what the call asked for goes first
         $who = $this->identity?->env($context->member, $command) ?? [];
         $all = count($env) + count($who) > \OpenCCK\Sandbox\CommandRunner::ENV_MAX ? $env : $env + $who;
@@ -193,7 +194,7 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
             $parts[] = "stderr:\n" . rtrim($hide($outcome->stderr), "\n");
         }
         if ($outcome->timedOut) {
-            $parts[] = t('tool.run_command.komanda_ne_ulozhilas_v_otvedennoe');
+            $parts[] = self::timedOutNote($asked, $timeout, $context);
         }
         if ($outcome->overQuota) {
             $parts[] = t('tool.run_command.rabochiy_katalog_prevysil_limit_osvobodi');

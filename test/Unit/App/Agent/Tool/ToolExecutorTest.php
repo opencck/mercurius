@@ -52,6 +52,18 @@ final class ToolExecutorTest extends AsyncTestCase {
         self::assertSame('Инструмент slow не уложился в 1 с.', $result->content);
     }
 
+    public function testTheToolLearnsTheSecondsOfItsCall(): void {
+        $seen = [];
+        $tool = new FakeTool('t', handler: static function (array $args, \OpenCCK\App\Agent\Tool\ToolContext $context) use (&$seen): ToolResult {
+            $seen[] = $context->seconds;
+            return ToolResult::ok('ok');
+        });
+
+        (new ToolExecutor())->run(self::call($tool), $this->context(), 30);
+
+        self::assertSame([30], $seen);
+    }
+
     public function testATimeoutAskedAboveTheLimitOfTheCallIsNamedInTheError(): void {
         $result = (new ToolExecutor())->run(self::call(new FakeTool('slow', delay: 2.0), ['timeout' => 600]), $this->context(), 1);
 

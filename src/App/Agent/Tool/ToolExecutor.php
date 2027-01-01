@@ -80,7 +80,6 @@ final class ToolExecutor {
         }
         $tool = $call->tool;
         $name = $call->call->name;
-        $timeout = new TimeoutCancellation($timeoutSeconds);
         $changes = ($tool instanceof SandboxTool || $tool instanceof ChangesSandbox) && $tool->danger($call->args) !== DangerClass::Read;
         // spec: brief/scheduler.md#снимки-в-настоящем-репозитории — a snapshot before the first change a run makes in the working folder
         $limits = $context->policy?->sandbox;
@@ -90,8 +89,10 @@ final class ToolExecutor {
             $this->checkpoints->ensure(SandboxTool::holderOf($context), $limits, $context->runId, $context->cancellation);
         }
 
+        // the snapshot above has a bound of its own: the seconds of the call begin with the call
+        $timeout = new TimeoutCancellation($timeoutSeconds);
         try {
-            $result = $tool->execute($call->args, $context->withCancellation(new CompositeCancellation($context->cancellation, $timeout)));
+            $result = $tool->execute($call->args, $context->withSeconds($timeoutSeconds)->withCancellation(new CompositeCancellation($context->cancellation, $timeout)));
         } catch (CancelledException $e) {
             if ($context->cancellation->isRequested()) {
                 throw $e;

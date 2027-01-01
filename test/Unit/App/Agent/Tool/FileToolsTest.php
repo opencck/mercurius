@@ -263,9 +263,28 @@ description: Дайджест
     }
 
     public function testTimeoutIsMarked(): void {
-        $this->sandbox->outcome = new CommandOutcome(137, '', '', true, false, 5000);
+        $this->sandbox->outcome = new CommandOutcome(137, "строка 1\n", '', true, false, 5000);
 
-        self::assertStringContainsString('Команда не уложилась в отведённое время и остановлена.', (new RunCommandTool($this->sandbox, 120))->execute(['command' => 'sleep 9'], self::context())->content);
+        $said = (new RunCommandTool($this->sandbox, 120))->execute(['command' => 'sleep 9'], self::context())->content;
+        self::assertStringContainsString('строка 1', $said);
+        self::assertStringContainsString('Команда не уложилась в 120 с', $said);
+        self::assertStringContainsString('службой песочницы', $said);
+        self::assertStringNotContainsString('timeout=', $said);
+    }
+
+    /** spec: brief/agent-loop.md#лимиты — cut off from outside, a command loses what it has printed */
+    public function testACommandIsStoppedBeforeTheLimitOfItsCall(): void {
+        $tool = new RunCommandTool($this->sandbox, 225);
+        foreach ([[225, null, 217], [225, 600, 217], [225, 20, 20], [10, null, 5], [1, null, 1]] as [$limit, $asked, $given]) {
+            $this->sandbox->calls = [];
+            $tool->execute(['command' => 'x'] + ($asked === null ? [] : ['timeout' => $asked]), self::context()->withSeconds($limit));
+            self::assertSame(["exec 7 x @. t{$given}"], $this->sandbox->calls);
+        }
+
+        $this->sandbox->outcome = new CommandOutcome(137, '', '', true, false, 5000);
+        $said = $tool->execute(['command' => 'x', 'timeout' => 600], self::context()->withSeconds(225))->content;
+        self::assertStringContainsString('не уложилась в 217 с', $said);
+        self::assertStringContainsString('timeout=600', $said, 'the model is told its argument did not count');
     }
 
     public function testOverQuotaIsMarked(): void {

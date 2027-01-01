@@ -60,6 +60,30 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
         }
     }
 
+    /** seconds a command is stopped before the limit of its call: the executor ends it, reads what it printed and answers */
+    private const COMMAND_MARGIN = 8;
+
+    /**
+     * Seconds a command of this call may run: what was asked or the default, kept under the limit of the call. Cut off
+     * from outside, a command took what it had printed with it.
+     *
+     * spec: brief/agent-loop.md#лимиты
+     * ref: references/hermes-agent/tools/terminal_tool.py@e96221fa:L1247-L1252, L1319-L1335 — a command that asks for more
+     *      than the limit goes to the background there; here it is stopped with its output, and the model is told
+     * @return positive-int
+     */
+    protected static function commandSeconds(?int $asked, int $default, ToolContext $context): int {
+        $seconds = max(1, $asked ?? $default);
+        $limit = $context->seconds;
+        return $limit === null ? $seconds : min($seconds, max(1, $limit - min(self::COMMAND_MARGIN, intdiv($limit, 2))));
+    }
+
+    /** What the model is told of a command stopped after $given seconds. */
+    protected static function timedOutNote(?int $asked, int $given, ToolContext $context): string {
+        $above = $asked !== null && $context->seconds !== null && $asked > $context->seconds;
+        return sprintf(t('tool.run_command.komanda_ne_ulozhilas_v_otvedennoe'), $given) . ($above ? ' ' . sprintf(t('tool.run_command.timeout_above_limit'), $asked) : '');
+    }
+
     /** @param array<string, mixed> $args */
     protected static function inAgentOwnersArea(array $args): bool {
         return ($args['area'] ?? null) === 'owners';
