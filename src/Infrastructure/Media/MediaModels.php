@@ -80,7 +80,9 @@ final class MediaModels {
         private readonly string $version = 'dev',
         /** links in the answers of providers (a picture by its address): through the route of the models; null — directly, checked */
         private readonly ?HttpClient $linkHttp = null,
-    ) {}
+    ) {
+        $this->cost = new \OpenCCK\App\Agent\Model\CallCost();
+    }
 
     /**
      * A model of a provider with a key whose media go by the API of OpenAI: [provider, model, base, key]; a string —
@@ -116,6 +118,13 @@ final class MediaModels {
      */
     public function useRuns(\OpenCCK\Domain\Repository\RunRepository $runs): void {
         $this->runs = $runs;
+    }
+
+    private \OpenCCK\App\Agent\Model\CallCost $cost;
+
+    /** spec: brief/operations.md#расход-что-знает-агент — the price of a call whose answer names none */
+    public function useCost(\OpenCCK\App\Agent\Model\CallCost $cost): void {
+        $this->cost = $cost;
     }
 
     /** @var (Closure(string): ?\Mercurius\Llm\ModelCatalog\ModelInfo)|null a model of the catalog by its reference */
@@ -391,7 +400,7 @@ final class MediaModels {
         } catch (Throwable $e) {
             $error = t('media.models.no_answer') . (new \ReflectionClass($e))->getShortName();
         }
-        $this->record($ref, 'media-image', ['usage' => ['prompt_tokens' => $usage->promptTokens(), 'completion_tokens' => $usage->outputTokens, 'cost' => $usage->costUsd]], $error, $call, (int) round((microtime(true) - $started) * 1000.0));
+        $this->record($ref, 'media-image', ['usage' => ['prompt_tokens' => $usage->promptTokens(), 'completion_tokens' => $usage->outputTokens, 'cache_read_tokens' => $usage->cacheReadTokens, 'cache_write_tokens' => $usage->cacheWriteTokens, 'reasoning_tokens' => $usage->reasoningTokens, 'cost' => $usage->costUsd]], $error, $call, (int) round((microtime(true) - $started) * 1000.0));
         if ($error !== null) {
             $this->logger->notice('Image model did not draw', ['model' => $ref, 'error' => mb_substr($error, 0, 200)]);
         }
@@ -536,7 +545,7 @@ final class MediaModels {
         } catch (Throwable $e) {
             $error = t('media.models.no_answer') . (new \ReflectionClass($e))->getShortName();
         }
-        $this->record($ref, 'media-speech', ['usage' => ['prompt_tokens' => $usage->promptTokens(), 'completion_tokens' => $usage->outputTokens, 'cost' => $usage->costUsd]], $error, $call, (int) round((microtime(true) - $started) * 1000.0));
+        $this->record($ref, 'media-speech', ['usage' => ['prompt_tokens' => $usage->promptTokens(), 'completion_tokens' => $usage->outputTokens, 'cache_read_tokens' => $usage->cacheReadTokens, 'cache_write_tokens' => $usage->cacheWriteTokens, 'reasoning_tokens' => $usage->reasoningTokens, 'cost' => $usage->costUsd]], $error, $call, (int) round((microtime(true) - $started) * 1000.0));
         if ($error !== null) {
             $this->logger->notice('Media model failed', ['model' => $ref, 'purpose' => 'media-speech', 'error' => mb_substr($error, 0, 200)]);
         }
@@ -623,7 +632,7 @@ final class MediaModels {
         } catch (Throwable $e) {
             $error = t('media.models.no_answer') . (new \ReflectionClass($e))->getShortName();
         }
-        $this->record($ref, $purpose, ['usage' => ['prompt_tokens' => $usage->promptTokens(), 'completion_tokens' => $usage->outputTokens, 'cost' => $usage->costUsd]], $error, $call, (int) round((microtime(true) - $started) * 1000.0));
+        $this->record($ref, $purpose, ['usage' => ['prompt_tokens' => $usage->promptTokens(), 'completion_tokens' => $usage->outputTokens, 'cache_read_tokens' => $usage->cacheReadTokens, 'cache_write_tokens' => $usage->cacheWriteTokens, 'reasoning_tokens' => $usage->reasoningTokens, 'cost' => $usage->costUsd]], $error, $call, (int) round((microtime(true) - $started) * 1000.0));
         if ($error !== null) {
             $this->logger->notice('Media model did not answer', ['model' => $ref, 'purpose' => $purpose, 'error' => mb_substr($error, 0, 200)]);
         }
@@ -760,10 +769,12 @@ final class MediaModels {
         $int = static fn(mixed $v): int => is_int($v) ? max(0, $v) : 0;
         /** @var mixed $cost */
         $cost = $usage['cost'] ?? null;
-        // spec: brief/models.md#провайдер-nvidia — a provider that is free with limits charges nothing for a call,
-        //       even for a model its catalog does not list (the pictures of NVIDIA)
-        if ($cost === null && preg_match('~^([a-z][a-z0-9_-]*):~', $ref, $named) === 1 && \Mercurius\Llm\Provider\Providers::billing($named[1]) === \Mercurius\Llm\Provider\Billing::Free) {
-            $cost = 0.0;
+        // spec: brief/operations.md#расход-что-знает-агент — no price in the answer: nothing at a provider paid ahead or
+        //       free with limits (the pictures of NVIDIA), the prices of the catalog at the others, unknown otherwise
+        if ($cost === null) {
+            $read = $int($usage['cache_read_tokens'] ?? 0);
+            $written = $int($usage['cache_write_tokens'] ?? 0);
+            $cost = $this->cost->of($ref, new Usage(max(0, $int($usage['prompt_tokens'] ?? $usage['input_tokens'] ?? 0) - $read - $written), $int($usage['completion_tokens'] ?? $usage['output_tokens'] ?? 0), $read, $written));
         }
         /** @var mixed $remote */
         $remote = $usage['remote'] ?? null;
@@ -783,7 +794,7 @@ final class MediaModels {
                 $int($usage['completion_tokens'] ?? $usage['output_tokens'] ?? 0),
                 0,
                 0,
-                0,
+                $int($usage['reasoning_tokens'] ?? 0),
                 is_int($cost) || is_float($cost) ? (float) $cost : null,
                 max(0, $durationMs),
                 $call->runId,

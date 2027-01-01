@@ -225,7 +225,9 @@ final class MemoryToolsTest extends AsyncTestCase {
         $llm->byModel['cheap/model'] = [ScriptedLlm::text("```json\n{\"facts\": [{\"text\": \"Владелец работает из Хельсинки\", \"reason\": \"сказал в беседе\"}]}\n```")];
         $this->current = $stack = $this->stack($llm);
         $memoryProposals = new MemoryProposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
-        $nudge = new \OpenCCK\App\Agent\FactNudge($llm, static fn(): string => 'cheap/model', $stack->transcript, $stack->conversations, $memoryProposals, $this->cards, $this->audience, new \Psr\Log\NullLogger(), every: 2);
+        $calls = new \OpenCCK\Test\Support\InMemoryLlmCallRepository();
+        $recorded = new \OpenCCK\App\Agent\Model\RecordedLlm($llm, $calls, new \OpenCCK\App\Agent\Model\CallCost(), 'facts', new \Psr\Log\NullLogger());
+        $nudge = new \OpenCCK\App\Agent\FactNudge($recorded, static fn(): string => 'cheap/model', $stack->transcript, $stack->conversations, $memoryProposals, $this->cards, $this->audience, new \Psr\Log\NullLogger(), every: 2);
         $stack->scheduler->useAfterRun($nudge->afterRun(...));
 
         $stack->say('я сейчас работаю из Хельсинки');
@@ -240,6 +242,10 @@ final class MemoryToolsTest extends AsyncTestCase {
         self::assertSame('Владелец работает из Хельсинки', $this->store->recent(['owner'], 1)[0]->text ?? null);
         $cheap = array_values(array_filter($llm->requests, static fn($r): bool => $r->model === 'cheap/model'));
         self::assertCount(1, $cheap);
+        // spec: brief/operations.md#расход-что-знает-агент — the work of the collector is in the spend, with its run
+        self::assertCount(1, $calls->calls);
+        self::assertSame('facts', $calls->calls[0]->purpose);
+        self::assertNotNull($calls->calls[0]->runId);
         self::assertStringContainsString('Хельсинки', json_encode($cheap[0]->messages, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 
         $stack->say('третий');

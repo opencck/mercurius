@@ -188,6 +188,8 @@ $geminiBilling = new \OpenCCK\App\Agent\Model\GeminiBilling(
     new \OpenCCK\Infrastructure\Repository\PostgresSettingRepository($db),
 );
 $llm = new ProviderRouter($clients, $modelCatalog, $providerPauses, $providerRegistry, $geminiBilling);
+// spec: brief/operations.md#расход-что-знает-агент — what the calls past the router cost
+$callCost = new \OpenCCK\App\Agent\Model\CallCost($modelCatalog, $geminiBilling, [...array_keys(\OpenCCK\Infrastructure\Config\MediaSettings::MODULES), \OpenCCK\Infrastructure\Media\VoiceprintService::MODULE]);
 $routingDecisions = new PostgresRoutingDecisionRepository($db);
 // spec: brief/agent-loop.md#модели — a change of the model of a role reaches the open conversations of that role
 // spec: brief/models.md#модель-роли-внутри-списка — the agent calls only the models the owner listed

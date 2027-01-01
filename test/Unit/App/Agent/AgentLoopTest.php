@@ -1128,6 +1128,28 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertSame(\OpenCCK\Domain\Agent\ToolCallStatus::Interrupted, $this->transcript->status($run->id, 'c1'));
     }
 
+    /** spec: brief/operations.md#расход-что-знает-агент */
+    public function testACallStoppedByThePersonIsRecordedWithWhatIsKnownOfItsCost(): void {
+        foreach (['claude:claude-opus-5-6' => 0.0, 'openai:gpt' => null] as $model => $cost) {
+            $this->calls = new InMemoryLlmCallRepository();
+            $llm = new ScriptedLlm([ScriptedLlm::text('поздно')]);
+            $llm->delay = 1.0;
+            $deferred = new DeferredCancellation();
+            $run = $this->runs->start($this->conversationId, 1, $model, new RunLimits(30, 100_000, 900, 120));
+            self::assertNotNull($run);
+            $this->transcript->appendUser($this->conversationId, $run->id, 'задача');
+            $loop = $this->loop($llm);
+            $loop->useCost(new \OpenCCK\App\Agent\Model\CallCost());
+            $future = async(fn(): Run => $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $this->agentOwner, $this->observer, $deferred->getCancellation()));
+            delay(0.1);
+            $deferred->cancel();
+            $future->await();
+
+            self::assertCount(1, $this->calls->calls);
+            self::assertSame(['cancelled', $cost, $run->id], [$this->calls->calls[0]->errorKind, $this->calls->calls[0]->costUsd, $this->calls->calls[0]->runId]);
+        }
+    }
+
     public function testReadCallsRunInParallel(): void {
         $this->registry->register(new FakeTool('a', delay: 1.0));
         $this->registry->register(new FakeTool('b', delay: 1.0));

@@ -54,6 +54,23 @@ final class WebSearchToolTest extends TestCase {
         self::assertSame(1500, $runs->find($run->id)?->tokensUsed, 'in the budget of the run');
     }
 
+    /** spec: brief/operations.md#расход-что-знает-агент */
+    public function testASearchWhoseProviderNamesNoPriceIsEstimated(): void {
+        $runs = new InMemoryRunRepository();
+        $run = $runs->start(5, 1, 'm', new RunLimits(30, 100_000, 900, 120));
+        self::assertNotNull($run);
+        $calls = new InMemoryLlmCallRepository();
+        $catalog = new \OpenCCK\Test\Support\InMemoryModelStores();
+        $catalog->replace('openrouter', [new \Mercurius\Llm\ModelCatalog\ModelInfo('perplexity/sonar', 'Sonar', 1000, 0.001, 0.01)]);
+        $tool = new WebSearchTool(self::provider(new SearchUsage('perplexity/sonar', 100, 10, null, 4)));
+        $tool->useAccounting($calls, $runs, new \OpenCCK\App\Agent\Model\CallCost($catalog));
+
+        $tool->execute(['query' => 'php 8.6'], new ToolContext($run->id, 5, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation()));
+
+        self::assertEqualsWithDelta(0.2, $calls->calls[0]->costUsd, 1e-9);
+        self::assertSame(4, $calls->calls[0]->reasoningTokens);
+    }
+
     public function testASearchWithoutAModelCostsTheRunNothing(): void {
         $runs = new InMemoryRunRepository();
         $run = $runs->start(5, 1, 'm', new RunLimits(30, 100_000, 900, 120));

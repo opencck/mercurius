@@ -8,9 +8,9 @@ use Amp\TimeoutCancellation;
 use Closure;
 use InvalidArgumentException;
 use Mercurius\Llm\ChatRequest;
-use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\MessageRole;
+use OpenCCK\App\Agent\Model\RecordedLlm;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Tool\Memory\MemoryProposeTool;
 use OpenCCK\Domain\Agent\Run;
@@ -52,7 +52,7 @@ final class FactNudge {
      * @param int $every turns between reviews; 0 — off
      */
     public function __construct(
-        private readonly LlmClient $llm,
+        private readonly RecordedLlm $llm,
         private readonly Closure $cheapModel,
         private readonly TranscriptRepository $transcript,
         private readonly ConversationRepository $conversations,
@@ -121,7 +121,8 @@ final class FactNudge {
         if ($text === '') {
             return;
         }
-        $response = $this->llm->complete(new ChatRequest(
+        // spec: brief/operations.md#расход-что-знает-агент — the run is over: the call is in the spend, not in its budget
+        $response = $this->llm->of($run->conversationId, $run->id)->complete(new ChatRequest(
             ($this->cheapModel)(),
             [Message::system(t('agent.fact_nudge.prompt')), Message::user($text)],
             [],
@@ -139,7 +140,7 @@ final class FactNudge {
             $this->cards->show($memoryProposal);
             $sent++;
         }
-        $this->logger->info('Background fact review', ['run' => $run->id, 'proposed' => $sent]);
+        $this->logger->info('Background fact review', ['run' => $run->id, 'proposed' => $sent, 'finish' => $response->finishReason->value]);
     }
 
     /**

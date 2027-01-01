@@ -14,6 +14,7 @@ use Mercurius\Llm\MessageRole;
 use Mercurius\Llm\StreamEnd;
 use Mercurius\Llm\StreamEvent;
 use Mercurius\Llm\Usage;
+use OpenCCK\App\Agent\Model\CallCost;
 use OpenCCK\App\Agent\Model\ProviderPauses;
 use OpenCCK\Domain\Agent\ModelRef;
 use OpenCCK\Domain\Agent\PromptCache;
@@ -41,7 +42,11 @@ final class ProviderRouter implements LlmClient {
         private readonly ?\OpenCCK\App\Agent\Model\ProviderRegistry $registry = null,
         /** the tier of the key of Google AI Studio: its answers give it away, a free one costs nothing */
         private readonly ?\OpenCCK\App\Agent\Model\GeminiBilling $billing = null,
-    ) {}
+    ) {
+        $this->cost = new CallCost($prices, $billing);
+    }
+
+    private readonly CallCost $cost;
 
     public function complete(ChatRequest $request, ?Cancellation $cancellation = null): ChatResponse {
         [$client, $bare, $ref] = $this->route($request);
@@ -112,15 +117,10 @@ final class ProviderRouter implements LlmClient {
             // spec: brief/models.md#тариф-ключа-gemini — Google reports no cost: a key of the free tier costs nothing,
             //       a paid or a not yet seen one is estimated from the prices below
             $this->billing->answered($ref->model);
-            if ($this->billing->free()) {
-                $usage = new Usage($usage->inputTokens, $usage->outputTokens, $usage->cacheReadTokens, $usage->cacheWriteTokens, $usage->reasoningTokens, 0.0, $usage->remoteUsd);
-            }
         }
-        if ($usage->costUsd === null && $this->prices !== null) {
-            $estimate = $this->prices->find($ref)?->estimateCost($usage);
-            if ($estimate !== null) {
-                $usage = new Usage($usage->inputTokens, $usage->outputTokens, $usage->cacheReadTokens, $usage->cacheWriteTokens, $usage->reasoningTokens, $estimate, $usage->remoteUsd);
-            }
+        $cost = $this->cost->of((string) $ref, $usage);
+        if ($cost !== $usage->costUsd) {
+            $usage = new Usage($usage->inputTokens, $usage->outputTokens, $usage->cacheReadTokens, $usage->cacheWriteTokens, $usage->reasoningTokens, $cost, $usage->remoteUsd);
         }
         if ($model === $response->model && $usage === $response->usage) {
             return $response;

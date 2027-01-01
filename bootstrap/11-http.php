@@ -89,6 +89,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresModelCatalogRepository $modelCatalog
  * @var OpenCCK\App\Agent\Model\ProviderRegistry $providerRegistry
  * @var OpenCCK\App\Agent\Model\ProviderPauses $providerPauses
+ * @var OpenCCK\App\Agent\Model\CallCost $callCost
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\App\Agent\Model\ModelLists $modelLists
  * @var OpenCCK\App\Agent\Model\ModelRoles $modelRoles
@@ -902,9 +903,9 @@ $appProtocol->useSpeechStreams(new \OpenCCK\App\Api\AppSpeechStreams(
         return new \OpenCCK\Infrastructure\Media\OpenAiSpeechStream($socket, substr($ref, strlen('openai:')));
     },
     static fn(\OpenCCK\Domain\Entity\Member $m): bool => $mediaPrefs->of($m->id, 'voice')->mode !== 'off',
-    static function (string $ref, int $ms, ?string $error) use ($llmCalls, $logger): void {
+    static function (string $ref, int $ms, ?string $error) use ($llmCalls, $callCost, $logger): void {
         try {
-            $llmCalls->record(new \OpenCCK\Domain\Entity\LlmCall(null, 'media-speech', $ref, $error === null ? 'stop' : null, $error === null ? null : 'media', 0, 0, 0, 0, 0, null, max(0, $ms), null, null));
+            $llmCalls->record(new \OpenCCK\Domain\Entity\LlmCall(null, 'media-speech', $ref, $error === null ? 'stop' : null, $error === null ? null : 'media', 0, 0, 0, 0, 0, $callCost->of($ref, null), max(0, $ms), null, null));
         } catch (\Throwable $e) {
             $logger->warning('Speech stream was not recorded', ['error' => $e::class]);
         }
@@ -980,9 +981,9 @@ $appProtocol->useConversations(
         },
         static fn(): bool => $voiceprintService->up(),
         static fn(\OpenCCK\Domain\Entity\Member $m): bool => $mediaPrefs->of($m->id, 'voice')->mode !== 'off',
-        static function (string $ref, int $ms, ?string $error) use ($llmCalls, $logger): void {
+        static function (string $ref, int $ms, ?string $error) use ($llmCalls, $callCost, $logger): void {
             try {
-                $llmCalls->record(new \OpenCCK\Domain\Entity\LlmCall(null, 'media-speech', $ref, $error === null ? 'stop' : null, $error === null ? null : 'media', 0, 0, 0, 0, 0, null, max(0, $ms), null, null));
+                $llmCalls->record(new \OpenCCK\Domain\Entity\LlmCall(null, 'media-speech', $ref, $error === null ? 'stop' : null, $error === null ? null : 'media', 0, 0, 0, 0, 0, $callCost->of($ref, null), max(0, $ms), null, null));
             } catch (\Throwable $e) {
                 $logger->warning('Conversation speech was not recorded', ['error' => $e::class]);
             }

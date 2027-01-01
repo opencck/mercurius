@@ -58,6 +58,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var OpenCCK\Infrastructure\Config\VaultSettings $vaultSettings
  * @var OpenCCK\Infrastructure\Llm\ProviderRouter $llm
+ * @var OpenCCK\App\Agent\Model\CallCost $callCost
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
  * @var OpenCCK\App\Agent\Model\ModelLists $modelLists
@@ -213,7 +214,7 @@ if ($searchSkipped !== []) {
     $logger->warning('Search providers without settings are skipped', ['providers' => $searchSkipped]);
 }
 $webSearchTool = new WebSearchTool($webSearch, $searchEach, array_map('\Mercurius\I18n\t', \OpenCCK\Infrastructure\Config\SearchSettings::ABOUT));
-$webSearchTool->useAccounting($llmCalls, $runs);
+$webSearchTool->useAccounting($llmCalls, $runs, $callCost);
 // spec: brief/models.md#когда-список-начинает-действовать — the list of the search works at once: the search is built again when
 //      the list changes, and the tool is offered while there is a search
 $webSearchTool->follow(static function () use ($modelLists, $modelHttp, $searchKeys, &$webSearch, &$searchEach): array {
@@ -376,6 +377,7 @@ $mediaModels = new \OpenCCK\Infrastructure\Media\MediaModels(
 );
 // spec: brief/operations.md#расход-что-знает-агент — a picture a run looked at counts in the tokens of that run
 $mediaModels->useRuns($runs);
+$mediaModels->useCost($callCost);
 // spec: brief/models.md#генерация-речи — the cost of a speech by the price of its model in the catalog
 $mediaModels->useCatalog(static function (string $ref) use ($modelCatalog): ?\Mercurius\Llm\ModelCatalog\ModelInfo {
     try {
@@ -525,6 +527,7 @@ $loop->useTurnTokens($turnTokens);
 //       means the same after a restart; without one the fingerprints stay in memory
 $fingerprintSeed = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_MASTER_KEY') ?? '';
 $loop->useRequestObserver(new \OpenCCK\App\Agent\Trace\RequestObserver($llmCalls, $fingerprintSeed === '' ? null : hash('sha256', 'request-fingerprint:' . $fingerprintSeed, true), $logger));
+$loop->useCost($callCost);
 // spec: brief/client-app.md#подсказка-следующего-сообщения
 $nextMessage = new \OpenCCK\App\Agent\NextMessage($llm, $llmCalls, new SpendGuard($llmCalls, $agentSettings->dailySpendCap, $agentSettings->monthlySpendCap, $logger), $logger, static fn(): float => microtime(true));
 $loop->useNextMessage($nextMessage);

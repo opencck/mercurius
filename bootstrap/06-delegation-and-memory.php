@@ -45,6 +45,8 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var Amp\Postgres\PostgresConnectionPool $db
  * @var OpenCCK\Infrastructure\Repository\PostgresAnswerDeliveryRepository $deliveryRepository
+ * @var OpenCCK\App\Agent\Model\CallCost $callCost
+ * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\Infrastructure\Llm\ProviderRouter $llm
  * @var OpenCCK\Infrastructure\Config\LlmSettings $llmSettings
  * @var Monolog\Logger $logger
@@ -235,7 +237,7 @@ $memoryCards->useCorroboration(static function (int $memberId, string $text) use
 // spec: brief/memory.md#факты — every N turns a cheap model proposes facts through the owner's card
 $factNudgeTurns = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEMORY_NUDGE_TURNS');
 $factNudge = new \OpenCCK\App\Agent\FactNudge(
-    $llm,
+    new \OpenCCK\App\Agent\Model\RecordedLlm($llm, $llmCalls, $callCost, 'facts', $logger),
     static fn(): string => (string) $modelRoles->model(ModelRole::CHEAP),
     $transcript,
     $conversations,
@@ -332,7 +334,7 @@ $consolidation = new Consolidation(
 // spec: brief/memory.md#судья-пары — the model of sleep judges the gray zone; its verdicts are kept while the texts stay
 $verdictCache = new \Mercurius\Memory\Infrastructure\PostgresVerdictCache($db);
 // spec: brief/memory.md#слияние — the same model writes the text of a merge; the code checks it before the card
-$sleepJudge = new \OpenCCK\App\Agent\LlmSleepJudge($llm, static function () use ($sleepModels): array {
+$sleepJudge = new \OpenCCK\App\Agent\LlmSleepJudge(new \OpenCCK\App\Agent\Model\RecordedLlm($llm, $llmCalls, $callCost, 'sleep', $logger), static function () use ($sleepModels): array {
     $refs = [];
     foreach ($sleepModels() as $model) {
         try {

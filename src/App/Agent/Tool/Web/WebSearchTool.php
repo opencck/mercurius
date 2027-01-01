@@ -65,6 +65,7 @@ final class WebSearchTool implements Tool, ReadsOutside, \OpenCCK\App\Agent\Tool
 
     private ?\OpenCCK\Domain\Repository\LlmCallRepository $calls = null;
     private ?\OpenCCK\Domain\Repository\RunRepository $runs = null;
+    private ?\OpenCCK\App\Agent\Model\CallCost $cost = null;
 
     /**
      * A search that calls a model (OpenRouter with its web plugin) is a model call of the run: it goes to llm_calls with
@@ -72,9 +73,10 @@ final class WebSearchTool implements Tool, ReadsOutside, \OpenCCK\App\Agent\Tool
      *
      * spec: brief/internet.md#как-сделано-поиск-чтение-и-браузер — the spend of web_search in llm_calls and the run budget
      */
-    public function useAccounting(\OpenCCK\Domain\Repository\LlmCallRepository $calls, \OpenCCK\Domain\Repository\RunRepository $runs): void {
+    public function useAccounting(\OpenCCK\Domain\Repository\LlmCallRepository $calls, \OpenCCK\Domain\Repository\RunRepository $runs, ?\OpenCCK\App\Agent\Model\CallCost $cost = null): void {
         $this->calls = $calls;
         $this->runs = $runs;
+        $this->cost = $cost;
     }
 
     public function definition(): ToolDefinition {
@@ -140,19 +142,21 @@ final class WebSearchTool implements Tool, ReadsOutside, \OpenCCK\App\Agent\Tool
         if ($usage === null) {
             return;
         }
+        $model = $result->provider . ':' . $usage->model;
         try {
             $this->calls?->record(new \OpenCCK\Domain\Entity\LlmCall(
                 $context->conversationId,
                 self::NAME,
-                $result->provider . ':' . $usage->model,
+                $model,
                 'stop',
                 null,
                 max(0, $usage->inputTokens),
                 max(0, $usage->outputTokens),
                 0,
                 0,
-                0,
-                $usage->costUsd,
+                max(0, $usage->reasoningTokens),
+                // spec: brief/operations.md#расход-что-знает-агент — a provider that names no price is estimated by the catalog
+                $usage->costUsd ?? $this->cost?->of($model, new \Mercurius\Llm\Usage(max(0, $usage->inputTokens), max(0, $usage->outputTokens))),
                 max(0, $ms),
                 $context->runId,
             ));

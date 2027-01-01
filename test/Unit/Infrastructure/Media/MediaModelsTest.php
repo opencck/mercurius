@@ -107,6 +107,23 @@ final class MediaModelsTest extends AsyncTestCase {
         self::assertSame('media-vision', $this->calls->calls[0]->purpose);
     }
 
+    /** spec: brief/operations.md#расход-что-знает-агент */
+    public function testAPictureIsPricedByTheWayItsProviderIsPaid(): void {
+        $catalog = new \OpenCCK\Test\Support\InMemoryModelStores();
+        $catalog->replace('anthropic', [new \Mercurius\Llm\ModelCatalog\ModelInfo('claude-haiku-5-5', 'Haiku', 1000, 0.001, 0.01, cacheReadPricePerToken: 0.0001)]);
+        foreach (['anthropic' => 0.05 + 0.005 + 0.1, 'claude' => 0.0] as $provider => $cost) {
+            $this->calls = new InMemoryLlmCallRepository();
+            $llm = new \OpenCCK\Test\Support\ScriptedLlm([new \Mercurius\Llm\ChatResponse('Кот', [], \Mercurius\Llm\FinishReason::Stop, new \Mercurius\Llm\Usage(50, 10, 50, 0, 6), 'claude-haiku-5-5', 'g')]);
+            $models = new MediaModels(new HttpClient(new FakeHttpClient([]), []), null, null, MediaSettings::fromEnv([]), static fn(string $n): ?string => null, $this->calls, clients: [$provider => $llm]);
+            $models->useCost(new \OpenCCK\App\Agent\Model\CallCost($catalog));
+
+            $models->look($provider . ':claude-haiku-5-5', [['bytes' => 'JPEG', 'mime' => 'image/jpeg']], 'Что на фото?', self::call());
+
+            self::assertEqualsWithDelta($cost, $this->calls->calls[0]->costUsd, 1e-9, $provider);
+            self::assertSame([100, 6], [$this->calls->calls[0]->inputTokens, $this->calls->calls[0]->reasoningTokens]);
+        }
+    }
+
     public function testAModelThatSpentTheAnswerOnReasoningIsAskedAgainWithMoreRoom(): void {
         $thinker = new \OpenCCK\Test\Support\ScriptedLlm([\OpenCCK\Test\Support\ScriptedLlm::cut(''), \OpenCCK\Test\Support\ScriptedLlm::text('Кот.')]);
         $this->calls = new InMemoryLlmCallRepository();

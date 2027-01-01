@@ -156,6 +156,13 @@ final class AgentLoop {
         $this->requests = $observer;
     }
 
+    private ?Model\CallCost $cost = null;
+
+    /** What a call without an answer cost: nothing under a subscription, unknown where each call is paid. */
+    public function useCost(Model\CallCost $cost): void {
+        $this->cost = $cost;
+    }
+
     public function useTurnTokens(TurnTokens $tokens): void {
         $this->turnTokens = $tokens;
     }
@@ -928,6 +935,8 @@ final class AgentLoop {
             if ($state->cancellation->isRequested()) {
                 $this->runs->settle($state->run->id, $reserved, 0, $state->run->promptAnchor);
                 $this->events->modelCalled($state->run->id, 'agent', $request, null, 'cancelled', ($this->clock)() - $started);
+                // spec: brief/operations.md#расход-что-знает-агент — a provider may charge for a call broken off
+                $this->record($state, $request->model, null, 'cancelled', $started, new Usage());
                 throw $e;
             }
             $seen = $this->observe($state, $request, null, $started);
@@ -1257,7 +1266,7 @@ final class AgentLoop {
                 cacheReadTokens: max(0, $usage->cacheReadTokens),
                 cacheWriteTokens: max(0, $usage->cacheWriteTokens),
                 reasoningTokens: max(0, $usage->reasoningTokens),
-                costUsd: $usage->costUsd,
+                costUsd: $errorKind === null ? $usage->costUsd : $this->cost?->of($model, $usage),
                 durationMs: max(0, (int) round((($this->clock)() - $started) * 1000.0)),
                 // spec: brief/network.md#принимающая-сторона — the spend of a peer's model is the peer's
                 remoteUsd: $usage->remoteUsd,
