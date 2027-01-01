@@ -77,6 +77,18 @@ final class ModelRouter {
         return $length !== null && $length > 0 ? $length : $this->defaultWindow;
     }
 
+    /**
+     * What a model writes at most in one answer, its reasoning included; null — the catalog does not say.
+     *
+     * spec: brief/agent-loop.md#обрыв-ответа-по-пределу
+     *
+     * @return positive-int|null
+     */
+    public function outputLimit(string $model): ?int {
+        $limit = $this->catalog->find(ModelRef::parse($model))?->maxCompletionTokens;
+        return $limit !== null && $limit > 0 ? $limit : null;
+    }
+
     public function cheapModel(): string {
         return (string) $this->roles->model(ModelRole::CHEAP);
     }

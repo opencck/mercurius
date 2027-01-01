@@ -21,6 +21,8 @@ use Mercurius\Llm\TextDelta;
 use Mercurius\Llm\ToolCall;
 use Mercurius\Llm\Usage;
 use OpenCCK\App\Agent\Context\ContextCompactor;
+use OpenCCK\App\Agent\Context\ResponseLimit;
+use OpenCCK\App\Agent\Context\ResponseShortage;
 use OpenCCK\App\Agent\Model\FallbackModels;
 use OpenCCK\App\Agent\Tool\ToolCallValidator;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
@@ -128,7 +130,10 @@ final class AgentLoop {
     public const CONTINUE_NOTE = 'agent.agent_loop.continue_note';
     public const EMPTY_NOTE = 'agent.agent_loop.empty_note';
     private const SUMMARY_SECONDS = 60.0;
-    private const SUMMARY_TOKENS = 1000;
+    /** the closing words with the reasoning before them; the request asks for 300 words */
+    private const SUMMARY_TOKENS = 4000;
+    /** times the model is told to split a call that fits into no response limit */
+    private const SPLIT_HINTS = 2;
     /** Saved as the answer of a stopped run: the model sees the task as closed, not as waiting. */
     public const STOPPED_NOTE = 'agent.agent_loop.stopped_note';
 
@@ -336,6 +341,10 @@ final class AgentLoop {
     /** spec: brief/models.md#усилие-мышления — the effort of a request by the run, not one for all */
     /** @var (Closure(int): bool)|null whether the chat of a conversation has a model of its own chosen */
     private ?Closure $chosenModel = null;
+    /** @var (Closure(string): ?positive-int)|null */
+    private ?Closure $outputLimit = null;
+    /** @var (Closure(string): positive-int)|null */
+    private ?Closure $fullWindow = null;
 
     /**
      * A chat whose model a member chose is answered by that model only: its failure is not moved to another.
@@ -346,6 +355,17 @@ final class AgentLoop {
      */
     public function useChosenModel(Closure $chosen): void {
         $this->chosenModel = $chosen;
+    }
+
+    /**
+     * spec: brief/agent-loop.md#обрыв-ответа-по-пределу — without them the limit of a model is not known and its window bounds nothing
+     *
+     * @param Closure(string): ?positive-int $outputLimit what a model writes at most; null — not known
+     * @param Closure(string): positive-int $fullWindow the whole window of a model
+     */
+    public function useResponseLimits(Closure $outputLimit, Closure $fullWindow): void {
+        $this->outputLimit = $outputLimit;
+        $this->fullWindow = $fullWindow;
     }
 
     public function useEfforts(\OpenCCK\App\Agent\Model\ReasoningEfforts $efforts): void {
@@ -428,13 +448,26 @@ final class AgentLoop {
 
     /** The model call with its budget; a failed call is repeated, compacted, switched to another model or stops the run. */
     private function callPhase(RunState $state): ChatResponse|PhaseVerdict {
-        $reserved = $this->reserve($state);
+        // counted once: the same number is reserved from the budget and sent to the model
+        $limit = $this->limitFor($state);
+        if ($limit === null) {
+            if (ResponseLimit::short($this->windowOf($state), $this->inputOf($state), self::budgetLeft($state)) === ResponseShortage::Budget) {
+                return PhaseVerdict::stop(StopReason::TokenBudget);
+            }
+            // spec: brief/agent-loop.md#сжатие-контекста — no room for an answer in the window: compact once, then let the provider judge
+            if (!$state->overflowRetried && $this->compactor !== null) {
+                return $this->compactForced($state);
+            }
+            $limit = min(ResponseLimit::FLOOR, $this->maxTokens);
+        }
+        $reserved = $this->reserve($state, $limit);
         if ($reserved === null) {
             return PhaseVerdict::stop(StopReason::TokenBudget);
         }
+        $state->sentLimit = $limit;
         $left = ($state->run->limits->runTimeout * 1000 - $this->elapsedMs($state)) / 1000;
         $tools = $this->offered($state);
-        $response = $this->callModel($state, $this->request($state, $tools, $state->ceiling ?? $this->maxTokens, null, $this->tail($state)), $reserved, max(1.0, $left));
+        $response = $this->callModel($state, $this->request($state, $tools, $limit, null, $this->tail($state)), $reserved, max(1.0, $left));
         if ($response === null) {
             if ($this->elapsedMs($state) >= $state->run->limits->runTimeout * 1000) {
                 // The deadline cut the call off: a limit, with a summary, not a failure of the model.
@@ -449,12 +482,7 @@ final class AgentLoop {
             }
             // spec: brief/agent-loop.md#сжатие-контекста — the provider proved the context too long: compact once and ask again
             if ($state->lastError === ErrorKind::ContextLength && !$state->overflowRetried && $this->compactor !== null) {
-                $state->overflowRetried = true;
-                if ($this->compactor->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state))) {
-                    $this->announceCompaction($state);
-                }
-                $this->loadContext($state);
-                return PhaseVerdict::next();
+                return $this->compactForced($state);
             }
             // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — one switch per run to another model
             // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — not for a content filter: it judged the request, the
@@ -466,17 +494,26 @@ final class AgentLoop {
         }
         $state->overflowRetried = false;
         $state->streamRetried = false;
+        $state->splitCall = null;
         return $response;
+    }
+
+    private function compactForced(RunState $state): PhaseVerdict {
+        $state->overflowRetried = true;
+        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state)) === true) {
+            $this->announceCompaction($state);
+        }
+        $this->loadContext($state);
+        return PhaseVerdict::next();
     }
 
     /** An answer without tools: continued when cut, asked again when empty or when it reports an action in words. */
     private function answerPhase(RunState $state, ChatResponse $response): PhaseVerdict {
         // ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L313-L379 (_continue_text) — an answer
         //      cut off by the output limit is continued and stitched, up to 4 times
-        // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — a cut answer with no text whose output did not go to reasoning
-        //       is asked again with a higher ceiling
-        if ($response->finishReason === FinishReason::Length && trim($response->text) === '' && $state->partial === ''
-            && $response->usage->reasoningTokens * 2 < $response->usage->outputTokens && $this->raiseCeiling($state)) {
+        // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — a cut answer with no text is asked again with a higher limit,
+        //       also when the output went to reasoning: the thinking had no room. Nowhere to raise — asked to think less
+        if ($response->finishReason === FinishReason::Length && trim($response->text) === '' && $state->partial === '' && $this->raiseLimit($state)) {
             return PhaseVerdict::next();
         }
         // A cut answer with no text is an empty one: the output went to reasoning, a continuation would repeat it.
@@ -582,11 +619,12 @@ final class AgentLoop {
     private function cutCall(RunState $state, ChatResponse $response): PhaseVerdict {
         $name = $response->toolCalls[0]->name ?? '';
         $this->logger->notice('An answer with calls was cut; none of them is run', ['run' => $state->run->id, 'tool' => $this->registry->get($name) === null ? 'unknown' : $name, 'calls' => count($response->toolCalls)]);
-        return $this->askAgainWithRoom($state);
+        return $this->askAgainWithRoom($state, $name);
     }
 
-    private function askAgainWithRoom(RunState $state): PhaseVerdict {
-        if (!$this->raiseCeiling($state)) {
+    /** @param string $name the tool of the first call, as the model wrote it */
+    private function askAgainWithRoom(RunState $state, string $name): PhaseVerdict {
+        if (!$this->raiseLimit($state) && !$this->tellToSplit($state, $name)) {
             return PhaseVerdict::stop(StopReason::Truncated);
         }
         $this->retract($state);
@@ -618,10 +656,11 @@ final class AgentLoop {
         $outcome = $this->validator->validate($response->toolCalls, $state->policy, $this->transcript->callIds($state->run->id));
         if ($outcome->truncated) {
             // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — some providers cut an answer and call its end ordinary
-            return $this->askAgainWithRoom($state);
+            return $this->askAgainWithRoom($state, $response->toolCalls[0]->name ?? '');
         }
-        $state->ceiling = null;
-        $state->ceilingBoosts = 0;
+        // the raised limit holds until the run ends: a long file is often followed by another
+        $state->limitRaises = 0;
+        $state->splitHints = 0;
 
         $calls = $this->round->prepare($state, $outcome->calls);
         if (!$this->round->persist($state, $response->text, $calls, $response->reasoning)) {
@@ -703,9 +742,38 @@ final class AgentLoop {
      *
      * @return int|null tokens reserved, null when the budget is exhausted
      */
-    private function reserve(RunState $state): ?int {
-        $reserved = $this->estimate($state) + intdiv(mb_strlen($state->partial), 4) + ($state->ceiling ?? $this->maxTokens);
+    private function reserve(RunState $state, int $limit): ?int {
+        $reserved = $this->inputOf($state) + $limit;
         return $this->runs->reserve($state->run->id, $reserved) ? $reserved : null;
+    }
+
+    /** Tokens of the input of the next call with the fragment it continues. */
+    private function inputOf(RunState $state): int {
+        // counted when the turn was prepared: nothing was added to the run since
+        return ($state->predicted ?? $this->estimate($state)) + intdiv(mb_strlen($state->partial), 4);
+    }
+
+    private function windowOf(RunState $state): int {
+        return $this->fullWindow === null ? PHP_INT_MAX : ($this->fullWindow)($state->model ?? $state->run->model);
+    }
+
+    private static function budgetLeft(RunState $state): int {
+        return $state->run->limits->tokenBudget - $state->run->tokensUsed - $state->run->tokensReserved;
+    }
+
+    /**
+     * The response limit of the next call; null — the budget or the window has no room even for the smallest one.
+     *
+     * @param positive-int|null $wanted a raised limit to try; null — the one in force
+     * @return positive-int|null
+     */
+    private function limitFor(RunState $state, ?int $wanted = null): ?int {
+        return ResponseLimit::fit($wanted ?? $state->responseLimit ?? $this->maxTokens, $this->maxTokens, $this->modelLimit($state), $this->windowOf($state), $this->inputOf($state), self::budgetLeft($state));
+    }
+
+    /** @return positive-int|null */
+    private function modelLimit(RunState $state): ?int {
+        return $this->outputLimit === null ? null : ($this->outputLimit)($state->model ?? $state->run->model);
     }
 
     /** @return list<\Mercurius\Llm\ToolDefinition> the tools of the next call */
@@ -827,6 +895,9 @@ final class AgentLoop {
      * @return list<Message>
      */
     private function tail(RunState $state): array {
+        if ($state->splitCall !== null) {
+            return [Message::user($state->splitCall === '' ? t('agent.agent_loop.split_note_plain') : sprintf(t('agent.agent_loop.split_note'), $state->splitCall))];
+        }
         if ($state->textAction !== null) {
             return [Message::assistant($state->textAction), Message::user(\Mercurius\I18n\t(self::TEXT_ACTION_NOTE))];
         }
@@ -913,39 +984,46 @@ final class AgentLoop {
         return true;
     }
 
-    /** times a cut answer is asked again with a higher ceiling */
-    private const CEILING_BOOSTS = 4;
-
     /**
-     * The next call of a cut answer gets a higher ceiling; false when it was raised enough times already.
+     * The next calls of the run get a higher response limit; false when there is nowhere to raise it, or the window and
+     * the budget would cut the higher one down to what was sent already.
      *
      * spec: brief/agent-loop.md#обрыв-ответа-по-пределу
      * ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L396-L428 (_retry_truncated_tool_call) — up to 4 times
      */
-    private function raiseCeiling(RunState $state): bool {
-        if ($state->ceilingBoosts >= self::CEILING_BOOSTS) {
+    private function raiseLimit(RunState $state): bool {
+        if ($state->limitRaises >= ResponseLimit::RAISES) {
             return false;
         }
-        $boost = $state->ceilingBoosts + 1;
-        $state->ceilingBoosts = $boost;
-        $state->ceiling = self::boostedCeiling($this->maxTokens, $state->ceiling ?? $this->maxTokens, $boost);
-        $this->logger->notice('The answer was cut at its ceiling; asked again with a higher one', ['run' => $state->run->id, 'ceiling' => $state->ceiling, 'try' => $state->ceilingBoosts]);
+        $state->limitRaises++;
+        $next = ResponseLimit::raised($this->maxTokens, $state->responseLimit ?? $this->maxTokens, $state->limitRaises, $this->modelLimit($state));
+        if ($next === null || ($this->limitFor($state, $next) ?? 0) <= $state->sentLimit) {
+            return false;
+        }
+        $state->responseLimit = $next;
+        try {
+            $this->runs->keepResponseLimit($state->run->id, $next);
+        } catch (Throwable $e) {
+            $this->logger->warning('The raised response limit was not kept', ['run' => $state->run->id, 'error' => $e::class]);
+        }
+        $this->logger->notice('The answer was cut at its limit; asked again with a higher one', ['run' => $state->run->id, 'limit' => $next, 'try' => $state->limitRaises]);
         return true;
     }
 
     /**
-     * The ceiling of try n of a cut answer: base * 2^n, never below the one that was cut, at most max(32768, 2 x it). The
-     * model's own limit is kept by the router.
+     * No limit holds the call: the model is told to split it, twice at most; false — told already.
      *
-     * ref: references/hermes-agent/agent/turn_truncation.py@e96221fa:L390-L405 (boosted_output_cap)
-     *
-     * @param positive-int $base
-     * @param positive-int $cut
-     * @param positive-int $n
-     * @return positive-int
+     * ref: references/hermes-agent/agent/conversation_loop.py@e96221fa:L1008-L1020 (_get_continuation_prompt) — the hint to
+     *      make several smaller calls, there for a broken stream
      */
-    public static function boostedCeiling(int $base, int $cut, int $n): int {
-        return max(1, min(max($base * (2 ** $n), $cut), max(32768, $cut * 2)));
+    private function tellToSplit(RunState $state, string $name): bool {
+        if ($state->splitHints >= self::SPLIT_HINTS) {
+            return false;
+        }
+        $state->splitHints++;
+        // the model wrote the name: only one the run knows goes back into the request
+        $state->splitCall = mb_strlen($name) <= 64 && $this->registry->get($name) !== null && $this->registry->allows($state->policy, $name) ? $name : '';
+        return true;
     }
 
     /** One switch per run to another model; false when there is none. */
@@ -1002,11 +1080,13 @@ final class AgentLoop {
         $started = ($this->clock)();
         $cancellation = new CompositeCancellation($state->cancellation, new TimeoutCancellation($seconds));
         $state->streamBegan = false;
+        $state->streamed = '';
         try {
             $response = null;
             foreach ($this->llm->stream($request, $cancellation) as $event) {
                 $state->streamBegan = true;
                 if ($event instanceof TextDelta) {
+                    $state->streamed .= $event->text;
                     $this->turnTokens?->wrote($state->run->id, $event->text);
                     $state->observer->textDelta($state->run, $event->text);
                 } elseif ($event instanceof StreamEnd) {
@@ -1300,17 +1380,18 @@ final class AgentLoop {
      *      second request says that no tool runs, and the tools go on every path: in hermes the one of Anthropic has none
      */
     private function closingSummary(RunState $state, StopReason $reason): ?string {
-        $prompt = sprintf(t('agent.agent_loop.limit_ischerpan_kratko_podvedi_itog'), $reason->label());
+        $prompt = sprintf(t('agent.agent_loop.limit_summary'), $reason->label());
         foreach ([$prompt, $prompt . ' ' . t('agent.agent_loop.closing_no_tools')] as $words) {
             $response = $this->callModel($state, $this->request($state, $this->offered($state), min(self::SUMMARY_TOKENS, $this->maxTokens), $words), 0, self::SUMMARY_SECONDS);
             if ($response === null) {
-                return null;
+                // the words that came before the time ran out are worth more than none
+                return trim($state->streamed) === '' ? null : rtrim($state->streamed) . t('agent.agent_loop.summary_cut');
             }
             if ($response->toolCalls !== []) {
                 $this->logger->notice('The closing answer called tools; not run', ['run' => $state->run->id, 'calls' => count($response->toolCalls)]);
             }
             if (trim($response->text) !== '') {
-                return $response->text;
+                return $response->finishReason === FinishReason::Length ? rtrim($response->text) . t('agent.agent_loop.summary_cut') : $response->text;
             }
         }
         return null;

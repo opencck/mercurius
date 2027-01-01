@@ -538,6 +538,8 @@ if ($repoFolders !== null) {
 }
 $loop->useToolUseGuidance(new \OpenCCK\App\Agent\ToolUseGuidance(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_TOOL_USE_GUIDANCE') ?? 'auto'));
 $loop->useEfforts($reasoningEfforts);
+// spec: brief/agent-loop.md#обрыв-ответа-по-пределу — the response limit fits the model and its window
+$loop->useResponseLimits($modelRouter->outputLimit(...), $modelRouter->fullWindow(...));
 // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — over 5% of the window the tools of MCP servers go behind tool_search
 // spec: brief/agent-loop.md#редкие-инструменты--за-мостом — the rare tools of the core always do
 $deferredTools = \OpenCCK\App\Agent\Tool\ToolSearch::deferredBy(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_DEFERRED_TOOLS') ?? '');

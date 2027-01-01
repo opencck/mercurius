@@ -67,7 +67,7 @@ final class SubagentRunner {
     public const MEMORY_WRITE = ['memory_propose'];
     /** Subagents running side by side at most, when all of them only read. */
     private const PARALLEL = 3;
-    /** Below this a subagent cannot make even one call (answer cap 4096 plus its prompt): refuse instead of starting it. */
+    /** Below this a subagent cannot make even one call (the smallest response limit, 4096, plus its prompt): refuse instead of starting it. */
     private const MIN_TOKENS = 8000;
     /** Tokens the orchestrator keeps for itself to read the reports and answer: at least this, or a fifth of its budget. */
     private const HEADROOM = 20_000;

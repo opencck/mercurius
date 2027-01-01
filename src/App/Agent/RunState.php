@@ -19,11 +19,18 @@ final class RunState {
     public readonly LoopGuard $guard;
     /** turns in a row whose calls were all invalid */
     public int $invalidTurns = 0;
-    /** the last answer was cut off and the request was already repeated once */
-    /** @var int<0, max> how many times the ceiling was raised for a cut answer; spec: brief/agent-loop.md#обрыв-ответа-по-пределу */
-    public int $ceilingBoosts = 0;
-    /** @var positive-int|null the raised ceiling of the next call; null — the usual one */
-    public ?int $ceiling = null;
+    /** @var int<0, max> times the response limit was raised since the last round of tools; spec: brief/agent-loop.md#обрыв-ответа-по-пределу */
+    public int $limitRaises = 0;
+    /** @var positive-int|null the response limit a cut answer raised for the rest of the run; null — the usual one */
+    public ?int $responseLimit;
+    /** the response limit of the last call, as it was sent */
+    public int $sentLimit = 0;
+    /** times the model was told to split a call that fits into no limit */
+    public int $splitHints = 0;
+    /** the tool whose call is to be split, told with the next call only; empty — a name the run does not know */
+    public ?string $splitCall = null;
+    /** the text of the call that goes on or went last, as it came */
+    public string $streamed = '';
     /** what this run was asked, once a compaction took it out of the messages; spec: brief/agent-loop.md#поручение-в-работе-после-сжатия */
     public ?string $inProgress = null;
     /** messages of the run there were when the last request was built: what its anchor covers */
@@ -106,6 +113,7 @@ final class RunState {
         /** id of the last compacted message: only later ones go to the model */
         public int $uptoId = 0,
     ) {
+        $this->responseLimit = $run->responseLimit;
         $this->guard = new LoopGuard($run->loopHistory);
         $this->flushedAt = $now;
         $this->shape = new \OpenCCK\Domain\Agent\RequestShape();

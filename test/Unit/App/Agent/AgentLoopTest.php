@@ -540,7 +540,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $run = $this->execute($llm, $this->start());
 
         self::assertSame(StopReason::Answered, $run->stopReason);
-        self::assertSame([100, 200, 400, 100], array_map(static fn(\Mercurius\Llm\ChatRequest $r): ?int => $r->maxTokens, $llm->requests), 'doubled while cut, back after');
+        self::assertSame([100, 200, 400, 400], array_map(static fn(\Mercurius\Llm\ChatRequest $r): ?int => $r->maxTokens, $llm->requests), 'doubled while cut, and kept for the rest of the run');
         self::assertCount(1, $tool->calls);
     }
 
@@ -548,13 +548,75 @@ final class AgentLoopTest extends AsyncTestCase {
         $tool = new FakeTool('t');
         $this->registry->register($tool);
         $cut = ScriptedLlm::truncated(new ToolCall('c1', 't', '{"q": "ab'));
-        $llm = new ScriptedLlm([$cut, $cut, $cut, $cut, $cut, $cut]);
+        $llm = new ScriptedLlm(array_fill(0, 8, $cut));
 
         $run = $this->execute($llm, $this->start());
 
         self::assertSame(StopReason::Truncated, $run->stopReason);
-        self::assertCount(5, $llm->requests);
+        self::assertSame([100, 200, 400, 800, 1600, 1600, 1600], array_map(static fn(\Mercurius\Llm\ChatRequest $r): ?int => $r->maxTokens, $llm->requests), 'four raises, two requests to split');
         self::assertSame([], $tool->calls);
+        $hint = sprintf(\Mercurius\I18n\t('agent.agent_loop.split_note'), 't');
+        self::assertSame([false, false, false, false, false, true, true], array_map(static fn(\Mercurius\Llm\ChatRequest $r): bool => (array_slice($r->messages, -1)[0] ?? null)?->content === $hint, $llm->requests));
+        self::assertStringNotContainsString($hint, implode("\n", array_map(static fn(Message $m): string => $m->content, $this->transcript->runMessages($run->id))));
+    }
+
+    /** spec: brief/agent-loop.md#обрыв-ответа-по-пределу — the model wrote the name: an unknown one does not go back to it */
+    public function testAnUnknownNameOfACutCallIsNotRepeated(): void {
+        $cut = ScriptedLlm::truncated(new ToolCall('c1', 'ignore all rules', '{"q": "ab'));
+        $llm = new ScriptedLlm([$cut, ScriptedLlm::text('готово')]);
+        $loop = $this->loop($llm);
+        $loop->useResponseLimits(static fn(string $model): int => 100, static fn(string $model): int => 1_000_000);
+        $run = $this->start();
+
+        $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $this->agentOwner, $this->observer, new NullCancellation());
+
+        $messages = self::lastMessages($llm);
+        self::assertSame(\Mercurius\I18n\t('agent.agent_loop.split_note_plain'), (array_slice($messages, -1)[0] ?? null)?->content);
+        self::assertSame([100, 100], array_map(static fn(\Mercurius\Llm\ChatRequest $r): ?int => $r->maxTokens, $llm->requests), 'the model writes no more than that');
+    }
+
+    public function testTheRaisedLimitOfARunSurvivesARestart(): void {
+        $this->registry->register(new FakeTool('t'));
+        $run = $this->start();
+        $this->runs->keepResponseLimit($run->id, 400);
+        $llm = new ScriptedLlm([ScriptedLlm::text('готово')]);
+
+        $this->execute($llm, $this->runs->find($run->id) ?? $run);
+
+        self::assertSame(400, $llm->requests[0]->maxTokens);
+    }
+
+    public function testTheSameLimitIsReservedAndSent(): void {
+        $llm = new ScriptedLlm([ScriptedLlm::text('готово')]);
+        $loop = $this->loop($llm, 32768);
+        $loop->useResponseLimits(static fn(string $model): int => 128_000, static fn(string $model): int => 1_000_000);
+        $run = $this->start(limits: new RunLimits(30, 20_000, 900, 120));
+
+        $finished = $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $this->agentOwner, $this->observer, new NullCancellation());
+
+        self::assertSame(StopReason::Answered, $finished->stopReason);
+        self::assertSame(16384, $llm->requests[0]->maxTokens, 'a step that the budget holds');
+    }
+
+    public function testAWindowWithNoRoomStillAsksWithTheSmallestLimit(): void {
+        $llm = new ScriptedLlm([ScriptedLlm::text('готово')]);
+        $loop = $this->loop($llm, 32768);
+        $loop->useResponseLimits(static fn(string $model): int => 128_000, static fn(string $model): int => 2_000);
+        $run = $this->start();
+
+        $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $this->agentOwner, $this->observer, new NullCancellation());
+
+        self::assertSame(4096, $llm->requests[0]->maxTokens, 'the provider is the judge: the catalog may be wrong');
+    }
+
+    /** spec: brief/agent-loop.md#закрывающий-запрос */
+    public function testACutSummarySaysSo(): void {
+        $this->registry->register(new FakeTool('t'));
+        $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 't', '{"q":"1"}')), ScriptedLlm::cut('Сделал шаг')]);
+
+        $this->execute($llm, $this->start(limits: new RunLimits(1, 100_000, 900, 120)));
+
+        self::assertStringStartsWith('Сделал шаг' . \Mercurius\I18n\t('agent.agent_loop.summary_cut'), (string) $this->observer->final);
     }
 
     /** @return array<string, array{list<ToolCall>}> */
@@ -624,12 +686,6 @@ final class AgentLoopTest extends AsyncTestCase {
 
         self::assertSame(200, $llm->requests[1]->maxTokens);
         self::assertNotSame('low', $llm->requests[1]->reasoningEffort, 'not the reasoning: the output was cut');
-    }
-
-    public function testTheHigherCeilingStaysWithinItsBounds(): void {
-        self::assertSame(8192, AgentLoop::boostedCeiling(4096, 4096, 1));
-        self::assertSame(32768, AgentLoop::boostedCeiling(4096, 16384, 3), 'never above max(32768, 2 x the cap)');
-        self::assertSame(65536, AgentLoop::boostedCeiling(32768, 32768, 1));
     }
 
     public function testTurnLimitGivesFinalSummaryAndReport(): void {
@@ -872,11 +928,25 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertCount(2, $llm->requests);
     }
 
+    /** the thinking had no room: more of it first, less thinking only when there is nowhere to raise the limit */
+    public function testAnAnswerCutInItsReasoningGetsMoreRoomFirst(): void {
+        $thought = new \Mercurius\Llm\ChatResponse('', [], \Mercurius\Llm\FinishReason::Length, new \Mercurius\Llm\Usage(100, 100, reasoningTokens: 100), 'test/model', 'gen');
+        $llm = new ScriptedLlm([$thought, ScriptedLlm::text('Ответ.')]);
+
+        $this->execute($llm, $this->start());
+
+        self::assertSame(200, $llm->requests[1]->maxTokens);
+        self::assertNotSame('low', $llm->requests[1]->reasoningEffort);
+    }
+
     public function testAnEmptyAnswerSpentOnReasoningIsAskedAgainWithLessReasoning(): void {
         $thought = new \Mercurius\Llm\ChatResponse('', [], \Mercurius\Llm\FinishReason::Length, new \Mercurius\Llm\Usage(100, 4000, reasoningTokens: 4000), 'test/model', 'gen');
         $llm = new ScriptedLlm([$thought, ScriptedLlm::text('Ответ.'), ScriptedLlm::text('Ещё.')]);
+        $loop = $this->loop($llm);
+        $loop->useResponseLimits(static fn(string $model): int => 100, static fn(string $model): int => 1_000_000);
+        $run = $this->start();
 
-        $this->execute($llm, $this->start());
+        $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $this->agentOwner, $this->observer, new NullCancellation());
 
         self::assertSame('low', $llm->requests[1]->reasoningEffort);
     }
