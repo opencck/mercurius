@@ -81,6 +81,39 @@ final class ModelRouterTest extends AsyncTestCase {
         self::assertSame(['classify', 5, 'openrouter:cheap/model'], [$calls->calls[0]->purpose, $calls->calls[0]->conversationId, $calls->calls[0]->model]);
     }
 
+    public function testTheClassifierAsksWithoutThinkingAndWithRoom(): void {
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('normal')]);
+
+        $this->classify(str_repeat('Расскажи подробнее про настройку nginx. ', 8));
+
+        self::assertSame(['none', 1024], [$this->llm->requests[0]->reasoningEffort, $this->llm->requests[0]->maxTokens]);
+    }
+
+    public function testAModelThatCannotAnswerWithoutThinkingIsAskedWithLittle(): void {
+        $refused = new \Mercurius\Llm\LlmException(\Mercurius\Llm\ErrorKind::BadRequest, 'reasoning is mandatory', 400);
+        $this->llm = new ScriptedLlm([$refused, ScriptedLlm::text('complex')]);
+        $calls = new \OpenCCK\Test\Support\InMemoryLlmCallRepository();
+        $classifier = new RequestClassifier($this->llm, static fn(): string => 'openrouter:cheap/model', new NullLogger(), calls: $calls);
+
+        $result = $classifier->classify(str_repeat('Расскажи подробнее про настройку nginx. ', 8));
+
+        self::assertSame([RequestClass::Complex, 'model'], array_slice($result, 0, 2));
+        self::assertSame(['none', 'low'], array_map(static fn($r): ?string => $r->reasoningEffort, $this->llm->requests));
+        self::assertSame(['error', null], array_map(static fn($c): ?string => $c->errorKind, $calls->calls));
+    }
+
+    public function testBothTriesShareOneWait(): void {
+        $refused = new \Mercurius\Llm\LlmException(\Mercurius\Llm\ErrorKind::BadRequest, 'reasoning is mandatory', 400);
+        $this->llm = new ScriptedLlm([$refused, ScriptedLlm::text('complex')]);
+        $this->llm->delay = 0.3;
+        $classifier = new RequestClassifier($this->llm, static fn(): string => 'openrouter:cheap/model', new NullLogger(), 0.5);
+
+        $result = $classifier->classify(str_repeat('Расскажи про nginx. ', 15));
+
+        self::assertSame([RequestClass::Normal, 'fallback'], array_slice($result, 0, 2), 'the second try gets what is left of the wait');
+        self::assertCount(2, $this->llm->requests);
+    }
+
     public function testUnclearTextAsksTheCheapModel(): void {
         $this->llm = new ScriptedLlm([ScriptedLlm::text('normal')]);
 

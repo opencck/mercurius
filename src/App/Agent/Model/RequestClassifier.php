@@ -10,7 +10,9 @@ use Amp\CompositeCancellation;
 use Amp\TimeoutCancellation;
 use Closure;
 use Mercurius\Llm\ChatRequest;
+use Mercurius\Llm\ErrorKind;
 use Mercurius\Llm\LlmClient;
+use Mercurius\Llm\LlmException;
 use Mercurius\Llm\Message;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use Psr\Log\LoggerInterface;
@@ -27,6 +29,8 @@ use function Mercurius\I18n\t;
 final class RequestClassifier {
     private const SHORT = 200;
     private const LONG = 2000;
+    /** tokens of the answer: a word, with room for what a model thinks when it cannot do without */
+    private const ANSWER = 1024;
     /** Requests to do something complex, as whole words: not «планшет», «планета», «архитектура дома». */
     private const COMPLEX = '/(?<!\pL)(спроектируй|спроектировать|составь\s+план|распиши\s+план|план\s+(миграции|внедрения|работ|действий)|проанализируй|проанализировать|сравни\s+варианты|отрефактор\pL*|рефакторинг\pL*|исследуй|по\s+шагам|пошагово|архитектуру\s+\pL+)(?!\pL)/iu';
     private const PROMPT = 'model.request_classifier.prompt';
@@ -67,12 +71,27 @@ final class RequestClassifier {
         $model = ($this->cheapModel)();
         $started = microtime(true);
         try {
-            $response = $this->llm->complete(new ChatRequest(
+            // one word is asked: a model that thinks spent the whole answer on thinking and gave none
+            $request = new ChatRequest(
                 $model,
                 [Message::system(\Mercurius\I18n\t(self::PROMPT)), Message::user(SecretMasker::mask(mb_substr($text, 0, 4000)))],
                 [],
-                300,
-            ), $cancellation === null ? $limit : new CompositeCancellation($cancellation, $limit));
+                self::ANSWER,
+                reasoningEffort: 'none',
+            );
+            // one wait for both tries: the first message of a conversation does not wait twice
+            $wait = $cancellation === null ? $limit : new CompositeCancellation($cancellation, $limit);
+            try {
+                $response = $this->llm->complete($request, $wait);
+            } catch (LlmException $e) {
+                if ($e->kind !== ErrorKind::BadRequest) {
+                    throw $e;
+                }
+                // a model that cannot answer without thinking refuses the request
+                $this->count($conversationId, $model, 'error', $started, null);
+                $started = microtime(true);
+                $response = $this->llm->complete($request->withReasoningEffort('low'), $wait);
+            }
         } catch (CancelledException $e) {
             if ($cancellation?->isRequested() === true) {
                 throw $e;
