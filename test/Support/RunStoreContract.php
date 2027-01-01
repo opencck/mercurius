@@ -350,6 +350,16 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertNull($saved->cooldownUntil);
     }
 
+    /** spec: brief/agent-loop.md#лимиты */
+    public function testTheReserveIsCappedAndNeverRaised(): void {
+        $id = $this->startRun(1000);
+        $this->runs->reserve($id, 300);
+
+        $this->runs->capReserve($id, 100);
+        $this->runs->capReserve($id, 500);
+        self::assertSame(100, $this->fetchRun($id)->tokensReserved);
+    }
+
     /** spec: brief/agent-loop.md#сжатие-контекста */
     public function testTheBoundaryOfACompactionNeverGoesBack(): void {
         $this->conversations->saveSummary($this->conversationId, 'первое', 42);

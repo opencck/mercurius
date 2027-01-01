@@ -96,6 +96,10 @@ final class PostgresRunRepository implements RunRepository {
         );
     }
 
+    public function capReserve(int $runId, int $held): void {
+        $this->db->execute('UPDATE runs SET tokens_reserved = LEAST(tokens_reserved, ?) WHERE id = ?', [max(0, $held), $runId]);
+    }
+
     public function resetAnchor(int $runId): void {
         $this->db->execute('UPDATE runs SET prompt_anchor = 0, anchor_messages = NULL, updated_at = now() WHERE id = ?', [$runId]);
     }

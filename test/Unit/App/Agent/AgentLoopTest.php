@@ -575,7 +575,8 @@ final class AgentLoopTest extends AsyncTestCase {
 
         self::assertSame(StopReason::TurnLimit, $run->stopReason);
         self::assertSame(RunStatus::Failed, $run->status);
-        self::assertSame([], $llm->requests[2]->tools);
+        self::assertEquals($llm->requests[1]->tools, $llm->requests[2]->tools, 'the closing request repeats the turns before it: the prompt cache is read');
+        self::assertSame($llm->requests[1]->messages[0]->content, $llm->requests[2]->messages[0]->content);
         $messages = self::lastMessages($llm);
         $closing = end($messages);
         self::assertNotFalse($closing);
@@ -584,6 +585,63 @@ final class AgentLoopTest extends AsyncTestCase {
         // spec: brief/agent-loop.md#лимиты — the report names the limits the run had, so nobody guesses them
         self::assertStringContainsString('Остановлено: исчерпан лимит ходов. Ходов: 3 (лимит 2), токенов: ', (string) $this->observer->final);
         self::assertStringContainsString(' (лимит 100000)', (string) $this->observer->final);
+    }
+
+    /** spec: brief/agent-loop.md#лимиты */
+    public function testAToolCalledInTheClosingAnswerIsNotRun(): void {
+        $ran = 0;
+        $this->registry->register(new FakeTool('t', DangerClass::Write, handler: static function () use (&$ran): ToolResult {
+            $ran++;
+            return ToolResult::ok('ок');
+        }));
+        $calls = ScriptedLlm::calls(new ToolCall('c2', 't', '{"q":"2"}'));
+        $llm = new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('c1', 't', '{"q":"1"}')),
+            new \Mercurius\Llm\ChatResponse('Сделал один шаг.', $calls->toolCalls, $calls->finishReason, $calls->usage, 'test/model', 'gen'),
+        ]);
+
+        $run = $this->execute($llm, $this->start(limits: new RunLimits(1, 100_000, 900, 120)));
+
+        self::assertSame(1, $ran);
+        self::assertCount(2, $llm->requests);
+        self::assertSame([], $this->transcript->pendingCalls($run->id));
+        self::assertSame(['c1'], $this->transcript->callIds($run->id));
+        self::assertStringStartsWith('Сделал один шаг.', (string) $this->observer->final);
+    }
+
+    /** spec: brief/agent-loop.md#лимиты */
+    public function testAClosingAnswerOfCallsAloneIsAskedOnceMoreInWords(): void {
+        $this->registry->register(new FakeTool('t'));
+        $call = static fn(string $id): \Mercurius\Llm\ChatResponse => ScriptedLlm::calls(new ToolCall($id, 't', '{"q":"' . $id . '"}'));
+        $llm = new ScriptedLlm([$call('c1'), $call('c2'), ScriptedLlm::text('Итог словами.')]);
+
+        $this->execute($llm, $this->start(limits: new RunLimits(1, 100_000, 900, 120)));
+
+        self::assertCount(3, $llm->requests);
+        $asked = self::lastMessages($llm);
+        self::assertStringContainsString(\Mercurius\I18n\t('agent.agent_loop.closing_no_tools'), $asked[count($asked) - 1]->content);
+        self::assertStringStartsWith('Итог словами.', (string) $this->observer->final);
+
+        $mute = new ScriptedLlm([$call('c1'), $call('c2'), $call('c3')]);
+        $this->execute($mute, $this->start(limits: new RunLimits(1, 100_000, 900, 120)));
+        self::assertCount(3, $mute->requests, 'not asked a third time');
+        self::assertStringStartsWith(\Mercurius\I18n\t('agent.agent_loop.itog_podvesti_ne_udalos'), (string) $this->observer->final);
+    }
+
+    /** spec: brief/agent-loop.md#лимиты — a process that died in a call left its tokens reserved */
+    public function testAResumedRunDropsTheReserveABrokenCallLeft(): void {
+        foreach ([[null, StopReason::Answered], [9_900, StopReason::TokenBudget]] as [$held, $expected]) {
+            $run = $this->start(limits: new RunLimits(30, 10_000, 900, 120));
+            $this->runs->reserve($run->id, 9_950);
+            $loop = $this->loop(new ScriptedLlm([ScriptedLlm::text('ответ')]));
+            if ($held !== null) {
+                $loop->useHeldReserve(static fn(Run $r): int => $held);
+            }
+
+            $final = $loop->run($run, new MemberPolicy(null, $run->limits, null, true, false), $this->agentOwner, $this->observer, new NullCancellation());
+
+            self::assertSame($expected, $final->stopReason, 'what background delegations hold stays');
+        }
     }
 
     public function testHungModelCallEndsAtTheDeadline(): void {
@@ -960,10 +1018,10 @@ final class AgentLoopTest extends AsyncTestCase {
         $run = $this->execute($llm, $this->start());
 
         self::assertSame(StopReason::LoopGuard, $run->stopReason);
-        // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — five turns of the repeat, then one call
-        //       without tools: a run stopped for repeating itself still tells what it found
+        // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — five turns of the repeat, then one
+        //       closing call: a run stopped for repeating itself still tells what it found
         self::assertSame(6, $run->turns);
-        self::assertSame([], $llm->requests[5]->tools);
+        self::assertEquals($llm->requests[4]->tools, $llm->requests[5]->tools);
         self::assertStringContainsString('Успел узнать', $this->observer->final ?? '');
     }
 
@@ -1069,7 +1127,7 @@ final class AgentLoopTest extends AsyncTestCase {
         $resumed = $this->start();
         $this->runs->saveLoopHistory($resumed->id, $kept->loopHistory);
         $script = [];
-        for ($i = 1; $i <= 4; $i++) {
+        for ($i = 1; $i <= 2; $i++) {
             $script[] = ScriptedLlm::calls(new ToolCall('r' . $i, 't', '{"q":"same"}'));
         }
         $again = $this->execute(new ScriptedLlm($script), $this->runs->find($resumed->id) ?? $resumed);

@@ -276,6 +276,11 @@ $subagents->useExperience($experience);
 $subagents->useEvents($tracer);
 // spec: brief/orchestration.md#права-субагента-задаёт-оркестратор — the conversation's context only when the orchestrator asks
 $subagents->useContext($runQueue->subagentContext(...));
+// spec: brief/agent-loop.md#лимиты — what a resumed run still holds for its background delegations
+$loop->useHeldReserve(static fn(\OpenCCK\Domain\Agent\Run $run): int => array_sum(array_map(
+    static fn(\OpenCCK\Domain\Agent\BackgroundDelegation $d): int => $d->runId === $run->id ? $d->reserved : 0,
+    $delegationRepository->running($run->conversationId),
+)));
 // spec: brief/orchestration.md#часть-1--синхронное-делегирование — reports share what is left of the orchestrator's window
 $subagents->useWindow(static function (string $model) use ($modelCatalog, $llmSettings): int {
     try {

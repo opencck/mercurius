@@ -52,6 +52,9 @@ interface RunRepository {
     /** Spend of an auxiliary call (a summary, a search, subagents): tokens count, the turn does not; the anchor stays. */
     public function settleAuxiliary(int $runId, int $reserved, int $actual): void;
 
+    /** Drops what is reserved above $held: a process that died in a call left its reservation. Never raises it. */
+    public function capReserve(int $runId, int $held): void;
+
     /** The request was rewritten (old results cut, a summary, another model): the next estimate goes by characters. */
     public function resetAnchor(int $runId): void;
 

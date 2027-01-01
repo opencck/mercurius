@@ -73,6 +73,10 @@ final class InMemoryRunRepository implements RunRepository {
         );
     }
 
+    public function capReserve(int $runId, int $held): void {
+        $this->runs[$runId] = $this->with($this->runs[$runId], tokensReserved: min($this->runs[$runId]->tokensReserved, max(0, $held)));
+    }
+
     public function resetAnchor(int $runId): void {
         $this->runs[$runId] = $this->with($this->runs[$runId], anchor: [0, null]);
     }

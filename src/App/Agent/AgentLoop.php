@@ -257,6 +257,19 @@ final class AgentLoop {
 
     private readonly \OpenCCK\App\Agent\Tool\ResultBudget $budget;
 
+    /** @var (Closure(Run): int)|null tokens of a run its background delegations hold */
+    private ?Closure $heldReserve = null;
+
+    /**
+     * What a resumed run keeps reserved; without it nothing.
+     *
+     * spec: brief/agent-loop.md#лимиты
+     * @param Closure(Run): int $held
+     */
+    public function useHeldReserve(Closure $held): void {
+        $this->heldReserve = $held;
+    }
+
     /** Runs until the run ends; on shutdown returns the run still running, to resume after restart. */
     public function run(Run $run, MemberPolicy $policy, Member $member, RunObserver $observer, Cancellation $cancellation): Run {
         \OpenCCK\Infrastructure\Logger\RunContext::set($run->id);
@@ -275,6 +288,8 @@ final class AgentLoop {
         $state->model = $run->fallbackModel;
         $state->switched = $run->fallbackModel !== null;
         $state->fixed = $this->fixedBefore($state);
+        // a call the process died in left its tokens reserved: nothing of this run is under way now but what it delegated
+        $this->runs->capReserve($run->id, $this->heldReserve === null ? 0 : ($this->heldReserve)($run));
         $this->loadContext($state);
         $this->events->runStarted($run->id, (string) ModelRef::parse($run->model));
         $this->nextMessage?->began($run->conversationId);
@@ -1183,7 +1198,7 @@ final class AgentLoop {
     }
 
     /**
-     * After a limit the model gets one call without tools to sum up; other stops get a short explanation.
+     * After a limit the model gets one call to sum up; other stops get a short explanation.
      *
      * ref: references/hermes-agent/agent/turn_iteration_prep.py@e96221fa:L406-L416 — the grace call after the budget ends
      */
@@ -1199,16 +1214,11 @@ final class AgentLoop {
             $text = trim($text) === '' ? t('agent.agent_loop.model_vernula_pustoy_otvet') : $text;
         } elseif ($reason->isLimit() || $reason === StopReason::LoopGuard) {
             // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — a run stopped for repeating itself still tells what it found
-            $summary = $this->callModel(
-                $state,
-                $this->request($state, [], min(self::SUMMARY_TOKENS, $this->maxTokens), sprintf(t('agent.agent_loop.limit_ischerpan_kratko_podvedi_itog'), $reason->label())),
-                0,
-                self::SUMMARY_SECONDS,
-            );
-            $text = $summary === null || trim($summary->text) === '' ? t('agent.agent_loop.itog_podvesti_ne_udalos') : $summary->text;
+            $summary = $this->closingSummary($state, $reason);
             if ($summary !== null) {
-                $this->saveAnswer($state, $summary->text);
+                $this->saveAnswer($state, $summary);
             }
+            $text = $summary ?? t('agent.agent_loop.itog_podvesti_ne_udalos');
             $text .= $this->report($state, $reason);
         } else {
             $text = t('agent.agent_loop.ne_udalos_zavershit_zadachu') . $this->report($state, $reason);
@@ -1223,6 +1233,32 @@ final class AgentLoop {
         $state->observer->finished($final, $text, $reason);
         $this->logger->info('Run finished', ['run' => $run->id, 'reason' => $reason->value, 'turns' => $final->turns, 'tokens' => $final->tokensUsed]);
         return $final;
+    }
+
+    /**
+     * The closing words of the model; null — none came in two tries. The request describes the tools of the run, so that
+     * it repeats the turns before it and is read from the prompt cache, but no call of the answer is run or saved.
+     *
+     * spec: brief/agent-loop.md#лимиты
+     * ref: references/hermes-agent/agent/chat_completion_helpers.py@e96221fa:L2193-L2203 (_summary_text), L2234-L2239,
+     *      L2285-L2296 (_chat_summary_attempt) — the same tools, calls dropped, an empty summary asked once more; here the
+     *      second request says that no tool runs, and the tools go on every path: in hermes the one of Anthropic has none
+     */
+    private function closingSummary(RunState $state, StopReason $reason): ?string {
+        $prompt = sprintf(t('agent.agent_loop.limit_ischerpan_kratko_podvedi_itog'), $reason->label());
+        foreach ([$prompt, $prompt . ' ' . t('agent.agent_loop.closing_no_tools')] as $words) {
+            $response = $this->callModel($state, $this->request($state, $this->offered($state), min(self::SUMMARY_TOKENS, $this->maxTokens), $words), 0, self::SUMMARY_SECONDS);
+            if ($response === null) {
+                return null;
+            }
+            if ($response->toolCalls !== []) {
+                $this->logger->notice('The closing answer called tools; not run', ['run' => $state->run->id, 'calls' => count($response->toolCalls)]);
+            }
+            if (trim($response->text) !== '') {
+                return $response->text;
+            }
+        }
+        return null;
     }
 
     /** /stop: calls without a result are closed as interrupted, the run is stopped. */
