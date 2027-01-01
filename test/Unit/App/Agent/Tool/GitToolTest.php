@@ -103,7 +103,7 @@ final class GitToolTest extends AsyncTestCase {
 
         $result = $tool->execute(['args' => ['pull'], 'ssh_key' => 'deploy'], $inProject);
         self::assertFalse($result->isError, $result->content);
-        self::assertStringContainsString('exec ' . $project . ' git', implode("\n", $this->sandbox->calls), 'in the folder of the project');
+        self::assertStringContainsString('exec ' . $project . ' t=$(cd -- "$HOME" && pwd -P) || exit 3; git -c "safe.directory=$t" \'pull\'', implode("\n", $this->sandbox->calls), 'in the folder of the project');
 
         $personal = $tool->execute(['args' => ['pull'], 'ssh_key' => 'mine'], $inProject);
         self::assertTrue($personal->isError);
@@ -135,6 +135,33 @@ final class GitToolTest extends AsyncTestCase {
         self::assertStringContainsString('textconv', $command);
         self::assertSame('1', $this->sandbox->env['GIT_CONFIG_NOSYSTEM'] ?? null);
         self::assertSame('/dev/null', $this->sandbox->env['GIT_CONFIG_GLOBAL'] ?? null);
+    }
+
+    /** spec: brief/scheduler.md#git-с-доступом-из-хранилища — the folder of the project is trusted, and no other */
+    public function testAProjectRunTrustsOnlyItsOwnFolder(): void {
+        $tool = $this->tool();
+        $holder = \OpenCCK\Sandbox\Workspace::projectHolder(3, 1);
+        $policy = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), true))->withMcpContext('project:3', true, $holder);
+        $project = new ToolContext(3, 9, $this->agentOwner, new NullCancellation(), $policy);
+
+        $tool->execute(['args' => ['status']], $project);
+        $tool->execute(['args' => ['add', '.']], $project);
+        $tool->execute(['args' => ['status']], $this->context());
+
+        self::assertStringStartsWith('exec ' . $holder . ' t=$(cd -- "$HOME" && pwd -P) || exit 3; git -c "safe.directory=$t" config --get-regexp', $this->sandbox->calls[0]);
+        self::assertStringContainsString('fi; git -c "safe.directory=$t" -c core.fsmonitor=false', $this->sandbox->calls[0]);
+        self::assertStringStartsWith('exec ' . $holder . ' t=$(cd -- "$HOME" && pwd -P) || exit 3; git -c "safe.directory=$t" \'add\' \'.\'', $this->sandbox->calls[1]);
+        self::assertStringNotContainsString('safe.directory', $this->sandbox->calls[2]);
+        self::assertStringNotContainsString('safe.directory=*', implode("\n", $this->sandbox->calls));
+    }
+
+    /** A check git could not make is not a check that found nothing. */
+    public function testAFailedCheckStopsTheCall(): void {
+        $tool = $this->tool();
+        $tool->execute(['args' => ['status']], $this->context());
+
+        self::assertStringContainsString("elif [ \$rc -ne 1 ]; then echo '" . \Mercurius\I18n\t('tool.git.check_failed') . "' >&2; exit 3; fi; git ", $this->sandbox->calls[0]);
+        self::assertStringNotContainsString('2>&1', $this->sandbox->calls[0], 'the model sees why git failed');
     }
 
     public function testOptionsThatStartProgramsMakeAReadACard(): void {

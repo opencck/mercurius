@@ -66,12 +66,38 @@ final class Users {
             // a project handed to another owner: its folder moved, its home follows
             $this->must(['usermod', '--home', $home, $user]);
         }
+        $this->trustGit($holder, $home);
         $asAgentOwner = ['setpriv', '--reuid=' . $ownerId, '--regid=' . $ownerId, '--clear-groups', '--'];
         $this->must([...$asAgentOwner, 'mkdir', '-p', '--', $home]);
         $this->must([...$asAgentOwner, 'setfacl', '-m', 'u:' . $id . ':--x', $agentOwnerHome, $agentOwnerHome . '/projects']);
         // files the project or the owners made are not the owner's: their ACL came with them by default, so the result
         // is not checked (as in share())
         $this->proc->run([...$asAgentOwner, 'setfacl', '-R', '-P', '-m', 'u:' . $id . ':rwX,d:u:' . $id . ':rwX,d:u:' . $ownerId . ':rwX,d:u:' . Workspace::AGENT_OWNERS_UID . ':rwX', $home], '/', 600);
+    }
+
+    /**
+     * The folder of a project belongs to its owner, git of the project's user refuses a repository of another user.
+     * Root writes the trust in this one folder outside the workspace, where no user of the sandbox can widen it; a
+     * repository in a folder below is the project's own or stays refused.
+     *
+     * ref: references/hermes-agent/hermes_cli/_subprocess_compat.py@e96221fa:L336-L386 — trust comes back only as explicit
+     *      values of safe.directory; here one value, and the settings of the user are still read
+     * spec: brief/scheduler.md#git-с-доступом-из-хранилища
+     *
+     * @throws SandboxError
+     */
+    private function trustGit(int $holder, string $home): void {
+        $file = $this->workspace->gitConfig($holder);
+        if ($file === null) {
+            return;
+        }
+        $dir = dirname($file);
+        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+            throw new SandboxError(sprintf(t('sandbox.users.ne_udalos_podgotovit_polzovatelya_pesoch'), 'git'), 500);
+        }
+        if (file_put_contents($file, "[include]\n\tpath = /etc/gitconfig\n[safe]\n\tdirectory = " . $home . "\n") === false || !chmod($file, 0644)) {
+            throw new SandboxError(sprintf(t('sandbox.users.ne_udalos_podgotovit_polzovatelya_pesoch'), 'git'), 500);
+        }
     }
 
     /** @throws SandboxError */

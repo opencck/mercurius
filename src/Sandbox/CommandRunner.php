@@ -93,7 +93,7 @@ final class CommandRunner implements Runner {
             throw new SandboxError(sprintf(t('sandbox.streams.many_env'), self::ENV_MAX));
         }
         foreach ($env as $name => $value) {
-            if (preg_match('~^[A-Z_][A-Z0-9_]{0,63}$~D', $name) !== 1 || in_array($name, ['PATH', 'HOME', 'USER', 'SHELL', 'BASH_ENV', 'ENV', 'IFS'], true) || self::isLoaderVariable($name)
+            if (preg_match('~^[A-Z_][A-Z0-9_]{0,63}$~D', $name) !== 1 || in_array($name, ['PATH', 'HOME', 'USER', 'SHELL', 'BASH_ENV', 'ENV', 'IFS', 'GIT_CONFIG_SYSTEM'], true) || self::isLoaderVariable($name)
                 || strlen($value) > 8192 || str_contains($value, "\0")) {
                 throw new SandboxError(sprintf(t('sandbox.streams.bad_env'), (string) preg_replace('~[^\x20-\x7e]~', '?', substr($name, 0, 64))));
             }
@@ -102,11 +102,13 @@ final class CommandRunner implements Runner {
 
     /** @return array<string, string> the minimal environment every command of the member starts with */
     public function baseEnv(int $memberId): array {
+        $git = $this->workspace->gitConfig($memberId);
         return [
             'HOME' => $this->workspace->home($memberId),
             'USER' => $this->workspace->user($memberId),
             'PATH' => self::PATH,
             'LANG' => 'C.UTF-8',
+            ...($git === null ? [] : ['GIT_CONFIG_SYSTEM' => $git]),
         ];
     }
 
@@ -165,6 +167,7 @@ final class CommandRunner implements Runner {
      */
     public function argv(int $memberId, SandboxLimits $limits, string $cwd): array {
         $uid = (string) $this->workspace->uid($memberId);
+        $git = $this->workspace->gitConfig($memberId);
         return [
             'prlimit',
             '--nproc=' . $limits->processes,
@@ -179,6 +182,7 @@ final class CommandRunner implements Runner {
             'USER=' . $this->workspace->user($memberId),
             'PATH=' . self::PATH,
             'LANG=C.UTF-8',
+            ...($git === null ? [] : ['GIT_CONFIG_SYSTEM=' . $git]),
             'setsid', '--wait',
             'bash', '-c', t('sandbox.command_runner.umask_077_cd_1_echo'),
             'mercurius', $cwd,

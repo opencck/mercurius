@@ -38,6 +38,10 @@ final class CommandArgvTest extends TestCase {
 
     /** spec: brief/agent-loop.md#раскладка-каталогов — the owners reach the members' files by ACL, the kernel checks every one */
     public function testAnAgentOwnersCommandHasNoCapabilitiesEither(): void {
+        self::assertSame([], preg_grep('~^GIT_~', self::runner()->argv(7, new SandboxLimits(100, 10, 5, 0, 1), '/workspace/p7')));
+        $project = Workspace::projectHolder(3, 7);
+        self::assertContains('GIT_CONFIG_SYSTEM=/etc/mercurius/git/j3.gitconfig', self::runner()->argv($project, new SandboxLimits(100, 10, 5, 0, 1), '/workspace/p7/projects/3'));
+        self::assertSame('/etc/mercurius/git/j3.gitconfig', self::runner()->baseEnv($project)['GIT_CONFIG_SYSTEM'] ?? null);
         $argv = self::runner()->argv(Workspace::AGENT_OWNERS, new SandboxLimits(100, 10, 5, 0, 1), '/workspace');
 
         self::assertContains('--reuid=19999', $argv);

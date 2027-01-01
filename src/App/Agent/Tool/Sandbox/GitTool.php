@@ -230,27 +230,35 @@ final class GitTool extends SandboxTool implements GrantKeyed {
                 $hardened = self::HARDENED;
             }
         }
+        // spec: brief/scheduler.md#git-с-доступом-из-хранилища — the folder of a project belongs to its owner, and git of the
+        //       project's user refuses it: this one folder is trusted by the command itself (the settings of the system and
+        //       of the user are off in most calls), never every folder
+        $holder = $this->holder($args, $context);
+        $project = $holder < 0;
+        $trust = $project ? 't=$(cd -- "$HOME" && pwd -P) || exit 3; ' : '';
+        $git = $project ? 'git -c "safe.directory=$t" ' : 'git ';
+        $failed = "echo '" . str_replace("'", "'\\''", t('tool.git.check_failed')) . "' >&2; exit 3";
         // GIT_CONFIG_COUNT=0: the header itself is a setting too and is not one of the repository
-        $check = $hardened === [] ? '' : "if bad=\$(GIT_CONFIG_COUNT=0 git config --includes --name-only --get-regexp '" . self::SECRET_SETTINGS . "'); then printf '%s\\n%s\\n' '"
-            . str_replace("'", "'\\''", t('tool.git.secret_settings')) . "' \"\$bad\" >&2; exit 3; fi; ";
+        $check = $hardened === [] ? '' : "bad=\$(GIT_CONFIG_COUNT=0 {$git}config --includes --name-only --get-regexp '" . self::SECRET_SETTINGS . "'); rc=\$?; if [ \$rc -eq 0 ]; then printf '%s\\n%s\\n' '"
+            . str_replace("'", "'\\''", t('tool.git.secret_settings')) . "' \"\$bad\" >&2; exit 3; elif [ \$rc -ne 1 ]; then $failed; fi; ";
         if ($secret === null && $keyName === '' && in_array($list[0], self::READS, true) && !self::startsProgram($list)) {
             // spec: brief/scheduler.md#git-с-доступом-из-хранилища — a read runs without a card: the settings of the
             //       repository and of the member that start programs are off, and filters or diff programs in
             //       the repository config stop it (they cannot be turned off from the command line)
             $env += ['GIT_CONFIG_NOSYSTEM' => '1', 'GIT_CONFIG_GLOBAL' => '/dev/null', 'GIT_NO_LAZY_FETCH' => '1', 'GIT_ALLOW_PROTOCOL' => 'none', 'GIT_TERMINAL_PROMPT' => '0'];
             $hardened = self::READ_HARDENED;
-            $check = "if git config --get-regexp '" . self::READ_PROGRAMS . "' >/dev/null 2>&1; then echo '"
-                . str_replace("'", "'\\''", t('tool.git.read_programs')) . "' >&2; exit 3; fi; ";
+            $check = "{$git}config --get-regexp '" . self::READ_PROGRAMS . "' >/dev/null; rc=\$?; if [ \$rc -eq 0 ]; then echo '"
+                . str_replace("'", "'\\''", t('tool.git.read_programs')) . "' >&2; exit 3; elif [ \$rc -ne 1 ]; then $failed; fi; ";
         }
         // a call with a secret or a key fills the bound of the environment and makes no commit but a merge
         if ($hardened === []) {
             $env += $this->identity?->env($context->member, 'git') ?? [];
         }
         $outcome = $this->env->execEnv(
-            $this->holder($args, $context),
+            $holder,
             $limits,
             $context->callId,
-            $check . self::command($list, $hardened),
+            $trust . $check . $git . substr(self::command($list, $hardened), strlen('git ')),
             Args::string($args, 'cwd') ?? '.',
             max(1, Args::int($args, 'timeout') ?? $this->defaultTimeout),
             $env,

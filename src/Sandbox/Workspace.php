@@ -147,6 +147,15 @@ final class Workspace {
         return $normalized;
     }
 
+    /**
+     * The system settings of git for the user of a project: a folder held by its owner is trusted there, and nothing else.
+     *
+     * spec: brief/scheduler.md#git-с-доступом-из-хранилища
+     */
+    public function gitConfig(int $holder): ?string {
+        return self::isProject($holder) ? '/etc/mercurius/git/' . $this->user($holder) . '.gitconfig' : null;
+    }
+
     private function outside(string $path): SandboxError {
         return new SandboxError(sprintf(t('sandbox.workspace.put_vne_rabochego_kataloga_uchastnika'), mb_substr($path, 0, 200)), 403);
     }
