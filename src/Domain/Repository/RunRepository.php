@@ -58,6 +58,15 @@ interface RunRepository {
     /** The request was rewritten (old results cut, a summary, another model): the next estimate goes by characters. */
     public function resetAnchor(int $runId): void;
 
+    /**
+     * The raised response limit holds until the run ends.
+     *
+     * spec: brief/agent-loop.md#обрыв-ответа-по-пределу
+     *
+     * @param positive-int $limit
+     */
+    public function keepResponseLimit(int $runId, int $limit): void;
+
     public function addActiveTime(int $runId, int $ms): void;
 
     public function markWarned(int $runId): void;

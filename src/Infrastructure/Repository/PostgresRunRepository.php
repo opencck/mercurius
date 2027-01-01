@@ -20,7 +20,7 @@ use UnexpectedValueException;
  */
 final class PostgresRunRepository implements RunRepository {
     private const COLUMNS = 'id, conversation_id, member_id, parent_run_id, model, status, stop_reason, max_turns, token_budget,
-        run_timeout, tool_timeout, turns, tokens_used, tokens_reserved, active_ms, prompt_anchor, warned, outside, fallback_model, loop_history, role, reasoning_effort, effort_scope, narrowed_by, anchor_messages';
+        run_timeout, tool_timeout, turns, tokens_used, tokens_reserved, active_ms, prompt_anchor, warned, outside, fallback_model, loop_history, role, reasoning_effort, effort_scope, narrowed_by, anchor_messages, response_limit';
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -102,6 +102,10 @@ final class PostgresRunRepository implements RunRepository {
 
     public function resetAnchor(int $runId): void {
         $this->db->execute('UPDATE runs SET prompt_anchor = 0, anchor_messages = NULL, updated_at = now() WHERE id = ?', [$runId]);
+    }
+
+    public function keepResponseLimit(int $runId, int $limit): void {
+        $this->db->execute('UPDATE runs SET response_limit = ?, updated_at = now() WHERE id = ?', [$limit, $runId]);
     }
 
     public function addActiveTime(int $runId, int $ms): void {
@@ -194,6 +198,7 @@ final class PostgresRunRepository implements RunRepository {
             effortScope: isset($row['effort_scope']) ? self::string($row, 'effort_scope') : null,
             narrowedBy: self::members($row['narrowed_by'] ?? null),
             anchorMessages: isset($row['anchor_messages']) ? self::int($row, 'anchor_messages') : null,
+            responseLimit: isset($row['response_limit']) ? max(1, self::int($row, 'response_limit')) : null,
         );
     }
 

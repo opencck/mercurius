@@ -41,5 +41,7 @@ final class Run {
         public readonly array $narrowedBy = [],
         /** messages of the run the prompt anchor covers; null — no anchor, or the run is older than this count */
         public readonly ?int $anchorMessages = null,
+        /** @var positive-int|null the response limit a cut answer raised for the rest of the run; null — never raised */
+        public readonly ?int $responseLimit = null,
     ) {}
 }

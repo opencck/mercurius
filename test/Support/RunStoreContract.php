@@ -413,6 +413,17 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertSame(7, $run->anchorMessages);
     }
 
+    /** spec: brief/agent-loop.md#обрыв-ответа-по-пределу */
+    public function testTheResponseLimitOfARunIsKept(): void {
+        $id = $this->startRun(1000);
+        self::assertNull($this->fetchRun($id)->responseLimit);
+
+        $this->runs->keepResponseLimit($id, 65536);
+        $this->runs->settle($id, 0, 10);
+
+        self::assertSame(65536, $this->fetchRun($id)->responseLimit);
+    }
+
     /** spec: brief/agent-loop.md#опорный-замер */
     public function testAFailedCallKeepsTheAnchorAndAResetDropsIt(): void {
         $id = $this->startRun(1000);

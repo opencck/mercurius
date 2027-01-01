@@ -64,6 +64,10 @@ final class InMemoryRunRepository implements RunRepository {
         );
     }
 
+    public function keepResponseLimit(int $runId, int $limit): void {
+        $this->runs[$runId] = $this->with($this->runs[$runId], responseLimit: $limit);
+    }
+
     public function settleAuxiliary(int $runId, int $reserved, int $actual): void {
         $run = $this->runs[$runId];
         $this->runs[$runId] = $this->with(
@@ -154,6 +158,7 @@ final class InMemoryRunRepository implements RunRepository {
         ?string $fallbackModel = null,
         ?array $loopHistory = null,
         ?array $narrowedBy = null,
+        ?int $responseLimit = null,
     ): Run {
         return new Run(
             $run->id,
@@ -178,6 +183,7 @@ final class InMemoryRunRepository implements RunRepository {
             $run->effortScope,
             $narrowedBy ?? $run->narrowedBy,
             $anchor === null ? $run->anchorMessages : $anchor[1],
+            $responseLimit === null ? $run->responseLimit : max(1, $responseLimit),
         );
     }
 }
