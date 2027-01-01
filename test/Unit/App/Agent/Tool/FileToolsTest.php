@@ -278,7 +278,7 @@ description: Дайджест
         foreach ([[225, null, 217], [225, 600, 217], [225, 20, 20], [10, null, 5], [1, null, 1]] as [$limit, $asked, $given]) {
             $this->sandbox->calls = [];
             $tool->execute(['command' => 'x'] + ($asked === null ? [] : ['timeout' => $asked]), self::context()->withSeconds($limit));
-            self::assertSame(["exec 7 x @. t{$given}"], $this->sandbox->calls);
+            self::assertSame("exec 7 x @. t{$given}", implode("\n", $this->sandbox->calls));
         }
 
         $this->sandbox->outcome = new CommandOutcome(137, '', '', true, false, 5000);

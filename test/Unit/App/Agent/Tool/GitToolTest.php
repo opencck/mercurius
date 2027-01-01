@@ -61,6 +61,19 @@ final class GitToolTest extends AsyncTestCase {
         self::assertStringContainsString('remote: ok', $result->content);
     }
 
+    /** spec: brief/agent-loop.md#исполнитель — git too is ended before the limit of its call, with what it printed */
+    public function testGitIsStoppedBeforeTheLimitOfItsCall(): void {
+        $tool = $this->tool();
+        $this->sandbox->outcome = new CommandOutcome(137, '', 'Receiving objects: 40%', true, false, 5);
+
+        $result = $tool->execute(['args' => ['status'], 'timeout' => 600], $this->context()->withSeconds(100));
+
+        self::assertStringEndsWith(' t92', $this->sandbox->calls[0]);
+        self::assertTrue($result->isError);
+        self::assertStringContainsString('Receiving objects: 40%', $result->content);
+        self::assertStringContainsString('timeout=600', $result->content);
+    }
+
     /** spec: brief/servers.md#ключи-ssh-в-песочнице — git over SSH with a key of the member; its passphrase from the vault */
     public function testAKeyOfTheMemberTakesGitOverSsh(): void {
         $keys = new \OpenCCK\Test\Support\InMemorySshKeyRepository();

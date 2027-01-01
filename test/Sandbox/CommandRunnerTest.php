@@ -87,6 +87,30 @@ final class CommandRunnerTest extends SandboxTestCase {
         self::assertSame('', trim($this->sh(9, 'pgrep -u 20007 sleep || true')->stdout));
     }
 
+    /** spec: brief/agent-loop.md#исполнитель — the executor ends a command before the limit of its call does */
+    public function testPartialOutputComesBackBeforeTheCallIsCut(): void {
+        $sandbox = $this->createStub(\OpenCCK\App\Agent\Sandbox\Sandbox::class);
+        $sandbox->method('exec')->willReturnCallback(function (int $holder, \OpenCCK\Domain\Agent\SandboxLimits $limits, string $callId, string $command, string $cwd, int $seconds): \OpenCCK\App\Agent\Sandbox\CommandOutcome {
+            $done = $this->sh($holder, $command, max(1, $seconds), $limits);
+            return new \OpenCCK\App\Agent\Sandbox\CommandOutcome($done->exitCode, $done->stdout, $done->stderr, $done->timedOut, $done->overQuota, $done->durationMs);
+        });
+        $tool = new \OpenCCK\App\Agent\Tool\Sandbox\RunCommandTool($sandbox, 60);
+        $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), self::limits(), true);
+        $member = new \OpenCCK\Domain\Entity\Member(7, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::admin(), null);
+        $args = ['command' => 'echo first; sleep 60; echo last'];
+
+        $result = (new \OpenCCK\App\Agent\Tool\ToolExecutor())->run(
+            new \OpenCCK\App\Agent\Tool\ValidatedCall(new \Mercurius\Llm\ToolCall('c1', 'run_command'), $tool, $args, null, \OpenCCK\Domain\Agent\DangerClass::Write),
+            new \OpenCCK\App\Agent\Tool\ToolContext(1, 1, $member, new \Amp\NullCancellation(), $policy),
+            6,
+        );
+
+        self::assertTrue($result->isError);
+        self::assertStringContainsString("stdout:\nfirst", $result->content);
+        self::assertStringNotContainsString('last', $result->content);
+        self::assertStringContainsString('не уложилась в 3 с', $result->content);
+    }
+
     public function testCancelKillsCommand(): void {
         $deferred = new DeferredCancellation();
         $future = async(fn() => $this->runner->run(7, self::limits(), 'sleep 300', $this->workspace->home(7), 60, null, $deferred->getCancellation()));

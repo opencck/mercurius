@@ -619,7 +619,7 @@ final class AgentLoopTest extends AsyncTestCase {
 
         self::assertCount(3, $llm->requests);
         $asked = self::lastMessages($llm);
-        self::assertStringContainsString(\Mercurius\I18n\t('agent.agent_loop.closing_no_tools'), $asked[count($asked) - 1]->content);
+        self::assertStringContainsString(\Mercurius\I18n\t('agent.agent_loop.closing_no_tools'), (end($asked) ?: Message::user(''))->content);
         self::assertStringStartsWith('Итог словами.', (string) $this->observer->final);
 
         $mute = new ScriptedLlm([$call('c1'), $call('c2'), $call('c3')]);
