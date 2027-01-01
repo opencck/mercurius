@@ -1139,6 +1139,42 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertLessThan(1.5, microtime(true) - $started);
     }
 
+    /** spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша */
+    public function testTheRecordOfACallCarriesWhatWasSeenOfItsRequest(): void {
+        $this->registry->register(new FakeTool('t'));
+        $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 't', '{}')), ScriptedLlm::text('ок')]);
+        $loop = $this->loop($llm);
+        $loop->useRequestObserver(new \OpenCCK\App\Agent\Trace\RequestObserver($this->calls, 'key', new \Psr\Log\NullLogger()));
+        $run = $this->start('привет');
+
+        $loop->run($run, new MemberPolicy(null, $run->limits, null, true, false), $this->agentOwner, $this->observer, new NullCancellation());
+
+        self::assertCount(2, $this->calls->calls);
+        [$first, $second] = [$this->calls->calls[0]->observation, $this->calls->calls[1]->observation];
+        self::assertNotNull($first);
+        self::assertNotNull($second);
+        self::assertSame([\OpenCCK\Domain\Agent\RequestKind::Turn, 1, 0, false], [$first->kind, $first->messages, $first->headMessages, $first->anchored]);
+        self::assertSame([3, [], -1, true], [$second->messages, $second->diff, $second->divergedAt, $second->anchored]);
+        self::assertSame($first->fpTools, $second->fpTools);
+        self::assertSame([6, 0], [$first->msgOther, $first->msgAscii]);
+        self::assertGreaterThan(0, $first->predicted);
+    }
+
+    /** spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша */
+    public function testTheClosingCallIsToldApart(): void {
+        $this->registry->register(new FakeTool('t'));
+        $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 't', '{}')), ScriptedLlm::text('итог')]);
+        $loop = $this->loop($llm);
+        $loop->useRequestObserver(new \OpenCCK\App\Agent\Trace\RequestObserver($this->calls, 'key', new \Psr\Log\NullLogger()));
+        $run = $this->start('задача', new RunLimits(1, 100_000, 900, 120));
+
+        $loop->run($run, new MemberPolicy(null, $run->limits, null, true, false), $this->agentOwner, $this->observer, new NullCancellation());
+
+        $seen = $this->calls->calls[1]->observation ?? null;
+        self::assertNotNull($seen);
+        self::assertSame([\OpenCCK\Domain\Agent\RequestKind::Closing, 3, null], [$seen->kind, $seen->messages, $seen->predicted], 'the closing words are not a part of the request');
+    }
+
     /** spec: brief/operations.md#шаги-и-хранение — a quick call beside a slow one is not written down as slow */
     public function testParallelCallsKeepTheirOwnDurations(): void {
         $this->registry->register(new FakeTool('quick'));

@@ -23,8 +23,9 @@ interface RunEvents {
      * A model call ended, successfully or not.
      *
      * @param string $purpose agent, compaction, ...
+     * @param array<string, int|string> $notes what was seen of the request, for the step of the trace: no text of it
      */
-    public function modelCalled(int $runId, string $purpose, ChatRequest $request, ?ChatResponse $response, ?string $error, float $seconds): void;
+    public function modelCalled(int $runId, string $purpose, ChatRequest $request, ?ChatResponse $response, ?string $error, float $seconds, array $notes = []): void;
 
     /** @param array<string, mixed>|null $args */
     public function toolFinished(int $runId, string $name, ?array $args, ToolResult $result, float $seconds): void;

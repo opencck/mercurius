@@ -194,6 +194,24 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertStringContainsString('Полный — в /workspace/p1/.results/a.txt', $this->contents()[2]);
     }
 
+    /** spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша */
+    public function testTheLastChangeTellsACutFromASummary(): void {
+        $this->user('задача');
+        $compactor = $this->compactor();
+        $compactor->ensure($this->run, 'system', 40, 100);
+        self::assertNull($compactor->lastChange());
+
+        $this->tool(str_repeat('x', 9000));
+        $this->tool(str_repeat('z', 4400));
+        self::assertTrue($compactor->ensure($this->run, 'system', 40, 4000));
+        self::assertSame(\OpenCCK\Domain\Agent\CacheMissCause::Prune, $compactor->lastChange());
+
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+        $compactor = $this->compactor();
+        self::assertTrue($compactor->ensure($this->run, 'system', 40, 4000, force: true));
+        self::assertSame(\OpenCCK\Domain\Agent\CacheMissCause::Compaction, $compactor->lastChange());
+    }
+
     public function testPruningEnoughMeansNoSummary(): void {
         $this->user('задача');
         $this->tool(str_repeat('x', 9000));

@@ -220,7 +220,7 @@ $modelRoles->widenWith(static function (string $role, string $model, \OpenCCK\Do
     $modelListEditor->change($by, $role, 'add', [$model]);
 });
 $modelRoles->seed();
-$llmCalls = new PostgresLlmCallRepository($db);
+$llmCalls = new PostgresLlmCallRepository($db, $logger);
 $modelRouter = new ModelRouter(
     new RequestClassifier($llm, static fn(): string => (string) $modelRoles->model(ModelRole::CHEAP), $logger, calls: $llmCalls),
     $modelRoles,

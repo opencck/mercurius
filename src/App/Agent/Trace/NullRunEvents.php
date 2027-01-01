@@ -12,7 +12,7 @@ use OpenCCK\App\Agent\Tool\ToolResult;
 final class NullRunEvents implements RunEvents {
     public function runStarted(int $runId, string $model): void {}
 
-    public function modelCalled(int $runId, string $purpose, ChatRequest $request, ?ChatResponse $response, ?string $error, float $seconds): void {}
+    public function modelCalled(int $runId, string $purpose, ChatRequest $request, ?ChatResponse $response, ?string $error, float $seconds, array $notes = []): void {}
 
     public function toolFinished(int $runId, string $name, ?array $args, ToolResult $result, float $seconds): void {}
 

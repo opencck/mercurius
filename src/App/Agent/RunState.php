@@ -74,6 +74,11 @@ final class RunState {
     /** the request of the last call that went through and what it took */
     public ?\Mercurius\Llm\ChatRequest $lastRequest = null;
     public ?\Mercurius\Llm\Usage $lastUsage = null;
+    /** how the last request was put together */
+    public \OpenCCK\Domain\Agent\RequestShape $shape;
+    /** tokens the next call is expected to take; whether that was counted from what the last call took */
+    public ?int $predicted = null;
+    public ?bool $anchored = null;
     /** tokens of the system prompt and the tools, measured by the last call of the model that went through */
     public ?int $fixed = null;
     /** the last model call failed with this kind */
@@ -101,5 +106,6 @@ final class RunState {
     ) {
         $this->guard = new LoopGuard($run->loopHistory);
         $this->flushedAt = $now;
+        $this->shape = new \OpenCCK\Domain\Agent\RequestShape();
     }
 }

@@ -521,6 +521,10 @@ $loop = new AgentLoop(
 // spec: brief/client-app.md#токены-хода — the status line counts a turn while it goes on
 $turnTokens = new \OpenCCK\App\Agent\TurnTokens($llmCalls->tokensUnder(...), $llmCalls->writtenUnder(...));
 $loop->useTurnTokens($turnTokens);
+// spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша — the key is derived from the master key of the vault, so a fingerprint
+//       means the same after a restart; without one the fingerprints stay in memory
+$fingerprintSeed = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_MASTER_KEY') ?? '';
+$loop->useRequestObserver(new \OpenCCK\App\Agent\Trace\RequestObserver($llmCalls, $fingerprintSeed === '' ? null : hash('sha256', 'request-fingerprint:' . $fingerprintSeed, true), $logger));
 // spec: brief/client-app.md#подсказка-следующего-сообщения
 $nextMessage = new \OpenCCK\App\Agent\NextMessage($llm, $llmCalls, new SpendGuard($llmCalls, $agentSettings->dailySpendCap, $agentSettings->monthlySpendCap, $logger), $logger, static fn(): float => microtime(true));
 $loop->useNextMessage($nextMessage);

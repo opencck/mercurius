@@ -70,6 +70,17 @@ final class TracerTest extends AsyncTestCase {
         return $final;
     }
 
+    /** spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша */
+    public function testWhatWasSeenOfARequestGoesToItsStep(): void {
+        $run = $this->runs->start(1, 1, 'openrouter:x/model', new RunLimits(30, 100_000, 900, 120));
+        self::assertNotNull($run);
+        $tracer = new Tracer($this->traces, $this->catalog, new NullLogger());
+        $tracer->modelCalled($run->id, 'agent', new \Mercurius\Llm\ChatRequest('x/model', []), self::priced('ok'), null, 1.0, ['cache_miss' => 'tools']);
+        $tracer->idle();
+        $steps = array_values(array_filter($this->traces->spans($run->id), static fn(TraceStep $s): bool => $s->kind === TraceStep::MODEL));
+        self::assertSame(['tools', 'agent'], [$steps[0]->attrs['cache_miss'] ?? null, $steps[0]->attrs['purpose'] ?? null]);
+    }
+
     private static function priced(string $text, ToolCall ...$calls): ChatResponse {
         return new ChatResponse($text, array_values($calls), $calls === [] ? FinishReason::Stop : FinishReason::ToolCalls, new Usage(1000, 100, 200, 0, 0, 0.0021), 'x/model', 'gen');
     }

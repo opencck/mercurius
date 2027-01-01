@@ -18,7 +18,7 @@ final class RecordingEvents implements RunEvents {
         $this->events[] = 'started:' . $runId;
     }
 
-    public function modelCalled(int $runId, string $purpose, ChatRequest $request, ?ChatResponse $response, ?string $error, float $seconds): void {
+    public function modelCalled(int $runId, string $purpose, ChatRequest $request, ?ChatResponse $response, ?string $error, float $seconds, array $notes = []): void {
         $this->events[] = 'model:' . $runId . ':' . $purpose;
     }
 

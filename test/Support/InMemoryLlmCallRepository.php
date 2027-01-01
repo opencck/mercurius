@@ -25,6 +25,32 @@ final class InMemoryLlmCallRepository implements LlmCallRepository, \OpenCCK\Dom
         return null;
     }
 
+    /** set by a test: the store does not answer */
+    public bool $failObserved = false;
+
+    public function requestsBefore(int $conversationId, string $model): \OpenCCK\Domain\Agent\RequestsBefore {
+        if ($this->failObserved) {
+            throw new \RuntimeException('The store does not answer');
+        }
+        $last = null;
+        $any = $other = false;
+        foreach (array_reverse($this->calls) as $c) {
+            if ($c->conversationId !== $conversationId || $c->purpose !== self::AGENT) {
+                continue;
+            }
+            $any = true;
+            $seen = $c->observation;
+            if ($seen === null || $seen->fpTools === null || $seen->fpSystem === null || $seen->fpHead === null || $seen->fpAll === null) {
+                continue;
+            }
+            $other = $other || $seen->requestModel !== $model;
+            if ($last === null && $seen->requestModel === $model && $seen->kind === \OpenCCK\Domain\Agent\RequestKind::Turn && $c->errorKind === null) {
+                $last = new \OpenCCK\Domain\Agent\ObservedRequest($seen->fpTools, $seen->fpSystem, $seen->fpHead, $seen->fpAll, $seen->messages, $seen->headMessages, $seen->effort, $c->cacheReadTokens, $c->cacheWriteTokens, $c->inputTokens + $c->cacheReadTokens + $c->cacheWriteTokens, null);
+            }
+        }
+        return new \OpenCCK\Domain\Agent\RequestsBefore($last, $any, $other);
+    }
+
     public function tokensUnder(int $runId): int {
         $sum = 0;
         foreach ($this->calls as $c) {

@@ -37,4 +37,12 @@ interface LlmCallRepository {
      * spec: brief/client-app.md#токены-хода
      */
     public function writtenUnder(int $runId): int;
+
+    /**
+     * What is known of the calls of the loop in a conversation before this one: the last usual request to $model that
+     * went through, and whether there were any at all.
+     *
+     * spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша
+     */
+    public function requestsBefore(int $conversationId, string $model): \OpenCCK\Domain\Agent\RequestsBefore;
 }

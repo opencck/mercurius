@@ -39,5 +39,7 @@ final class LlmCall {
         public readonly ?int $remoteTokens = null,
         /** of the prompt: the system prompt and the tools offered, which no compaction shortens; null — not measured */
         public readonly ?int $fixedTokens = null,
+        /** what was seen of the request of the loop; null — not a call of the loop */
+        public readonly ?\OpenCCK\Domain\Agent\RequestObservation $observation = null,
     ) {}
 }

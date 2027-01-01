@@ -67,7 +67,7 @@ final class Tracer implements RunEvents {
         });
     }
 
-    public function modelCalled(int $runId, string $purpose, ChatRequest $request, ?ChatResponse $response, ?string $error, float $seconds): void {
+    public function modelCalled(int $runId, string $purpose, ChatRequest $request, ?ChatResponse $response, ?string $error, float $seconds, array $notes = []): void {
         $startedAt = self::startedAt($seconds);
         // Each request repeats the whole conversation: a payload keeps only what is new since the run's last call.
         $from = 0;
@@ -76,7 +76,7 @@ final class Tracer implements RunEvents {
             $from = $from > count($request->messages) ? 0 : $from;
             $this->sent[$runId] = count($request->messages);
         }
-        $this->safely(function () use ($runId, $purpose, $request, $response, $error, $seconds, $startedAt, $from): void {
+        $this->safely(function () use ($runId, $purpose, $request, $response, $error, $seconds, $startedAt, $from, $notes): void {
             $model = (string) ModelRef::parse($request->model);
             $usage = $response === null ? new Usage() : $response->usage;
             [$cost, $costStatus] = $this->cost($model, $usage);
@@ -98,7 +98,9 @@ final class Tracer implements RunEvents {
                 error: $error,
                 // spec: brief/network.md#расход-и-стоимость-моделей-соседа — a model of a peer: what the call cost there, beside the 0 here
                 attrs: ['purpose' => $purpose, 'finish' => $response?->finishReason->value, 'tool_calls' => $response === null ? 0 : count($response->toolCalls)]
-                    + ($usage->remoteUsd === null ? [] : ['remote_usd' => $usage->remoteUsd]),
+                    + ($usage->remoteUsd === null ? [] : ['remote_usd' => $usage->remoteUsd])
+                    // spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша
+                    + $notes,
             ));
             $this->traces->payload($id, self::request($request, $from), $response === null ? ['error' => $error] : self::response($response));
         });

@@ -24,6 +24,7 @@ use Mercurius\Llm\Usage;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\App\Agent\Trace\RunEvents;
 use OpenCCK\App\Agent\Trace\NullRunEvents;
+use OpenCCK\Domain\Agent\CacheMissCause;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\TranscriptEntry;
 use OpenCCK\Domain\Entity\LlmCall;
@@ -84,6 +85,9 @@ final class ContextCompactor {
     /** how long a cheap model that gave no summary is not asked for another: each time the person waits for it */
     private const REST = '+15 minutes';
 
+    /** what the last ensure() did */
+    private ?CacheMissCause $change = null;
+
     /** @var array<string, DateTimeImmutable> cheap model => not asked before */
     private array $resting = [];
 
@@ -139,11 +143,31 @@ final class ContextCompactor {
      * @param int $fixed tokens of the system prompt and the tools: they are in the estimate, and nothing here shortens them
      */
     public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null, ?Closure $began = null, int $fixed = 0): bool {
+        // no other run can come between this line and the caller: the change is read right after the answer
+        $this->change = $this->compact($run, $systemPrompt, $historyLimit, $estimate, $force, $cancellation, $began, $fixed);
+        return $this->change !== null;
+    }
+
+    /**
+     * What the last ensure() that answered true did to the request: old tool results were cut, or a summary took the
+     * place of the history.
+     *
+     * spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша
+     */
+    public function lastChange(): ?CacheMissCause {
+        return $this->change;
+    }
+
+    /**
+     * @param positive-int $historyLimit
+     * @param (Closure(): void)|null $began
+     */
+    private function compact(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force, ?Cancellation $cancellation, ?Closure $began, int $fixed): ?CacheMissCause {
         $window = $this->windowOfRun($run, $fixed);
         $threshold = $this->threshold($run, $fixed);
         $critical = $fixed + ContextBudget::critical($window);
         if (!$force && $estimate < $threshold) {
-            return false;
+            return null;
         }
         $compaction = $this->conversations->compaction($run->conversationId);
         $entries = $this->entries($run, $historyLimit, $compaction->uptoId);
@@ -166,29 +190,29 @@ final class ContextCompactor {
             //      phase of a compaction and the summary is the next one; here a cut that frees enough goes without one
             $fits = $estimate < $threshold;
             if (!$force && $estimate < $threshold - intdiv($window, self::ROOM)) {
-                return true;
+                return CacheMissCause::Prune;
             }
         }
         $middle = array_slice($entries, 0, $tailStart);
         if ($middle === []) {
-            return $pruned;
+            return $pruned ? CacheMissCause::Prune : null;
         }
         if (!$force && self::sizes($middle) < intdiv(ContextBudget::tail($window), self::WORTH)) {
             // Over the threshold is the prompt with its tools or the tail, not this part: a summary of a few lines at
             // each step would free nothing and break the prompt cache.
             // ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3019-L3025 (_tripped) — hermes stops after
             //      two compactions that freed nothing; here such a compaction is not begun
-            return $pruned;
+            return $pruned ? CacheMissCause::Prune : null;
         }
 
         $now = ($this->clock)();
         $cooling = $compaction->cooldownUntil !== null && $now < $compaction->cooldownUntil;
         if ($cooling && !$force && $estimate < $critical) {
-            return $pruned;
+            return $pruned ? CacheMissCause::Prune : null;
         }
         if ($fits && !$force && $compaction->failures >= count(self::BACKOFF)) {
             // no model writes the summary, and a stub is only for a request that does not fit without it
-            return $pruned;
+            return CacheMissCause::Prune;
         }
         $body = null;
         if (!$cooling && $compaction->failures < count(self::BACKOFF)) {
@@ -203,7 +227,7 @@ final class ContextCompactor {
                 );
                 $this->logger->warning('Context summary failed', ['run' => $run->id, 'failures' => $failures]);
                 if (!$force && $estimate < $critical) {
-                    return $pruned;
+                    return $pruned ? CacheMissCause::Prune : null;
                 }
             }
         }
@@ -215,7 +239,7 @@ final class ContextCompactor {
         $this->conversations->saveSummary($run->conversationId, trim($body), $uptoId);
         $this->runs->settleAuxiliary($run->id, 0, 0);
         $this->logger->info('Context compacted', ['run' => $run->id, 'messages' => count($middle), 'upto' => $uptoId, 'stub' => $stubbed]);
-        return true;
+        return CacheMissCause::Compaction;
     }
 
     /**

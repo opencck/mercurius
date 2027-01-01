@@ -29,6 +29,7 @@ use OpenCCK\App\Agent\Tool\ValidatedCall;
 use OpenCCK\App\Agent\Trace\RunEvents;
 use OpenCCK\App\Agent\Trace\NullRunEvents;
 use OpenCCK\App\Service\CorePrompt;
+use OpenCCK\Domain\Agent\CacheMissCause;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\EffortScope;
 use OpenCCK\Domain\Agent\ModelRef;
@@ -36,6 +37,9 @@ use OpenCCK\Domain\Agent\ModelRole;
 use OpenCCK\Domain\Agent\PromptCache;
 use OpenCCK\Domain\Agent\ProviderProfile;
 use OpenCCK\Domain\Agent\MemberPolicy;
+use OpenCCK\Domain\Agent\RequestKind;
+use OpenCCK\Domain\Agent\RequestObservation;
+use OpenCCK\Domain\Agent\RequestShape;
 use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Agent\StopReason;
@@ -127,6 +131,7 @@ final class AgentLoop {
     private ToolUseGuidance $toolUse;
     private ?\OpenCCK\App\Agent\Tool\ToolSearch $toolSearch = null;
     private ?TurnTokens $turnTokens = null;
+    private ?Trace\RequestObserver $requests = null;
     private ?NextMessage $nextMessage = null;
 
     /** spec: brief/client-app.md#подсказка-следующего-сообщения — it is told of answers and of turns that begin */
@@ -147,6 +152,10 @@ final class AgentLoop {
     }
 
     /** spec: brief/client-app.md#токены-хода — what the model is writing is counted before its call ends */
+    public function useRequestObserver(Trace\RequestObserver $observer): void {
+        $this->requests = $observer;
+    }
+
     public function useTurnTokens(TurnTokens $tokens): void {
         $this->turnTokens = $tokens;
     }
@@ -373,8 +382,14 @@ final class AgentLoop {
             $this->logger->warning('Spend cap reached; the run stops', ['run' => $state->run->id, 'reason' => $over]);
             return PhaseVerdict::stop(StopReason::SpendCap);
         }
-        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state)) === true) {
+        $state->anchored = $state->run->promptAnchor > 0;
+        $state->predicted = $this->estimate($state);
+        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $state->predicted, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state)) === true) {
+            $this->announceCompaction($state);
             $this->loadContext($state);
+            // what was expected is compared with the request that goes out, not with the one before the compaction
+            $state->anchored = $state->run->promptAnchor > 0;
+            $state->predicted = $this->estimate($state);
         }
         return null;
     }
@@ -403,7 +418,9 @@ final class AgentLoop {
             // spec: brief/agent-loop.md#сжатие-контекста — the provider proved the context too long: compact once and ask again
             if ($state->lastError === ErrorKind::ContextLength && !$state->overflowRetried && $this->compactor !== null) {
                 $state->overflowRetried = true;
-                $this->compactor->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state));
+                if ($this->compactor->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state))) {
+                    $this->announceCompaction($state);
+                }
                 $this->loadContext($state);
                 return PhaseVerdict::next();
             }
@@ -683,6 +700,11 @@ final class AgentLoop {
         return $this->fixed($state) + intdiv(mb_strlen($state->summary ?? '') + self::chars($state->history) + self::chars($this->contextMessages($state)), 4);
     }
 
+    /** spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша — the next call reads little of the cache, and it is known why */
+    private function announceCompaction(RunState $state): void {
+        $this->requests?->announce($state->run->conversationId, $this->compactor?->lastChange() ?? CacheMissCause::Compaction);
+    }
+
     /** @return \Closure(): void a summary takes up to minutes: the person sees what the turn is busy with */
     private function tellsOfCompaction(RunState $state): \Closure {
         return static function () use ($state): void {
@@ -748,6 +770,15 @@ final class AgentLoop {
         $system = $tools !== [] && $this->toolUse->applies($model) ? $state->systemPrompt . "\n\n" . \Mercurius\I18n\t('agent.tool_use_guidance') : $state->systemPrompt;
         $messages = [Message::system($system), ...$summary, ...$state->history, ...$this->contextMessages($state), ...$tail];
         $state->messagesAtCall = count($this->transcript->runMessages($state->run->id));
+        $closing = $closingPrompt !== null;
+        $state->shape = new RequestShape(
+            $closing ? RequestKind::Closing : ($tail !== [] || $state->lessReasoning ? RequestKind::Once : RequestKind::Turn),
+            count($summary) + count($state->history),
+            count($tail) + ($closing ? 1 : 0),
+            $summary !== [],
+            $closing ? null : $state->predicted,
+            $closing ? null : $state->anchored,
+        );
         if ($closingPrompt !== null) {
             $messages[] = Message::user($closingPrompt);
         }
@@ -899,19 +930,21 @@ final class AgentLoop {
                 $this->events->modelCalled($state->run->id, 'agent', $request, null, 'cancelled', ($this->clock)() - $started);
                 throw $e;
             }
+            $seen = $this->observe($state, $request, null, $started);
             $this->events->modelCalled($state->run->id, 'agent', $request, null, ErrorKind::Timeout->value, ($this->clock)() - $started);
             $state->lastError = ErrorKind::Timeout;
             $this->logger->warning('Model call ran out of time', ['run' => $state->run->id, 'seconds' => round($seconds, 1)]);
             $this->settle($state, $reserved, new Usage());
-            $this->record($state, $request->model, null, ErrorKind::Timeout->value, $started, new Usage());
+            $this->record($state, $request->model, null, ErrorKind::Timeout->value, $started, new Usage(), $seen);
             return null;
         } catch (LlmException $e) {
+            $seen = $this->observe($state, $request, null, $started);
             $this->events->modelCalled($state->run->id, 'agent', $request, null, $e->kind->value, ($this->clock)() - $started);
             $state->lastError = $e->kind;
             // the words of the provider say what it refused: without them a rejected request cannot be told from another
             $this->logger->error('Model call failed', ['run' => $state->run->id, 'model' => $request->model, 'kind' => $e->kind->value, 'status' => $e->status, 'why' => mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($e->getMessage()), 0, 500)]);
             $this->settle($state, $reserved, new Usage());
-            $this->record($state, $request->model, null, $e->kind->value, $started, new Usage());
+            $this->record($state, $request->model, null, $e->kind->value, $started, new Usage(), $seen);
             return null;
         } catch (Throwable $e) {
             $this->logger->error('Model call failed', ['run' => $state->run->id, 'error' => $e::class]);
@@ -926,10 +959,15 @@ final class AgentLoop {
         $state->lastRequest = $request;
         $state->lastUsage = $response->usage;
         $state->fixed = self::measured($state, $request, $response->usage) ?? $state->fixed;
-        $this->events->modelCalled($state->run->id, 'agent', $request, $response, null, ($this->clock)() - $started);
+        $seen = $this->observe($state, $request, $response->usage, $started);
+        $this->events->modelCalled($state->run->id, 'agent', $request, $response, null, ($this->clock)() - $started, $seen?->notes() ?? []);
         $this->settle($state, $reserved, $response->usage);
-        $this->record($state, $response->model !== '' ? $response->model : $request->model, $response->finishReason->value, null, $started, $response->usage);
+        $this->record($state, $response->model !== '' ? $response->model : $request->model, $response->finishReason->value, null, $started, $response->usage, $seen);
         return $response;
+    }
+
+    private function observe(RunState $state, ChatRequest $request, ?Usage $usage, float $started): ?RequestObservation {
+        return $this->requests?->observe($state->run->conversationId, $request, $state->shape, $usage, ($this->clock)() - $started);
     }
 
     private function settle(RunState $state, int $reserved, Usage $usage): void {
@@ -1205,7 +1243,7 @@ final class AgentLoop {
         $state->run = $this->runs->find($state->run->id) ?? $state->run;
     }
 
-    private function record(RunState $state, string $model, ?string $finishReason, ?string $errorKind, float $started, Usage $usage): void {
+    private function record(RunState $state, string $model, ?string $finishReason, ?string $errorKind, float $started, Usage $usage, ?RequestObservation $seen = null): void {
         try {
             $this->calls->record(new LlmCall(
                 conversationId: $state->run->conversationId,
@@ -1226,6 +1264,7 @@ final class AgentLoop {
                 remoteTokens: str_starts_with($model, 'peer-') ? $usage->totalTokens() : null,
                 // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия
                 fixedTokens: $errorKind === null ? $state->fixed : null,
+                observation: $seen,
             ));
         } catch (Throwable $e) {
             $this->logger->error('Could not record model usage', ['error' => $e::class]);
