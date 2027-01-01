@@ -319,6 +319,8 @@ $messenger->useFeed($placeFeed);
 $sentTextRepository = new \OpenCCK\Infrastructure\Repository\PostgresSentTextRepository($db);
 $sentTexts = new \OpenCCK\App\Service\SentTexts($sentTextRepository, $logger);
 $messenger->useSentTexts($sentTexts);
+// soon after a start too: an agent restarted more often than once a day would never reach the daily turn
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(300, $sentTexts->prune(...)));
 \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, $sentTexts->prune(...)));
 // spec: brief/channels.md#правка-и-удаление-своих-сообщений — the feed knows which messages are the agent's own
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\OwnMessagesTool($messenger, $conversations, $recipients, $placeFeedRepository));
