@@ -24,8 +24,8 @@ final class RunState {
     public int $ceilingBoosts = 0;
     /** @var positive-int|null the raised ceiling of the next call; null — the usual one */
     public ?int $ceiling = null;
-    /** run messages already sent with the last model call */
-    public int $messagesAtCall = 0;
+    /** messages of the run there were when the last request was built: what its anchor covers */
+    public int $sentMessages = 0;
     /** an irreversible call is waiting for the owner: the loop stops without finishing the run */
     public bool $paused = false;
     /** the provider said the context is too long once in this turn; the next time the run fails */

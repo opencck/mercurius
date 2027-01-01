@@ -279,7 +279,7 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack->say('задача');
         $stack->scheduler->awaitIdle();
 
-        self::assertSame(1200, substr_count(self::report($llm), 'x'), 'a window of 1000 tokens leaves 30% of 4000 characters');
+        self::assertSame(1080, substr_count(self::report($llm), 'x'), '30% of what a window of 1000 tokens has left after a prompt of 100');
     }
 
     public function testASubagentGetsOnlyToolsOfTheWhiteList(): void {

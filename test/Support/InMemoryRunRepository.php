@@ -53,14 +53,14 @@ final class InMemoryRunRepository implements RunRepository {
         return true;
     }
 
-    public function settle(int $runId, int $reserved, int $actual, int $promptAnchor): void {
+    public function settle(int $runId, int $reserved, int $actual, ?int $promptAnchor = null, ?int $anchorMessages = null): void {
         $run = $this->runs[$runId];
         $this->runs[$runId] = $this->with(
             $run,
             tokensReserved: max(0, $run->tokensReserved - $reserved),
             tokensUsed: $run->tokensUsed + $actual,
             turns: $run->turns + 1,
-            promptAnchor: $promptAnchor,
+            anchor: $promptAnchor === null ? null : [$promptAnchor, $anchorMessages],
         );
     }
 
@@ -70,8 +70,11 @@ final class InMemoryRunRepository implements RunRepository {
             $run,
             tokensReserved: max(0, $run->tokensReserved - $reserved),
             tokensUsed: $run->tokensUsed + $actual,
-            promptAnchor: 0,
         );
+    }
+
+    public function resetAnchor(int $runId): void {
+        $this->runs[$runId] = $this->with($this->runs[$runId], anchor: [0, null]);
     }
 
     public function addActiveTime(int $runId, int $ms): void {
@@ -131,6 +134,7 @@ final class InMemoryRunRepository implements RunRepository {
     /**
      * @param list<string>|null $loopHistory
      * @param list<int>|null $narrowedBy
+     * @param array{int, ?int}|null $anchor
      */
     private function with(
         Run $run,
@@ -140,7 +144,7 @@ final class InMemoryRunRepository implements RunRepository {
         ?int $tokensUsed = null,
         ?int $tokensReserved = null,
         ?int $activeMs = null,
-        ?int $promptAnchor = null,
+        ?array $anchor = null,
         ?bool $warned = null,
         ?string $outside = null,
         ?string $fallbackModel = null,
@@ -160,7 +164,7 @@ final class InMemoryRunRepository implements RunRepository {
             $tokensUsed ?? $run->tokensUsed,
             $tokensReserved ?? $run->tokensReserved,
             $activeMs ?? $run->activeMs,
-            $promptAnchor ?? $run->promptAnchor,
+            $anchor[0] ?? $run->promptAnchor,
             $warned ?? $run->warned,
             $outside ?? $run->outside,
             $fallbackModel ?? $run->fallbackModel,
@@ -169,6 +173,7 @@ final class InMemoryRunRepository implements RunRepository {
             $run->reasoningEffort,
             $run->effortScope,
             $narrowedBy ?? $run->narrowedBy,
+            $anchor === null ? $run->anchorMessages : $anchor[1],
         );
     }
 }

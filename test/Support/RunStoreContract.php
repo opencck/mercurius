@@ -350,10 +350,10 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertNull($saved->cooldownUntil);
     }
 
-    public function testAuxiliarySpendTakesNoTurnAndResetsTheAnchor(): void {
+    public function testAuxiliarySpendTakesNoTurnAndKeepsTheAnchor(): void {
         $id = $this->startRun(1000);
         self::assertTrue($this->runs->reserve($id, 300));
-        $this->runs->settle($id, 300, 200, 150);
+        $this->runs->settle($id, 300, 200, 150, 7);
 
         self::assertTrue($this->runs->reserve($id, 100));
         $this->runs->settleAuxiliary($id, 100, 40);
@@ -362,7 +362,23 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertSame(1, $run->turns);
         self::assertSame(240, $run->tokensUsed);
         self::assertSame(0, $run->tokensReserved);
-        self::assertSame(0, $run->promptAnchor);
+        self::assertSame(150, $run->promptAnchor);
+        self::assertSame(7, $run->anchorMessages);
+    }
+
+    /** spec: brief/agent-loop.md#опорный-замер */
+    public function testAFailedCallKeepsTheAnchorAndAResetDropsIt(): void {
+        $id = $this->startRun(1000);
+        self::assertNull($this->fetchRun($id)->anchorMessages);
+        $this->runs->settle($id, 0, 200, 150, 7);
+        $this->runs->settle($id, 0, 0);
+
+        $run = $this->fetchRun($id);
+        self::assertSame([2, 150, 7], [$run->turns, $run->promptAnchor, $run->anchorMessages]);
+
+        $this->runs->resetAnchor($id);
+        $run = $this->fetchRun($id);
+        self::assertSame([2, 0, null], [$run->turns, $run->promptAnchor, $run->anchorMessages]);
     }
 
     public function testSpokenLinesAreWhatThePersonSentThemselves(): void {

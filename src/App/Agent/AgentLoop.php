@@ -389,13 +389,13 @@ final class AgentLoop {
             $this->logger->warning('Spend cap reached; the run stops', ['run' => $state->run->id, 'reason' => $over]);
             return PhaseVerdict::stop(StopReason::SpendCap);
         }
-        $state->anchored = $state->run->promptAnchor > 0;
+        $state->anchored = self::anchored($state->run);
         $state->predicted = $this->estimate($state);
         if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $state->predicted, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state)) === true) {
             $this->announceCompaction($state);
             $this->loadContext($state);
             // what was expected is compared with the request that goes out, not with the one before the compaction
-            $state->anchored = $state->run->promptAnchor > 0;
+            $state->anchored = self::anchored($state->run);
             $state->predicted = $this->estimate($state);
         }
         return null;
@@ -696,13 +696,25 @@ final class AgentLoop {
     }
 
     /**
+     * Whether the provider's count of the last prompt is known together with the messages it covers.
+     *
+     * spec: brief/agent-loop.md#опорный-замер
+     * ref: references/hermes-agent/agent/usage_anchor.py@e96221fa:L1-L15, L67-L122 (capture_usage_anchor,
+     *      anchored_context_tokens) — the anchor keeps how many messages it covers and outlives a restart; no fingerprint
+     *      of the beginning here: the places that rewrite a request reset the anchor by name
+     */
+    private static function anchored(Run $run): bool {
+        return $run->promptAnchor > 0 && $run->anchorMessages !== null;
+    }
+
+    /**
      * Input tokens of the next call: the prompt tokens of the last call plus what was added since, or, without that
      * anchor (first call, after a compaction), the prompt with its tools and characters of the texts / 4.
      */
     private function estimate(RunState $state): int {
         $messages = $this->transcript->runMessages($state->run->id);
-        if ($state->run->promptAnchor > 0) {
-            return $state->run->promptAnchor + intdiv(self::chars(array_slice($messages, $state->messagesAtCall)), 4);
+        if (self::anchored($state->run)) {
+            return $state->run->promptAnchor + intdiv(self::chars(array_slice($messages, $state->run->anchorMessages ?? 0)), 4);
         }
         return $this->fixed($state) + intdiv(mb_strlen($state->summary ?? '') + self::chars($state->history) + self::chars($this->contextMessages($state)), 4);
     }
@@ -776,7 +788,7 @@ final class AgentLoop {
         // spec: brief/agent-loop.md#инструменты — a model of a family that answers in prose is told to act through tools
         $system = $tools !== [] && $this->toolUse->applies($model) ? $state->systemPrompt . "\n\n" . \Mercurius\I18n\t('agent.tool_use_guidance') : $state->systemPrompt;
         $messages = [Message::system($system), ...$summary, ...$state->history, ...$this->contextMessages($state), ...$tail];
-        $state->messagesAtCall = count($this->transcript->runMessages($state->run->id));
+        $state->sentMessages = count($this->transcript->runMessages($state->run->id));
         $closing = $closingPrompt !== null;
         $state->shape = new RequestShape(
             $closing ? RequestKind::Closing : ($tail !== [] || $state->lessReasoning ? RequestKind::Once : RequestKind::Turn),
@@ -886,6 +898,8 @@ final class AgentLoop {
         $from = $state->model ?? $state->run->model;
         $state->model = $next;
         $this->runs->switchModel($state->run->id, $next);
+        // another model counts tokens in its own way
+        $this->runs->resetAnchor($state->run->id);
         // spec: brief/agent-loop.md#смена-модели-беседы — the note belongs to the run: the stand-in reads who it is in the
         // very request it answers, and later runs learn this one answer came from another model
         try {
@@ -893,6 +907,7 @@ final class AgentLoop {
         } catch (Throwable $e) {
             $this->logger->warning('The note of a new model was not kept', ['run' => $state->run->id, 'error' => $e::class]);
         }
+        $state->run = $this->runs->find($state->run->id) ?? $state->run;
         return true;
     }
 
@@ -933,7 +948,7 @@ final class AgentLoop {
             }
         } catch (CancelledException $e) {
             if ($state->cancellation->isRequested()) {
-                $this->runs->settle($state->run->id, $reserved, 0, $state->run->promptAnchor);
+                $this->runs->settle($state->run->id, $reserved, 0);
                 $this->events->modelCalled($state->run->id, 'agent', $request, null, 'cancelled', ($this->clock)() - $started);
                 // spec: brief/operations.md#расход-что-знает-агент — a provider may charge for a call broken off
                 $this->record($state, $request->model, null, 'cancelled', $started, new Usage());
@@ -980,7 +995,9 @@ final class AgentLoop {
     }
 
     private function settle(RunState $state, int $reserved, Usage $usage): void {
-        $this->runs->settle($state->run->id, $reserved, self::budgetTokens($usage), max(0, $usage->promptTokens()));
+        $prompt = $usage->promptTokens();
+        // a call that failed told no size: what the last one counted stays true
+        $this->runs->settle($state->run->id, $reserved, self::budgetTokens($usage), $prompt > 0 ? $prompt : null, $prompt > 0 ? $state->sentMessages : null);
         $state->run = $this->runs->find($state->run->id) ?? $state->run;
     }
 

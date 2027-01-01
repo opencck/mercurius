@@ -224,6 +224,22 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(0, $this->runs->find($this->run->id)?->promptAnchor);
     }
 
+    /** spec: brief/agent-loop.md#опорный-замер — only a request that was rewritten loses the count of the provider */
+    public function testOnlyARewrittenRequestLosesTheAnchor(): void {
+        $this->longRun();
+        $this->runs->settle($this->run->id, 0, 0, 3200, 5);
+        $down = new LlmException(ErrorKind::Server, 'down');
+        $this->llm = new ScriptedLlm([$down, $down]);
+
+        self::assertFalse($this->compactor()->ensure($this->run, 'system', 40, 3200), 'no summary came, the request is the same');
+        self::assertSame(3200, $this->runs->find($this->run->id)?->promptAnchor);
+
+        $this->now = $this->now->modify('+1 hour');
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 3200));
+        self::assertSame(0, $this->runs->find($this->run->id)?->promptAnchor);
+    }
+
     /** After three failures a stub takes the place of the talk only when the request does not fit without it. */
     public function testARequestThatFitsAfterACutIsNotReplacedByAStub(): void {
         for ($i = 0; $i < 3; $i++) {

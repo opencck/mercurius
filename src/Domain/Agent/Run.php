@@ -39,5 +39,7 @@ final class Run {
         public readonly ?string $effortScope = null,
         /** @var list<int> members who joined the run and narrowed its rights; 0 — someone who is no member */
         public readonly array $narrowedBy = [],
+        /** messages of the run the prompt anchor covers; null — no anchor, or the run is older than this count */
+        public readonly ?int $anchorMessages = null,
     ) {}
 }

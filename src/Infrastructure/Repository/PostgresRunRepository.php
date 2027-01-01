@@ -20,7 +20,7 @@ use UnexpectedValueException;
  */
 final class PostgresRunRepository implements RunRepository {
     private const COLUMNS = 'id, conversation_id, member_id, parent_run_id, model, status, stop_reason, max_turns, token_budget,
-        run_timeout, tool_timeout, turns, tokens_used, tokens_reserved, active_ms, prompt_anchor, warned, outside, fallback_model, loop_history, role, reasoning_effort, effort_scope, narrowed_by';
+        run_timeout, tool_timeout, turns, tokens_used, tokens_reserved, active_ms, prompt_anchor, warned, outside, fallback_model, loop_history, role, reasoning_effort, effort_scope, narrowed_by, anchor_messages';
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -79,21 +79,25 @@ final class PostgresRunRepository implements RunRepository {
         return $row !== null;
     }
 
-    public function settle(int $runId, int $reserved, int $actual, int $promptAnchor): void {
+    public function settle(int $runId, int $reserved, int $actual, ?int $promptAnchor = null, ?int $anchorMessages = null): void {
         $this->db->execute(
-            'UPDATE runs SET tokens_reserved = GREATEST(0, tokens_reserved - ?), tokens_used = tokens_used + ?, turns = turns + 1,
-                prompt_anchor = ?, updated_at = now()
+            'UPDATE runs SET tokens_reserved = GREATEST(0, tokens_reserved - ?), tokens_used = tokens_used + ?, turns = turns + 1, updated_at = now(),
+                prompt_anchor = COALESCE(?::integer, prompt_anchor), anchor_messages = CASE WHEN ?::integer IS NULL THEN anchor_messages ELSE ?::integer END
              WHERE id = ?',
-            [$reserved, $actual, $promptAnchor, $runId],
+            [$reserved, $actual, $promptAnchor, $promptAnchor, $anchorMessages, $runId],
         );
     }
 
     public function settleAuxiliary(int $runId, int $reserved, int $actual): void {
         $this->db->execute(
-            'UPDATE runs SET tokens_reserved = GREATEST(0, tokens_reserved - ?), tokens_used = tokens_used + ?, prompt_anchor = 0, updated_at = now()
+            'UPDATE runs SET tokens_reserved = GREATEST(0, tokens_reserved - ?), tokens_used = tokens_used + ?, updated_at = now()
              WHERE id = ?',
             [$reserved, $actual, $runId],
         );
+    }
+
+    public function resetAnchor(int $runId): void {
+        $this->db->execute('UPDATE runs SET prompt_anchor = 0, anchor_messages = NULL, updated_at = now() WHERE id = ?', [$runId]);
     }
 
     public function addActiveTime(int $runId, int $ms): void {
@@ -185,6 +189,7 @@ final class PostgresRunRepository implements RunRepository {
             reasoningEffort: isset($row['reasoning_effort']) ? self::string($row, 'reasoning_effort') : null,
             effortScope: isset($row['effort_scope']) ? self::string($row, 'effort_scope') : null,
             narrowedBy: self::members($row['narrowed_by'] ?? null),
+            anchorMessages: isset($row['anchor_messages']) ? self::int($row, 'anchor_messages') : null,
         );
     }
 

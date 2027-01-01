@@ -180,7 +180,7 @@ final class ContextCompactor {
         if ($pruned) {
             $this->logger->info('Old tool results pruned', ['run' => $run->id]);
             // The anchor counted the old texts: from now on the estimate goes by characters until the next call.
-            $this->runs->settleAuxiliary($run->id, 0, 0);
+            $this->runs->resetAnchor($run->id);
             $entries = $this->entries($run, $historyLimit, $compaction->uptoId);
             // The estimate of the caller counts the whole request, the tools offered too; the texts alone say less.
             $estimate = max($this->estimate($systemPrompt, $this->summaryMessage($run->conversationId), $entries), $estimate - max(0, $before - self::sizes($entries)));
@@ -237,7 +237,7 @@ final class ContextCompactor {
         $uptoId = $middle[count($middle) - 1]->id;
         // Only the body is stored; the header and the user messages are added when the context is built.
         $this->conversations->saveSummary($run->conversationId, trim($body), $uptoId);
-        $this->runs->settleAuxiliary($run->id, 0, 0);
+        $this->runs->resetAnchor($run->id);
         $this->logger->info('Context compacted', ['run' => $run->id, 'messages' => count($middle), 'upto' => $uptoId, 'stub' => $stubbed]);
         return CacheMissCause::Compaction;
     }

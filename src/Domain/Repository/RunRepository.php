@@ -41,11 +41,19 @@ interface RunRepository {
     /** Reserves tokens atomically; false when the budget would be exceeded. */
     public function reserve(int $runId, int $tokens): bool;
 
-    /** Replaces a reservation with the actual spend and counts one turn. */
-    public function settle(int $runId, int $reserved, int $actual, int $promptAnchor): void;
+    /**
+     * Replaces a reservation with the actual spend and counts one turn. The anchor is the prompt the provider counted and
+     * the messages of the run in it; null — the call told no size (it failed), the anchor there was stays.
+     *
+     * spec: brief/agent-loop.md#опорный-замер
+     */
+    public function settle(int $runId, int $reserved, int $actual, ?int $promptAnchor = null, ?int $anchorMessages = null): void;
 
-    /** Spend of an auxiliary call (compaction): tokens count, the turn does not; the prompt anchor is reset. */
+    /** Spend of an auxiliary call (a summary, a search, subagents): tokens count, the turn does not; the anchor stays. */
     public function settleAuxiliary(int $runId, int $reserved, int $actual): void;
+
+    /** The request was rewritten (old results cut, a summary, another model): the next estimate goes by characters. */
+    public function resetAnchor(int $runId): void;
 
     public function addActiveTime(int $runId, int $ms): void;
 

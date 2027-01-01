@@ -1162,6 +1162,94 @@ final class AgentLoopTest extends AsyncTestCase {
     }
 
     /** spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша */
+    /** @return list<array{bool, int}|null> what was expected of each recorded call: by the provider's count or not, and how many tokens */
+    private function expected(): array {
+        return array_map(static fn(\OpenCCK\Domain\Entity\LlmCall $c): ?array => $c->observation === null ? null : [$c->observation->anchored === true, (int) $c->observation->predicted], $this->calls->calls);
+    }
+
+    private function observed(ScriptedLlm $llm, ?\OpenCCK\App\Agent\Model\FallbackModels $fallback = null): AgentLoop {
+        $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10, fallback: $fallback);
+        $loop->useRequestObserver(new \OpenCCK\App\Agent\Trace\RequestObserver($this->calls, 'key', new \Psr\Log\NullLogger()));
+        return $loop;
+    }
+
+    private static function sized(int $input, ToolCall ...$calls): \Mercurius\Llm\ChatResponse {
+        return new \Mercurius\Llm\ChatResponse($calls === [] ? 'ок' : '', array_values($calls), $calls === [] ? \Mercurius\Llm\FinishReason::Stop : \Mercurius\Llm\FinishReason::ToolCalls, new \Mercurius\Llm\Usage($input, 10), 'test/model', 'gen');
+    }
+
+    /** spec: brief/agent-loop.md#опорный-замер — what the provider counted is not counted again after a restart */
+    public function testAResumedRunDoesNotCountItsMessagesTwice(): void {
+        $this->registry->register(new FakeTool('t', handler: static fn(): ToolResult => ToolResult::ok(str_repeat('р', 4000))));
+        $stopping = new DeferredCancellation();
+        $llm = new ScriptedLlm([self::sized(5000, new ToolCall('c1', 't', '{}'))]);
+        $llm->delay = 0.01;
+        $llm->onRequest = static function (int $n) use ($stopping): void {
+            if ($n === 2) {
+                $stopping->cancel(new ShutdownException());
+            }
+        };
+        $run = $this->start(str_repeat('з', 12_000), new RunLimits(30, 1_000_000, 900, 120));
+        $policy = new MemberPolicy(null, $run->limits, null, true, false);
+        $left = $this->observed($llm)->run($run, $policy, $this->agentOwner, $this->observer, $stopping->getCancellation());
+        self::assertSame(RunStatus::Running, $left->status);
+
+        $this->calls->calls = [];
+        $this->observed(new ScriptedLlm([self::sized(6000)]))->run($left, $policy, $this->agentOwner, $this->observer, new NullCancellation());
+
+        $seen = $this->expected()[0] ?? null;
+        self::assertNotNull($seen);
+        self::assertTrue($seen[0]);
+        self::assertEqualsWithDelta(6000, $seen[1], 100, 'the count of the provider and the result that came after it');
+    }
+
+    /** spec: brief/agent-loop.md#опорный-замер */
+    public function testASpendOfAnotherKindAndAFailedCallLeaveTheCountOfTheProvider(): void {
+        $this->registry->register(new FakeTool('t', handler: function (array $args, \OpenCCK\App\Agent\Tool\ToolContext $context): ToolResult {
+            $this->runs->settleAuxiliary($context->runId, 0, 50);
+            return ToolResult::ok('ок');
+        }));
+        $broken = ScriptedLlm::broken('нач', new \Mercurius\Llm\LlmException(\Mercurius\Llm\ErrorKind::Network, 'reset'));
+        $run = $this->start(limits: new RunLimits(30, 1_000_000, 900, 120));
+
+        $this->observed(new ScriptedLlm([self::sized(5000, new ToolCall('c1', 't', '{}')), $broken, self::sized(5010)]))
+            ->run($run, new MemberPolicy(null, $run->limits, null, true, false), $this->agentOwner, $this->observer, new NullCancellation());
+
+        $seen = $this->expected();
+        self::assertSame([false, true, true], array_map(static fn(?array $s): ?bool => $s[0] ?? null, $seen));
+        self::assertEqualsWithDelta(5000, $seen[1][1] ?? 0, 20);
+        self::assertEqualsWithDelta(5000, $seen[2][1] ?? 0, 20);
+    }
+
+    /** spec: brief/agent-loop.md#опорный-замер — another model counts tokens in its own way */
+    public function testAnotherModelStartsWithoutTheCountOfTheFirst(): void {
+        $stores = new \OpenCCK\Test\Support\InMemoryModelStores();
+        $roles = new \OpenCCK\App\Agent\Model\ModelRoles($stores, $stores);
+        $roles->seed();
+        $this->registry->register(new FakeTool('t'));
+        $llm = new ScriptedLlm([self::sized(5000, new ToolCall('c1', 't', '{}')), new \Mercurius\Llm\LlmException(\Mercurius\Llm\ErrorKind::Server, 'down')]);
+        $llm->byModel[(string) $roles->model(\OpenCCK\Domain\Agent\ModelRole::MAIN)] = [self::sized(4000, new ToolCall('c2', 't', '{}')), self::sized(4010)];
+        $run = $this->start(limits: new RunLimits(30, 1_000_000, 900, 120));
+
+        $this->observed($llm, new \OpenCCK\App\Agent\Model\FallbackModels($roles, $stores, $stores, new \Psr\Log\NullLogger()))
+            ->run($run, new MemberPolicy(null, $run->limits, null, true, false), $this->agentOwner, $this->observer, new NullCancellation());
+
+        self::assertSame([false, true, false, true], array_map(static fn(?array $s): ?bool => $s[0] ?? null, $this->expected()));
+    }
+
+    /** spec: brief/agent-loop.md#опорный-замер — a run begun before the count of messages was kept */
+    public function testACountWithoutItsMessagesIsNotTrusted(): void {
+        $this->registry->register(new FakeTool('t'));
+        $run = $this->start(limits: new RunLimits(30, 1_000_000, 900, 120));
+        $this->runs->settle($run->id, 0, 0, 90_000);
+
+        $this->observed(new ScriptedLlm([self::sized(500, new ToolCall('c1', 't', '{}')), self::sized(510)]))
+            ->run($this->runs->find($run->id) ?? $run, new MemberPolicy(null, $run->limits, null, true, false), $this->agentOwner, $this->observer, new NullCancellation());
+
+        $seen = $this->expected();
+        self::assertSame([false, true], array_map(static fn(?array $s): ?bool => $s[0] ?? null, $seen));
+        self::assertLessThan(1000, $seen[0][1] ?? 0);
+    }
+
     public function testTheRecordOfACallCarriesWhatWasSeenOfItsRequest(): void {
         $this->registry->register(new FakeTool('t'));
         $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 't', '{}')), ScriptedLlm::text('ок')]);
