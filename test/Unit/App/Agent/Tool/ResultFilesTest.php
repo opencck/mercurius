@@ -49,4 +49,10 @@ final class ResultFilesTest extends TestCase {
             ['composer test', false],
         ];
     }
+
+    public function testAFolderEnteredFirstIsNamedToo(): void {
+        self::assertTrue(ResultFiles::mentionedIn('cd .mercurius && cat results/7/c.txt'));
+        self::assertFalse(ResultFiles::mentionedIn('cat .mercurius/settings.json'));
+        self::assertFalse(ResultFiles::mentionedIn('cat results.txt'));
+    }
 }

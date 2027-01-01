@@ -32,9 +32,9 @@ final class ResultFiles {
         return str_contains('/' . implode('/', $parts) . '/', '/' . self::DIR . '/');
     }
 
-    /** Whether a shell command names the folder of results, by name or by a pattern or a variable in its place. */
+    /** Whether a shell command names the folder of results, by name (also after entering the folder above) or by a pattern or a variable in its place. */
     public static function mentionedIn(string $command): bool {
         $plain = str_replace(["'", '"', '\\'], '', $command);
-        return preg_match('~\.mercurius/+(?:\./+)*(?:results\b|[^\s;|&]*[*?\[{$])~', $plain) === 1;
+        return preg_match('~\.mercurius/+(?:\./+)*(?:results\b|[^\s;|&]*[*?\[{$])|\.mercurius\b.*\bresults\b~s', $plain) === 1;
     }
 }
