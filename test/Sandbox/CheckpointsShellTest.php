@@ -15,6 +15,8 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 /**
  * The commands of the snapshots run in a real sandbox as the member: a snapshot, a change, a restore of one file
  * and of the snapshot taken before the restore.
+ *
+ * @group sandbox
  */
 final class CheckpointsShellTest extends SandboxTestCase {
     public function testASnapshotIsTakenComparedAndRestored(): void {
