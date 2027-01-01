@@ -1242,7 +1242,7 @@ final class AgentLoop {
      * The closing words of the model; null — none came in two tries. The request describes the tools of the run, so that
      * it repeats the turns before it and is read from the prompt cache, but no call of the answer is run or saved.
      *
-     * spec: brief/agent-loop.md#лимиты
+     * spec: brief/agent-loop.md#закрывающий-запрос
      * ref: references/hermes-agent/agent/chat_completion_helpers.py@e96221fa:L2193-L2203 (_summary_text), L2234-L2239,
      *      L2285-L2296 (_chat_summary_attempt) — the same tools, calls dropped, an empty summary asked once more; here the
      *      second request says that no tool runs, and the tools go on every path: in hermes the one of Anthropic has none
