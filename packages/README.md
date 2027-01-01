@@ -8,13 +8,13 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 
 | Пакет | Каталог | Коммит | Проверено | Назначение |
 |-------|---------|--------|-----------|------------|
-| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `dd4f878` | 2027-01-02 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
+| [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `9601b16` | 2027-01-02 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `f3faf4b` | 2026-12-09 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
 | [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `7386d4d` | 2027-01-01 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `eef86ee` | 2026-12-16 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `08fec95` | 2027-01-01 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `8774049` | 2027-01-02 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `d4b5c7b` | 2027-01-02 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `ef39d38` | 2027-01-02 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `73fa8a2` | 2026-12-09 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `f7107e6` | 2026-12-09 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `ba9971a` | 2026-12-09 | Список дел беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
@@ -77,6 +77,8 @@ compose, по умолчанию выключен ([Модули: сервисы
 - **2027-01-02 — наблюдение запроса.** `mercurius-llm` `dd4f878`: отпечаток частей запроса (`Observation\RequestFingerprint`) —
   хеши с ключом, без текста; `mercurius-search` `8774049`: токены размышления у поиска через модель;
   `mercurius-claude-code` `f0e7bc1`: строка журнала о вызове называет места меток кеша.
+- **2027-01-02 — обрыв ответа.** `mercurius-llm` `9601b16`: вызов, оборванный пределом, отдаётся как есть, с настоящей
+  причиной конца; `mercurius-i18n` `ef39d38`: пометки оборванных ответов, подсказка делить вызов, действующий объём беседы.
 - **2027-01-02 — поручение в работе после сжатия и срок команды.** `mercurius-i18n` `d4b5c7b`: шапка повторённого поручения, правило о тексте в рамке для резюме, срок команды в ответе о превышении и подсказка о службе песочницы.
 - **2027-01-02 — что входит в потолок расхода.** `mercurius-i18n` `7b06f3c`: справка о лимитах говорит, что в потолок входят разбор вложений, поиск через модель и сбор фактов.
 - **2027-01-01 — чужой ключ по адресу соседа и проверка настроек git.** `mercurius-peer` `5d69c12`, `mercurius-i18n` `3f65810`: подпись другого ключа отличается от ответа без подписи (`A2aKeyMismatch`, `onKeyMismatch`), слова приостановки соседа и неудачной проверки настроек репозитория на трёх языках; в ядре — [приостановка соседа](../brief/network.md#приостановка-соседа).
