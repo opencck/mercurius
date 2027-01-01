@@ -62,8 +62,10 @@ final class ContextCompactor {
      * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L835-L838 (_SUMMARY_INPUT_MAX_CHARS)
      */
     private const INPUT_MAX = 160_000;
-    /** a message is never shown shorter than this, however many there are */
-    private const MESSAGE_LEAST = 400;
+    /** messages of earlier runs a summary reads at most: all there are after the boundary, not only those of a request */
+    private const HISTORY_ALL = 2000;
+    /** a message is never shown shorter than this, however many there are: HISTORY_ALL of them make INPUT_MAX */
+    private const MESSAGE_LEAST = 80;
     /** a part smaller than this share of the protected tail is not worth a summary */
     private const WORTH = 4;
     /** a cut that leaves less than this share of the volume under the threshold is followed by a summary */
@@ -214,12 +216,14 @@ final class ContextCompactor {
             // no model writes the summary, and a stub is only for a request that does not fit without it
             return CacheMissCause::Prune;
         }
+        $uptoId = $middle[count($middle) - 1]->id;
+        $read = $this->unsummarised($run, $compaction->uptoId, $uptoId);
         $body = null;
         if (!$cooling && $compaction->failures < count(self::BACKOFF)) {
             if ($began !== null) {
                 $began();
             }
-            $body = $this->summarise($run, $compaction->summary, $this->originals($middle), $window, $cancellation);
+            $body = $this->summarise($run, $compaction->summary, $this->originals($read), $window, $cancellation);
             if ($body === null) {
                 $failures = $this->conversations->compactionFailed(
                     $run->conversationId,
@@ -232,13 +236,12 @@ final class ContextCompactor {
             }
         }
         $stubbed = $body === null;
-        $body ??= $this->stub($compaction->summary, $middle);
+        $body ??= $this->stub($compaction->summary, $read);
 
-        $uptoId = $middle[count($middle) - 1]->id;
         // Only the body is stored; the header and the user messages are added when the context is built.
         $this->conversations->saveSummary($run->conversationId, trim($body), $uptoId);
         $this->runs->resetAnchor($run->id);
-        $this->logger->info('Context compacted', ['run' => $run->id, 'messages' => count($middle), 'upto' => $uptoId, 'stub' => $stubbed]);
+        $this->logger->info('Context compacted', ['run' => $run->id, 'messages' => count($read), 'upto' => $uptoId, 'stub' => $stubbed]);
         return CacheMissCause::Compaction;
     }
 
@@ -508,8 +511,12 @@ final class ContextCompactor {
     }
 
     /**
-     * Index of the first message of the protected tail: the last messages within $tailTokens, at least one, never
-     * starting with a tool result.
+     * Index of the first message of the protected tail: the last messages within $tailTokens, at least one, and with
+     * every result of a tool its call. A line without a run may stand between the two, so the first line of the tail
+     * tells nothing of the rest: each result brings its call.
+     *
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L4422-L4430 (_align_boundary_backward) — there
+     *      only the first line is looked at: in one ordered list nothing stands between a call and its results
      *
      * @param list<TranscriptEntry> $entries
      */
@@ -523,26 +530,58 @@ final class ContextCompactor {
             }
             $start--;
         }
-        while ($start > 0 && $start < count($entries) && $entries[$start]->message->role === MessageRole::Tool) {
-            $start--;
+        $calls = [];
+        $callOf = [];
+        foreach ($entries as $i => $entry) {
+            foreach ($entry->message->toolCalls as $call) {
+                $calls[$call->id] = $i;
+            }
+            if ($entry->message->role === MessageRole::Tool) {
+                $callOf[$i] = $calls[$entry->message->toolCallId ?? ''] ?? $i;
+            }
+        }
+        for ($i = count($entries) - 1; $i >= $start; $i--) {
+            $start = min($start, $callOf[$i] ?? $start);
         }
         return $start;
     }
 
-    /** @return list<TranscriptEntry> */
+    /**
+     * What goes into the request, in the order it was said: a line without a run may be written in the middle of a turn,
+     * and the boundary is one id for the history and for the run.
+     *
+     * @return list<TranscriptEntry>
+     */
     private function entries(Run $run, int $historyLimit, int $uptoId): array {
         /** @var positive-int $limit */
         $limit = max(1, $historyLimit);
-        return [
-            ...$this->transcript->historyEntries($run->conversationId, $run->id, $limit, $uptoId),
-            ...$this->transcript->runEntries($run->id, $uptoId),
-        ];
+        return self::ordered($this->transcript->historyEntries($run->conversationId, $run->id, $limit, $uptoId), $this->transcript->runEntries($run->id, $uptoId));
     }
 
-    /** A result already cut by an earlier compaction, in whichever language it was cut. */
-    private static function pruned(string $content): bool {
-        $mark = explode(' (%d', explode("\n", t('context.context_compactor.staryy_rezultat_instrumenta_ubran_iz'), 2)[1] ?? '')[0];
-        return str_contains($content, '[Старый результат инструмента убран') || ($mark !== '' && str_contains($content, $mark));
+    /**
+     * Every message the new summary answers for: between the boundary there was and the one there will be. The request
+     * carries only the last lines of the history; read from it alone, a summary lost the older ones for good.
+     *
+     * spec: brief/agent-loop.md#сжатие-контекста
+     * @return list<TranscriptEntry>
+     */
+    private function unsummarised(Run $run, int $afterId, int $uptoId): array {
+        $history = $this->transcript->historyEntries($run->conversationId, $run->id, self::HISTORY_ALL, $afterId);
+        if (count($history) === self::HISTORY_ALL) {
+            $this->logger->warning('A summary reads only the last messages of a long history', ['conversation' => $run->conversationId, 'messages' => self::HISTORY_ALL]);
+        }
+        return array_values(array_filter(self::ordered($history, $this->transcript->runEntries($run->id, $afterId)), static fn(TranscriptEntry $e): bool => $e->id <= $uptoId));
+    }
+
+    /**
+     * @param list<TranscriptEntry> $history
+     * @param list<TranscriptEntry> $run
+     * @return list<TranscriptEntry>
+     */
+    private static function ordered(array $history, array $run): array {
+        $entries = [...$history, ...$run];
+        usort($entries, static fn(TranscriptEntry $a, TranscriptEntry $b): int => $a->id <=> $b->id);
+        return $entries;
     }
 
     /**
@@ -555,7 +594,7 @@ final class ContextCompactor {
     private function originals(array $entries): array {
         $ids = [];
         foreach ($entries as $entry) {
-            if ($entry->message->role === MessageRole::Tool && self::pruned($entry->message->content)) {
+            if ($entry->message->role === MessageRole::Tool && $entry->compacted) {
                 $ids[] = $entry->id;
             }
         }
@@ -578,7 +617,7 @@ final class ContextCompactor {
                 break;
             }
             $content = $entry->message->content;
-            if ($entry->message->role !== MessageRole::Tool || mb_strlen($content) <= self::PRUNE_ABOVE || self::pruned($content)) {
+            if ($entry->message->role !== MessageRole::Tool || mb_strlen($content) <= self::PRUNE_ABOVE || $entry->compacted) {
                 continue;
             }
             $path = preg_match('/: (\S+?)\.\s[^\]]*read_file/u', $content, $match) === 1 ? sprintf(t('context.context_compactor.polnyy_v'), $match[1]) : '';

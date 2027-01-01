@@ -441,6 +441,64 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(MessageRole::Assistant, $entries[ContextCompactor::boundary($entries, 1024)]->message->role);
     }
 
+    /** spec: brief/agent-loop.md#сжатие-контекста — a line of another place may be written between a call and its result */
+    public function testAResultInTheTailBringsItsCallBehindAForeignLine(): void {
+        $entries = [
+            new TranscriptEntry(1, Message::user('задача')),
+            new TranscriptEntry(2, Message::assistant('', [new ToolCall('a', 'read_file', '{}')])),
+            new TranscriptEntry(3, Message::user('строка без запуска')),
+            new TranscriptEntry(4, Message::toolResult('a', str_repeat('z', 4000)), 'read_file'),
+        ];
+
+        self::assertSame(1, ContextCompactor::boundary($entries, 1005));
+    }
+
+    /** spec: brief/agent-loop.md#сжатие-контекста — the request holds the last 40 lines, the summary answers for them all */
+    public function testTheSummaryReadsEveryLineAfterTheBoundary(): void {
+        for ($i = 1; $i <= 45; $i++) {
+            $this->transcript->appendUser(1, null, "строка-{$i}-" . str_repeat('а', 300));
+        }
+        $this->longRun();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 9000));
+
+        self::assertStringContainsString('строка-1-', $this->llm->requests[0]->messages[1]->content);
+        self::assertStringContainsString('строка-45-', $this->llm->requests[0]->messages[1]->content);
+    }
+
+    /** spec: brief/agent-loop.md#сжатие-контекста — nothing falls between the summary and the request */
+    public function testEveryMessageIsInTheSummaryOrInTheRequest(): void {
+        $this->user('ПЕРВОЕ ' . str_repeat('з', 2000));
+        $this->say('ВТОРОЕ ' . str_repeat('думаю ', 1500));
+        $this->transcript->appendUser(1, null, 'БЕЗ-ЗАПУСКА');
+        $this->say('ТРЕТЬЕ ' . str_repeat('думаю ', 400));
+        $this->tool('ЧЕТВЁРТОЕ ' . str_repeat('z', 4300));
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 5000));
+
+        $upto = $this->conversations->compaction(1)->uptoId;
+        $left = implode("\n", array_map(static fn(TranscriptEntry $e): string => $e->message->content, [...$this->transcript->historyEntries(1, $this->run->id, 40, $upto), ...$this->transcript->runEntries($this->run->id, $upto)]));
+        foreach (['ПЕРВОЕ', 'ВТОРОЕ', 'БЕЗ-ЗАПУСКА', 'ТРЕТЬЕ', 'ЧЕТВЁРТОЕ'] as $mark) {
+            self::assertStringContainsString($mark, $this->llm->requests[0]->messages[1]->content . $left);
+        }
+    }
+
+    /** the mark of a cut is a column: the words of it in a fresh result say nothing, in whatever language they are */
+    public function testWordsOfACutInAFreshResultDoNotHideIt(): void {
+        $this->user('задача');
+        $this->tool('[Старый результат инструмента убран ' . str_repeat('x', 9000));
+        $this->tool(str_repeat('z', 4400));
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 4000));
+
+        self::assertLessThan(1000, mb_strlen($this->contents()[2]));
+        $cut = $this->transcript->compact;
+        $this->compactor()->ensure($this->run, 'system', 40, 3100);
+        self::assertSame($cut, $this->transcript->compact, 'a cut result is not cut again');
+    }
+
     /** A middle the pruning cannot shrink: long thoughts of the agent, then a tail of 4400 characters. */
     private function longRun(): void {
         $this->user('исходная задача');

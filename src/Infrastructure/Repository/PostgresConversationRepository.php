@@ -139,7 +139,7 @@ final class PostgresConversationRepository implements ConversationRepository {
 
     public function saveSummary(int $conversationId, string $summary, int $uptoId): void {
         $this->db->execute(
-            'UPDATE conversations SET summary = ?, summary_upto = ?, compaction_failures = 0, compaction_cooldown_until = NULL WHERE id = ?',
+            'UPDATE conversations SET summary = ?, summary_upto = GREATEST(summary_upto, ?), compaction_failures = 0, compaction_cooldown_until = NULL WHERE id = ?',
             [$summary, $uptoId, $conversationId],
         );
     }

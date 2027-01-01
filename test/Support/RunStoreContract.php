@@ -350,6 +350,26 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertNull($saved->cooldownUntil);
     }
 
+    /** spec: brief/agent-loop.md#сжатие-контекста */
+    public function testTheBoundaryOfACompactionNeverGoesBack(): void {
+        $this->conversations->saveSummary($this->conversationId, 'первое', 42);
+        $this->conversations->saveSummary($this->conversationId, 'второе', 30);
+
+        $kept = $this->conversations->compaction($this->conversationId);
+        self::assertSame(['второе', 42], [$kept->summary, $kept->uptoId]);
+    }
+
+    public function testAnEntryTellsThatItsTextWasCut(): void {
+        $id = $this->startRun();
+        $this->transcript->appendUser($this->conversationId, $id, 'раз');
+        $this->transcript->appendUser($this->conversationId, $id, 'два');
+        $first = $this->transcript->runEntries($id)[0];
+        $this->transcript->compactContent($first->id, 'р');
+
+        self::assertSame([true, false], array_map(static fn(\OpenCCK\Domain\Agent\TranscriptEntry $e): bool => $e->compacted, $this->transcript->runEntries($id)));
+        self::assertSame([true, false], array_map(static fn(\OpenCCK\Domain\Agent\TranscriptEntry $e): bool => $e->compacted, $this->transcript->historyEntries($this->conversationId, $id + 1, 10)));
+    }
+
     public function testAuxiliarySpendTakesNoTurnAndKeepsTheAnchor(): void {
         $id = $this->startRun(1000);
         self::assertTrue($this->runs->reserve($id, 300));

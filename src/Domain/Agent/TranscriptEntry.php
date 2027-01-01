@@ -15,5 +15,7 @@ final class TranscriptEntry {
         public readonly Message $message,
         /** name of the tool whose result this is; null for other messages */
         public readonly ?string $toolName = null,
+        /** the text is a shortened one: the whole of it stays in the store */
+        public readonly bool $compacted = false,
     ) {}
 }

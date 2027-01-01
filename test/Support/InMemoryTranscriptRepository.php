@@ -202,7 +202,7 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         if ($message->role === MessageRole::Tool && $runId !== null) {
             $tool = ($this->calls[$runId][$message->toolCallId ?? ''] ?? null)?->name;
         }
-        return new TranscriptEntry($id, $message, $tool);
+        return new TranscriptEntry($id, $message, $tool, $content !== null);
     }
 
     public function history(int $conversationId, int $beforeRunId, int $limit): array {

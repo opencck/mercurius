@@ -72,7 +72,7 @@ final class InMemoryConversationRepository implements ConversationRepository {
     }
 
     public function saveSummary(int $conversationId, string $summary, int $uptoId): void {
-        $this->compactions[$conversationId] = new Compaction($summary, $uptoId, 0, null);
+        $this->compactions[$conversationId] = new Compaction($summary, max($uptoId, $this->compaction($conversationId)->uptoId), 0, null);
     }
 
     public function compactionFailed(int $conversationId, DateTimeImmutable $cooldownUntil): int {

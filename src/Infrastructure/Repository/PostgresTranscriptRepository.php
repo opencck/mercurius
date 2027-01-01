@@ -160,12 +160,13 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
     public function runEntries(int $runId, int $afterId = 0): array {
         $entries = [];
         foreach ($this->db->execute(
-            "SELECT m.id, m.role, COALESCE(m.compact_content, m.content) AS content, m.tool_calls::text AS tool_calls, m.tool_call_id, c.name AS tool_name
+            "SELECT m.id, m.role, COALESCE(m.compact_content, m.content) AS content, m.compact_content IS NOT NULL AS compacted,
+                    m.tool_calls::text AS tool_calls, m.tool_call_id, c.name AS tool_name
              FROM messages m LEFT JOIN tool_calls c ON m.role = 'tool' AND c.run_id = m.run_id AND c.call_id = m.tool_call_id
              WHERE m.run_id = ? AND m.id > ? ORDER BY m.id",
             [$runId, $afterId],
         ) as $row) {
-            $entries[] = new TranscriptEntry(self::id($row), self::message($row), self::nullableString($row, 'tool_name'));
+            $entries[] = new TranscriptEntry(self::id($row), self::message($row), self::nullableString($row, 'tool_name'), ($row['compacted'] ?? false) === true);
         }
         return $entries;
     }
@@ -173,15 +174,15 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
     public function historyEntries(int $conversationId, int $beforeRunId, int $limit, int $afterId = 0): array {
         $entries = [];
         foreach ($this->db->execute(
-            "SELECT id, role, content, NULL AS tool_calls, NULL AS tool_call_id FROM (
-                SELECT id, role, COALESCE(compact_content, content) AS content FROM messages
+            "SELECT id, role, content, compacted, NULL AS tool_calls, NULL AS tool_call_id FROM (
+                SELECT id, role, COALESCE(compact_content, content) AS content, compact_content IS NOT NULL AS compacted FROM messages
                 WHERE conversation_id = ? AND (run_id IS NULL OR run_id < ?) AND id > ?
                   AND (role = 'user' OR (role = 'assistant' AND tool_calls IS NULL AND content <> ''))
                 ORDER BY id DESC LIMIT ?
              ) last ORDER BY id",
             [$conversationId, $beforeRunId, $afterId, $limit],
         ) as $row) {
-            $entries[] = new TranscriptEntry(self::id($row), self::message($row));
+            $entries[] = new TranscriptEntry(self::id($row), self::message($row), compacted: ($row['compacted'] ?? false) === true);
         }
         return $entries;
     }
