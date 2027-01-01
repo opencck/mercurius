@@ -21,5 +21,7 @@ final class HistoryMessage {
         public readonly DateTimeImmutable $createdAt,
         public readonly string $messenger,
         public readonly string $chatId,
+        /** it belongs to a run that read outside data: its words may repeat them */
+        public readonly bool $outside = false,
     ) {}
 }

@@ -28,7 +28,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/mcp_tool_config.py@e96221fa:L199-L246 (_build_safe_env) — a credential reaches a
  *      child process through its own environment only; here per call, by name, after the owner's card
  */
-final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant, \OpenCCK\App\Agent\Tool\PreparesCall {
+final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant, \OpenCCK\App\Agent\Tool\PreparesCall, \OpenCCK\App\Agent\Tool\ReadsOutside {
     public const NAME = 'run_command';
 
     /** @param positive-int $defaultTimeout seconds when the model gives none (AGENT_TOOL_TIMEOUT) */
@@ -61,6 +61,12 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
     public function useSecrets(\OpenCCK\App\Agent\Sandbox\SandboxEnv $env, \Closure $secret): void {
         $this->env = $env;
         $this->secret = $secret;
+    }
+
+    /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными — a kept result may hold outside data */
+    public function readsOutside(array $args): bool {
+        return \OpenCCK\App\Agent\Tool\ResultFiles::mentionedIn(Args::string($args, 'command') ?? '')
+            || \OpenCCK\App\Agent\Tool\ResultFiles::covers(Args::string($args, 'cwd') ?? '');
     }
 
     public function definition(): ToolDefinition {

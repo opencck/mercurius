@@ -19,7 +19,9 @@ use UnexpectedValueException;
  *      sessions hidden; we rank single messages and cap hits per conversation instead of deduping by lineage
  */
 final class PostgresEpisodeRepository implements EpisodeRepository {
-    private const COLUMNS = 'm.id, m.conversation_id, m.role, m.content, extract(epoch FROM m.created_at)::bigint AS at, c.messenger, c.chat_id';
+    /** A group alone is no outside data: the words of members are their own. */
+    private const OUTSIDE = "EXISTS (SELECT 1 FROM runs r WHERE r.id = m.run_id AND r.outside IS NOT NULL AND r.outside <> 'group chat')";
+    private const COLUMNS = 'm.id, m.conversation_id, m.role, m.content, extract(epoch FROM m.created_at)::bigint AS at, c.messenger, c.chat_id, ' . self::OUTSIDE . ' AS outside';
     /** rows scanned before the per-conversation cap */
     private const SCAN = 200;
 
@@ -106,6 +108,7 @@ final class PostgresEpisodeRepository implements EpisodeRepository {
             new DateTimeImmutable('@' . self::int($row, 'at')),
             self::str($row, 'messenger'),
             self::str($row, 'chat_id'),
+            ($row['outside'] ?? true) !== false,
         );
     }
 

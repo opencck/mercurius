@@ -81,7 +81,7 @@ final class HistorySearchTool implements Tool {
             if ($window === []) {
                 return ToolResult::error(sprintf(t('tool.history_search.soobschenie_besedy_ne_naydeno_ili'), $message, $conversation));
             }
-            return ToolResult::ok(implode("\n\n", array_map(
+            return self::result($window, implode("\n\n", array_map(
                 static fn(HistoryMessage $m): string => self::head($m, $scope->isAll()) . "\n" . self::cut(self::clean($m->content), [], self::READ_CHARS),
                 $window,
             )));
@@ -95,10 +95,27 @@ final class HistorySearchTool implements Tool {
             return ToolResult::ok(t('tool.history_search.v_istorii_nichego_ne_nashlos'));
         }
         $words = SearchWords::terms([$query]);
-        return ToolResult::ok(implode("\n\n", array_map(
+        return self::result($found, implode("\n\n", array_map(
             static fn(HistoryMessage $m): string => self::head($m, $scope->isAll()) . "\n" . self::cut(self::clean($m->content), $words, self::EXCERPT),
             $found,
         )));
+    }
+
+    /**
+     * What was read from outside then is read from outside now: the run is marked by what was found, so a search of
+     * clean conversations keeps the saved grants.
+     *
+     * spec: brief/agent-loop.md#запуск-начатый-внешними-данными
+     *
+     * @param list<HistoryMessage> $messages
+     */
+    private static function result(array $messages, string $text): ToolResult {
+        foreach ($messages as $m) {
+            if ($m->outside || str_contains(self::clean($m->content), '<untrusted-data')) {
+                return ToolResult::outside($text, self::NAME);
+            }
+        }
+        return ToolResult::ok($text);
     }
 
     private static function head(HistoryMessage $m, bool $withChat): string {

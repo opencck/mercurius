@@ -474,13 +474,13 @@ final class ContextCompactor {
         $length = mb_strlen($text);
         $head = intdiv(self::MESSAGE_HEAD * $max, self::MESSAGE_MAX);
         $tail = intdiv(self::MESSAGE_TAIL * $max, self::MESSAGE_MAX);
-        return $length <= $max ? $text : mb_substr($text, 0, $head)
+        return $length <= $max ? $text : \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::rewrap($text, mb_substr($text, 0, $head))
             . sprintf(t('context.context_compactor.skipped_middle'), $length - $head - $tail)
-            . mb_substr($text, -$tail);
+            . \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::rewrap($text, mb_substr($text, -$tail));
     }
 
     private static function cut(string $text, int $chars): string {
-        return mb_strlen($text) > $chars ? mb_substr($text, 0, $chars) . '…' : $text;
+        return mb_strlen($text) > $chars ? \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::rewrap($text, mb_substr($text, 0, $chars)) . '…' : $text;
     }
 
     /**
@@ -560,7 +560,7 @@ final class ContextCompactor {
             $path = preg_match('/: (\S+?)\.\s[^\]]*read_file/u', $content, $match) === 1 ? sprintf(t('context.context_compactor.polnyy_v'), $match[1]) : '';
             $short = sprintf(
                 t('context.context_compactor.staryy_rezultat_instrumenta_ubran_iz'),
-                mb_substr($content, 0, self::PRUNE_ABOVE),
+                \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::rewrap($content, mb_substr($content, 0, self::PRUNE_ABOVE)),
                 mb_strlen($content),
                 $path,
             );

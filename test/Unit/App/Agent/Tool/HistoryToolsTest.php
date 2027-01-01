@@ -97,6 +97,22 @@ final class HistoryToolsTest extends AsyncTestCase {
         self::assertStringNotContainsString('два', $guest->content);
     }
 
+    /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the run is marked by what was found */
+    public function testOnlyTextOfOutsideRunsMarksTheRun(): void {
+        $chat = $this->conversation(1, '42', true);
+        $clean = $this->episodes->addMessage($chat, 'user', "про яблоки\n\n<untrusted-data source=\"memory\">\n[#3] факт\n</untrusted-data>");
+        $this->episodes->addMessage($chat, 'assistant', 'со страницы про груши', true);
+        $this->episodes->addMessage($chat, 'user', "про сливы\n<untrusted-data source=\"attachments\">\nфайл\n</untrusted-data>");
+        $now = $this->conversation(1, '42', true);
+        $tool = new HistorySearchTool($this->episodes, $this->audience);
+        $context = new ToolContext(1, $now, $this->agentOwner, new NullCancellation());
+
+        self::assertNull($tool->execute(['query' => 'яблоки'], $context)->outside);
+        self::assertSame('history_search', $tool->execute(['query' => 'груши'], $context)->outside);
+        self::assertSame('history_search', $tool->execute(['query' => 'сливы'], $context)->outside);
+        self::assertSame('history_search', $tool->execute(['conversation_id' => $chat, 'message_id' => $clean], $context)->outside, 'the messages around it count too');
+    }
+
     public function testNeedsAQueryOrAMessage(): void {
         $chat = $this->conversation(1, '42', true);
 

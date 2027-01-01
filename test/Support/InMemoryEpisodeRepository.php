@@ -25,10 +25,10 @@ final class InMemoryEpisodeRepository implements EpisodeRepository {
         return $id;
     }
 
-    public function addMessage(int $conversationId, string $role, string $content): int {
+    public function addMessage(int $conversationId, string $role, string $content, bool $outside = false): int {
         [$messenger, $chatId] = $this->conversations[$conversationId] ?? ['test', '1'];
         $id = count($this->messages) + 1;
-        $this->messages[$id] = new HistoryMessage($id, $conversationId, $role, $content, new DateTimeImmutable(), $messenger, $chatId);
+        $this->messages[$id] = new HistoryMessage($id, $conversationId, $role, $content, new DateTimeImmutable(), $messenger, $chatId, $outside);
         return $id;
     }
 

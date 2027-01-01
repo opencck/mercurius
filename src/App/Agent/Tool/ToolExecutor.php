@@ -158,14 +158,14 @@ final class ToolExecutor {
         }
         $callId = preg_replace('/[^A-Za-z0-9_-]/', '_', $context->callId) ?? '';
         $callId = $callId === '' ? 'call' : $callId;
-        $path = sprintf('.mercurius/results/%d/%s.txt', $context->runId, $callId);
+        $path = ResultFiles::path($context->runId, $callId);
         try {
             $this->sandbox->write(SandboxTool::holderOf($context), $limits, $path, $content, $context->cancellation);
         } catch (SandboxFailure $e) {
             $this->logger->warning('Could not spill a tool result', ['run' => $context->runId]);
             return null;
         }
-        return mb_substr($content, 0, $this->previewChars)
+        return Guard\UntrustedWrapper::rewrap($content, mb_substr($content, 0, $this->previewChars))
             . sprintf(t('tool.tool_executor.polnyy_rezultat_simvolov_sohranen_chitay'), $length, $path);
     }
 
@@ -174,7 +174,7 @@ final class ToolExecutor {
         if ($length <= $limit) {
             return $content;
         }
-        return mb_substr($content, 0, $limit)
+        return Guard\UntrustedWrapper::rewrap($content, mb_substr($content, 0, $limit))
             . sprintf(t('tool.tool_executor.obrezano_pokazano_iz_simvolov'), $limit, $length);
     }
 }

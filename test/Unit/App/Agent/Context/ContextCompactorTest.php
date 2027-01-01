@@ -173,6 +173,17 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(str_repeat('z', 4400), $contents[6]);
     }
 
+    /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными */
+    public function testAPrunedOutsideResultKeepsItsFrameClosed(): void {
+        $this->user('задача');
+        $this->tool(\OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::wrap('web', str_repeat('x', 900)));
+        $this->tool(str_repeat('z', 4400));
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 4000));
+
+        self::assertStringContainsString("\n</untrusted-data>\n[Старый результат инструмента убран", $this->contents()[2], 'the words of the agent are outside the frame');
+    }
+
     public function testPrunedSpilledResultKeepsItsPath(): void {
         $this->user('задача');
         $this->tool(str_repeat('x', 1500) . "\n…\n[Полный результат (90000 символов) сохранён: /workspace/p1/.results/a.txt. Читай его через read_file.]");

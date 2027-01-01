@@ -46,6 +46,20 @@ final class SearchFilesToolTest extends AsyncTestCase {
         self::assertStringContainsString('head -n 50', $sandbox->calls[1] ?? '', 'fifty by default');
     }
 
+    /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными — kept results hold outside data: only who names them gets them */
+    public function testKeptResultsAreFoundOnlyByTheirFolder(): void {
+        $sandbox = new FakeSandbox();
+        $tool = new SearchFilesTool($sandbox);
+
+        $tool->execute(['pattern' => 'x'], self::context());
+        $tool->execute(['pattern' => 'x', 'path' => '.mercurius/results/7'], self::context());
+
+        self::assertStringContainsString("| grep -avE '^([^:]*/)?\\.mercurius/results/' | head", $sandbox->calls[0] ?? '');
+        self::assertFalse($tool->readsOutside(['pattern' => 'x']));
+        self::assertStringNotContainsString('grep -avE', $sandbox->calls[1] ?? '');
+        self::assertTrue($tool->readsOutside(['pattern' => 'x', 'path' => '.mercurius/results/7']));
+    }
+
     public function testAWordWithoutWildcardsIsAPartOfTheName(): void {
         // a model looks for «tts» or «gemini-tts» and means a part of the name: -name with the bare word found nothing
         $sandbox = new FakeSandbox();

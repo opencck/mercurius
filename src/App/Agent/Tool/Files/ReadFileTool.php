@@ -15,7 +15,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 
 use function Mercurius\I18n\t;
 
-final class ReadFileTool extends SandboxTool implements Unspillable {
+final class ReadFileTool extends SandboxTool implements Unspillable, \OpenCCK\App\Agent\Tool\ReadsOutside {
     public const NAME = 'read_file';
 
     public function definition(): ToolDefinition {
@@ -52,6 +52,11 @@ final class ReadFileTool extends SandboxTool implements Unspillable {
             $text .= ($text === '' ? '' : "\n") . sprintf(t('tool.read_file.pokazany_stroki_iz'), $start, max($start, $end), $read['totalLines']);
         }
         return ToolResult::ok($text);
+    }
+
+    /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными — a kept result may hold outside data */
+    public function readsOutside(array $args): bool {
+        return \OpenCCK\App\Agent\Tool\ResultFiles::covers(Args::string($args, 'path') ?? '');
     }
 
     public function danger(array $args): DangerClass {

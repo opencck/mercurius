@@ -15,6 +15,43 @@ use function Mercurius\I18n\t;
  *      _maybe_wrap_untrusted) — wording and defanging; we wrap short results too
  */
 final class UntrustedWrapper {
+    /**
+     * A piece of a text with frames in it, every frame closed: cut off in the middle, a frame would take in the
+     * agent's own words after it, or leave outside data without its beginning.
+     *
+     * spec: brief/agent-loop.md#запуск-начатый-внешними-данными
+     *
+     * @param string $original the whole text: a piece that begins inside a frame takes the source from it
+     */
+    public static function rewrap(string $original, string $piece): string {
+        if ($original === $piece || preg_match('/<untrusted-data source="[^"<>]*">/', $original, $first) !== 1) {
+            return $piece;
+        }
+        $parts = preg_split('~(<untrusted-data source="[^"<>]*">|</untrusted-data>)~', $piece, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if ($parts === false) {
+            return $piece;
+        }
+        $result = '';
+        $begins = 0;
+        $inside = false;
+        foreach ($parts as $part) {
+            if ($part === '</untrusted-data>') {
+                if (!$inside) {
+                    $result = substr($result, 0, $begins) . $first[0] . "\n" . substr($result, $begins);
+                }
+                $result .= $part;
+                $begins = strlen($result);
+                $inside = false;
+            } elseif (str_starts_with($part, '<untrusted-data source="')) {
+                $result .= ($inside ? "\n</untrusted-data>\n" : '') . $part;
+                $inside = true;
+            } else {
+                $result .= $part;
+            }
+        }
+        return $inside ? $result . "\n</untrusted-data>" : $result;
+    }
+
     public static function wrap(string $source, string $content): string {
         $safe = preg_replace('/untrusted-data/i', 'untrusted data', $content) ?? '';
         return sprintf(

@@ -1,0 +1,52 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenCCK\Test\Unit\App\Agent\Tool;
+
+use OpenCCK\App\Agent\Tool\ResultFiles;
+use PHPUnit\Framework\TestCase;
+
+/** spec: brief/agent-loop.md#запуск-начатый-внешними-данными */
+final class ResultFilesTest extends TestCase {
+    /** @dataProvider paths */
+    public function testAPathIntoTheResultsIsSeen(string $path, bool $covers): void {
+        self::assertSame($covers, ResultFiles::covers($path));
+    }
+
+    /** @return list<array{string, bool}> */
+    public static function paths(): array {
+        return [
+            [ResultFiles::path(7, 'c1'), true],
+            ['.mercurius/results', true],
+            ['./.mercurius//results/7/c1.txt', true],
+            ['src/../.mercurius/./results/7', true],
+            ['/workspace/projects/3/.mercurius/results/7/c1.txt', true],
+            ['.mercurius', false],
+            ['.mercurius/results/../notes.txt', false],
+            ['results/7.txt', false],
+            ['.mercurius/results-old/7.txt', false],
+            ['.', false],
+        ];
+    }
+
+    /** @dataProvider commands */
+    public function testACommandThatNamesTheResultsIsSeen(string $command, bool $mentioned): void {
+        self::assertSame($mentioned, ResultFiles::mentionedIn($command));
+    }
+
+    /** @return list<array{string, bool}> */
+    public static function commands(): array {
+        return [
+            ['cat .mercurius/results/7/c1.txt', true],
+            ['head -5 "$HOME/.mercurius/results/7/c1.txt"', true],
+            ["grep x '.mercurius'/results/*/*.txt", true],
+            ['cat .mercurius/re*/7/c1.txt', true],
+            ['cd .mercurius/$DIR && cat *', true],
+            ['cd .mercurius/./results', true],
+            ['ls results', false],
+            ['cat .mercurius/notes.txt; echo $HOME', false],
+            ['composer test', false],
+        ];
+    }
+}
