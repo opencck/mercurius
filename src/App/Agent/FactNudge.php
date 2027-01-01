@@ -8,6 +8,8 @@ use Amp\TimeoutCancellation;
 use Closure;
 use InvalidArgumentException;
 use Mercurius\Llm\ChatRequest;
+use Mercurius\Llm\ChatResponse;
+use Mercurius\Llm\FinishReason;
 use Mercurius\Llm\Message;
 use Mercurius\Llm\MessageRole;
 use OpenCCK\App\Agent\Model\RecordedLlm;
@@ -42,18 +44,20 @@ final class FactNudge {
     public const MAX_FACTS = 3;
     public const MAX_RULES = 2;
     private const TURNS_TEXT = 12_000;
+    /** models asked at most when an answer is not usable: the review costs two calls and no more */
+    private const MODELS = 2;
     private const SKIPPED_MESSENGERS = ['a2a', 'eval'];
 
     /** @var array<int, int> turns since the last review, by conversation */
     private array $turns = [];
 
     /**
-     * @param Closure(): string $cheapModel
+     * @param Closure(): list<string> $models the cheap models in the order to ask them
      * @param int $every turns between reviews; 0 — off
      */
     public function __construct(
         private readonly RecordedLlm $llm,
-        private readonly Closure $cheapModel,
+        private readonly Closure $models,
         private readonly TranscriptRepository $transcript,
         private readonly ConversationRepository $conversations,
         private readonly MemoryProposals $memoryProposals,
@@ -121,12 +125,10 @@ final class FactNudge {
             return;
         }
         // spec: brief/operations.md#расход-что-знает-агент — the run is over: the call is in the spend, not in its budget
-        $response = $this->llm->of($run->conversationId, $run->id)->complete(new ChatRequest(
-            ($this->cheapModel)(),
-            [Message::system(t('agent.fact_nudge.prompt')), Message::user($text)],
-            [],
-            800,
-        ), new TimeoutCancellation($this->timeout));
+        $response = $this->answer($run, $text);
+        if ($response === null) {
+            return;
+        }
         $sent = 0;
         $this->writeRules($run, $member, self::rules($response->text));
         foreach (self::facts($response->text) as $fact) {
@@ -140,6 +142,41 @@ final class FactNudge {
             $sent++;
         }
         $this->logger->info('Background fact review', ['run' => $run->id, 'proposed' => $sent, 'finish' => $response->finishReason->value]);
+    }
+
+    /**
+     * The first usable answer of two models at most; null — neither gave one. A cut or broken answer read as «no facts»,
+     * and the turns it was asked about were never looked at again.
+     *
+     * ref: references/hermes-agent/agent/auxiliary_client.py@e96221fa:L7676-L7737 — the models of a task in order; the
+     *      main model outside the owner's list is not taken, nor is the reasoning in place of an answer
+     */
+    private function answer(Run $run, string $text): ?ChatResponse {
+        $tried = [];
+        foreach (array_slice(($this->models)(), 0, self::MODELS) as $model) {
+            $response = $this->llm->of($run->conversationId, $run->id)->complete(new ChatRequest(
+                $model,
+                [Message::system(t('agent.fact_nudge.prompt')), Message::user($text)],
+                [],
+                800,
+            ), new TimeoutCancellation($this->timeout));
+            if (self::usable($response->text, $response->finishReason)) {
+                return $response;
+            }
+            $tried[] = $model . ': ' . $response->finishReason->value;
+        }
+        $this->logger->notice('Background fact review: no usable answer', ['run' => $run->id, 'tried' => $tried]);
+        return null;
+    }
+
+    /** Whether an answer is whole and is the JSON asked; «no facts» is an answer. */
+    public static function usable(string $answer, FinishReason $finish): bool {
+        if ($finish === FinishReason::Length || preg_match('~\{.*\}~s', $answer, $m) !== 1) {
+            return false;
+        }
+        /** @var mixed $data */
+        $data = json_decode($m[0], true, 8);
+        return is_array($data) && (is_array($data['facts'] ?? null) || is_array($data['rules'] ?? null));
     }
 
     /**

@@ -98,6 +98,58 @@ final class SleepJudgeTest extends AsyncTestCase {
         self::assertStringContainsString(\Mercurius\I18n\t('app.consolidation.model_silent'), $report);
     }
 
+    /** @return array<string, array{string, string, \Closure(LlmSleepJudge, Fact, Fact): mixed, mixed}> */
+    public static function asks(): array {
+        return [
+            'verdict' => ['{"verdicts": [{"pair": 1, "lab', '{"verdicts": [{"pair": 1, "label": "same", "confidence": 0.9}]}', static fn(LlmSleepJudge $j, Fact $a, Fact $b): mixed => $j->judge([[$a, $b]])[0]?->label, Verdict::SAME],
+            'merge' => ['{"merged": [{"pair": 1, "te', '{"merged": [{"pair": 1, "text": "вместе"}]}', static fn(LlmSleepJudge $j, Fact $a, Fact $b): mixed => $j->merge([[$a, $b]]), ['вместе']],
+            'notes' => ['{"facts": [{"text": "се', '{"facts": [{"text": "сервер там", "words": []}]}', static fn(LlmSleepJudge $j): mixed => $j->notes('разговор', []), [['сервер там', []]]],
+            'check' => ['{"checks": [{"pair"', '{"checks": [{"pair": 1, "kept": true}]}', static fn(LlmSleepJudge $j, Fact $a, Fact $b): mixed => $j->verify([[$a, $b, 'вместе']]), [true]],
+        ];
+    }
+
+    /**
+     * spec: brief/memory.md#судья-пары — a cut answer and one that is not the JSON asked are no answer
+     *
+     * @param \Closure(LlmSleepJudge, Fact, Fact): mixed $ask
+     * @dataProvider asks
+     */
+    public function testAnUnusableAnswerAsksTheNextModel(string $part, string $whole, \Closure $ask, mixed $expected): void {
+        $a = $this->add('Владелец живёт в Паттайе');
+        $b = $this->add('Владелец живёт в Таиланде');
+        foreach ([ScriptedLlm::cut($part), ScriptedLlm::text('Не могу.')] as $first) {
+            $llm = new ScriptedLlm([$first, ScriptedLlm::text($whole)]);
+            $judge = new LlmSleepJudge($llm, static fn(): array => ['one', 'two'], new NullLogger());
+
+            self::assertSame($expected, $ask($judge, $a, $b));
+            self::assertSame(['one', 'two'], array_map(static fn($r): string => $r->model, $llm->requests));
+            self::assertSame([2, 220], array_slice($judge->spent(), 0, 2), 'both calls are paid');
+        }
+    }
+
+    public function testAnEmptyListIsAnAnswer(): void {
+        $llm = new ScriptedLlm([ScriptedLlm::text('{"facts": []}')]);
+
+        self::assertSame([], (new LlmSleepJudge($llm, static fn(): array => ['one', 'two'], new NullLogger()))->notes('разговор', []));
+        self::assertCount(1, $llm->requests, 'nothing to keep is not asked again');
+    }
+
+    public function testUnusableAnswersStayWithinTheCallsAndTheMoneyOfANight(): void {
+        $a = $this->add('Владелец живёт в Паттайе');
+        $b = $this->add('Владелец живёт в Таиланде');
+        $pairs = array_fill(0, 60, [$a, $b]);
+        $llm = new ScriptedLlm();
+        (new LlmSleepJudge($llm, static fn(): array => ['one', 'two'], new NullLogger()))->judge($pairs);
+        self::assertCount(LlmSleepJudge::CALLS, $llm->requests);
+
+        $paid = new \Mercurius\Llm\ChatResponse('нет', [], \Mercurius\Llm\FinishReason::Stop, new \Mercurius\Llm\Usage(1, 1, costUsd: 0.5), 'm', 'g');
+        foreach ([static fn(LlmSleepJudge $j): array => $j->judge([[$a, $b]]), static fn(LlmSleepJudge $j): array => $j->merge([[$a, $b]])] as $ask) {
+            $llm = new ScriptedLlm([$paid]);
+            $ask(new LlmSleepJudge($llm, static fn(): array => ['one', 'two'], new NullLogger(), static fn(): float => 0.5));
+            self::assertCount(1, $llm->requests, 'the cap of the night stops the next model');
+        }
+    }
+
     public function testAVerdictIsPaidForOnce(): void {
         $a = $this->add('Владелец живёт в Паттайе');
         $b = $this->add('Владелец переехал в Таиланд и живёт в Паттайе');

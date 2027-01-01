@@ -227,7 +227,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         $memoryProposals = new MemoryProposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
         $calls = new \OpenCCK\Test\Support\InMemoryLlmCallRepository();
         $recorded = new \OpenCCK\App\Agent\Model\RecordedLlm($llm, $calls, new \OpenCCK\App\Agent\Model\CallCost(), 'facts', new \Psr\Log\NullLogger());
-        $nudge = new \OpenCCK\App\Agent\FactNudge($recorded, static fn(): string => 'cheap/model', $stack->transcript, $stack->conversations, $memoryProposals, $this->cards, $this->audience, new \Psr\Log\NullLogger(), every: 2);
+        $nudge = new \OpenCCK\App\Agent\FactNudge($recorded, static fn(): array => ['cheap/model'], $stack->transcript, $stack->conversations, $memoryProposals, $this->cards, $this->audience, new \Psr\Log\NullLogger(), every: 2);
         $stack->scheduler->useAfterRun($nudge->afterRun(...));
 
         $stack->say('я сейчас работаю из Хельсинки');
@@ -252,6 +252,44 @@ final class MemoryToolsTest extends AsyncTestCase {
         $stack->scheduler->awaitIdle();
         \Amp\delay(0.05);
         self::assertCount(1, array_filter($llm->requests, static fn($r): bool => $r->model === 'cheap/model'), 'the count starts again');
+    }
+
+    /**
+     * spec: brief/memory.md#факты — an answer that is cut or is not the JSON asked goes to the next model, two calls at most
+     *
+     * @param list<string> $models
+     * @param list<string> $asked
+     * @dataProvider reviews
+     */
+    public function testTheReviewAsksTheNextModelWhenAnAnswerIsNotUsable(\Mercurius\Llm\ChatResponse $first, \Mercurius\Llm\ChatResponse $second, array $models, array $asked, int $facts): void {
+        $llm = new ScriptedLlm([ScriptedLlm::text('ответ')]);
+        $llm->byModel = ['cheap/one' => [$first], 'cheap/two' => [$second]];
+        $this->current = $stack = $this->stack($llm);
+        $memoryProposals = new MemoryProposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
+        $recorded = new \OpenCCK\App\Agent\Model\RecordedLlm($llm, new \OpenCCK\Test\Support\InMemoryLlmCallRepository(), new \OpenCCK\App\Agent\Model\CallCost(), 'facts', new \Psr\Log\NullLogger());
+        $nudge = new \OpenCCK\App\Agent\FactNudge($recorded, static fn(): array => $models, $stack->transcript, $stack->conversations, $memoryProposals, $this->cards, $this->audience, new \Psr\Log\NullLogger(), every: 1);
+        $stack->scheduler->useAfterRun($nudge->afterRun(...));
+
+        $stack->say('я сейчас работаю из Хельсинки');
+        $stack->scheduler->awaitIdle();
+        \Amp\delay(0.05);
+
+        self::assertSame($asked, array_values(array_filter(array_map(static fn($r): string => $r->model, $llm->requests), static fn(string $m): bool => str_starts_with($m, 'cheap/'))));
+        self::assertCount($facts, $this->store->facts);
+    }
+
+    /** @return array<string, array{\Mercurius\Llm\ChatResponse, \Mercurius\Llm\ChatResponse, list<string>, list<string>, int}> */
+    public static function reviews(): array {
+        $fact = ScriptedLlm::text('{"facts": [{"text": "Владелец работает из Хельсинки", "reason": "сказал"}]}');
+        $cut = ScriptedLlm::cut('{"facts": [{"text": "Владе');
+        $both = ['cheap/one', 'cheap/two'];
+        return [
+            'cut' => [$cut, $fact, $both, $both, 1],
+            'prose' => [ScriptedLlm::text('Фактов нет.'), $fact, $both, $both, 1],
+            'no facts is an answer' => [ScriptedLlm::text('{"facts": []}'), $fact, $both, ['cheap/one'], 0],
+            'neither' => [$cut, $cut, [...$both, 'cheap/three'], $both, 0],
+            'one model' => [$cut, $fact, ['cheap/one'], ['cheap/one'], 0],
+        ];
     }
 
     public function testCardSaysWhoWhereAndOldTextAndForgettingClearsIt(): void {

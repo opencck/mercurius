@@ -238,7 +238,8 @@ $memoryCards->useCorroboration(static function (int $memberId, string $text) use
 $factNudgeTurns = \OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEMORY_NUDGE_TURNS');
 $factNudge = new \OpenCCK\App\Agent\FactNudge(
     new \OpenCCK\App\Agent\Model\RecordedLlm($llm, $llmCalls, $callCost, 'facts', $logger),
-    static fn(): string => (string) $modelRoles->model(ModelRole::CHEAP),
+    // the model of the role first, then the owner's list: the next one is asked when an answer is cut or is not the JSON asked
+    static fn(): array => array_values(array_unique(array_map(strval(...), [$modelRoles->model(ModelRole::CHEAP), ...$modelRoles->listOf(ModelRole::CHEAP)]))),
     $transcript,
     $conversations,
     $memoryProposals,

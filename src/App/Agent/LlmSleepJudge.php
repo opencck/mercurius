@@ -8,6 +8,7 @@ use Amp\TimeoutCancellation;
 use Closure;
 use Mercurius\Llm\ChatRequest;
 use Mercurius\Llm\ChatResponse;
+use Mercurius\Llm\FinishReason;
 use Mercurius\Llm\LlmClient;
 use Mercurius\Llm\Message;
 use Mercurius\Memory\Domain\Fact;
@@ -71,7 +72,11 @@ final class LlmSleepJudge implements SleepJudge, SleepMerger, SleepEnricher, Mer
         private readonly ?Closure $cap = null,
     ) {}
 
-    /** The night has spent its cap: no more calls until spent() opens the next one. */
+    /**
+     * The night has spent its cap: no more calls until spent() opens the next one.
+     *
+     * @phpstan-impure the cost grows with every call
+     */
     private function capped(): bool {
         $cap = $this->cap === null ? 0.0 : ($this->cap)();
         if ($cap <= 0.0 || $this->cost < $cap) {
@@ -90,20 +95,20 @@ final class LlmSleepJudge implements SleepJudge, SleepMerger, SleepEnricher, Mer
             if ($calls >= self::CALLS || microtime(true) - $started > self::DEADLINE || $models === [] || $this->capped()) {
                 break;
             }
-            foreach ($models as $n => $model) {
+            foreach ($models as $model) {
+                if ($calls >= self::CALLS || $this->capped()) {
+                    break 2;
+                }
                 $calls++;
-                $response = $this->call($model, $batch);
+                $response = $this->call($model, 'verdicts', self::PROMPT, self::ask($batch));
                 if ($response === null) {
                     // the next model of the list, for this batch and the ones after
-                    $models = array_slice($models, $n + 1);
-                    if ($models === [] || $calls >= self::CALLS) {
-                        break 2;
-                    }
+                    $models = array_values(array_diff($models, [$model]));
                     continue;
                 }
-                $this->calls++;
-                $this->tokens += $response->usage->inputTokens + $response->usage->outputTokens;
-                $this->cost += $response->usage->costUsd ?? 0.0;
+                if (!$this->usable($response, 'verdicts', $model)) {
+                    continue;
+                }
                 foreach (self::verdicts($response->text, array_keys($batch)) as $i => $verdict) {
                     $verdicts[$i] = $verdict;
                 }
@@ -125,19 +130,12 @@ final class LlmSleepJudge implements SleepJudge, SleepMerger, SleepEnricher, Mer
         if ($send === [] || $this->capped()) {
             return $texts;
         }
-        foreach (($this->models)() as $model) {
-            $response = $this->call($model, $send, self::MERGE_PROMPT);
-            if ($response === null) {
-                continue;
-            }
-            $this->calls++;
-            $this->tokens += $response->usage->inputTokens + $response->usage->outputTokens;
-            $this->cost += $response->usage->costUsd ?? 0.0;
-            $this->mergedBy = $model;
+        $answer = $this->first(($this->models)(), 'merged', self::MERGE_PROMPT, self::ask($send));
+        if ($answer !== null) {
+            [$response, $this->mergedBy] = $answer;
             foreach (self::merged($response->text, array_keys($send)) as $i => $text) {
                 $texts[$i] = $text;
             }
-            break;
         }
         return array_values($texts);
     }
@@ -169,25 +167,9 @@ Merged: %s", ++$n, self::text($keep), self::text($drop), SecretMasker::mask(str_
 ", ' ', $text)));
             }
             $indexes = array_keys($batch);
-            foreach ($models as $model) {
-                try {
-                    $response = $this->llm->complete(new ChatRequest($model, [
-                        Message::system(self::VERIFY_PROMPT),
-                        Message::user(implode("
-
-", $lines)),
-                    ], [], self::ANSWER, 0.0, self::EFFORT), new TimeoutCancellation(self::TIMEOUT));
-                } catch (Throwable $e) {
-                    $this->logger->warning('Sleep merge check failed', ['model' => $model, 'error' => $e::class]);
-                    continue;
-                }
-                $this->calls++;
-                $this->tokens += $response->usage->inputTokens + $response->usage->outputTokens;
-                $this->cost += $response->usage->costUsd ?? 0.0;
-                foreach (self::checks($response->text, count($batch)) as $i => $kept) {
-                    $checks[$indexes[$i]] = $kept;
-                }
-                break;
+            $answer = $this->first($models, 'checks', self::VERIFY_PROMPT, implode("\n\n", $lines));
+            foreach ($answer === null ? [] : self::checks($answer[0]->text, count($batch)) as $i => $kept) {
+                $checks[$indexes[$i]] = $kept;
             }
         }
         return array_values($checks);
@@ -229,22 +211,8 @@ Merged: %s", ++$n, self::text($keep), self::text($drop), SecretMasker::mask(str_
             $facts[] = sprintf('%d. %s', $n + 1, self::text($fact));
         }
         $ask = "Known facts:\n" . ($facts === [] ? '—' : implode("\n", $facts)) . "\n\nTalk of the day:\n" . SecretMasker::mask($talk);
-        foreach (($this->models)() as $model) {
-            try {
-                $response = $this->llm->complete(new ChatRequest($model, [
-                    Message::system(self::NOTES_PROMPT),
-                    Message::user($ask),
-                ], [], self::ANSWER, 0.0, self::EFFORT), new TimeoutCancellation(self::TIMEOUT));
-            } catch (Throwable $e) {
-                $this->logger->warning('Sleep notes failed', ['model' => $model, 'error' => $e::class]);
-                continue;
-            }
-            $this->calls++;
-            $this->tokens += $response->usage->inputTokens + $response->usage->outputTokens;
-            $this->cost += $response->usage->costUsd ?? 0.0;
-            return self::noted($response->text);
-        }
-        return [];
+        $answer = $this->first(($this->models)(), 'facts', self::NOTES_PROMPT, $ask);
+        return $answer === null ? [] : self::noted($answer[0]->text);
     }
 
     private const NOTES_PROMPT = <<<'TEXT'
@@ -285,22 +253,11 @@ Merged: %s", ++$n, self::text($keep), self::text($drop), SecretMasker::mask(str_
         if ($send === [] || $this->capped()) {
             return $found;
         }
-        foreach (($this->models)() as $model) {
-            try {
-                $response = $this->llm->complete(new ChatRequest($model, [
-                    Message::system(self::QUESTIONS_PROMPT),
-                    Message::user(self::list($send)),
-                ], [], self::ANSWER, 0.0, self::EFFORT), new TimeoutCancellation(self::TIMEOUT));
-            } catch (Throwable $e) {
-                $this->logger->warning('Sleep questions failed', ['model' => $model, 'error' => $e::class]);
-                continue;
-            }
-            $this->calls++;
-            $this->tokens += $response->usage->inputTokens + $response->usage->outputTokens;
-            $this->cost += $response->usage->costUsd ?? 0.0;
+        $answer = $this->first(($this->models)(), 'facts', self::QUESTIONS_PROMPT, self::list($send));
+        if ($answer !== null) {
             $indexes = array_keys($send);
             /** @var mixed $item */
-            foreach (self::items($response->text, 'facts') as $item) {
+            foreach (self::items($answer[0]->text, 'facts') as $item) {
                 if (!is_array($item) || !isset($item['fact'], $item['questions']) || !is_int($item['fact']) || !is_array($item['questions'])) {
                     continue;
                 }
@@ -317,7 +274,6 @@ Merged: %s", ++$n, self::text($keep), self::text($drop), SecretMasker::mask(str_
                 }
                 $found[$index] = $list;
             }
-            break;
         }
         $list = [];
         foreach (array_keys($facts) as $i) {
@@ -339,23 +295,9 @@ Merged: %s", ++$n, self::text($keep), self::text($drop), SecretMasker::mask(str_
             return $found;
         }
         $prompt = self::ENRICH_PROMPT . ($translate ? "\n" . self::TRANSLATE : '');
-        foreach (($this->models)() as $model) {
-            try {
-                $response = $this->llm->complete(new ChatRequest($model, [
-                    Message::system($prompt),
-                    Message::user(self::list($send)),
-                ], [], self::ANSWER, 0.0, self::EFFORT), new TimeoutCancellation(self::TIMEOUT));
-            } catch (Throwable $e) {
-                $this->logger->warning('Sleep enrichment failed', ['model' => $model, 'error' => $e::class]);
-                continue;
-            }
-            $this->calls++;
-            $this->tokens += $response->usage->inputTokens + $response->usage->outputTokens;
-            $this->cost += $response->usage->costUsd ?? 0.0;
-            foreach (self::words($response->text, array_keys($send)) as $i => $words) {
-                $found[$i] = $words;
-            }
-            break;
+        $answer = $this->first(($this->models)(), 'facts', $prompt, self::list($send));
+        foreach ($answer === null ? [] : self::words($answer[0]->text, array_keys($send)) as $i => $words) {
+            $found[$i] = $words;
         }
         return array_values($found);
     }
@@ -418,17 +360,50 @@ Merged: %s", ++$n, self::text($keep), self::text($drop), SecretMasker::mask(str_
         return mb_strlen($fact->text) <= self::FACT && SecretMasker::mask($fact->text) === $fact->text;
     }
 
-    /** @param array<int, array{Fact, Fact}> $batch */
-    private function call(string $model, array $batch, string $prompt = self::PROMPT): ?ChatResponse {
+    /**
+     * The first usable answer of the models in order. An answer cut by its limit or without the JSON asked is paid and
+     * says nothing: taken as it was, it read as «nothing to merge» and the night did no work.
+     *
+     * spec: brief/memory.md#судья-пары
+     * ref: references/hermes-agent/agent/auxiliary_client.py@e96221fa:L7676-L7737 — the models of a task in order; the
+     *      main model of the conversation is not taken here: the list of sleep is the owner's choice of price
+     *
+     * @param list<string> $models
+     * @return array{ChatResponse, string}|null the answer and its model
+     */
+    private function first(array $models, string $key, string $system, string $user): ?array {
+        foreach ($models as $model) {
+            if ($this->capped()) {
+                return null;
+            }
+            $response = $this->call($model, $key, $system, $user);
+            if ($response !== null && $this->usable($response, $key, $model)) {
+                return [$response, $model];
+            }
+        }
+        return null;
+    }
+
+    /** One call, counted to the night; null — it failed. */
+    private function call(string $model, string $key, string $system, string $user): ?ChatResponse {
         try {
-            return $this->llm->complete(new ChatRequest($model, [
-                Message::system($prompt),
-                Message::user(self::ask($batch)),
-            ], [], self::ANSWER, 0.0, self::EFFORT), new TimeoutCancellation(self::TIMEOUT));
+            $response = $this->llm->complete(new ChatRequest($model, [Message::system($system), Message::user($user)], [], self::ANSWER, 0.0, self::EFFORT), new TimeoutCancellation(self::TIMEOUT));
         } catch (Throwable $e) {
-            $this->logger->warning('Sleep judge failed', ['model' => $model, 'error' => $e::class]);
+            $this->logger->warning('Sleep call failed', ['for' => $key, 'model' => $model, 'error' => $e::class]);
             return null;
         }
+        $this->calls++;
+        $this->tokens += $response->usage->inputTokens + $response->usage->outputTokens;
+        $this->cost += $response->usage->costUsd ?? 0.0;
+        return $response;
+    }
+
+    private function usable(ChatResponse $response, string $key, string $model): bool {
+        if ($response->finishReason !== FinishReason::Length && self::data($response->text, $key) !== null) {
+            return true;
+        }
+        $this->logger->notice('Sleep got no usable answer', ['for' => $key, 'model' => $model, 'finish' => $response->finishReason->value]);
+        return false;
     }
 
     /** @return array{int, int, float} */
@@ -498,17 +473,22 @@ Merged: %s", ++$n, self::text($keep), self::text($drop), SecretMasker::mask(str_
 
     /** @return array<array-key, mixed> the list under the key of the JSON in the answer; empty when there is none */
     private static function items(string $answer, string $key): array {
+        return self::data($answer, $key) ?? [];
+    }
+
+    /** @return array<array-key, mixed>|null null — the answer is not the JSON asked */
+    private static function data(string $answer, string $key): ?array {
         if (preg_match('~\{.*\}~s', $answer, $m) !== 1) {
-            return [];
+            return null;
         }
         try {
             /** @var mixed $data */
             $data = json_decode($m[0], true, 8, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
-            return [];
+            return null;
         }
-        /** @var array<array-key, mixed> $list */
-        $list = is_array($data) && isset($data[$key]) && is_array($data[$key]) ? $data[$key] : [];
+        /** @var array<array-key, mixed>|null $list */
+        $list = is_array($data) && isset($data[$key]) && is_array($data[$key]) ? $data[$key] : null;
         return $list;
     }
 
