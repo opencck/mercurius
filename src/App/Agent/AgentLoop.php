@@ -187,6 +187,11 @@ final class AgentLoop {
         $this->compactor?->usePlan($plan);
     }
 
+    /** spec: brief/memory.md#запись-сведения-о-людях-и-забывание */
+    public function useForgotten(\OpenCCK\App\Memory\ForgottenTexts $forgotten): void {
+        $this->compactor?->useForgotten($forgotten);
+    }
+
     /** spec: brief/agent-loop.md#разрешение-на-папку-скриптов */
     public function useFolders(\OpenCCK\App\Agent\Grants\RepoFolders $folders): void {
         $this->round->useFolders($folders);

@@ -291,14 +291,19 @@ $subagents->useWindow(static function (string $model) use ($modelCatalog, $llmSe
     }
 });
 $consolidationJournal = new PostgresConsolidationJournal($db);
-$memoryProposals->onForget(static function (Fact $fact) use ($transcript, $experience, $traces, $consolidationJournal): void {
-    $line = sprintf('[#%d] %s', $fact->id, $fact->text);
-    $transcript->redact($line, sprintf('[#%d] %s', $fact->id, \Mercurius\I18n\t('memory.forgotten')));
-    $traces->redactPayloads($line, sprintf('[#%d] %s', $fact->id, \Mercurius\I18n\t('memory.forgotten')));
-    $experience->redact($fact->text, \Mercurius\I18n\t('memory.forgotten'));
-    // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — and the copies of it: arguments of calls and nightly reports
-    $transcript->redactCalls($fact->text, \Mercurius\I18n\t('memory.forgotten'));
-    $consolidationJournal->redact($fact->text, \Mercurius\I18n\t('memory.forgotten'));
+// spec: brief/memory.md#запись-сведения-о-людях-и-забывание — every wording goes: from the lines of recall, the
+//       arguments of calls, the summaries of compactions, the traces, the experience and the nightly reports
+$forgottenTexts = new \OpenCCK\App\Memory\ForgottenTexts();
+$loop->useForgotten($forgottenTexts);
+$factForgetting = new \OpenCCK\App\Memory\FactForgetting($transcript, $conversations, $forgottenTexts);
+$memoryProposals->onForget(static function (Fact $fact, array $_, array $wordings) use ($factForgetting, $experience, $traces, $consolidationJournal): void {
+    $factForgetting->clean($fact, $wordings);
+    $gone = \Mercurius\I18n\t('memory.forgotten');
+    foreach ($wordings as $text) {
+        $traces->redactPayloads(sprintf('[#%d] %s', $fact->id, $text), sprintf('[#%d] %s', $fact->id, $gone));
+        $experience->redact($text, $gone);
+        $consolidationJournal->redact($text, $gone);
+    }
 });
 // spec: brief/memory.md#постоянное-разрешение — edits sleep made by itself: recorded, undoable, not a loss for the guard
 $sleepEdits = new \Mercurius\Memory\Infrastructure\PostgresSleepEdits($db);
