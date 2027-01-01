@@ -24,6 +24,8 @@ final class RunState {
     public int $ceilingBoosts = 0;
     /** @var positive-int|null the raised ceiling of the next call; null — the usual one */
     public ?int $ceiling = null;
+    /** what this run was asked, once a compaction took it out of the messages; spec: brief/agent-loop.md#поручение-в-работе-после-сжатия */
+    public ?string $inProgress = null;
     /** messages of the run there were when the last request was built: what its anchor covers */
     public int $sentMessages = 0;
     /** an irreversible call is waiting for the owner: the loop stops without finishing the run */

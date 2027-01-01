@@ -731,7 +731,7 @@ final class AgentLoop {
         if (self::anchored($state->run)) {
             return $state->run->promptAnchor + intdiv(self::chars(array_slice($messages, $state->run->anchorMessages ?? 0)), 4);
         }
-        return $this->fixed($state) + intdiv(mb_strlen($state->summary ?? '') + self::chars($state->history) + self::chars($this->contextMessages($state)), 4);
+        return $this->fixed($state) + intdiv(mb_strlen(($state->summary ?? '') . ($state->inProgress ?? '')) + self::chars($state->history) + self::chars($this->contextMessages($state)), 4);
     }
 
     /** spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша — the next call reads little of the cache, and it is known why */
@@ -750,6 +750,7 @@ final class AgentLoop {
     private function loadContext(RunState $state): void {
         $compaction = $this->conversations->compaction($state->run->conversationId);
         $state->summary = $this->compactor?->summaryMessage($state->run->conversationId);
+        $state->inProgress = $this->compactor?->inProgress($state->run);
         $state->uptoId = $compaction->uptoId;
         $state->history = array_map(
             static fn(TranscriptEntry $e): Message => $e->message,
@@ -802,7 +803,9 @@ final class AgentLoop {
         $model = $state->model ?? $state->run->model;
         // spec: brief/agent-loop.md#инструменты — a model of a family that answers in prose is told to act through tools
         $system = $tools !== [] && $this->toolUse->applies($model) ? $state->systemPrompt . "\n\n" . \Mercurius\I18n\t('agent.tool_use_guidance') : $state->systemPrompt;
-        $messages = [Message::system($system), ...$summary, ...$state->history, ...$this->contextMessages($state), ...$tail];
+        // after the history and not before it: the beginning of the request stays the same in this run and in the next
+        $asked = $state->inProgress === null ? [] : [Message::user($state->inProgress)];
+        $messages = [Message::system($system), ...$summary, ...$state->history, ...$asked, ...$this->contextMessages($state), ...$tail];
         $state->sentMessages = count($this->transcript->runMessages($state->run->id));
         $closing = $closingPrompt !== null;
         $state->shape = new RequestShape(

@@ -333,6 +333,23 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertSame(['два', 'три'], array_map(static fn($e) => $e->message->content, $this->transcript->historyEntries($this->conversationId, $second, 10, $ids[1])));
     }
 
+    /** spec: brief/agent-loop.md#поручение-в-работе-после-сжатия */
+    public function testUserMessagesOfARunUpToTheBoundary(): void {
+        $first = $this->startRun();
+        $this->transcript->appendUser($this->conversationId, $first, 'прежнее');
+        $this->runs->finish($first, RunStatus::Done, StopReason::Answered);
+        $second = $this->startRun();
+        $this->transcript->appendUser($this->conversationId, $second, 'поручение');
+        $this->transcript->appendUser($this->conversationId, null, 'строка без запуска');
+        $this->transcript->appendAssistant($this->conversationId, $second, 'думаю', []);
+        $this->transcript->appendUser($this->conversationId, $second, 'дописка');
+        $this->transcript->appendUser($this->conversationId, $second, 'ещё одна');
+        $ids = array_map(static fn(\OpenCCK\Domain\Agent\TranscriptEntry $e): int => $e->id, $this->transcript->runEntries($second));
+        $this->transcript->compactContent($ids[0], 'коротко');
+
+        self::assertSame(['поручение', 'дописка'], $this->transcript->userMessagesOfRun($second, $ids[2]));
+    }
+
     public function testCompactionSurvivesInTheStore(): void {
         $empty = $this->conversations->compaction($this->conversationId);
         self::assertNull($empty->summary);

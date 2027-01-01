@@ -250,6 +250,14 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         return $changed;
     }
 
+    public function userMessagesOfRun(int $runId, int $uptoId): array {
+        $texts = [];
+        foreach ($this->db->execute("SELECT content FROM messages WHERE run_id = ? AND role = 'user' AND id <= ? ORDER BY id", [$runId, $uptoId]) as $row) {
+            $texts[] = self::string($row, 'content');
+        }
+        return $texts;
+    }
+
     public function userMessages(int $conversationId, int $afterId, int $uptoId): array {
         $texts = [];
         foreach ($this->db->execute(

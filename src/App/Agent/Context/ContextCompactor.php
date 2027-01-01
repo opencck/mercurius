@@ -66,6 +66,10 @@ final class ContextCompactor {
     private const HISTORY_ALL = 2000;
     /** a message is never shown shorter than this, however many there are: HISTORY_ALL of them make INPUT_MAX */
     private const MESSAGE_LEAST = 80;
+    /** characters of the request in progress repeated after a compaction; a small window gives it a quarter of itself */
+    private const IN_PROGRESS_MAX = 16_000;
+    /** a message of it is never shown shorter than this: with less room it is only counted */
+    private const IN_PROGRESS_LEAST = 400;
     /** a part smaller than this share of the protected tail is not worth a summary */
     private const WORTH = 4;
     /** a cut that leaves less than this share of the volume under the threshold is followed by a summary */
@@ -185,7 +189,7 @@ final class ContextCompactor {
             $this->runs->resetAnchor($run->id);
             $entries = $this->entries($run, $historyLimit, $compaction->uptoId);
             // The estimate of the caller counts the whole request, the tools offered too; the texts alone say less.
-            $estimate = max($this->estimate($systemPrompt, $this->summaryMessage($run->conversationId), $entries), $estimate - max(0, $before - self::sizes($entries)));
+            $estimate = max($this->estimate($systemPrompt, ($this->summaryMessage($run->conversationId) ?? '') . ($this->inProgress($run) ?? ''), $entries), $estimate - max(0, $before - self::sizes($entries)));
             // Little left to cut: a step or two later the request is over the threshold again, and each cut writes the
             // prompt cache anew. The summary is written now, while there is something to write it from.
             // ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3277 — in hermes the cut is only the first
@@ -283,6 +287,56 @@ final class ContextCompactor {
     }
 
     /**
+     * The request this run works on, when the boundary went past it: the summary tells what was asked as done, and the
+     * conditions of a long request were lost in its first 2000 characters. Null — the run still sends it itself.
+     *
+     * Built from the stored messages each time and kept nowhere: the next run does not see it.
+     *
+     * spec: brief/agent-loop.md#поручение-в-работе-после-сжатия
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L518-L531 (_INFLIGHT_TASK_REPLAY_HEADER), L4544-L4626
+     *      (_find_inflight_user_task, _reappend_inflight_user_task) — an unfinished request is repeated after the boundary
+     *      with "go on, do not start anew"; there it is the last message of the person, here every one of the run, since
+     *      a note is a part of the request too
+     */
+    public function inProgress(Run $run): ?string {
+        $uptoId = $this->conversations->compaction($run->conversationId)->uptoId;
+        $asked = $uptoId === 0 ? [] : $this->transcript->userMessagesOfRun($run->id, $uptoId);
+        if ($asked === []) {
+            return null;
+        }
+        $left = min(self::IN_PROGRESS_MAX, $this->windowFor($run->model));
+        $first = self::ends($asked[0], count($asked) === 1 ? $left : max(self::IN_PROGRESS_LEAST, intdiv($left, 2)));
+        $left -= mb_strlen($first);
+        $notes = [];
+        $hidden = 0;
+        // the newest first: a message too long for the room takes half of it and leaves the rest to those before it
+        for ($i = count($asked) - 1; $i > 0; $i--) {
+            $room = mb_strlen($asked[$i]) <= $left ? $left : intdiv($left, 2);
+            if (mb_strlen($asked[$i]) > $left && $room < self::IN_PROGRESS_LEAST) {
+                $hidden++;
+                continue;
+            }
+            $note = self::ends($asked[$i], $room);
+            $left -= mb_strlen($note);
+            array_unshift($notes, $note);
+        }
+        return implode("\n\n", [t('context.in_progress.header'), $first, ...($hidden > 0 ? [sprintf(t('context.in_progress.more'), $hidden)] : []), ...$notes]);
+    }
+
+    /** A text of at most about $max characters: whole, or its beginning and its end with a frame in it closed. */
+    private static function ends(string $text, int $max): string {
+        $length = mb_strlen($text);
+        if ($length <= $max) {
+            return $text;
+        }
+        $head = intdiv($max * 6, 10);
+        $tail = max(1, $max - $head);
+        return \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::rewrap($text, mb_substr($text, 0, $head))
+            . sprintf(t('context.in_progress.skipped'), $length - $head - $tail)
+            . \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::rewrap($text, mb_substr($text, -$tail));
+    }
+
+    /**
      * The summary of $middle, updating $previous: by the cheap model, and by the model of the run when that one gave
      * none; null when neither did or the budget is out.
      *
@@ -296,7 +350,8 @@ final class ContextCompactor {
         $text = SecretMasker::mask(($previous === null ? '' : t('context.context_compactor.prezhnee_rezyume_obnovi_ego') . $previous . "\n\n") . t('context.context_compactor.novaya_chast_perepiski') . $this->render($middle));
         $size = sprintf(t('context.context_compactor.summary_size'), ContextBudget::summaryTokens(ContextBudget::tokens($text), $window));
         // spec: brief/agent-loop.md#шаблон-пересказа-скилл-context-compact — the template lives in the skill
-        $system = ($this->instructions ?? \Mercurius\I18n\t(CompactionSummary::SYSTEM)) . "\n\n" . $size;
+        //       the rule about framed text is added to either: what a web page asked for is not a request of the person
+        $system = ($this->instructions ?? \Mercurius\I18n\t(CompactionSummary::SYSTEM)) . "\n\n" . t('context.summary_prompt.outside_rule') . "\n\n" . $size;
         $cheap = $this->cheapModelOf !== null ? ($this->cheapModelOf)() : $this->cheapModel;
         $now = ($this->clock)();
         $rests = isset($this->resting[$cheap]) && $now < $this->resting[$cheap];

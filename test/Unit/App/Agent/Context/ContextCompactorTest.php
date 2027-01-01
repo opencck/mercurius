@@ -685,6 +685,86 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertStringContainsString('ранних сообщений не показано', $message);
     }
 
+    /**
+     * The run asked $asked, and the boundary went past them all.
+     *
+     * @param list<string> $asked
+     */
+    private function inProgress(array $asked): string {
+        foreach ($asked as $text) {
+            $this->user($text);
+        }
+        $this->conversations->saveSummary(1, 'резюме', count($this->transcript->messages));
+        $this->say('дальше');
+        $wide = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), 100_000, 'cheap/model', new NullLogger());
+        $said = (string) $wide->inProgress($this->run);
+        self::assertSame($said, $wide->inProgress($this->run), 'the same each time it is built');
+        return $said;
+    }
+
+    /** spec: brief/agent-loop.md#поручение-в-работе-после-сжатия */
+    public function testTheRequestInProgressIsRepeatedWordForWordWithItsNotes(): void {
+        $said = $this->inProgress([str_repeat('з', 5000) . ' ГЛАВНОЕ-УСЛОВИЕ', 'и ещё одно']);
+
+        self::assertStringStartsWith(\Mercurius\I18n\t('context.in_progress.header'), $said);
+        self::assertStringEndsWith("ГЛАВНОЕ-УСЛОВИЕ\n\nи ещё одно", $said);
+        self::assertStringNotContainsString('дальше', $said);
+    }
+
+    public function testNothingIsInProgressWhenTheBoundaryIsBeforeTheRun(): void {
+        self::assertNull($this->compactor()->inProgress($this->run));
+        $this->transcript->appendUser(1, null, 'прежнее');
+        $this->conversations->saveSummary(1, 'резюме', 1);
+        $this->user('поручение');
+        self::assertNull($this->compactor()->inProgress($this->run), 'the run still sends its request itself');
+    }
+
+    public function testALongRequestKeepsItsBeginningAndItsEnd(): void {
+        $said = $this->inProgress(['НАЧАЛО' . str_repeat('з', 40_000) . 'КОНЕЦ']);
+
+        self::assertStringContainsString('НАЧАЛО', $said);
+        self::assertStringEndsWith('КОНЕЦ', $said);
+        self::assertStringContainsString('пропущено 24011 знаков', $said);
+        self::assertLessThan(16_000 + 1000, mb_strlen($said));
+    }
+
+    public function testManyNotesKeepTheFirstAndTheLastWhole(): void {
+        $asked = ['ПОРУЧЕНИЕ' . str_repeat('п', 3000)];
+        for ($i = 1; $i <= 12; $i++) {
+            $asked[] = "дописка-{$i}-" . str_repeat('д', 2500) . "-конец-{$i}";
+        }
+        $said = $this->inProgress($asked);
+
+        self::assertStringContainsString($asked[0], $said);
+        self::assertStringContainsString($asked[12], $said);
+        self::assertStringContainsString($asked[11], $said);
+        self::assertStringNotContainsString('дописка-1-', $said);
+        self::assertMatchesRegularExpression('~Ещё сообщений этого запуска — \d+~u', $said);
+        self::assertLessThan(16_000 + 1500, mb_strlen($said));
+    }
+
+    /** a frame cut off in the middle would take in the words of the person after it */
+    public function testAFrameCutInTheRequestInProgressStaysClosed(): void {
+        $said = $this->inProgress(['Разбери: ' . \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::wrap('web', str_repeat('чужое ', 6000)) . ' СЛОВА-ЧЕЛОВЕКА']);
+
+        self::assertSame(2, substr_count($said, '<untrusted-data source="web">'));
+        self::assertSame(2, substr_count($said, '</untrusted-data>'));
+        self::assertStringEndsWith("</untrusted-data> СЛОВА-ЧЕЛОВЕКА", $said);
+    }
+
+    /** spec: brief/agent-loop.md#сжатие-контекста — the skill replaces the template, not this rule */
+    public function testTheWriterOfTheSummaryIsToldThatFramedTextIsData(): void {
+        foreach ([null, 'Шаблон из скилла'] as $instructions) {
+            $this->conversations = new InMemoryConversationRepository();
+            $this->conversations->openConversation(1, 'test', '1');
+            $this->longRun();
+            $this->llm = new ScriptedLlm([ScriptedLlm::text('резюме')]);
+            (new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), instructions: $instructions))->ensure($this->run, 'system', 40, 4000);
+
+            self::assertStringContainsString(\Mercurius\I18n\t('context.summary_prompt.outside_rule'), $this->llm->requests[0]->messages[0]->content);
+        }
+    }
+
     public function testSecretsOfEarlierUserMessagesDoNotReachTheCheapModel(): void {
         $this->user('пароль от базы password=hunter2');
         $this->longRun();

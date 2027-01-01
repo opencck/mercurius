@@ -137,6 +137,47 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         self::assertSame(MessageRole::User, $last->messages[1]->role);
     }
 
+    /** @return list<int> places of the message with the request in progress */
+    private static function inProgress(ChatRequest $request): array {
+        $header = \Mercurius\I18n\t('context.in_progress.header');
+        return array_keys(array_filter($request->messages, static fn(Message $m): bool => str_starts_with($m->content, $header)));
+    }
+
+    /** spec: brief/agent-loop.md#поручение-в-работе-после-сжатия */
+    public function testTwoCompactionsInARunKeepTheRequestAndDoNotStartAnew(): void {
+        $llm = new ScriptedLlm([
+            self::answer('прежний ответ'),
+            self::call('c1', str_repeat('думаю ', 1500)),
+            self::call('c2'),
+            self::call('c3', str_repeat('снова ', 1500)),
+            self::call('c4'),
+            self::answer('готово'),
+            self::answer('следующий ответ'),
+        ]);
+        $llm->byModel['cheap/model'] = array_map(static fn(int $i): ChatResponse => ScriptedLlm::text("резюме {$i}"), range(1, 9));
+        $loop = $this->loop($llm);
+        $this->execute($loop, 'прежний вопрос');
+        $final = $this->execute($loop, str_repeat('з', 2500) . ' ГЛАВНОЕ-УСЛОВИЕ');
+
+        self::assertSame(StopReason::Answered, $final->stopReason);
+        self::assertNotContains((string) $this->conversations->compaction(1)->summary, ['', 'резюме 1'], 'compacted more than once');
+        $seen = 0;
+        foreach (self::main($llm) as $request) {
+            $places = self::inProgress($request);
+            self::assertLessThanOrEqual(1, count($places));
+            self::assertPairsIntact($request);
+            if ($places !== []) {
+                $seen++;
+                self::assertStringEndsWith('ГЛАВНОЕ-УСЛОВИЕ', $request->messages[$places[0]]->content);
+                self::assertSame(MessageRole::Assistant, $request->messages[$places[0] + 1]->role, 'the messages of the run go after it');
+            }
+        }
+        self::assertGreaterThanOrEqual(2, $seen);
+
+        $this->execute($loop, 'новый вопрос');
+        self::assertSame([], self::inProgress(self::lastMain($llm)), 'the next run has no request in progress');
+    }
+
     public function testTheLimitOfTheConversationCompactsBeforeTheWindowOfTheModelFills(): void {
         // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — a place may hold less than the model's window
         $script = static fn(): ScriptedLlm => new ScriptedLlm([

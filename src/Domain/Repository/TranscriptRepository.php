@@ -88,6 +88,13 @@ interface TranscriptRepository {
     /** Replaces a text in the arguments of every stored tool call (a forgotten fact proposed by a tool); returns how many changed. */
     public function redactCalls(string $text, string $replacement): int;
 
+    /**
+     * What people asked of this run up to $uptoId, in order and whole: the message that began it and the notes.
+     *
+     * @return list<string>
+     */
+    public function userMessagesOfRun(int $runId, int $uptoId): array;
+
     /** @return list<string> user messages of the conversation with $afterId < id <= $uptoId, in order */
     public function userMessages(int $conversationId, int $afterId, int $uptoId): array;
 

@@ -179,6 +179,16 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         return $changed;
     }
 
+    public function userMessagesOfRun(int $runId, int $uptoId): array {
+        $texts = [];
+        foreach ($this->messages as $index => $row) {
+            if ($row['run'] === $runId && $row['message']->role === MessageRole::User && $index + 1 <= $uptoId) {
+                $texts[] = $row['message']->content;
+            }
+        }
+        return $texts;
+    }
+
     public function userMessages(int $conversationId, int $afterId, int $uptoId): array {
         $texts = [];
         foreach ($this->messages as $index => $row) {
