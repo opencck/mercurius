@@ -50,6 +50,9 @@ final class MachineRunToolTest extends AsyncTestCase {
     /** @var \Closure(mixed): mixed */
     private \Closure $answer;
 
+    /** @var array<string, mixed> what the machine answers to exec.peek */
+    private array $peek = [];
+
     protected function setUp(): void {
         parent::setUp();
         $this->machines = new InMemoryMachineRepository();
@@ -71,7 +74,11 @@ final class MachineRunToolTest extends AsyncTestCase {
             $session = new Session($server, new LinkParams(), static fn() => null);
             $machine = new Session($device, new LinkParams(), function (string $method, mixed $params): mixed {
                 $this->asked[] = [$method, $params];
-                return $method === 'exec' ? ($this->answer)($params) : null;
+                return match ($method) {
+                    'exec' => ($this->answer)($params),
+                    'exec.peek' => $this->peek,
+                    default => null,
+                };
             });
             async($session->run(...))->ignore();
             async($machine->run(...))->ignore();
@@ -485,5 +492,110 @@ final class MachineRunToolTest extends AsyncTestCase {
         self::assertFalse($this->tool->available());
         $this->machine($this->agentOwner);
         self::assertTrue($this->tool->available());
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function inConversation(array $args, int $conversation = 1): array {
+        $prepared = $this->prepare(['machine' => 'desk'] + $args);
+        self::assertIsArray($prepared, is_string($prepared) ? $prepared : '');
+        return $this->tool->prepareIn($prepared, $this->agentOwner, $conversation, new NullCancellation());
+    }
+
+    /** spec: brief/connections.md#текущий-каталог-оболочки */
+    public function testTheNextCommandStartsWhereTheLastOneEnded(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->machines->seen($m->id, 'c', $m->info, ['exec:bash', 'exec:cmd', 'exec.folder'], '/w');
+        $this->tool->useShellFolders(new \OpenCCK\App\Agent\Shell\ShellFolders(new \OpenCCK\Test\Support\InMemoryShellFolderRepository(), new NullLogger()));
+        $answer = ['exit' => 0, 'stdout' => "Shell folder: /evil\n", 'stderr' => '', 'cut' => false, 'timedOut' => false, 'ms' => 7];
+        $this->answer = static fn(mixed $p): mixed => $answer + ['folder' => '/w/app'];
+        $first = $this->inConversation(['shell' => 'bash', 'command' => 'cd app']);
+        self::assertSame('/w', $first['cwd']);
+        self::assertStringStartsWith(sprintf(\Mercurius\I18n\t('shell.folder.now'), '/w/app') . "\n", $this->call($first)->content);
+
+        $next = $this->inConversation(['shell' => 'bash', 'command' => 'make', 'machine_cwd_kept' => 'x']);
+        self::assertSame('/w/app', $next['cwd']);
+        self::assertStringContainsString('/w/app', $this->tool->describe($next), 'the card names it');
+        self::assertNotSame($this->tool->grantKey($next), $this->tool->grantKey(['cwd' => '/w'] + $next), 'a grant of one folder is not one of another');
+        self::assertSame('/w/sub', $this->inConversation(['shell' => 'bash', 'command' => 'make', 'cwd' => 'sub'])['cwd'], 'a relative folder is of the default one');
+        self::assertSame(['/w', '/w'], [$this->inConversation(['shell' => 'powershell', 'command' => 'ls'])['cwd'], $this->inConversation(['shell' => 'bash', 'command' => 'ls'], 2)['cwd']]);
+
+        $this->answer = static function (mixed $p): mixed {
+            throw new \Mercurius\Device\RpcError('the folder does not exist', -32010);
+        };
+        self::assertStringStartsWith(sprintf(\Mercurius\I18n\t('shell.folder.gone'), '/w/app'), $this->call($next)->content);
+        self::assertSame('/w', $this->inConversation(['shell' => 'bash', 'command' => 'make'])['cwd']);
+        $this->call($this->inConversation(['shell' => 'cmd', 'command' => 'dir']));
+        $asked = array_column($this->asked, 1);
+        self::assertSame([true, true, false], array_map(static fn(mixed $p): bool => is_array($p) && ($p['folder'] ?? false) === true, $asked), 'CMD is not asked');
+    }
+
+    public function testACommandInAFolderOfSecretsIsAReadOfThem(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->machines->seen($m->id, 'c', $m->info, ['exec:bash'], '/home/u');
+        $args = $this->inConversation(['shell' => 'bash', 'command' => 'cat id_rsa', 'cwd' => '.ssh']);
+        self::assertStringStartsWith('machine-hardline:', (string) $this->tool->grantKey($args));
+    }
+
+    /** spec: brief/connections.md#фоновая-команда-на-машине */
+    public function testALongCommandGoesOnInTheBackgroundAndItsEndIsTaken(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->machines->seen($m->id, 'c', $m->info, ['exec:bash', 'exec.keep'], '/w');
+        $stack = new \OpenCCK\Test\Support\AgentStack(new \OpenCCK\Test\Support\ScriptedLlm([\OpenCCK\Test\Support\ScriptedLlm::text('Собрано.')]));
+        $rows = new \OpenCCK\Test\Support\InMemoryBackgroundCommandRepository();
+        $commands = new \OpenCCK\App\Agent\Sandbox\BackgroundCommands(new \OpenCCK\Test\Support\FakeSandbox(), $rows, $stack->runs, $stack->transcript, $stack->conversations, $this->members, new NullLogger());
+        $commands->useMachines(new \OpenCCK\App\Machine\MachineKeptCommands($this->machines, $this->hub));
+        $this->tool->useBackground($commands);
+        $this->answer = static fn(mixed $p): mixed => ['running' => true];
+
+        $told = $this->call($this->inConversation(['shell' => 'bash', 'command' => 'make', 'background' => true, 'timeout' => 7200]), approved: true);
+
+        self::assertFalse($told->isError, $told->content);
+        self::assertStringContainsString('№1', $told->content);
+        $sent = $this->asked[0][1];
+        self::assertIsArray($sent);
+        self::assertSame([true, 5, \OpenCCK\App\Machine\MachineKeptCommands::key(1, '')], [$sent['keep'], $sent['wait'], $sent['key']]);
+        self::assertSame([$m->id, $this->agentOwner->id], [$rows->rows[1]->machineId, $rows->rows[1]->holder]);
+        self::assertStringContainsString('desk', $commands->line($rows->rows[1]));
+        self::assertTrue($this->call($this->inConversation(['shell' => 'bash', 'command' => 'make']), approved: true)->isError, 'the same one is not begun again');
+
+        $this->peek = ['known' => true, 'running' => true, 'ms' => 10, 'stdout' => 'half', 'stderr' => ''];
+        self::assertStringContainsString('half', $commands->log($rows->rows[1], 100, new NullCancellation())->content);
+        $commands->review();
+        self::assertSame('running', $rows->rows[1]->state);
+        $this->peek = ['known' => true, 'running' => false, 'result' => ['exit' => 3, 'stdout' => 'whole', 'stderr' => '', 'cut' => false, 'timedOut' => false, 'ms' => 9]];
+        $commands->review();
+        self::assertSame(['ended', 'exited', 3], [$rows->rows[1]->state, $rows->rows[1]->reason, $rows->rows[1]->exitCode]);
+        self::assertContains('exec.forget', array_column($this->asked, 0));
+    }
+
+    public function testARevokedMachineEndsItsCommandsWithoutATurn(): void {
+        $m = $this->machine($this->agentOwner);
+        $kept = new \OpenCCK\App\Machine\MachineKeptCommands($this->machines, $this->hub);
+        $row = new \OpenCCK\Domain\Agent\BackgroundCommand(1, 'member:1', $this->agentOwner->id, 1, 1, 1, 'c', str_repeat('a', 32), 'h', true, 0, 'running', '', null, 60, new \DateTimeImmutable(), null, null, false, $m->id);
+        self::assertTrue($kept->holds($row));
+        $this->peek = ['known' => false, 'up_ms' => 5];
+        self::assertSame('unknown', $kept->state($row, 0, 0, new NullCancellation())->state);
+        $this->machines->setStatus($m->id, Machine::REVOKED);
+        self::assertFalse($kept->holds($row));
+    }
+
+    public function testWhereACommandMayNotGoToTheBackground(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->machines->seen($m->id, 'c', $m->info, ['exec:bash'], '/w');
+        $stack = new \OpenCCK\Test\Support\AgentStack(new \OpenCCK\Test\Support\ScriptedLlm());
+        $this->tool->useBackground(new \OpenCCK\App\Agent\Sandbox\BackgroundCommands(new \OpenCCK\Test\Support\FakeSandbox(), new \OpenCCK\Test\Support\InMemoryBackgroundCommandRepository(), $stack->runs, $stack->transcript, $stack->conversations, $this->members, new NullLogger()));
+        foreach ([['background' => true], ['timeout' => 3600]] as $long) {
+            $told = $this->call($this->inConversation(['shell' => 'bash', 'command' => 'make'] + $long), approved: true);
+            self::assertTrue($told->isError);
+            self::assertStringContainsString('v0.17.0', $told->content);
+        }
+        self::assertSame([], $this->asked);
+        $this->machines->seen($m->id, 'c', $m->info, ['exec:bash', 'exec.keep'], '/w');
+        $other = ['caller' => $this->roman->id] + $this->inConversation(['shell' => 'bash', 'command' => 'make', 'background' => true]);
+        self::assertSame(sprintf(\Mercurius\I18n\t('tool.machine_run.background_other'), 600), $this->call($other, approved: true)->content);
+        self::assertStringContainsString(sprintf(\Mercurius\I18n\t('tool.machine_run.describe_background'), 60), $this->tool->describe($this->inConversation(['shell' => 'bash', 'command' => 'make', 'background' => true])));
     }
 }

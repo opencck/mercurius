@@ -90,6 +90,10 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
 // spec: brief/agent-loop.md#начало-истории — before any message is taken: conversations opened under the window keep the
 //       beginning they have now
 $conversations = new PostgresConversationRepository($db, $llmSettings->historyPinned);
+// spec: brief/connections.md#текущий-каталог-оболочки — the folder a command starts in when its call names none
+$shellFolderRepository = new \OpenCCK\Infrastructure\Repository\PostgresShellFolderRepository($db);
+$shellFolders = new \OpenCCK\App\Agent\Shell\ShellFolders($shellFolderRepository, $logger);
+$dailyCleanup->add('shell_folders', static fn() => $shellFolderRepository->prune(\OpenCCK\App\Agent\Shell\ShellFolders::DAYS));
 if ($llmSettings->historyPinned) {
     $logger->info('History starts pinned', ['conversations' => $conversations->pinHistoryStarts($llmSettings->historyLimit)]);
 }
@@ -358,6 +362,7 @@ if ($sandbox !== null && $checkpoints !== null) {
     $writeFile = new WriteFileTool($sandbox);
     $tools->register($writeFile);
     $tools->register($runCommandTool = new RunCommandTool($sandbox, $agentSettings->toolTimeout));
+    $runCommandTool->useShellFolders($shellFolders);
     // spec: brief/scheduler.md#git-с-доступом-из-хранилища — git with a token of the vault in the environment of one command
     // spec: brief/servers.md#ключи-ssh-в-песочнице — keys of the member's ~/.ssh, the private part stays in the sandbox
     $sshKeys = new \OpenCCK\Infrastructure\Repository\PostgresSshKeyRepository($db);

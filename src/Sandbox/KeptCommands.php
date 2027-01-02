@@ -198,7 +198,7 @@ final class KeptCommands {
         if (($this->commands[$key]['mode'] ?? self::CALL) === self::CALL) {
             $this->runner->release($holder);
         }
-        $result = $result->withOverQuota($this->runner->over($holder, $limits));
+        $result = $this->runner->placed($result, $holder, $this->runner->reported($live))->withOverQuota($this->runner->over($holder, $limits));
         if (isset($this->commands[$key])) {
             $this->commands[$key]['result'] = $result;
             $this->commands[$key]['reason'] = $reason;

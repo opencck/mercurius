@@ -18,17 +18,17 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 use function Mercurius\I18n\t;
 
 /**
- * A shell command in the member's sandbox home. Each command is independent: no shell state between calls,
- * state lives in files. Commands that act outside (git push, ssh, uploads) become irreversible with approvals.
+ * A shell command in the member's sandbox home. Each command is a new shell: it starts in the folder the last one ended in,
+ * variables are not kept, other state lives in files. Commands that act outside (git push, ssh, uploads) become irreversible with approvals.
  *
  * spec: brief/agent-loop.md#инструменты — run_command
- * spec: brief/agent-loop.md#исполнитель — each command independent, cwd as an argument
+ * spec: brief/agent-loop.md#исполнитель — a new shell for each command
  * spec: brief/agent-loop.md#секреты-маскирование-и-вызовы-с-секретом — a secret goes into a command as a variable of
  *       its environment, never into its text; the call is a card with the secrets and the command, the output masked
  * ref: references/hermes-agent/tools/mcp_tool_config.py@e96221fa:L199-L246 (_build_safe_env) — a credential reaches a
  *      child process through its own environment only; here per call, by name, after the owner's card
  */
-final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant, \OpenCCK\App\Agent\Tool\PreparesCall, \OpenCCK\App\Agent\Tool\ReadsOutside, \OpenCCK\App\Agent\Tool\HeadAndTail {
+final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant, \OpenCCK\App\Agent\Tool\PreparesCall, \OpenCCK\App\Agent\Tool\ReadsOutside, \OpenCCK\App\Agent\Tool\HeadAndTail, \OpenCCK\App\Agent\Tool\StartsInShellFolder {
     public const NAME = 'run_command';
 
     /** @param positive-int $defaultTimeout seconds when the model gives none (AGENT_TOOL_TIMEOUT) */
@@ -74,6 +74,40 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
     /** spec: brief/agent-loop.md#фоновые-команды */
     public function useBackground(\OpenCCK\App\Agent\Sandbox\BackgroundCommands $background): void {
         $this->background = $background;
+    }
+
+    private ?\OpenCCK\App\Agent\Shell\ShellFolders $shell = null;
+
+    /** spec: brief/connections.md#текущий-каталог-оболочки */
+    public function useShellFolders(\OpenCCK\App\Agent\Shell\ShellFolders $shell): void {
+        $this->shell = $shell;
+    }
+
+    public function startIn(array $args, \OpenCCK\Domain\Entity\Member $member, \OpenCCK\Domain\Agent\MemberPolicy $policy, int $conversationId): array {
+        if (trim(Args::string($args, 'cwd') ?? '') !== '') {
+            return $args;
+        }
+        $holder = $policy->holder ?? $member->id;
+        $holder = self::inAgentOwnersArea($args) || ($holder === self::AGENT_OWNERS_AREA && $member->isAgentOwner()) ? self::AGENT_OWNERS_AREA : ($holder === self::AGENT_OWNERS_AREA ? $member->id : $holder);
+        $folder = $this->shell?->start(self::shellKey($conversationId, $member->id, $holder), '.');
+        return $folder === null ? $args : ['cwd' => $folder] + $args;
+    }
+
+    private static function shellKey(int $conversationId, int $memberId, int $holder): \OpenCCK\Domain\Agent\ShellKey {
+        return new \OpenCCK\Domain\Agent\ShellKey($conversationId, $memberId, \OpenCCK\Domain\Agent\ShellKey::SANDBOX, $holder, 'bash');
+    }
+
+    /** What the model is told of the folder the command ran and ended in. */
+    private function folderLine(ToolContext $context, int $holder, string $cwd, \OpenCCK\App\Agent\Sandbox\CommandOutcome $outcome): string {
+        if ($this->shell === null) {
+            return '';
+        }
+        $key = self::shellKey($context->conversationId, $context->member->id, $holder);
+        $started = rtrim($cwd, '/');
+        $started = $started === '' ? '.' : $started;
+        return $outcome->folderGone
+            ? ($started === '.' ? '' : $this->shell->lost($key, $started))
+            : $this->shell->ended($key, '.', $started, $outcome->folder, $outcome->folderOut);
     }
 
     public function definition(): ToolDefinition {
@@ -238,7 +272,9 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
         $values = array_values($env);
         usort($values, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
         $hide = static fn(string $text): string => $values === [] ? $text : str_replace($values, '***', $text);
-        $parts = [sprintf(t('tool.run_command.kod_vyhoda'), $outcome->exitCode), ...self::streams($hide($outcome->stdout), $hide($outcome->stderr))];
+        $folder = $this->folderLine($context, $holder, $cwd, $outcome);
+        // above the output: what a command prints cannot pass for a line of ours
+        $parts = [($folder === '' ? '' : $folder . "\n") . sprintf(t('tool.run_command.kod_vyhoda'), $outcome->exitCode), ...self::streams($hide($outcome->stdout), $hide($outcome->stderr))];
         if ($outcome->timedOut) {
             $parts[] = self::timedOutNote($asked, $timeout, $context) . ($refused === null ? '' : ' ' . $refused);
         }

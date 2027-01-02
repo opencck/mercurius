@@ -99,6 +99,39 @@ final class BackgroundCommands {
         $this->added = new DeferredFuture();
     }
 
+    private ?\OpenCCK\App\Machine\MachineKeptCommands $machines = null;
+
+    /** spec: brief/connections.md#фоновая-команда-на-машине */
+    public function useMachines(\OpenCCK\App\Machine\MachineKeptCommands $machines): void {
+        $this->machines = $machines;
+    }
+
+    /** @throws SandboxFailure */
+    private function stateOf(BackgroundCommand $command, int $wait, int $bytes, \Amp\Cancellation $cancellation): CommandState {
+        if ($command->machineId !== null) {
+            return $this->machines?->state($command, $wait, $bytes, $cancellation) ?? new CommandState(CommandState::UNKNOWN, 0);
+        }
+        return $this->sandbox->commandState($command->holder, self::limits(), $command->key, $wait, $bytes, false, $cancellation);
+    }
+
+    /** @throws SandboxFailure */
+    private function halt(BackgroundCommand $command): void {
+        if ($command->machineId !== null) {
+            $this->machines?->stop($command, new NullCancellation());
+            return;
+        }
+        $this->sandbox->commandStop($command->holder, self::limits(), $command->key, new NullCancellation());
+    }
+
+    /** @throws SandboxFailure */
+    private function forget(BackgroundCommand $command): void {
+        if ($command->machineId !== null) {
+            $this->machines?->forget($command, new NullCancellation());
+            return;
+        }
+        $this->sandbox->commandForget($command->holder, self::limits(), $command->key, new NullCancellation());
+    }
+
     public function useQueue(RunQueue $queue): void {
         $this->queue = $queue;
     }
@@ -149,7 +182,7 @@ final class BackgroundCommands {
     }
 
     /** A command of this call went to the background. */
-    public function adopt(ToolContext $context, int $holder, string $command, string $cwd, int $life, int $durationMs): BackgroundCommand {
+    public function adopt(ToolContext $context, int $holder, string $command, string $cwd, int $life, int $durationMs, ?int $machineId = null): BackgroundCommand {
         $run = $this->runs->find($context->runId);
         $made = $this->commands->add(
             DaemonTool::contextOf($context),
@@ -158,12 +191,13 @@ final class BackgroundCommands {
             $context->conversationId,
             $context->runId,
             $context->callId,
-            self::key($context->runId, $context->callId),
+            $machineId === null ? self::key($context->runId, $context->callId) : \OpenCCK\App\Machine\MachineKeptCommands::key($context->runId, $context->callId),
             self::hash($holder, $command, $cwd),
             $run !== null && $this->queue !== null && !$this->queue->chatless($run),
             $this->commands->depthOf($context->runId),
             $life,
             intdiv($durationMs, 1000),
+            $machineId,
         );
         $this->logger->info('A command goes on in the background', ['command' => $made->id, 'run' => $context->runId, 'life' => $life]);
         $told = $this->added;
@@ -241,15 +275,15 @@ final class BackgroundCommands {
             try {
                 $run = $command->runId === null ? null : $this->runs->find($command->runId);
                 if (!$this->mayWork($command) || (!$command->wakes && ($run === null || $run->stopReason !== null))) {
-                    $this->sandbox->commandStop($command->holder, self::limits(), $command->key, new NullCancellation());
+                    $this->halt($command);
                     $this->settle($command);
                     continue;
                 }
-                if ($this->sandbox->commandState($command->holder, self::limits(), $command->key, 0, 1, false, new NullCancellation())->state !== CommandState::RUNNING) {
+                if ($this->stateOf($command, 0, 1, new NullCancellation())->state !== CommandState::RUNNING) {
                     $this->settle($command);
                 }
             } catch (SandboxFailure) {
-                // the sandbox does not answer: looked at again with the next pass
+                // the sandbox or the machine does not answer: looked at again with the next pass
             }
         }
     }
@@ -274,19 +308,22 @@ final class BackgroundCommands {
                 if ($known->state !== BackgroundCommand::RUNNING) {
                     return $known;
                 }
-                $state = $this->sandbox->commandState($command->holder, self::limits(), $command->key, 0, 0, false, new NullCancellation());
+                $state = $this->stateOf($command, 0, 0, new NullCancellation());
                 if ($state->state === CommandState::RUNNING) {
                     return $known;
                 }
                 $lost = $state->state === CommandState::UNKNOWN;
+                // a machine taken away or given to another ends its commands, and no turn comes of them
+                $revoked = $lost && $command->machineId !== null && $this->machines?->holds($command) !== true;
                 $output = SecretMasker::maskOutput($state->output());
                 $path = $lost || $output === '' ? null : $this->kept($command, $output);
                 $this->commands->end($command->id, match (true) {
+                    $revoked => BackgroundCommand::STOPPED,
                     $lost => BackgroundCommand::LOST,
                     $state->reason === 'stopped' || $state->reason === 'cancelled' => BackgroundCommand::STOPPED,
                     default => BackgroundCommand::ENDED,
-                }, $lost ? 'lost' : $state->reason, $lost ? null : $state->exitCode, $path);
-                $this->sandbox->commandForget($command->holder, self::limits(), $command->key, new NullCancellation());
+                }, $revoked ? 'revoked' : ($lost ? ($command->machineId === null ? 'lost' : 'lost_machine') : $state->reason), $lost ? null : $state->exitCode, $path);
+                $this->forget($command);
                 $closed = $this->commands->find($command->id) ?? $known;
                 $this->logger->info('A background command ended', ['command' => $closed->id, 'state' => $closed->state, 'reason' => $closed->reason, 'code' => $closed->exitCode]);
                 $this->deliver($closed, $output);
@@ -361,7 +398,8 @@ final class BackgroundCommands {
                 . (in_array($command->exitCode, [137, 152], true) ? ' ' . t('tool.background_command.state.killed') : ''),
             default => t('tool.background_command.state.' . $command->reason),
         };
-        return sprintf(t('tool.background_command.line'), $command->id, $state, self::time($command->seconds())) . ($withText ? ' · ' . $this->label($command) : '');
+        return sprintf(t('tool.background_command.line'), $command->id, $state, self::time($command->seconds()))
+            . ($command->machineId === null || $this->machines === null ? '' : ' ' . sprintf(t('tool.background_command.on_machine'), $this->machines->nameOf($command->machineId))) . ($withText ? ' · ' . $this->label($command) : '');
     }
 
     /**
@@ -434,7 +472,7 @@ final class BackgroundCommands {
             while (true) {
                 $left = (int) ceil($until - microtime(true));
                 $state = $command->state === BackgroundCommand::RUNNING
-                    ? $this->sandbox->commandState($command->holder, self::limits(), $command->key, max(0, min(self::WAIT, $left)), self::TAIL * 2, false, $context->cancellation)
+                    ? $this->stateOf($command, max(0, min(self::WAIT, $left)), self::TAIL * 2, $context->cancellation)
                     : null;
                 if ($state === null || $state->state !== CommandState::RUNNING) {
                     $closed = $this->settle($command);
@@ -461,14 +499,14 @@ final class BackgroundCommands {
         if ($command->state !== BackgroundCommand::RUNNING) {
             return ToolResult::ok($this->line($command) . $this->shown($command, ''));
         }
-        $state = $this->sandbox->commandState($command->holder, self::limits(), $command->key, 0, $bytes, false, $cancellation);
+        $state = $this->stateOf($command, 0, $bytes, $cancellation);
         $output = SecretMasker::maskOutput($state->output());
         return ToolResult::ok($this->line($command) . "\n" . ($output === '' ? t('tool.background_command.silent') : UntrustedWrapper::wrap(self::FRAME, $output)));
     }
 
     /** @throws SandboxFailure */
     public function stop(BackgroundCommand $command): BackgroundCommand {
-        $this->sandbox->commandStop($command->holder, self::limits(), $command->key, new NullCancellation());
+        $this->halt($command);
         return $this->settle($command);
     }
 

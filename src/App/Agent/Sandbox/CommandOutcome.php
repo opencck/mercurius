@@ -14,5 +14,9 @@ final class CommandOutcome {
         public readonly int $durationMs,
         /** it goes on in the background; what it printed is what it has printed so far */
         public readonly bool $detached = false,
+        /** where it ended, from the folder of its holder; null — not known. spec: brief/connections.md#текущий-каталог-оболочки */
+        public readonly ?string $folder = null,
+        public readonly bool $folderOut = false,
+        public readonly bool $folderGone = false,
     ) {}
 }

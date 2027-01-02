@@ -119,6 +119,8 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
             }
             throw $e;
         }
+        /** @var mixed $folder */
+        $folder = $body['folder'] ?? null;
         return new CommandOutcome(
             self::int($body, 'exit_code'),
             self::string($body, 'stdout'),
@@ -127,6 +129,9 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
             ($body['over_quota'] ?? false) === true,
             self::int($body, 'duration_ms'),
             ($body['detached'] ?? false) === true,
+            is_string($folder) ? $folder : null,
+            ($body['folder_out'] ?? false) === true,
+            ($body['folder_gone'] ?? false) === true,
         );
     }
 

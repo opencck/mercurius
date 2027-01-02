@@ -13,15 +13,15 @@ use UnexpectedValueException;
 /** spec: brief/agent-loop.md#фоновые-команды */
 final class PostgresBackgroundCommandRepository implements BackgroundCommandRepository {
     private const COLUMNS = 'id, context, holder, member_id, conversation_id, run_id, call_id, key, command_hash, wakes, depth, state, reason, exit_code, life_seconds,
-        extract(epoch FROM started_at)::bigint AS started, extract(epoch FROM ended_at)::bigint AS ended, result_path, delivered_at IS NOT NULL AS delivered';
+        extract(epoch FROM started_at)::bigint AS started, extract(epoch FROM ended_at)::bigint AS ended, result_path, delivered_at IS NOT NULL AS delivered, machine_id';
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function add(string $context, int $holder, int $memberId, int $conversationId, int $runId, string $callId, string $key, string $commandHash, bool $wakes, int $depth, int $lifeSeconds, int $startedAgo): BackgroundCommand {
+    public function add(string $context, int $holder, int $memberId, int $conversationId, int $runId, string $callId, string $key, string $commandHash, bool $wakes, int $depth, int $lifeSeconds, int $startedAgo, ?int $machineId = null): BackgroundCommand {
         $this->db->execute(
-            'INSERT INTO background_commands (context, holder, member_id, conversation_id, run_id, call_id, key, command_hash, wakes, depth, life_seconds, started_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now() - make_interval(secs => ?)) ON CONFLICT (key) DO NOTHING',
-            [$context, $holder, $memberId, $conversationId, $runId, $callId, $key, $commandHash, $wakes, $depth, $lifeSeconds, $startedAgo],
+            'INSERT INTO background_commands (context, holder, member_id, conversation_id, run_id, call_id, key, command_hash, wakes, depth, life_seconds, machine_id, started_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now() - make_interval(secs => ?)) ON CONFLICT (key) DO NOTHING',
+            [$context, $holder, $memberId, $conversationId, $runId, $callId, $key, $commandHash, $wakes, $depth, $lifeSeconds, $machineId, $startedAgo],
         );
         return $this->byKey($key) ?? throw new UnexpectedValueException('A background command was not saved');
     }
@@ -96,6 +96,7 @@ final class PostgresBackgroundCommandRepository implements BackgroundCommandRepo
                 isset($row['ended']) ? new DateTimeImmutable(sprintf('@%d', $int('ended'))) : null,
                 isset($row['result_path']) ? $str('result_path') : null,
                 ($row['delivered'] ?? false) === true,
+                isset($row['machine_id']) ? $int('machine_id') : null,
             );
         }
         return $found;

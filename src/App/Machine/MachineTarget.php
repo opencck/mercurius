@@ -91,7 +91,7 @@ final class MachineTarget {
             $fixed += in_array('files.root', $m->capabilities, true) ? ['machine_project_folder' => $own] : ['machine_old_client' => true];
         }
         // marks of this side: what the model wrote under their names does not count
-        unset($args['machine_expect'], $args['machine_expects'], $args['machine_spots'], $args['machine_was'], $args['machine_noop'], $args['machine_miss']);
+        unset($args['machine_cwd_open'], $args['machine_cwd_kept'], $args['machine_expect'], $args['machine_expects'], $args['machine_spots'], $args['machine_was'], $args['machine_noop'], $args['machine_miss']);
         unset($args['machine_admin'], $args['machine_shared'], $args['machine_folder'], $args['machine_project_folder'], $args['machine_in_folder'], $args['machine_old_client']);
         return $fixed + $args;
     }

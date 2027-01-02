@@ -41,6 +41,8 @@ final class BackgroundCommand {
         public readonly ?DateTimeImmutable $endedAt,
         public readonly ?string $resultPath,
         public readonly bool $delivered,
+        /** the machine it runs on, $holder is then its holder; null — the sandbox */
+        public readonly ?int $machineId = null,
     ) {}
 
     public function seconds(): int {

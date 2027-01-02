@@ -50,6 +50,9 @@ final class MachineConsole {
     public const REFUSED = -32010;
     private const BUSY = -32011;
     private const NO_SHELL = -32012;
+    public const CANCELLED = -32013;
+    /** refusals of the client that are about the folder a command was to start in (clients/connect, shell.folder) */
+    private const BAD_FOLDER = ['the folder does not exist', 'not a folder', 'the folder is outside the folders this machine allows'];
     /** seconds a call waits for a machine lost a moment ago before the command, and for its return after a loss */
     public const COME_BACK = 15;
     public const RETURN_WAIT = 120;
@@ -91,6 +94,10 @@ final class MachineConsole {
         if ($class->isRead() && ($env !== [] || $stdin !== null)) {
             return new CommandClass(CommandClass::CHANGE, t('machine.console.env_or_stdin'));
         }
+        // a read in a place of secrets brings them without naming the place
+        if ($class->class !== CommandClass::HARDLINE && $cwd !== null && MachinePaths::secret($cwd)) {
+            return new CommandClass(CommandClass::HARDLINE, sprintf(t('machine.console.secret_read'), mb_substr($cwd, 0, 200)));
+        }
         // a folder on another machine: even a read there sends the user's credentials
         if ($class->isRead() && $cwd !== null && \OpenCCK\CommandPolicy\WindowsRules::remote($cwd)) {
             return new CommandClass(CommandClass::CHANGE, t('commandpolicy.windows.remote_path'));
@@ -131,32 +138,33 @@ final class MachineConsole {
     /**
      * @param array{shell: string, command: string, cwd: ?string, env: array<string, string>, stdin: ?string, timeout: int} $request
      * @param bool $approved the holder allowed this very call: only then a "never" command runs
-     * @return array{0: bool, 1: string, 2?: list<FileChange>} success, the text for the model (already masked), the files changed
+     * @param array{key: string, wait: int}|null $keep the command may go on after $wait seconds, up to its timeout; only for a
+     *        client that can (MachineKeptCommands::can)
      */
-    public function run(Member $member, ?int $runId, Machine $machine, array $request, Cancellation $cancellation, bool $approved = false): array {
+    public function run(Member $member, ?int $runId, Machine $machine, array $request, Cancellation $cancellation, bool $approved = false, ?array $keep = null): MachineOutcome {
         $long = self::overlong($machine, $request['shell'], $request['command']);
         $class = $this->classify($request['shell'], $request['command'], $request['env'], $request['stdin'], $request['cwd']);
         $record = ['member' => $member->id, 'run' => $runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask($request['shell'] . ': ' . $request['command']), 'class' => $class->class, 'exit' => null, 'ms' => null, 'error' => null];
         if ($class->class === CommandClass::HARDLINE && !$approved) {
             $this->journal(['event' => 'refused', 'error' => $class->reason] + $record);
-            return [false, sprintf(t('server.server_console.eta_komanda_zapreschena_vsegda'), $class->reason)];
+            return new MachineOutcome(false, sprintf(t('server.server_console.eta_komanda_zapreschena_vsegda'), $class->reason));
         }
         if ($long !== null) {
             $this->journal(['event' => 'refused', 'error' => 'too long'] + $record);
-            return [false, $long];
+            return new MachineOutcome(false, $long);
         }
         $session = $this->hub->await($machine->id, self::COME_BACK, $cancellation);
         $fresh = $this->machines->byId($machine->id);
         if ($session === null || $fresh === null || $fresh->type !== Machine::TYPE_MACHINE || $fresh->status !== Machine::ACTIVE) {
-            return [false, sprintf(t('machine.console.not_online'), $machine->name, $machine->id)];
+            return new MachineOutcome(false, sprintf(t('machine.console.not_online'), $machine->name, $machine->id));
         }
         try {
             $this->audit->append(['event' => 'start'] + $record);
         } catch (Throwable $e) {
             $this->logger->error('Command journal is down; the command did not run', ['machine' => $machine->id, 'error' => $e::class]);
-            return [false, t('server.server_console.zhurnal_komand_nedostupen_komanda_ne')];
+            return new MachineOutcome(false, t('server.server_console.zhurnal_komand_nedostupen_komanda_ne'));
         }
-        $timeout = max(1, min(self::TIMEOUT_MAX, $request['timeout']));
+        $timeout = max(1, min($keep === null ? self::TIMEOUT_MAX : \OpenCCK\App\Agent\Sandbox\BackgroundCommands::LIFE_MAX, $request['timeout']));
         $params = ['shell' => $request['shell'], 'command' => $request['command'], 'timeout' => $timeout, 'output' => self::OUTPUT_MAX];
         if ($request['cwd'] !== null) {
             $params['cwd'] = $request['cwd'];
@@ -172,25 +180,36 @@ final class MachineConsole {
         if (!$class->isRead() && $request['cwd'] !== null && in_array('changes', $fresh->capabilities, true)) {
             $params['changes'] = true;
         }
+        // spec: brief/connections.md#текущий-каталог-оболочки — CMD cannot tell it without changing the code of the command
+        if (in_array('exec.folder', $fresh->capabilities, true) && $request['shell'] !== 'cmd') {
+            $params['folder'] = true;
+        }
         // a client that keeps the results gets a key: the command outlives a lost link
-        $key = in_array('resume', $fresh->capabilities, true) ? bin2hex(random_bytes(16)) : null;
+        $key = $keep['key'] ?? (in_array('resume', $fresh->capabilities, true) ? bin2hex(random_bytes(16)) : null);
         try {
             /** @var mixed $answer */
-            $answer = $key === null
+            $answer = $keep !== null
+                ? $session->request('exec', ['key' => $keep['key'], 'keep' => true, 'wait' => $keep['wait']] + $params, (float) ($keep['wait'] + 15), $cancellation)
+                : ($key === null
                 ? $session->request('exec', $params, (float) ($timeout + 15), $cancellation)
-                : $this->resumed($session, $machine->id, ['key' => $key] + $params, $key, $timeout, $class->isRead(), $cancellation);
+                : $this->resumed($session, $machine->id, ['key' => $key] + $params, $key, $timeout, $class->isRead(), $cancellation));
         } catch (RpcError $e) {
             $reason = mb_substr(SecretMasker::mask($e->getMessage()), 0, 300);
             $this->journal(['event' => $e->getCode() === self::REFUSED ? 'refused' : 'failed', 'error' => $reason] + $record);
-            return [false, match ($e->getCode()) {
+            return new MachineOutcome(false, match ($e->getCode()) {
                 self::REFUSED => sprintf(t('machine.console.refused'), $reason),
                 self::BUSY => t('machine.console.busy'),
                 self::NO_SHELL => sprintf(t('machine.console.no_shell'), $request['shell']),
                 default => sprintf(t('machine.console.failed'), $reason),
-            }];
+            }, noFolder: $e->getCode() === self::REFUSED && array_filter(self::BAD_FOLDER, static fn(string $words): bool => str_contains($reason, $words)) !== []);
         } catch (SessionClosed) {
+            if ($keep !== null) {
+                // the client holds it: it is asked for by its key when the machine is back
+                $this->journal(['event' => 'background', 'error' => 'connection lost'] + $record);
+                return new MachineOutcome(true, '', running: true);
+            }
             $this->journal(['event' => 'failed', 'error' => 'connection lost'] + $record);
-            return [false, sprintf(t('machine.console.dropped'), $machine->name)];
+            return new MachineOutcome(false, sprintf(t('machine.console.dropped'), $machine->name));
         } catch (CancelledException $e) {
             if ($key !== null) {
                 $this->stop($machine->id, $key);
@@ -198,15 +217,25 @@ final class MachineConsole {
             $this->journal(['event' => 'failed', 'error' => 'cancelled'] + $record);
             throw $e;
         }
+        if ($keep !== null && is_array($answer) && ($answer['running'] ?? null) === true) {
+            $this->journal(['event' => 'background'] + $record);
+            return new MachineOutcome(true, '', running: true);
+        }
         $result = self::result($answer);
         if ($result === null) {
             $this->journal(['event' => 'failed', 'error' => 'bad answer'] + $record);
-            return [false, t('machine.console.bad_answer')];
+            return new MachineOutcome(false, t('machine.console.bad_answer'));
         }
         $journalled = $this->journal(['event' => 'done', 'exit' => $result['exit'], 'ms' => $result['ms']] + $record);
-        $changed = self::changed($answer);
-        $report = $this->report($result, $timeout, $journalled);
-        return $changed === [] ? [true, $report] : [true, $report, $changed];
+        /** @var mixed $folder */
+        $folder = is_array($answer) ? ($answer['folder'] ?? null) : null;
+        return new MachineOutcome(
+            true,
+            $this->report($result, $timeout, $journalled),
+            self::changed($answer),
+            is_string($folder) ? $folder : null,
+            is_array($answer) && ($answer['folderOut'] ?? false) === true,
+        );
     }
 
     /**
@@ -322,7 +351,7 @@ final class MachineConsole {
      *
      * @return array{exit: ?int, stdout: string, stderr: string, cut: bool, timedOut: bool, ms: int}|null
      */
-    private static function result(mixed $answer): ?array {
+    public static function result(mixed $answer): ?array {
         if (!is_array($answer)) {
             return null;
         }

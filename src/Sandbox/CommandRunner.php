@@ -23,6 +23,18 @@ use function Mercurius\I18n\t;
 final class CommandRunner implements Runner {
     public const PATH = '/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin';
 
+    /**
+     * What the shell of the member reads and does: the command from stdin up to a NUL, the folder, then the command. With a
+     * file of a report ($2) a trap writes there where the shell ended; the code and the output of the command stay its own.
+     *
+     * spec: brief/connections.md#текущий-каталог-оболочки
+     */
+    private const SHELL = 'IFS= read -r -d \'\' c || exit 2; umask 077; __mf=${2-}; cd -- "$1" || { printf "%s\n" "${3-}" >&2; [ -z "$__mf" ] || echo "!" >"$__mf"; exit 2; }; '
+        . '[ -z "$__mf" ] || trap \'pwd -P 2>/dev/null >"$__mf"\' EXIT; eval "$c"';
+
+    /** @var \WeakMap<LiveProcess, string> the files of the reports of the commands that go */
+    private \WeakMap $reports;
+
     /** @var array<int, int> running commands per member */
     private array $running = [];
 
@@ -39,7 +51,11 @@ final class CommandRunner implements Runner {
         private readonly Users $users,
         private readonly FileStore $files,
         private readonly Proc $proc = new Proc(windowBytes: self::OUTPUT_WINDOW),
-    ) {}
+    ) {
+        /** @var \WeakMap<LiveProcess, string> $reports */
+        $reports = new \WeakMap();
+        $this->reports = $reports;
+    }
 
     public function run(
         int $memberId,
@@ -57,8 +73,9 @@ final class CommandRunner implements Runner {
             $result = $ended ? $live->end() : $live->end(timedOut: !$cancellation->isRequested(), cancelled: $cancellation->isRequested());
         } finally {
             $this->release($memberId);
+            $report = $this->reported($live);
         }
-        return $result->withOverQuota($this->over($memberId, $limits));
+        return $this->placed($result, $memberId, $report)->withOverQuota($this->over($memberId, $limits));
     }
 
     /**
@@ -78,11 +95,43 @@ final class CommandRunner implements Runner {
         // by the member's shell, so a symlink into another home is refused by the kernel.
         // With an environment of its own the command gets it from the process, not from `env -i` arguments, which
         // other users could read in /proc.
-        $live = $env === []
-            ? $this->proc->open($this->argv($memberId, $limits, $cwd), $this->workspace->home($memberId), $input)
-            : $this->proc->open($this->streamArgv($memberId, $limits, $cwd), $this->workspace->home($memberId), $input, $this->baseEnv($memberId) + $env, array_values($env));
+        $report = FolderReport::open($this->workspace->uid($memberId));
+        try {
+            $live = $env === []
+                ? $this->proc->open($this->argv($memberId, $limits, $cwd, $report), $this->workspace->home($memberId), $input)
+                : $this->proc->open($this->streamArgv($memberId, $limits, $cwd, $report), $this->workspace->home($memberId), $input, $this->baseEnv($memberId) + $env, array_values($env));
+        } catch (\Throwable $e) {
+            if ($report !== null) {
+                FolderReport::take($report);
+            }
+            throw $e;
+        }
+        if ($report !== null) {
+            $this->reports[$live] = $report;
+        }
         $this->running[$memberId] = ($this->running[$memberId] ?? 0) + 1;
         return $live;
+    }
+
+    /** What the shell of an ended command said of its folder; its file goes. */
+    public function reported(LiveProcess $live): string {
+        $file = $this->reports[$live] ?? null;
+        unset($this->reports[$live]);
+        return $file === null ? '' : FolderReport::take($file);
+    }
+
+    /** The result with the folder the command ended in, as its holder names it. */
+    public function placed(CommandResult $result, int $memberId, string $report): CommandResult {
+        if ($report === '' || $report === FolderReport::GONE) {
+            return $result->withFolder(null, false, $report !== '');
+        }
+        $home = $this->workspace->home($memberId);
+        return match (true) {
+            $report === $home => $result->withFolder('.', false, false),
+            // the root of the owners holds every member's folder, and a path of it is as good
+            str_starts_with($report, $home . '/') => $result->withFolder(substr($report, strlen($home) + 1), false, false),
+            default => $result->withFolder(null, true, false),
+        };
     }
 
     public function release(int $memberId): void {
@@ -147,8 +196,8 @@ final class CommandRunner implements Runner {
      *
      * @return list<string>
      */
-    public function streamArgv(int $memberId, SandboxLimits $limits, string $cwd): array {
-        $argv = $this->argv($memberId, $limits, $cwd);
+    public function streamArgv(int $memberId, SandboxLimits $limits, string $cwd, ?string $report = null): array {
+        $argv = $this->argv($memberId, $limits, $cwd, $report);
         $env = array_search('env', $argv, true);
         $setsid = array_search('setsid', $argv, true);
         if (!is_int($env) || !is_int($setsid)) {
@@ -192,9 +241,10 @@ final class CommandRunner implements Runner {
      * The wrapper: the member's shell reads the command from its stdin (see input()), enters $cwd and runs it.
      *
      * @param string $cwd directory the member's shell enters before the command (umask 077: new files are private)
+     * @param string|null $report the file the shell writes the folder it ended in into
      * @return list<string>
      */
-    public function argv(int $memberId, SandboxLimits $limits, string $cwd): array {
+    public function argv(int $memberId, SandboxLimits $limits, string $cwd, ?string $report = null): array {
         $uid = (string) $this->workspace->uid($memberId);
         $git = $this->workspace->gitConfig($memberId);
         return [
@@ -213,8 +263,8 @@ final class CommandRunner implements Runner {
             'LANG=C.UTF-8',
             ...($git === null ? [] : ['GIT_CONFIG_SYSTEM=' . $git]),
             'setsid', '--wait',
-            'bash', '-c', t('sandbox.command_runner.umask_077_cd_1_echo'),
-            'mercurius', $cwd,
+            'bash', '-c', self::SHELL,
+            'mercurius', $cwd, $report ?? '', sprintf(t('sandbox.command_runner.no_folder'), $cwd),
         ];
     }
 }

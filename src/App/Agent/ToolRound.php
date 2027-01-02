@@ -95,13 +95,16 @@ final class ToolRound {
      */
     public function prepare(RunState $state, array $calls): array {
         return array_map(function (ValidatedCall $call) use ($state): ValidatedCall {
-            if (!$call->executable() || $call->args === null || !($call->tool instanceof PreparesCall || $call->tool instanceof Tool\PreparesInConversation)) {
+            if (!$call->executable() || $call->args === null || !($call->tool instanceof PreparesCall || $call->tool instanceof Tool\PreparesInConversation || $call->tool instanceof Tool\StartsInShellFolder)) {
                 return $call;
             }
             try {
-                $prepared = $call->tool instanceof PreparesCall
-                    ? $call->tool->prepare($call->args, $state->member, $state->policy, $state->cancellation)
+                $given = $call->tool instanceof Tool\StartsInShellFolder
+                    ? $call->tool->startIn($call->args, $state->member, $state->policy, $state->run->conversationId)
                     : $call->args;
+                $prepared = $call->tool instanceof PreparesCall
+                    ? $call->tool->prepare($given, $state->member, $state->policy, $state->cancellation)
+                    : $given;
                 if (is_array($prepared) && $call->tool instanceof Tool\PreparesInConversation) {
                     $prepared = $call->tool->prepareIn($prepared, $state->member, $state->run->conversationId, $state->cancellation);
                 }

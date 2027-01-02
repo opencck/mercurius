@@ -14,13 +14,13 @@ final class InMemoryBackgroundCommandRepository implements BackgroundCommandRepo
     /** @var array<int, ?int> */
     public array $deliveredInto = [];
 
-    public function add(string $context, int $holder, int $memberId, int $conversationId, int $runId, string $callId, string $key, string $commandHash, bool $wakes, int $depth, int $lifeSeconds, int $startedAgo): BackgroundCommand {
+    public function add(string $context, int $holder, int $memberId, int $conversationId, int $runId, string $callId, string $key, string $commandHash, bool $wakes, int $depth, int $lifeSeconds, int $startedAgo, ?int $machineId = null): BackgroundCommand {
         $known = $this->byKey($key);
         if ($known !== null) {
             return $known;
         }
         $id = count($this->rows) + 1;
-        return $this->rows[$id] = new BackgroundCommand($id, $context, $holder, $memberId, $conversationId, $runId, $callId, $key, $commandHash, $wakes, $depth, BackgroundCommand::RUNNING, '', null, $lifeSeconds, new DateTimeImmutable('-' . $startedAgo . ' seconds'), null, null, false);
+        return $this->rows[$id] = new BackgroundCommand($id, $context, $holder, $memberId, $conversationId, $runId, $callId, $key, $commandHash, $wakes, $depth, BackgroundCommand::RUNNING, '', null, $lifeSeconds, new DateTimeImmutable('-' . $startedAgo . ' seconds'), null, null, false, $machineId);
     }
 
     public function find(int $id): ?BackgroundCommand {
@@ -71,6 +71,6 @@ final class InMemoryBackgroundCommandRepository implements BackgroundCommandRepo
     public function prune(int $days): void {}
 
     private static function with(BackgroundCommand $c, string $state, string $reason, ?int $exitCode, ?string $path, bool $delivered): BackgroundCommand {
-        return new BackgroundCommand($c->id, $c->context, $c->holder, $c->memberId, $c->conversationId, $c->runId, $c->callId, $c->key, $c->commandHash, $c->wakes, $c->depth, $state, $reason, $exitCode, $c->lifeSeconds, $c->startedAt, $c->endedAt ?? new DateTimeImmutable(), $path, $delivered);
+        return new BackgroundCommand($c->id, $c->context, $c->holder, $c->memberId, $c->conversationId, $c->runId, $c->callId, $c->key, $c->commandHash, $c->wakes, $c->depth, $state, $reason, $exitCode, $c->lifeSeconds, $c->startedAt, $c->endedAt ?? new DateTimeImmutable(), $path, $delivered, $c->machineId);
     }
 }

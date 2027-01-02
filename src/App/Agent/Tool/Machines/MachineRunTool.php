@@ -17,6 +17,7 @@ use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\App\Agent\Tool\WideGrant;
 use OpenCCK\App\Machine\MachineConsole;
+use OpenCCK\App\Machine\MachineKeptCommands;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\App\Machine\MachineTarget;
 use OpenCCK\CommandPolicy\CommandClass;
@@ -27,7 +28,10 @@ use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Domain\Repository\MachineRepository;
 use OpenCCK\Domain\Repository\MemberRepository;
 
+use OpenCCK\App\Agent\Sandbox\BackgroundCommands;
+use OpenCCK\App\Agent\Shell\ShellFolders;
 use OpenCCK\App\Agent\Step\StepDetail;
+use OpenCCK\Domain\Agent\ShellKey;
 
 use function Mercurius\I18n\t;
 
@@ -42,7 +46,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/approval_detection.py@e96221fa:L541-L558 — hermes asks before destructive
  *      Windows verbs on its own host; here every command not proven a read asks, on someone else's machine
  */
-final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall, DecidedByMember, ReadsOutside, NeedsMachine, ChangesMachine {
+final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall, \OpenCCK\App\Agent\Tool\PreparesInConversation, DecidedByMember, ReadsOutside, NeedsMachine, ChangesMachine {
     public const NAME = 'machine_run';
     private ?\OpenCCK\App\Machine\MachineShares $shares = null;
 
@@ -68,7 +72,9 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
                 'cwd' => ['type' => 'string', 'maxLength' => 1024, 'description' => t('tool.machine_run.cwd')],
                 'env' => ['type' => 'object', 'maxProperties' => 32, 'additionalProperties' => ['type' => 'string', 'maxLength' => 4096], 'description' => t('tool.machine_run.env')],
                 'stdin' => ['type' => 'string', 'maxLength' => 65536, 'description' => t('tool.machine_run.stdin')],
-                'timeout' => ['type' => 'integer', 'minimum' => 1, 'maximum' => MachineConsole::TIMEOUT_MAX],
+                'timeout' => ['type' => 'integer', 'minimum' => 1, 'maximum' => BackgroundCommands::LIFE_MAX, 'description' => t('tool.machine_run.timeout')],
+                // spec: brief/connections.md#фоновая-команда-на-машине
+                'background' => ['type' => 'boolean', 'description' => t('tool.run_command.background')],
             ],
             'required' => ['machine', 'shell', 'command'],
             'additionalProperties' => false,
@@ -94,7 +100,40 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         }
         $machine = $this->machines->byId(Args::int($fixed, 'machine_id') ?? 0);
         $long = $machine === null ? null : MachineConsole::overlong($machine, Args::string($args, 'shell') ?? '', Args::string($args, 'command') ?? '');
-        return $long ?? MachineTarget::anchor($fixed, 'cwd', true);
+        if ($long !== null) {
+            return $long;
+        }
+        // no folder in the call: the one the last command of this shell ended in may take the place of the default one (prepareIn)
+        $open = trim(Args::string($args, 'cwd') ?? '') === '';
+        $whole = MachineTarget::anchor($fixed, 'cwd', true);
+        return is_string($whole) || !$open ? $whole : ['machine_cwd_open' => true] + $whole;
+    }
+
+    private ?ShellFolders $shell = null;
+    private ?BackgroundCommands $background = null;
+
+    /** spec: brief/connections.md#текущий-каталог-оболочки */
+    public function useShellFolders(ShellFolders $shell): void {
+        $this->shell = $shell;
+    }
+
+    /** spec: brief/connections.md#фоновая-команда-на-машине */
+    public function useBackground(BackgroundCommands $background): void {
+        $this->background = $background;
+    }
+
+    /** The folder the last command of this conversation ended in there, before the card and the grant are made of the call. */
+    public function prepareIn(array $args, Member $member, int $conversationId, Cancellation $cancellation): array {
+        $folder = ($args['machine_cwd_open'] ?? false) === true && $this->shell !== null
+            ? $this->shell->start($this->shellKey($args, $conversationId, $member->id), Args::string($args, 'machine_folder') ?? '')
+            : null;
+        unset($args['machine_cwd_open']);
+        return $folder === null ? $args : ['cwd' => $folder, 'machine_cwd_kept' => true] + $args;
+    }
+
+    /** @param array<string, mixed> $args */
+    private function shellKey(array $args, int $conversationId, int $memberId): ShellKey {
+        return ShellKey::machine($conversationId, $memberId, Args::int($args, 'machine_id') ?? 0, Args::int($args, 'holder') ?? 0, Args::string($args, 'shell') ?? 'bash');
     }
 
     public function danger(array $args): DangerClass {
@@ -172,7 +211,9 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
             \OpenCCK\CommandPolicy\CardText::command(Args::string($args, 'command') ?? ''),
         ) . ($cwd === null ? '' : "\n" . sprintf(t('tool.machine_run.describe_cwd'), $cwd))
             . ($env === [] ? '' : "\n" . sprintf(t('tool.machine_run.describe_env'), implode(', ', $env)))
-            . ($stdin === null ? '' : "\n" . sprintf(t('tool.machine_run.describe_stdin'), strlen($stdin)));
+            . ($stdin === null ? '' : "\n" . sprintf(t('tool.machine_run.describe_stdin'), strlen($stdin)))
+            . (($args['background'] ?? false) === true || (Args::int($args, 'timeout') ?? 0) > MachineConsole::TIMEOUT_MAX
+                ? "\n" . sprintf(t('tool.machine_run.describe_background'), intdiv(Args::int($args, 'timeout') ?? BackgroundCommands::LIFE_DEFAULT, 60)) : '');
     }
 
     /** The holder of the machine decides; the owner of the agent — about their own machines. */
@@ -199,15 +240,68 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
         if ($machine === null || $machine->type !== Machine::TYPE_MACHINE || $machine->memberId !== Args::int($args, 'holder')) {
             return ToolResult::error(sprintf(t('tool.machine_run.not_found'), Args::string($args, 'machine') ?? ''));
         }
-        $told = $this->console->run($context->member, $context->runId, $machine, [
+        $command = Args::string($args, 'command') ?? '';
+        $cwd = Args::string($args, 'cwd');
+        $asked = Args::int($args, 'timeout');
+        $wanted = ($args['background'] ?? false) === true;
+        // spec: brief/connections.md#фоновая-команда-на-машине — as run_command: a command at the term of its call goes on, one
+        //       given a short term of its own is stopped there
+        $term = max(1, ($context->seconds ?? $this->timeout()) - self::MARGIN);
+        $place = 'machine:' . $machine->id . ':' . ($cwd ?? '');
+        $old = !MachineKeptCommands::can($machine);
+        $cannot = match (true) {
+            $this->background === null => t('tool.run_command.background_off'),
+            $this->readsOutside($args) => sprintf(t('tool.machine_run.background_other'), MachineConsole::TIMEOUT_MAX),
+            $old => sprintf(t('tool.machine_run.background_old'), MachineConsole::TIMEOUT_MAX),
+            default => $this->background->refusal($context),
+        };
+        if ($cannot !== null && ($wanted || ($asked ?? 0) > MachineConsole::TIMEOUT_MAX)) {
+            return ToolResult::error($cannot);
+        }
+        $same = $this->background?->same($context->conversationId, $machine->memberId, $command, $place);
+        if ($same !== null) {
+            return ToolResult::error(sprintf(t('tool.run_command.already_running'), $same->id));
+        }
+        $keep = $cannot === null && ($wanted || $asked === null || $asked > $term);
+        $life = $keep ? BackgroundCommands::life($asked, $context) : ($asked ?? ($old ? 60 : min($term, MachineConsole::TIMEOUT_MAX)));
+        $outcome = $this->console->run($context->member, $context->runId, $machine, [
             'shell' => Args::string($args, 'shell') ?? 'bash',
-            'command' => Args::string($args, 'command') ?? '',
-            'cwd' => Args::string($args, 'cwd'),
+            'command' => $command,
+            'cwd' => $cwd,
             'env' => self::env($args),
             'stdin' => Args::string($args, 'stdin'),
-            'timeout' => Args::int($args, 'timeout') ?? 60,
-        ], $context->cancellation, $context->approved);
-        return new ToolResult($told[1], !$told[0], StepDetail::command('member:' . $machine->memberId, Args::string($args, 'command') ?? '', null, $told[1], ...($told[2] ?? [])));
+            'timeout' => $life,
+        ], $context->cancellation, $context->approved, $keep ? ['key' => MachineKeptCommands::key($context->runId, $context->callId), 'wait' => max(1, min($wanted ? self::FIRST_LOOK : $term, MachineConsole::TIMEOUT_MAX))] : null);
+        if ($outcome->running && $this->background !== null) {
+            $row = $this->background->adopt($context, $machine->memberId, $command, $place, $life, 0, $machine->id);
+            $text = $this->background->goesOn($row);
+            return ToolResult::ok($text, StepDetail::command('member:' . $machine->memberId, $command, 0, $text));
+        }
+        $line = $this->folderLine($args, $context, $outcome);
+        $text = ($line === '' ? '' : $line . "\n") . $outcome->text;
+        return new ToolResult($text, !$outcome->ok, StepDetail::command('member:' . $machine->memberId, $command, null, $outcome->text, ...$outcome->changes));
+    }
+
+    /** seconds left of a call for its answer, and seconds a command asked for the background is watched */
+    private const MARGIN = 8;
+    private const FIRST_LOOK = 5;
+
+    /**
+     * What the model is told of the folder the command ran and ended in.
+     *
+     * @param array<string, mixed> $args
+     */
+    private function folderLine(array $args, ToolContext $context, \OpenCCK\App\Machine\MachineOutcome $outcome): string {
+        $base = Args::string($args, 'machine_folder') ?? '';
+        $cwd = Args::string($args, 'cwd') ?? '';
+        if ($this->shell === null || $cwd === '') {
+            return '';
+        }
+        $key = $this->shellKey($args, $context->conversationId, $context->member->id);
+        if ($outcome->noFolder) {
+            return ($args['machine_cwd_kept'] ?? false) === true ? $this->shell->lost($key, $cwd) : '';
+        }
+        return $outcome->ok ? $this->shell->ended($key, $base, $cwd, $outcome->folder, $outcome->folderOut) : '';
     }
 
     /** @param array<string, mixed> $args */

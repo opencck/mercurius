@@ -193,4 +193,21 @@ final class CommandRunnerTest extends SandboxTestCase {
 
         self::assertTrue($result->overQuota);
     }
+
+    /** spec: brief/connections.md#текущий-каталог-оболочки */
+    public function testTheFolderACommandEndedInComesBesideItsOutput(): void {
+        $this->sh(7, 'mkdir -p sub/deep "имя с пробелом"');
+        foreach ([
+            'cd sub/deep' => ['sub/deep', 0], 'cd sub; exit 3' => ['sub', 3], 'cd "имя с пробелом"' => ['имя с пробелом', 0], '(cd sub)' => ['.', 0],
+            'set -e; cd sub; false' => ['sub', 1], 'cd none' => ['.', 1], 'echo /evil; cd sub; cat' => ['sub', 0], 'exec true' => [null, 0], 'trap : EXIT; cd sub' => [null, 0],
+        ] as $command => $expected) {
+            $done = $this->sh(7, $command);
+            self::assertSame($expected, [$done->folder, $done->exitCode], $command);
+            self::assertSame([false, false], [$done->folderOut, $done->folderGone], $command);
+        }
+        $out = $this->sh(7, 'cd /tmp');
+        self::assertSame([null, true], [$out->folder, $out->folderOut]);
+        self::assertCount(0, (array) glob(sys_get_temp_dir() . '/mercurius-folders/*'), 'no file of a report stays');
+        self::assertStringNotContainsString('mercurius-folders', $this->sh(7, 'ls /tmp/mercurius-folders 2>/dev/null')->stdout);
+    }
 }

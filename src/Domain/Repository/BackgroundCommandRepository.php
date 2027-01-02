@@ -11,7 +11,7 @@ use OpenCCK\Domain\Agent\BackgroundCommand;
  */
 interface BackgroundCommandRepository {
     /** The same key again is the same command. */
-    public function add(string $context, int $holder, int $memberId, int $conversationId, int $runId, string $callId, string $key, string $commandHash, bool $wakes, int $depth, int $lifeSeconds, int $startedAgo): BackgroundCommand;
+    public function add(string $context, int $holder, int $memberId, int $conversationId, int $runId, string $callId, string $key, string $commandHash, bool $wakes, int $depth, int $lifeSeconds, int $startedAgo, ?int $machineId = null): BackgroundCommand;
 
     public function find(int $id): ?BackgroundCommand;
 

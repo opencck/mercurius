@@ -22,6 +22,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMachineRepository;
 /**
  * Made by the parts before this one:
  *
+ * @var \OpenCCK\App\Agent\Shell\ShellFolders $shellFolders
+ * @var \OpenCCK\App\Agent\Sandbox\BackgroundCommands|null $backgroundCommands
  * @var OpenCCK\App\Agent\AgentLoop $loop
  * @var OpenCCK\App\Agent\Tool\ToolSearch $toolSearch
  * @var OpenCCK\App\Service\AgentOwnersBroadcast $messenger
@@ -276,6 +278,12 @@ $machineRunContext->useSkills(static fn(\OpenCCK\Domain\Entity\Member $member, ?
 $machineConsole = new \OpenCCK\App\Machine\MachineConsole($machineRepository, $machineHub, $commandAudit, $sshClassifier, new \OpenCCK\CommandPolicy\CmdCommandClassifier(), new \OpenCCK\CommandPolicy\PowerShellCommandClassifier(), $logger);
 $machineRunTool = new \OpenCCK\App\Agent\Tool\Machines\MachineRunTool($machineConsole, $machineRepository, $machineHub, $members);
 $machineRunTool->useShares($machineShares);
+$machineRunTool->useShellFolders($shellFolders);
+if ($backgroundCommands !== null) {
+    // spec: brief/connections.md#фоновая-команда-на-машине
+    $backgroundCommands->useMachines(new \OpenCCK\App\Machine\MachineKeptCommands($machineRepository, $machineHub));
+    $machineRunTool->useBackground($backgroundCommands);
+}
 $tools->register($machineRunTool);
 // spec: brief/connections.md#файлы-машины — files of any size between a machine and the sandbox folder
 // spec: brief/connections.md#экран-и-ввод — the screen of a machine shared with --screen; a vision model of the owner's

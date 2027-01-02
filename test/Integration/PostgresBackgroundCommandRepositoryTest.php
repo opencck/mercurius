@@ -49,6 +49,11 @@ final class PostgresBackgroundCommandRepositoryTest extends AsyncTestCase {
         self::assertSame(['exited', 3, '.mercurius/results/a.txt'], [$ended?->reason, $ended?->exitCode, $ended?->resultPath]);
         self::assertContains($made->id, array_map(static fn(BackgroundCommand $c): int => $c->id, $rows->undelivered()));
 
+        self::assertNull($ended?->machineId);
+        $far = $rows->add('member:' . $member, $member, $member, $conversation, $run->id, 'call-2', str_repeat('a', 24) . sprintf('%08x', $run->id), 'h', true, 0, 60, 0, 7);
+        self::assertSame(7, $rows->find($far->id)?->machineId, 'a command of a machine');
+        self::assertTrue($rows->end($far->id, BackgroundCommand::STOPPED, 'revoked', null, null));
+
         self::assertSame(0, $rows->depthOf($run->id));
         $rows->delivered($made->id, $run->id);
         $rows->delivered($made->id, null);

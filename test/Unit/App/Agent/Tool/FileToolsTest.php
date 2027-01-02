@@ -246,6 +246,28 @@ description: Дайджест
         self::assertNull($tool->execute(['path' => 'x'], self::context())->step, 'a refusal changed nothing');
     }
 
+    /** spec: brief/connections.md#текущий-каталог-оболочки */
+    public function testACommandStartsWhereTheLastOneEnded(): void {
+        $tool = new RunCommandTool($this->sandbox, 120);
+        $rows = new \OpenCCK\Test\Support\InMemoryShellFolderRepository();
+        $tool->useShellFolders(new \OpenCCK\App\Agent\Shell\ShellFolders($rows, new \Psr\Log\NullLogger()));
+        $context = self::context();
+        $policy = $context->policy ?? throw new \LogicException();
+        $start = static fn(?string $cwd, int $conversation = 1, bool $owners = false): mixed => $tool->startIn(['command' => 'ls'] + ($cwd === null ? [] : ['cwd' => $cwd]) + ($owners ? ['area' => 'owners'] : []), $context->member, $policy, $conversation)['cwd'] ?? null;
+        self::assertNull($start(null));
+
+        $this->sandbox->outcome = new CommandOutcome(0, "Shell folder: /evil\n", '', false, false, 1, folder: 'app');
+        $told = $tool->execute(['command' => 'cd app'], $context)->content;
+        self::assertStringStartsWith(sprintf(\Mercurius\I18n\t('shell.folder.now'), 'app') . "\nКод выхода: 0", $told);
+        self::assertSame('app', $start(null, $context->conversationId));
+        self::assertSame('x', $start('x', $context->conversationId), 'a folder of the call wins');
+        self::assertNull($start(null, $context->conversationId, true), 'the area of the owners has its own');
+
+        $this->sandbox->outcome = new CommandOutcome(2, '', 'no', false, false, 1, folderGone: true);
+        self::assertStringStartsWith(sprintf(\Mercurius\I18n\t('shell.folder.gone'), 'app'), $tool->execute(['command' => 'ls', 'cwd' => 'app'], $context)->content);
+        self::assertSame([], $rows->rows);
+    }
+
     public function testRunCommandFormatsOutcome(): void {
         $this->sandbox->outcome = new CommandOutcome(2, "out\n", "err\n", false, false, 15);
 
