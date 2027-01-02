@@ -41,6 +41,7 @@ final class MachineConsole {
     public const SHELLS = ['bash', 'cmd', 'powershell'];
     /** bytes kept of each stream: the machine keeps its beginning and end, the console caps what it trusts (Б24) */
     public const OUTPUT_MAX = 32_768;
+    private const JOINT = 16;
     public const TIMEOUT_MAX = 600;
     /** files a command changed, taken from one answer */
     private const CHANGES_MAX = 20;
@@ -291,6 +292,14 @@ final class MachineConsole {
     }
 
     /**
+     * The machine keeps the beginning and the end and joins them with a sign: a few bytes over the limit are that sign, and
+     * taking them off took the last bytes of the output.
+     */
+    private static function bounded(string $text): string {
+        return strlen($text) <= self::OUTPUT_MAX + self::JOINT ? $text : \OpenCCK\App\Agent\Tool\OutputCut::bytes($text, self::OUTPUT_MAX)?->joined() ?? $text;
+    }
+
+    /**
      * The answer of the machine as far as it is well-formed; each stream capped (Б24).
      *
      * @return array{exit: ?int, stdout: string, stderr: string, cut: bool, timedOut: bool, ms: int}|null
@@ -311,8 +320,8 @@ final class MachineConsole {
             return null;
         }
         $cut = ($answer['cut'] ?? false) === true || strlen($stdout) > self::OUTPUT_MAX || strlen($stderr) > self::OUTPUT_MAX;
-        $stdout = mb_strcut($stdout, 0, self::OUTPUT_MAX);
-        $stderr = mb_strcut($stderr, 0, self::OUTPUT_MAX);
+        $stdout = self::bounded($stdout);
+        $stderr = self::bounded($stderr);
         return ['exit' => $exit, 'stdout' => $stdout, 'stderr' => $stderr, 'cut' => $cut, 'timedOut' => ($answer['timedOut'] ?? false) === true, 'ms' => max(0, $ms)];
     }
 

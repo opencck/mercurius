@@ -424,6 +424,10 @@ final class MachineRunToolTest extends AsyncTestCase {
         $result = $this->call($args);
         self::assertFalse($result->isError);
         self::assertLessThan(70_000, strlen($result->content));
+
+        // the machine joins the beginning and the end with a sign of three bytes: the last bytes are not taken off for it
+        $this->answer = static fn(mixed $p): mixed => ['exit' => 1, 'stdout' => str_repeat('a', 13_000) . '…' . str_repeat('b', 32_768 - 13_000 - 5) . 'ERROR', 'stderr' => '', 'cut' => true, 'timedOut' => false, 'ms' => 1];
+        self::assertStringContainsString('ERROR', $this->call($args)->content);
     }
 
     /** spec: Б20 — the machine is fixed by its number before the card; a machine elsewhere or off the line is explained */

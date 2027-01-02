@@ -158,7 +158,8 @@ SSH — обычный MCP, поставленный заранее ([преду
 
 - **MCP `ssh`** — репозиторий `opencck/mercurius-mcp-ssh` ([его бриф](https://github.com/opencck/mercurius-mcp-ssh/blob/master/BRIEF.md)):
   stdio-сервер на PHP и `amphp-ssh`; инструменты `run`, `read_file`, `write_file`, `tcp_probe`; `run` отдаёт
-  `structuredContent` (код выхода, потоки, обрезан ли вывод). План установки — `mercurius.mcp.json` в репозитории.
+  `structuredContent` (код выхода, потоки, обрезан ли вывод). У длинного вывода команды остаются начало и конец: ошибка — в
+  конце; чтение файла отдаёт начало. План установки — `mercurius.mcp.json` в репозитории.
 - **Сервер — запись `.mcp.json`.** Хост, порт, логин, группа и промежуточный сервер — аргументы записи (`--host`,
   `--user`, `--port`, `--group`, `--jump-*`); пароль, ключ входа и маршрут — имена секретов в `env` (`SSH_PASSWORD`,
   `SSH_PRIVATE_KEY`, `SSH_PROXY`, `SSH_JUMP_PASSWORD`). Несколько серверов — несколько записей со своими инструментами

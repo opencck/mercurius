@@ -8,6 +8,7 @@ use Amp\Cancellation;
 use Closure;
 use DomainException;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
+use OpenCCK\App\Agent\Tool\OutputCut;
 use OpenCCK\CommandPolicy\CommandClass;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
 use OpenCCK\Domain\Entity\Member;
@@ -264,11 +265,15 @@ final class ServerConsole {
             if ($text === '') {
                 continue;
             }
-            if (strlen($text) > self::OUTPUT_MAX) {
-                $text = mb_strcut($text, 0, self::OUTPUT_MAX);
+            // masked whole: the half of a secret at the cut is no secret for the mask
+            $text = SecretMasker::mask($text);
+            // spec: brief/servers.md#ssh-как-предустановленный-mcp — an error of a command is in its end
+            $window = OutputCut::bytes($text, self::OUTPUT_MAX);
+            if ($window !== null) {
+                $text = $window->joined();
                 $cut = true;
             }
-            $parts[] = $stream . ":\n" . SecretMasker::mask($text);
+            $parts[] = $stream . ":\n" . $text;
         }
         if ($cut) {
             $parts[] = sprintf(t('server.server_console.vyvod_obrezan_do_bayt'), self::OUTPUT_MAX);

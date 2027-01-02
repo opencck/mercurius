@@ -45,6 +45,19 @@ final class ServerConsoleTest extends AsyncTestCase {
         self::assertNull($this->ssh->audit->verify());
     }
 
+    public function testTheEndOfALongOutputReachesTheModelAndASecretAtTheCutIsMaskedWhole(): void {
+        $secret = 'sk-or-v1-' . str_repeat('0a1b2c3d', 8);
+        $long = str_repeat(str_repeat('x', 99) . "\n", 131) . str_repeat($secret . "\n", 20) . str_repeat(str_repeat('y', 99) . "\n", 400) . 'FATAL: no space left';
+        $this->ssh->answer = ['', false, ['exit' => 1, 'stdout' => $long, 'stderr' => '', 'cut' => false]];
+
+        [, $text] = $this->ssh->console()->run($this->agentOwner, 7, 'web', 'make', 30, new NullCancellation());
+
+        self::assertStringContainsString('FATAL: no space left', $text);
+        self::assertStringContainsString('xxx', $text);
+        self::assertStringNotContainsString('0a1b2c', $text);
+        self::assertLessThan(33_500, strlen($text));
+    }
+
     public function testAnEntryOfAnotherMemberIsNotReached(): void {
         $guest = new Member(2, MemberType::Human, Role::user(), 'Гость');
 
