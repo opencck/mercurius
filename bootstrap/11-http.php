@@ -551,7 +551,7 @@ $runSteps = new \OpenCCK\Infrastructure\Repository\PostgresRunStepRepository($db
 $runQueue->useSteps($runSteps);
 $appSteps = new \OpenCCK\App\Api\AppSteps($runSteps, $appChatRepository, $projectRepository);
 $appHistory->useSteps($appSteps);
-$appSteps->useSpans($runs->spans(...));
+$appSteps->useSpans(static fn(array $ids): array => $runs->spans($ids));
 // spec: brief/channels.md#сводка-хода — what a run did, under its answer in other messengers, with the way to the app
 $runLinks = new \OpenCCK\App\Service\RunLinks(
     $botMiniApp,

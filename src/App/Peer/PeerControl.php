@@ -76,6 +76,8 @@ final class PeerControl {
      * chain keeps two agents from talking in a circle. A chat or a project is deleted or opened to others by a person.
      */
     public const CLOSED = [
+        // commands in the background: a peer has those of its own runs by the tool, the panel is for people
+        'background.list', 'background.log', 'background.act',
         'app.hello', 'app.ping', 'commands.list', 'devices.list', 'devices.rename', 'devices.revoke', 'devices.invite', 'machines.code',
         'chats.create', 'chats.delete', 'chats.invite', 'chats.share', 'chats.join', 'chats.leave', 'chats.mentionOnly', 'chats.mirror', 'chats.read', 'chats.pin',
         'projects.delete', 'chat.submit', 'chat.withdraw', 'chat.suggest', 'suggest.models', 'files.upload',
