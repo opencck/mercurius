@@ -6,6 +6,8 @@ namespace OpenCCK\App\Agent\Tool\Memory;
 
 use Mercurius\Llm\ToolDefinition;
 use Mercurius\Memory\App\MemoryProposals;
+use Mercurius\Memory\Domain\Gate;
+use Mercurius\Memory\Domain\Origin;
 use OpenCCK\App\Agent\ContextMemory;
 use OpenCCK\App\Agent\ConversationAudience;
 use OpenCCK\App\Agent\MemoryFileHolder;
@@ -83,9 +85,9 @@ final class MemoryFileTool implements Tool {
                 return ToolResult::error(t('tool.memory_file.secret'));
             }
         }
-        $forgotten = $this->forgottenLine($content ?? $new ?? '', $place, $context);
-        if ($forgotten !== null) {
-            return ToolResult::error(sprintf(t('tool.memory_file.forgotten_line'), $forgotten));
+        $refused = $this->refusedLine($content ?? $new ?? '', $place, $context);
+        if ($refused !== null) {
+            return ToolResult::error(sprintf(t($refused[1] === Gate::FORGOTTEN ? 'tool.memory_file.forgotten_line' : 'tool.memory_file.sensitive_line'), $refused[0]));
         }
         try {
             if ($action === 'write' && $content !== null) {
@@ -102,23 +104,27 @@ final class MemoryFileTool implements Tool {
     }
 
     /**
-     * The number of the first line that brings a forgotten text to the file; a line that is in the file already is no news.
+     * The first line that brings a forgotten text or sensitive details to the file; a line that is there already is no news.
      *
-     * spec: brief/memory.md#забывание
+     * spec: brief/memory.md#общая-точка-записи
+     *
+     * @return array{int, string}|null its number and why (Gate::FORGOTTEN, Gate::SENSITIVE)
      */
-    private function forgottenLine(string $text, MemoryFileHolder $place, ToolContext $context): ?int {
+    private function refusedLine(string $text, MemoryFileHolder $place, ToolContext $context): ?array {
         if ($this->memoryProposals === null || $text === '') {
             return null;
         }
         $there = null;
         foreach (explode("\n", $text) as $at => $line) {
             $bare = trim($line, " \t\r-*•");
-            if ($bare === '' || !$this->memoryProposals->isForgotten($bare)) {
+            // a line is judged by its words: asking a model about each line of a file would be a call a line
+            $why = $bare === '' ? null : $this->memoryProposals->gate($bare, Origin::Rule, false)->why;
+            if ($why !== Gate::FORGOTTEN && $why !== Gate::SENSITIVE) {
                 continue;
             }
             $there ??= explode("\n", $this->memory->read($place, $context->cancellation));
             if (!in_array($line, $there, true)) {
-                return $at + 1;
+                return [$at + 1, $why];
             }
         }
         return null;

@@ -714,8 +714,13 @@ final class ChatService implements MessageHandler {
             return;
         }
         if (in_array($command, ['/memory', '/forget', '/consolidate', '/sleep', '/words', '/probe'], true) && $this->memory !== null) {
-            // spec: brief/members.md#контекст-по-месту-и-аудитории — memory is the owner's and is shown only in a private chat
-            if (!$member->isAgentOwner()) {
+            // spec: brief/members.md#контекст-по-месту-и-аудитории — memory is shown only in a private chat: to the owner
+            //       theirs and the agent's, to a member the facts about themselves
+            $own = in_array($command, ['/memory', '/forget'], true);
+            if (!$member->isAgentOwner() && $own && $message->isPrivateChat) {
+                $argument = substr($text, strlen($command));
+                $this->reply($message, $command === '/memory' ? $this->memory->showOwn($member, $argument) : $this->memory->forgetOwn($member, $argument));
+            } elseif (!$member->isAgentOwner() && !$own) {
                 $this->reply($message, t(self::AGENT_OWNER_ONLY));
             } elseif (!$message->isPrivateChat) {
                 $this->reply($message, t(self::MEMORY_PRIVATE));
@@ -725,7 +730,7 @@ final class ChatService implements MessageHandler {
                     '/consolidate', '/sleep' => $this->memory->consolidate(substr($text, strlen($command))),
                     '/words' => $this->memory->words(substr($text, strlen($command))),
                     '/probe' => $this->memory->probe(substr($text, strlen($command))),
-                    default => $this->memory->forget(substr($text, strlen($command))),
+                    default => $this->memory->forget(substr($text, strlen($command)), $member),
                 });
             }
             return;
@@ -890,7 +895,7 @@ final class ChatService implements MessageHandler {
             } else {
                 $this->reply($message, $this->import->start($message->chatId, $argument, $file, $member->id));
             }
-            if (!in_array(strtolower($argument), ['', 'yes', 'no', 'memory', 'skills'], true) && !$this->deleteOnce($message)) {
+            if (!in_array(strtolower($argument), \OpenCCK\App\Export\ImportCommands::WORDS, true) && !$this->deleteOnce($message)) {
                 $this->reply($message, t('service.chat.ne_udalos_udalit_soobschenie_s'));
             }
             return;

@@ -145,7 +145,7 @@ final class FactNudge {
         $this->writeRules($run, $member, self::rules($response->text));
         foreach (self::facts($response->text) as $fact) {
             try {
-                $memoryProposal = $this->memoryProposals->propose('add', null, $fact['text'], t('agent.fact_nudge.reason') . $fact['reason'], $scopes, $member->id, $run->id);
+                $memoryProposal = $this->memoryProposals->propose('add', null, $fact['text'], t('agent.fact_nudge.reason') . $fact['reason'], $scopes, $member->id, $run->id, sensitive: $fact['sensitive'], origin: Origin::Collector);
             } catch (InvalidArgumentException $e) {
                 $this->logger->info('Background fact not proposed', ['run' => $run->id, 'why' => $e->getMessage()]);
                 continue;
@@ -219,7 +219,7 @@ final class FactNudge {
         $added = 0;
         $held = 0;
         foreach ($rules as $rule) {
-            $gate = $this->memoryProposals->gate($rule, Origin::Rule);
+            $gate = $this->memoryProposals->gate($rule, Origin::Rule, false);
             $held += $gate->outcome === Gate::WRITE ? 0 : 1;
             $next = $gate->outcome === Gate::WRITE && SecretMasker::mask($rule) === $rule ? $file->withRule($rule) : null;
             if ($next !== null) {
@@ -267,7 +267,7 @@ final class FactNudge {
         return $rules;
     }
 
-    /** @return list<array{text: string, reason: string}> at most MAX_FACTS; nothing when the answer is not the JSON asked */
+    /** @return list<array{text: string, reason: string, sensitive: ?bool}> at most MAX_FACTS; nothing when the answer is not the JSON asked */
     public static function facts(string $answer): array {
         $answer = trim($answer);
         if (preg_match('~\{.*\}~s', $answer, $m) !== 1) {
@@ -286,7 +286,7 @@ final class FactNudge {
         foreach ($list as $item) {
             if (is_array($item) && isset($item['text']) && is_string($item['text']) && trim($item['text']) !== '') {
                 $reason = isset($item['reason']) && is_string($item['reason']) ? trim($item['reason']) : '';
-                $facts[] = ['text' => trim($item['text']), 'reason' => mb_substr($reason, 0, 300)];
+                $facts[] = ['text' => trim($item['text']), 'reason' => mb_substr($reason, 0, 300), 'sensitive' => isset($item['sensitive']) && is_bool($item['sensitive']) ? $item['sensitive'] : null];
             }
             if (count($facts) >= self::MAX_FACTS) {
                 break;

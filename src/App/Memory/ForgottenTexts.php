@@ -14,7 +14,8 @@ namespace OpenCCK\App\Memory;
 final class ForgottenTexts {
     /** longer than a summary may take with both of its models */
     private const SECONDS = 900;
-    private const MAX = 200;
+    /** forgetting everything brings three entries for each wording of each fact */
+    private const MAX = 2000;
 
     /** @var list<array{string, string, int}> text, what stands for it, until when */
     private array $texts = [];

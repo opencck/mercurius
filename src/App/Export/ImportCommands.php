@@ -26,6 +26,10 @@ use function Mercurius\I18n\t;
  */
 final class ImportCommands {
     /** what the bot downloads from the chat; a larger archive is put into storage/app/import/ by hand */
+    /** the memory with the sensitive details of its owner: what /import memory names and leaves out */
+    public const MEMORY_ALL = 'memory-all';
+    /** the answers to /import that carry no password */
+    public const WORDS = ['', 'yes', 'no', 'memory', self::MEMORY_ALL, 'skills'];
     public const DOWNLOAD_LIMIT = 50 * 1024 * 1024;
     /** how long a checked archive waits for the yes */
     public const CONFIRM_SECONDS = 600;
@@ -64,7 +68,7 @@ final class ImportCommands {
         if (strtolower($argument) === 'yes') {
             return $this->confirm($chatId);
         }
-        if (in_array(strtolower($argument), ['memory', 'skills'], true)) {
+        if (in_array(strtolower($argument), ['memory', self::MEMORY_ALL, 'skills'], true)) {
             return $this->part($chatId, strtolower($argument), $memberId);
         }
         // a password may hold spaces: with a file attached it is the whole argument, otherwise the last word is the name
@@ -160,9 +164,10 @@ final class ImportCommands {
         $partial = $this->partial;
         async(function () use ($chatId, $part, $memberId, $partial): void {
             try {
-                if ($part === 'memory') {
-                    $done = $partial->memory($this->import->staging());
-                    $this->say($chatId, sprintf(t('import.memory_done'), $done['added']) . ($done['held'] > 0 ? ' ' . sprintf(t('import.memory_held'), $done['held']) : ''));
+                if ($part !== 'skills') {
+                    $done = $partial->memory($this->import->staging(), $part === self::MEMORY_ALL);
+                    $this->say($chatId, sprintf(t('import.memory_done'), $done['added']) . ($done['held'] > 0 ? ' ' . sprintf(t('import.memory_held'), $done['held']) : '')
+                        . ($done['sensitive'] > 0 ? ' ' . sprintf(t('import.memory_sensitive'), $done['sensitive'], self::MEMORY_ALL) : ''));
                 } else {
                     $names = $partial->skills($this->import->staging(), $memberId, new TimeoutCancellation(self::TIMEOUT));
                     $this->say($chatId, $names === [] ? t('import.skills_none') : sprintf(t('import.skills_done'), implode(', ', $names)));

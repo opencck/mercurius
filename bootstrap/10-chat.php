@@ -120,6 +120,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var OpenCCK\App\Agent\Media\MediaPrefs $mediaPrefs
  * @var OpenCCK\Infrastructure\Config\MediaSettings $mediaSettings
  * @var OpenCCK\App\Agent\MemoryCards $memoryCards
+ * @var Closure(int): bool $runIsClean
  * @var Mercurius\Memory\App\MemoryContext $memoryContext
  * @var Mercurius\Memory\Infrastructure\PostgresMemoryStore $memoryStore
  * @var Amp\Http\Client\HttpClient $modelHttp
@@ -173,7 +174,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var non-empty-string $version
  */
 
-$tools->register(new MemorySearchTool($recall, $audience));
+$tools->register(new MemorySearchTool($recall, $audience, $memoryStore));
 $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MemoryFeedbackTool($memoryStore, $audience));
 // spec: brief/memory.md#словари — the agent fills the owner's table of words that mean one thing
 $tools->register(new \OpenCCK\App\Agent\Tool\Memory\WordAliasTool($memoryAliases));
@@ -181,7 +182,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Memory\WordAliasTool($memoryAliases
 if ($contextMemory !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MemoryFileTool($contextMemory, $conversations, $audience, $memoryProposals));
 }
-$tools->register(new MemoryProposeTool($memoryProposals, $memoryCards, $audience));
+$tools->register(new MemoryProposeTool($memoryProposals, $memoryCards, $audience, $runIsClean));
 $tools->register(new HistorySearchTool(new PostgresEpisodeRepository($db), $audience, $loop->visibleFrom(...)));
 $tools->register(new ExperienceSearchTool($experience, $audience));
 $background->useScheduler($runQueue);
@@ -300,7 +301,7 @@ $chat = new ChatService(
     $approvals,
     $agentOwnerReports,
     $logger,
-    new MemoryCommands($memoryStore, $memoryProposals, $memoryContext, $consolidation, $memoryAliases, $lossGuard, $sleeps, $memoryProbes),
+    new MemoryCommands($memoryStore, $memoryProposals, $memoryContext, $consolidation, $memoryAliases, $lossGuard, $sleeps, $memoryProbes, $memoryCards->show(...)),
     $projectCommands = new ProjectCommands($projectRepository),
     $serverCommands = new ServerCommands($vault, $sshEntries, $commandAudit, $sshHostKeys),
     new SkillCommands($skillLibrary, static fn(string $messenger, string $chatId, string $thread): ?\OpenCCK\Domain\Project\Project => $skillProjects->active($messenger, $chatId, $thread), $skillImporter, $skillProjects->find(...)),

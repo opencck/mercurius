@@ -25,6 +25,7 @@ final class FactNudgeTest extends AsyncTestCase {
         $facts = FactNudge::facts($answer);
 
         self::assertSame(['Сервер pve-01 в Хельсинки', 'Пьёт кофе без сахара', 'Работает из Бангкока'], array_column($facts, 'text'));
+        self::assertNull($facts[0]['sensitive'], 'not said: the screen decides');
         self::assertSame('', $facts[1]['reason']);
         self::assertSame(300, mb_strlen($facts[2]['reason']), 'a reason is cut');
     }

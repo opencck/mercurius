@@ -319,9 +319,27 @@ final class MemoryToolsTest extends AsyncTestCase {
         $read = json_encode($cheap[0]->messages, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         self::assertStringContainsString('про погоду', $read);
         self::assertStringNotContainsString('кодом 11', $read);
-        $files = implode("\n", array_merge(...array_map(array_values(...), array_values($sandbox->files))));
+        $files = json_encode($sandbox->files, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         self::assertStringContainsString('Пиши всегда по-английски', $files);
         self::assertStringNotContainsString('Отвечай всегда коротко', $files);
+    }
+
+    /** spec: brief/memory.md#чувствительные-сведения */
+    public function testTheCollectorAsksBeforeKeepingSensitiveDetails(): void {
+        $llm = new ScriptedLlm([ScriptedLlm::text('ок')]);
+        $llm->byModel['cheap/model'] = [ScriptedLlm::text('{"facts": [{"text": "Владелец лечится у кардиолога", "reason": "сказал", "sensitive": true}, {"text": "Владелец пьёт кофе без сахара", "reason": "сказал", "sensitive": false}]}')];
+        $this->current = $stack = $this->stack($llm);
+        $memoryProposals = new MemoryProposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
+        $recorded = new \OpenCCK\App\Agent\Model\RecordedLlm($llm, new \OpenCCK\Test\Support\InMemoryLlmCallRepository(), new \OpenCCK\App\Agent\Model\CallCost(), 'facts', new \Psr\Log\NullLogger());
+        $nudge = new \OpenCCK\App\Agent\FactNudge($recorded, static fn(): array => ['cheap/model'], $stack->transcript, $stack->conversations, $memoryProposals, $this->cards, $this->audience, new \Psr\Log\NullLogger(), every: 1);
+        $stack->scheduler->useAfterRun($nudge->afterRun(...));
+
+        $stack->say('был у врача, выпил кофе');
+        $stack->scheduler->awaitIdle();
+        \Amp\delay(0.05);
+
+        self::assertSame(['Владелец пьёт кофе без сахара'], array_map(static fn(Fact $f): string => $f->text, $this->store->active(10)));
+        self::assertSame(['Владелец лечится у кардиолога'], array_map(static fn($p): string => $p->text, $this->store->pending()));
     }
 
     public function testCardSaysWhoWhereAndOldTextAndForgettingClearsIt(): void {
@@ -340,6 +358,7 @@ final class MemoryToolsTest extends AsyncTestCase {
         self::assertStringContainsString('слова агента', $card);
 
         $memoryProposals->forget($fact->id);
-        self::assertContains('Память: факт #' . $fact->id . ' забыт владельцем агента.', $stack->messenger->texts('edit'));
+        \Amp\delay(0);
+        self::assertContains('Память: факт #' . $fact->id . ' забыт.', $stack->messenger->texts('edit'));
     }
 }

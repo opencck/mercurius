@@ -232,6 +232,23 @@ $memoryProposals = new MemoryProposals(
 );
 $memoryCards = new MemoryCards($memoryProposals, $memoryStore, $messenger, $agentOwnerDirectory, $members, $logger);
 $memoryProposals->onForget($memoryCards->forgotten(...));
+// spec: brief/memory.md#чувствительные-сведения — the cheap model is asked when neither the words nor the caller tell
+$memoryProposals->useSensitiveScreen(new \OpenCCK\App\Memory\LlmSensitiveScreen(
+    new \OpenCCK\App\Agent\Model\RecordedLlm($llm, $llmCalls, $callCost, 'sensitive', $logger),
+    static fn(): string => (string) $modelRoles->model(ModelRole::CHEAP),
+    $logger,
+));
+// spec: brief/memory.md#участник-и-факты-о-себе — what a run that read outside data asks of memory goes to a card
+$runIsClean = static fn(int $runId): bool => ($found = $runs->find($runId)) !== null && $found->outside === null;
+$memoryCards->useClean($runIsClean);
+// what waits for a person's own decision is not kept for long; every hour, since a day's timer may never come between restarts
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(3600, static function () use ($memoryStore, $memoryCards, $logger): void {
+    try {
+        $memoryCards->expired($memoryStore->discardStale(7));
+    } catch (Throwable $e) {
+        $logger->warning('Overdue cards of memory were not dropped', ['error' => $e::class]);
+    }
+}));
 // spec: brief/memory.md#консолидация-dreaming — the card says on how many days the person said it, by their own messages
 $corroboration = new \Mercurius\Memory\App\Corroboration($textAnalyzer, \OpenCCK\App\Agent\MemberWords::of(...));
 $memoryCards->useCorroboration(static function (int $memberId, string $text) use ($corroboration, $transcript): int {

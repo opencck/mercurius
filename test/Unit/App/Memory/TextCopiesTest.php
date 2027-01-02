@@ -67,7 +67,11 @@ final class TextCopiesTest extends TestCase {
 
     public function testEveryColumnWithTheTextOfAConversationIsCleaned(): void {
         $columns = [];
-        $files = [...(glob(dirname(__DIR__, 4) . '/migrations/*.sql') ?: []), ...(glob(\Mercurius\Memory\Migrations::directory() . '/*.sql') ?: [])];
+        $files = [];
+        foreach ([dirname(__DIR__, 4) . '/migrations', \Mercurius\Memory\Migrations::directory()] as $folder) {
+            $found = glob($folder . '/*.sql');
+            $files = [...$files, ...($found === false ? [] : $found)];
+        }
         foreach ($files as $file) {
             $sql = preg_replace('~--.*$~m', '', (string) file_get_contents($file)) ?? '';
             preg_match_all('~(?:CREATE TABLE|ALTER TABLE)(?: IF (?:NOT )?EXISTS)?\s+(conversations|messages|steering_notes|run_inbox|change_notices|tool_calls|memory_core|memory_rule_snapshots|memory_rule_changes|memory_forgetting)\b(.*?);~is', $sql, $tables, PREG_SET_ORDER);

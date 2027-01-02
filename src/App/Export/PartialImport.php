@@ -9,6 +9,7 @@ use Closure;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\Domain\Agent\SandboxLimits;
 use Mercurius\Memory\App\MemoryProposals;
+use Mercurius\Memory\Domain\Gate;
 use Mercurius\Memory\Domain\MemoryStore;
 use RuntimeException;
 
@@ -41,9 +42,10 @@ final class PartialImport {
      *
      * spec: brief/memory.md#забывание
      *
-     * @return array{added: int, held: int} facts written and facts the gate of memory did not let in
+     * @param bool $sensitive the owner asked for sensitive details too
+     * @return array{added: int, held: int, sensitive: int} facts written, refused for good and left out as sensitive
      */
-    public function memory(string $staging): array {
+    public function memory(string $staging, bool $sensitive = false): array {
         $rows = $this->table($staging, 'facts');
         $known = [];
         foreach ($this->memory->active(100_000) as $fact) {
@@ -51,6 +53,7 @@ final class PartialImport {
         }
         $added = 0;
         $held = 0;
+        $left = 0;
         foreach ($rows as $row) {
             if (($row['scope'] ?? null) !== 'owner' || ($row['status'] ?? 'active') !== 'active') {
                 continue;
@@ -61,14 +64,15 @@ final class PartialImport {
             }
             $category = ($row['category'] ?? '') === 'rule' ? 'rule' : 'knowledge';
             $trust = is_numeric($row['trust'] ?? null) ? max(0.0, min(1.0, (float) $row['trust'])) : 0.5;
-            if ($this->memoryProposals->import('owner', $category, $text, $trust, $row['provenance'] ?? 'agent') === null) {
-                $held++;
+            $in = $this->memoryProposals->import('owner', $category, $text, $trust, $row['provenance'] ?? 'agent', $sensitive);
+            if ($in instanceof Gate) {
+                [$held, $left] = $in->why === Gate::SENSITIVE ? [$held, $left + 1] : [$held + 1, $left];
                 continue;
             }
             $known['owner' . "\0" . $text] = true;
             $added++;
         }
-        return ['added' => $added, 'held' => $held];
+        return ['added' => $added, 'held' => $held, 'sensitive' => $left];
     }
 
     /**

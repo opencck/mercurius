@@ -23,6 +23,8 @@ final class MemoryCommandsTest extends AsyncTestCase {
     private InMemoryMemoryStore $store;
     private MemoryProposals $memoryProposals;
     private ChatService $chat;
+    /** @var list<MemoryProposal> cards shown */
+    private array $asked = [];
     private \Mercurius\Memory\Infrastructure\InMemoryProbes $probes;
 
     protected function setUp(): void {
@@ -33,7 +35,10 @@ final class MemoryCommandsTest extends AsyncTestCase {
         $this->memoryProposals = new MemoryProposals($this->store, $analyzer, new ContentScreen(), 'k');
         $wordAliases = new \Mercurius\Memory\App\WordAliases(new \Mercurius\Memory\Infrastructure\InMemoryWordAliasStore(), $analyzer, $this->store, new ContentScreen());
         $this->probes = new \Mercurius\Memory\Infrastructure\InMemoryProbes();
-        $commands = new MemoryCommands($this->store, $this->memoryProposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), null, $wordAliases, probes: $this->probes);
+        $commands = new MemoryCommands($this->store, $this->memoryProposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), null, $wordAliases, probes: $this->probes, card: function (MemoryProposal $p): bool {
+            $this->asked[] = $p;
+            return true;
+        });
         $this->chat = new ChatService(new SenderResolver($this->stack->members, 'telegram', '42', $this->stack->visitors), $this->stack->conversations, $this->stack->scheduler, $this->stack->messenger, memory: $commands);
     }
 
@@ -154,5 +159,67 @@ final class MemoryCommandsTest extends AsyncTestCase {
     public function testOnlyTheAgentOwnerAndOnlyInPrivate(): void {
         $this->chat->handle($this->stack->message('/memory', '42', false));
         self::assertSame(\Mercurius\I18n\t(ChatService::MEMORY_PRIVATE), $this->lastReply());
+    }
+
+    private function member(string $chat): int {
+        $member = $this->stack->members->createVisitor('telegram', $chat, 'Вера');
+        $this->stack->members->decideVisitor($member->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        return $member->id;
+    }
+
+    /** spec: brief/memory.md#участник-и-факты-о-себе */
+    public function testAMemberSeesAndForgetsOnlyTheFactsAboutThemselves(): void {
+        $vera = $this->member('77');
+        $own = $this->store->addFact('member:' . $vera, Fact::KNOWLEDGE, 'Вера пьёт кофе', ['коф'], 0.8, Fact::AGENT, null);
+        $others = [
+            $this->store->addFact('owner', Fact::KNOWLEDGE, 'Тайна владельца', ['тайн'], 0.8, Fact::AGENT, null),
+            $this->store->addFact('chat:telegram:77', Fact::KNOWLEDGE, 'Факт чата', ['чат'], 0.8, Fact::AGENT, null),
+            $this->store->addFact('member:999', Fact::KNOWLEDGE, 'Чужое кофе', ['коф'], 0.8, Fact::AGENT, null),
+        ];
+        $this->memoryProposals->propose(MemoryProposal::CHANGE, $others[0]->id, 'Новая тайна', 'r', ['owner'], null, null);
+
+        foreach (['/memory', '/memory 1', '/memory кофе'] as $command) {
+            $this->chat->handle($this->stack->message($command, '77'));
+            self::assertStringContainsString(sprintf('#%d Вера пьёт кофе', $own->id), $this->lastReply(), $command);
+            foreach (['айна', 'Факт чата', 'Чужое'] as $foreign) {
+                self::assertStringNotContainsString($foreign, $this->lastReply(), $command);
+            }
+        }
+        foreach ($others as $fact) {
+            $this->chat->handle($this->stack->message('/forget ' . $fact->id, '77'));
+            self::assertSame(sprintf(\Mercurius\I18n\t('service.memory_commands.fakta_net'), $fact->id), $this->lastReply(), 'the same answer as for no fact');
+            self::assertNotNull($this->store->fact($fact->id));
+        }
+        $this->chat->handle($this->stack->message('/forget ' . $own->id, '77'));
+        self::assertNull($this->store->fact($own->id));
+
+        $this->chat->handle($this->stack->message('/memory', '77'));
+        self::assertSame(\Mercurius\I18n\t('service.memory_commands.own_none'), $this->lastReply());
+        $this->chat->handle($this->stack->message('/sleep', '77'));
+        self::assertSame(\Mercurius\I18n\t(ChatService::AGENT_OWNER_ONLY), $this->lastReply(), 'the rest of memory is the owner\'s');
+        $this->chat->handle($this->stack->message('/memory', '77', false));
+        self::assertSame(\Mercurius\I18n\t(ChatService::MEMORY_PRIVATE), $this->lastReply());
+    }
+
+    public function testForgettingEverythingAsksFirst(): void {
+        $vera = $this->member('77');
+        $this->store->addFact('member:' . $vera, Fact::KNOWLEDGE, 'Вера пьёт кофе', ['коф'], 0.8, Fact::AGENT, null);
+        $this->store->addFact('owner', Fact::KNOWLEDGE, 'Факт владельца', ['факт'], 0.8, Fact::AGENT, null);
+
+        $this->chat->handle($this->stack->message('/forget Всё', '77'));
+        self::assertSame(\Mercurius\I18n\t('service.memory_commands.forget_all_asked'), $this->lastReply());
+        $this->chat->handle($this->stack->message('/forget all'));
+
+        self::assertSame(['member:' . $vera, 'owner'], array_map(static fn(MemoryProposal $p): string => $p->scope, $this->asked));
+        self::assertCount(2, $this->store->facts, 'nothing goes before the press');
+    }
+
+    /** spec: brief/memory.md#чувствительные-сведения */
+    public function testTheAgentOwnerDoesNotSeeWhatWaitsForAnotherPerson(): void {
+        $this->memoryProposals->propose(MemoryProposal::ADD, null, 'У Веры диабет', 'r', ['member:7'], 7, null);
+
+        $this->chat->handle($this->stack->message('/memory'));
+
+        self::assertStringNotContainsString('диабет', $this->lastReply());
     }
 }

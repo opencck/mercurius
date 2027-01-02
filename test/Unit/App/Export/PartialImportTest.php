@@ -83,13 +83,23 @@ final class PartialImportTest extends AsyncTestCase {
         return new MemoryProposals($memory, new TextAnalyzer(), new ContentScreen(), 'k');
     }
 
+    /** spec: brief/memory.md#чувствительные-сведения */
+    public function testSensitiveFactsComeInOnlyWhenAskedFor(): void {
+        $memory = new InMemoryMemoryStore();
+        self::$tables['facts'] = "COPY public.facts (id, scope, category, text, keys, trust, provenance, status) FROM stdin;\n1\towner\tknowledge\tУ владельца диабет\t{}\t0.9\towner_said\tactive\n\\.\n";
+        $import = new PartialImport(self::fake(...), $memory, self::proposals($memory));
+
+        self::assertSame(['added' => 0, 'held' => 0, 'sensitive' => 1], $import->memory($this->staging));
+        self::assertSame(['added' => 1, 'held' => 0, 'sensitive' => 0], $import->memory($this->staging, true));
+    }
+
     /** spec: brief/memory.md#забывание */
     public function testAForgottenFactDoesNotComeBackWithAnArchive(): void {
         $memory = new InMemoryMemoryStore();
         $proposals = self::proposals($memory);
         $proposals->forget($memory->addFact('owner', 'knowledge', 'Владелец пьёт чай без сахара', [], 0.5, 'agent', null)->id);
 
-        self::assertSame(['added' => 2, 'held' => 1], (new PartialImport(self::fake(...), $memory, $proposals))->memory($this->staging));
+        self::assertSame(['added' => 2, 'held' => 1, 'sensitive' => 0], (new PartialImport(self::fake(...), $memory, $proposals))->memory($this->staging));
         self::assertNotContains('Владелец пьёт чай без сахара', array_map(static fn($f): string => $f->text, $memory->active(100)));
     }
 
@@ -98,8 +108,8 @@ final class PartialImportTest extends AsyncTestCase {
         $memory->addFact('owner', 'knowledge', 'Уже известно', [], 0.5, 'agent', null);
         $import = new PartialImport(self::fake(...), $memory, self::proposals($memory));
 
-        self::assertSame(['added' => 2, 'held' => 0], $import->memory($this->staging));
-        self::assertSame(['added' => 0, 'held' => 0], $import->memory($this->staging), 'a second import adds nothing');
+        self::assertSame(['added' => 2, 'held' => 0, 'sensitive' => 0], $import->memory($this->staging));
+        self::assertSame(['added' => 0, 'held' => 0, 'sensitive' => 0], $import->memory($this->staging), 'a second import adds nothing');
 
         $texts = array_map(static fn($f): string => $f->text, $memory->active(100));
         self::assertContains('Владелец пьёт чай без сахара', $texts);

@@ -72,6 +72,11 @@ final class MemoryFileToolTest extends TestCase {
         self::assertSame(sprintf(\Mercurius\I18n\t('tool.memory_file.forgotten_line'), 2), $refused->content);
         self::assertSame([], $sandbox->files);
 
+        // spec: brief/memory.md#чувствительные-сведения
+        $sensitive = $tool->execute(['action' => 'write', 'content' => "ok\n- у Веры диабет"], $context);
+        self::assertSame(sprintf(\Mercurius\I18n\t('tool.memory_file.sensitive_line'), 2), $sensitive->content);
+        self::assertSame([], $sandbox->files);
+
         $sandbox->files = [1 => ['places/telegram_-200/MEMORY.md' => "- Сейф открывается кодом 11\n"]];
         self::assertFalse($tool->execute(['action' => 'write', 'content' => "- Сейф открывается кодом 11\n- ещё"], $context)->isError, 'a line that is there already is not brought back');
     }

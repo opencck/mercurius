@@ -11,7 +11,9 @@ use Mercurius\Memory\App\Consolidation;
 use Mercurius\Memory\App\LossGuard;
 use Mercurius\Memory\App\MemoryContext;
 use Mercurius\Memory\App\MemoryProposals;
+use Mercurius\Memory\Domain\MemoryProposal;
 use Mercurius\Memory\Domain\MemoryStore;
+use OpenCCK\Domain\Entity\Member;
 use Mercurius\Memory\Domain\Probes;
 
 use function Mercurius\I18n\t;
@@ -38,6 +40,8 @@ final class MemoryCommands {
         /** @var (\Closure(): bool)|null whether sleep runs: a model is listed for it */
         private readonly ?\Closure $sleeps = null,
         private readonly ?Probes $probes = null,
+        /** @var (\Closure(\Mercurius\Memory\Domain\MemoryProposal): bool)|null shows a person the card to decide */
+        private readonly ?\Closure $card = null,
     ) {}
 
     /**
@@ -139,10 +143,66 @@ final class MemoryCommands {
      */
     public function show(string $argument, string $messenger, string $chatId): string {
         $argument = trim($argument);
-        $scopes = [Audience::AGENT_OWNER, Audience::chat($messenger, $chatId)];
-        if ($argument === '') {
-            return $this->overview($messenger, $chatId);
+        return $argument === '' ? $this->overview($messenger, $chatId) : $this->found($argument, [Audience::AGENT_OWNER, Audience::chat($messenger, $chatId)]);
+    }
+
+    /**
+     * /memory of a member in their private chat: the facts of their own memory, by pages and by words, and what waits for
+     * their decision. Nothing of the owner's, of a chat or of another member.
+     *
+     * spec: brief/memory.md#участник-и-факты-о-себе
+     */
+    public function showOwn(Member $member, string $argument): string {
+        $scope = Audience::member($member->id);
+        $argument = trim($argument);
+        if ($argument !== '') {
+            return $this->found($argument, [$scope]);
         }
+        $facts = $this->store->recent([$scope], self::ALL);
+        $parts = [$facts === [] ? t('service.memory_commands.own_none') : sprintf(t('service.memory_commands.own_head'), count($facts)) . "\n" . self::lines(array_slice($facts, 0, self::RECENT))];
+        if (count($facts) > self::RECENT) {
+            $parts[] = t('service.memory_commands.own_pages');
+        }
+        $pending = self::waiting(array_values(array_filter($this->store->pending(), static fn(MemoryProposal $p): bool => $p->scope === $scope)));
+        return implode("\n\n", [...$parts, ...($pending === '' ? [] : [$pending])]);
+    }
+
+    /**
+     * /forget of a member: a fact about themselves by its number — of any other the answer is that there is none — or all.
+     *
+     * spec: brief/memory.md#участник-и-факты-о-себе
+     */
+    public function forgetOwn(Member $member, string $argument): string {
+        $scope = Audience::member($member->id);
+        if (self::all($argument)) {
+            return $this->askForgetAll($member, $scope);
+        }
+        $id = ltrim(trim($argument), '#');
+        if (ctype_digit($id) && $this->store->fact((int) $id)?->scope !== $scope) {
+            return sprintf(t('service.memory_commands.fakta_net'), $id);
+        }
+        return $this->forget($argument, $member);
+    }
+
+    private static function all(string $argument): bool {
+        return in_array(mb_strtolower(trim($argument)), ['all', 'всё', 'все', '全部'], true);
+    }
+
+    /** Everything is forgotten only by a press of the card. */
+    private function askForgetAll(Member $member, string $scope): string {
+        if ($this->card === null) {
+            return t('service.memory_commands.ukazhite_nomer_fakta_forget_12');
+        }
+        try {
+            $proposal = $this->memoryProposals->propose(MemoryProposal::FORGET_ALL, null, '', '/forget all', [$scope], $member->id, null);
+        } catch (\InvalidArgumentException $e) {
+            return $e->getMessage();
+        }
+        return ($this->card)($proposal) ? t('service.memory_commands.forget_all_asked') : t('tool.memory_propose.no_private_chat');
+    }
+
+    /** @param list<string> $scopes */
+    private function found(string $argument, array $scopes): string {
         if (ctype_digit($argument)) {
             $all = $this->store->recent($scopes, self::ALL);
             $pages = max(1, (int) ceil(count($all) / self::RECENT));
@@ -164,9 +224,10 @@ final class MemoryCommands {
         $parts[] = $facts === []
             ? t('service.memory_commands.faktov_poka_net')
             : t('service.memory_commands.poslednie_fakty') . self::lines($facts);
-        $pending = $this->store->pending();
-        if ($pending !== []) {
-            $parts[] = t('service.memory_commands.zhdut_resheniya') . implode("\n", array_map(static fn($p): string => sprintf('№%d %s: %s', $p->id, $p->kind, self::cut($p->text)), $pending));
+        // spec: brief/memory.md#чувствительные-сведения — what waits for another person's own decision is theirs to see
+        $pending = self::waiting(array_values(array_filter($this->store->pending(), static fn(MemoryProposal $p): bool => !$p->personal() || $p->scope === Audience::AGENT_OWNER)));
+        if ($pending !== '') {
+            $parts[] = $pending;
         }
         $parts[] = t('service.memory_commands.forget_nomer_zabyt_fakt_nasovsem');
         return implode("\n\n", $parts);
@@ -181,7 +242,15 @@ final class MemoryCommands {
         return implode("\n", array_map(static fn(\Mercurius\Memory\Domain\Fact $f): string => sprintf('#%d %s — %s', $f->id, self::cut($f->text), t('memory.provenance.' . $f->provenance)), $facts));
     }
 
-    public function forget(string $argument): string {
+    /** @param list<MemoryProposal> $pending */
+    private static function waiting(array $pending): string {
+        return $pending === [] ? '' : t('service.memory_commands.zhdut_resheniya') . implode("\n", array_map(static fn(MemoryProposal $p): string => sprintf('№%d %s: %s', $p->id, $p->kind, self::cut($p->text)), $pending));
+    }
+
+    public function forget(string $argument, ?Member $agentOwner = null): string {
+        if ($agentOwner !== null && self::all($argument)) {
+            return $this->askForgetAll($agentOwner, Audience::AGENT_OWNER);
+        }
         $id = ltrim(trim($argument), '#');
         if (!ctype_digit($id)) {
             return t('service.memory_commands.ukazhite_nomer_fakta_forget_12');

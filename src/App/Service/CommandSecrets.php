@@ -18,8 +18,6 @@ use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
  */
 final class CommandSecrets {
     public const MARK = '•••';
-    /** the answers to /import that carry no password */
-    private const IMPORT_WORDS = ['', 'yes', 'no', 'memory', 'skills'];
 
     public static function mask(string $text): string {
         return self::masked($text)[0];
@@ -78,7 +76,7 @@ final class CommandSecrets {
             $base === '/antigravity' && AntigravityCommands::carriesSecret($argument) => 'code',
             $base === '/gemini' && GeminiCommands::carriesSecret($argument) => '',
             $base === '/export' && $argument !== '' => '',
-            $base === '/import' && !in_array(strtolower($argument), self::IMPORT_WORDS, true) => '',
+            $base === '/import' && !in_array(strtolower($argument), \OpenCCK\App\Export\ImportCommands::WORDS, true) => '',
             $base === '/project' && preg_match('~^(export|import)\s+\S~i', $argument, $m) === 1 => strtolower($m[1]),
             default => null,
         };
