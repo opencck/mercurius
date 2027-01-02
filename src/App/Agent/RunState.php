@@ -23,6 +23,10 @@ final class RunState {
     public int $limitRaises = 0;
     /** @var positive-int|null the response limit a cut answer raised for the rest of the run; null — the usual one */
     public ?int $responseLimit;
+    /** @var positive-int|null what the credit of a prepaid provider held, as its refusal of the last call said */
+    public ?int $affordable = null;
+    /** @var positive-int|null the limit held down to that credit for the rest of the run */
+    public ?int $creditLimit = null;
     /** the response limit of the last call, as it was sent */
     public int $sentLimit = 0;
     /** times the model was told to split a call that fits into no limit */

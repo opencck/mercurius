@@ -32,7 +32,7 @@ final class LlmSettings {
     /**
      * @param non-empty-string $model
      * @param 'none'|'minimal'|'low'|'medium'|'high'|'xhigh'|'max' $reasoningEffort
-     * @param positive-int $maxTokens
+     * @param positive-int|null $maxTokens null — not set: a share of the model's own most
      * @param positive-int $historyLimit
      * @param positive-int $contextWindow tokens of the model's window; the model catalog will replace it
      * @param non-empty-string $cheapModel model of auxiliary calls (compaction); the model roles will replace it
@@ -44,7 +44,7 @@ final class LlmSettings {
         #[SensitiveParameter] ?string $routeUri,
         public readonly string $model,
         public readonly string $reasoningEffort,
-        public readonly int $maxTokens,
+        public readonly ?int $maxTokens,
         public readonly int $historyLimit,
         public readonly int $contextWindow,
         public readonly string $cheapModel,
@@ -162,7 +162,8 @@ final class LlmSettings {
             routeUri: Env::raw($env, 'VLESS_URI'),
             model: $model,
             reasoningEffort: self::effort(Env::oneOf($env, 'LLM_REASONING_EFFORT', self::EFFORTS, 'medium')),
-            maxTokens: Env::positiveInt($env, 'LLM_MAX_TOKENS', 32768, 200_000),
+            // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — empty or 0: a share of the model's own most
+            maxTokens: Env::raw($env, 'LLM_MAX_TOKENS') === '0' || Env::raw($env, 'LLM_MAX_TOKENS') === null ? null : Env::positiveInt($env, 'LLM_MAX_TOKENS', 1, 1_000_000),
             historyLimit: Env::positiveInt($env, 'LLM_HISTORY_LIMIT', 40, 1000),
             contextWindow: $window,
             // spec: brief/models.md#пустая-категория-и-модели-по-умолчанию — no model of its own by default: the starting model serves

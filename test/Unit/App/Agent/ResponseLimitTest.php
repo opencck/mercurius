@@ -12,6 +12,33 @@ use PHPUnit\Framework\TestCase;
 final class ResponseLimitTest extends TestCase {
     private const PLENTY = 5_000_000;
 
+    public function testTheBaseIsFourFifthsOfTheModelsMost(): void {
+        self::assertSame(102_400, ResponseLimit::base(null, 128_000));
+        self::assertSame(51_200, ResponseLimit::base(null, 64_000));
+        self::assertSame(32_768, ResponseLimit::base(null, null));
+        self::assertSame(16_384, ResponseLimit::base(16_384, 128_000), 'a number that was set stands');
+        self::assertSame(128_000, ResponseLimit::base(200_000, 128_000));
+    }
+
+    public function testTheBaseStepsDownNearTheEndOfTheBudget(): void {
+        $fit = static fn(int $left): ?int => ResponseLimit::fit(102_400, 102_400, 128_000, 1_000_000, 100_000, $left);
+
+        self::assertSame(102_400, $fit(202_400));
+        self::assertSame(51_200, $fit(180_000));
+        self::assertSame(6_400, $fit(110_000));
+        self::assertSame(4_096, $fit(104_096));
+        self::assertNull($fit(104_000));
+    }
+
+    public function testReadsWhatTheCreditHolds(): void {
+        $refusal = 'This request requires more credits, or fewer max_tokens. You requested up to 102400 tokens, but can only afford %s. To increase, visit the settings';
+
+        self::assertSame(7_053, ResponseLimit::affordable(sprintf($refusal, '7117')));
+        self::assertSame(40_936, ResponseLimit::affordable(sprintf($refusal, '41,000')));
+        self::assertNull(ResponseLimit::affordable(sprintf($refusal, '900')), 'too little to answer with');
+        self::assertNull(ResponseLimit::affordable('Insufficient credits'));
+    }
+
     public function testTheWantedLimitFitsAsItIs(): void {
         self::assertSame(32768, ResponseLimit::fit(32768, 32768, 128_000, 1_000_000, 50_000, self::PLENTY));
     }

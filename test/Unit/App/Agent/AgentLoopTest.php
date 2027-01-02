@@ -60,7 +60,7 @@ final class AgentLoopTest extends AsyncTestCase {
     }
 
     /** @param positive-int $maxTokens */
-    private function loop(ScriptedLlm $llm, int $maxTokens = 100): AgentLoop {
+    private function loop(ScriptedLlm $llm, ?int $maxTokens = 100): AgentLoop {
         return new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), $maxTokens, null, 10);
     }
 
@@ -631,6 +631,37 @@ final class AgentLoopTest extends AsyncTestCase {
 
         self::assertSame(StopReason::Answered, $finished->stopReason);
         self::assertSame(16384, $llm->requests[0]->maxTokens, 'a step that the budget holds');
+    }
+
+    public function testWithoutASettingFourFifthsOfTheModelsMostAreAsked(): void {
+        $llm = new ScriptedLlm([ScriptedLlm::text('готово')]);
+        $loop = $this->loop($llm, null);
+        $loop->useResponseLimits(static fn(string $model): int => 128_000, static fn(string $model): int => 1_000_000);
+        $run = $this->start(limits: new RunLimits(30, 1_000_000, 900, 120));
+
+        $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $this->agentOwner, $this->observer, new NullCancellation());
+
+        self::assertSame(102_400, $llm->requests[0]->maxTokens);
+    }
+
+    /** spec: brief/agent-loop.md#обрыв-ответа-по-пределу — a prepaid provider refuses a limit its credit does not hold */
+    public function testACreditThatHoldsLessIsAskedForLessOnce(): void {
+        $refused = new \Mercurius\Llm\LlmException(\Mercurius\Llm\ErrorKind::Auth, 'You requested up to 102400 tokens, but can only afford 7117', 402);
+        $llm = new ScriptedLlm([$refused, ScriptedLlm::text('готово')]);
+        $loop = $this->loop($llm, null);
+        $loop->useResponseLimits(static fn(string $model): int => 128_000, static fn(string $model): int => 1_000_000);
+        $run = $this->start(limits: new RunLimits(30, 1_000_000, 900, 120));
+
+        $finished = $loop->run($run, new MemberPolicy(null, $run->limits, null, true), $this->agentOwner, $this->observer, new NullCancellation());
+
+        self::assertSame(StopReason::Answered, $finished->stopReason);
+        self::assertSame([102_400, 7_053], array_map(static fn(\Mercurius\Llm\ChatRequest $r): ?int => $r->maxTokens, $llm->requests));
+
+        $again = new ScriptedLlm([$refused, $refused]);
+        $loop = $this->loop($again, null);
+        $loop->useResponseLimits(static fn(string $model): int => 128_000, static fn(string $model): int => 1_000_000);
+        $loop->run($this->start(limits: new RunLimits(30, 1_000_000, 900, 120)), new MemberPolicy(null, $run->limits, null, true), $this->agentOwner, $this->observer, new NullCancellation());
+        self::assertCount(2, $again->requests, 'asked for less once, not in a circle');
     }
 
     public function testAWindowWithNoRoomStillAsksWithTheSmallestLimit(): void {

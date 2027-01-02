@@ -28,7 +28,7 @@ final class SettingsCatalog {
         'CLAUDE_CODE_EXTRA_USAGE' => 'stop',
         'GEMINI_BILLING' => 'auto',
         'LLM_REASONING_EFFORT' => 'medium',
-        'LLM_MAX_TOKENS' => '32768',
+        'LLM_MAX_TOKENS' => '0',
         'LLM_HISTORY_LIMIT' => '40',
         'LLM_CONTEXT_WINDOW' => '131072',
         'AGENT_MAX_TURNS' => '750',

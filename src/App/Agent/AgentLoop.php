@@ -262,7 +262,7 @@ final class AgentLoop {
     private readonly Closure $clock;
 
     /**
-     * @param positive-int $maxTokens output cap of one model call
+     * @param positive-int|null $maxTokens output cap of one model call; null — a share of the model's own most
      * @param positive-int $historyLimit messages of earlier runs sent to the model
      * @param (Closure(): float)|null $clock seconds, for tests
      */
@@ -274,7 +274,7 @@ final class AgentLoop {
         private readonly LlmCallRepository $calls,
         private readonly ToolRegistry $registry,
         private readonly ToolExecutor $executor,
-        private readonly int $maxTokens,
+        private readonly ?int $maxTokens,
         private readonly ?string $reasoningEffort,
         private readonly int $historyLimit,
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -483,7 +483,7 @@ final class AgentLoop {
             if (!$state->overflowRetried && $this->compactor !== null) {
                 return $this->compactForced($state);
             }
-            $limit = min(ResponseLimit::FLOOR, $this->maxTokens);
+            $limit = min(ResponseLimit::FLOOR, $this->baseLimit($state));
         }
         $reserved = $this->reserve($state, $limit);
         if ($reserved === null) {
@@ -508,6 +508,11 @@ final class AgentLoop {
             // spec: brief/agent-loop.md#сжатие-контекста — the provider proved the context too long: compact once and ask again
             if ($state->lastError === ErrorKind::ContextLength && !$state->overflowRetried && $this->compactor !== null) {
                 return $this->compactForced($state);
+            }
+            // spec: brief/agent-loop.md#обрыв-ответа-по-пределу — the credit holds a smaller answer: asked once more with that
+            if ($state->affordable !== null && $state->creditLimit === null) {
+                $state->creditLimit = $state->affordable;
+                return PhaseVerdict::next();
             }
             // spec: brief/models.md#провайдеры-моделей-openrouter-и-openai — one switch per run to another model
             // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — not for a content filter: it judged the request, the
@@ -830,7 +835,14 @@ final class AgentLoop {
      * @return positive-int|null
      */
     private function limitFor(RunState $state, ?int $wanted = null): ?int {
-        return ResponseLimit::fit($wanted ?? $state->responseLimit ?? $this->maxTokens, $this->maxTokens, $this->modelLimit($state), $this->windowOf($state), $this->inputOf($state), self::budgetLeft($state));
+        $base = $this->baseLimit($state);
+        $wanted ??= $state->responseLimit ?? $base;
+        return ResponseLimit::fit($state->creditLimit === null ? $wanted : min($wanted, $state->creditLimit), $base, $this->modelLimit($state), $this->windowOf($state), $this->inputOf($state), self::budgetLeft($state));
+    }
+
+    /** @return positive-int */
+    private function baseLimit(RunState $state): int {
+        return ResponseLimit::base($this->maxTokens, $this->modelLimit($state));
     }
 
     /** @return positive-int|null */
@@ -1073,7 +1085,8 @@ final class AgentLoop {
             return false;
         }
         $state->limitRaises++;
-        $next = ResponseLimit::raised($this->maxTokens, $state->responseLimit ?? $this->maxTokens, $state->limitRaises, $this->modelLimit($state));
+        $base = $this->baseLimit($state);
+        $next = ResponseLimit::raised($base, $state->responseLimit ?? $base, $state->limitRaises, $this->modelLimit($state));
         if ($next === null || ($this->limitFor($state, $next) ?? 0) <= $state->sentLimit) {
             return false;
         }
@@ -1120,6 +1133,7 @@ final class AgentLoop {
             return false;
         }
         $state->switched = true;
+        $state->creditLimit = null;
         $from = $state->model ?? $state->run->model;
         $state->model = $next;
         $this->runs->switchModel($state->run->id, $next);
@@ -1193,6 +1207,7 @@ final class AgentLoop {
             $seen = $this->observe($state, $request, null, $started);
             $this->events->modelCalled($state->run->id, 'agent', $request, null, $e->kind->value, ($this->clock)() - $started);
             $state->lastError = $e->kind;
+            $state->affordable = ResponseLimit::affordable($e->getMessage());
             // the words of the provider say what it refused: without them a rejected request cannot be told from another
             $this->logger->error('Model call failed', ['run' => $state->run->id, 'model' => $request->model, 'kind' => $e->kind->value, 'status' => $e->status, 'why' => mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($e->getMessage()), 0, 500)]);
             $this->settle($state, $reserved, new Usage());
@@ -1208,6 +1223,7 @@ final class AgentLoop {
             $this->turnTokens?->called($state->run->id);
         }
         $state->lastError = null;
+        $state->affordable = null;
         $state->lastRequest = $request;
         $state->lastUsage = $response->usage;
         $state->fixed = self::measured($state, $request, $response->usage) ?? $state->fixed;
@@ -1480,7 +1496,7 @@ final class AgentLoop {
     private function closingSummary(RunState $state, StopReason $reason): ?string {
         $prompt = sprintf(t('agent.agent_loop.limit_summary'), $reason->label());
         foreach ([$prompt, $prompt . ' ' . t('agent.agent_loop.closing_no_tools')] as $words) {
-            $response = $this->callModel($state, $this->request($state, $this->offered($state), min(self::SUMMARY_TOKENS, $this->maxTokens), $words), 0, self::SUMMARY_SECONDS);
+            $response = $this->callModel($state, $this->request($state, $this->offered($state), min(self::SUMMARY_TOKENS, $this->baseLimit($state)), $words), 0, self::SUMMARY_SECONDS);
             if ($response === null) {
                 // the words that came before the time ran out are worth more than none
                 return trim($state->streamed) === '' ? null : rtrim($state->streamed) . t('agent.agent_loop.summary_cut');
