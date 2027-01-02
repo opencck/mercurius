@@ -154,13 +154,16 @@ final class SshMcpTest extends TestCase {
     public function testTheServerStopsALongCommandAndCutsTheOutput(): void {
         [$long, $big] = $this->calls($this->args($this->trusted()), ['SSH_PASSWORD' => self::PASSWORD], [
             ['run', ['command' => 'sleep 30', 'timeout' => 1]],
-            ['run', ['command' => 'head -c 200000 /dev/zero | tr "\0" a']],
+            ['run', ['command' => 'head -c 200000 /dev/zero | tr "\0" a; echo; echo the end']],
         ]);
 
         self::assertSame(124, self::fields($long)['exit'] ?? null);
         $stdout = self::fields($big)['stdout'] ?? '';
         self::assertIsString($stdout);
-        self::assertSame(65536, strlen($stdout));
+        self::assertLessThan(65_600, strlen($stdout));
+        self::assertGreaterThan(26_000, strlen($stdout));
+        self::assertStringStartsWith('aaaa', $stdout);
+        self::assertStringEndsWith("\nthe end\n", $stdout, 'an error of a command is in its end');
         self::assertTrue(self::fields($big)['cut'] ?? false);
     }
 
