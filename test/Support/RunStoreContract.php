@@ -570,6 +570,19 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertEquals([$note, new \OpenCCK\Domain\Agent\SteeringNote('без автора')], $this->transcript->consumeInbox($id));
     }
 
+    /** spec: brief/agent-loop.md#слова-человека */
+    public function testWordsAreKeptApartFromTheTextAndForgottenWithIt(): void {
+        $id = $this->startRun();
+        $this->transcript->appendUser($this->conversationId, $id, "сейф: код 11\n\nфакты", '701', null, 'сейф: код 11');
+        $this->transcript->appendUser($this->conversationId, $id, 'пересланный ответ', '702', null, '');
+        $this->transcript->inbox($id, new \OpenCCK\Domain\Agent\SteeringNote('код 11 и шапка', 'c1', \OpenCCK\Domain\Agent\SteeringNoteKind::Member, $this->memberId, words: 'код 11'));
+
+        self::assertSame(['', 'сейф: код 11'], array_column($this->transcript->spokenBy($this->memberId, time() - 3600, 10), 0));
+        $this->transcript->redact('код 11', '…');
+
+        self::assertSame(['', 'сейф: …'], array_column($this->transcript->spokenBy($this->memberId, time() - 3600, 10), 0));
+    }
+
     /** spec: brief/channels.md#права-запуска-в-группе */
     public function testNarrowingIsKeptWithTheRun(): void {
         $id = $this->startRun();

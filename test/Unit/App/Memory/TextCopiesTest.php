@@ -18,6 +18,8 @@ final class TextCopiesTest extends TestCase {
         'messages.content' => 'TranscriptRepository::redact',
         'messages.compact_content' => 'TranscriptRepository::redact',
         'messages.tool_calls' => 'TranscriptRepository::redactCalls',
+        'messages.words' => 'TranscriptRepository::redact',
+        'steering_notes.words' => 'TranscriptRepository::redact',
         'steering_notes.content' => 'TranscriptRepository::redact',
         'steering_notes.own_text' => 'TranscriptRepository::redact',
         'conversations.summary' => 'ConversationRepository::redactSummaries',

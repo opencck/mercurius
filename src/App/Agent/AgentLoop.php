@@ -722,7 +722,13 @@ final class AgentLoop {
             foreach ($note->sources() as $source) {
                 $this->runs->markOutside($state->run->id, $source);
             }
-            $this->transcript->appendUser($state->run->conversationId, $state->run->id, $note->content);
+            // spec: brief/agent-loop.md#вид-сообщения-для-модели — a note is a message as the one the run began with
+            $view = match (true) {
+                $note->kind === \OpenCCK\Domain\Agent\SteeringNoteKind::System => \OpenCCK\Domain\Agent\MessageView::system(),
+                $note->authorId === null => \OpenCCK\Domain\Agent\MessageView::assignment(),
+                default => new \OpenCCK\Domain\Agent\MessageView(\OpenCCK\Domain\Agent\MessageView::MEMBER, [], $narrows === null ? [] : [$narrows]),
+            };
+            $this->transcript->appendUser($state->run->conversationId, $state->run->id, $note->content, null, $view, MemberWords::ofNote($note));
             if ($note->messageId !== null) {
                 $taken[] = $note->messageId;
             }

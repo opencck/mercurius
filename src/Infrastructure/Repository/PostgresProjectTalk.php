@@ -22,10 +22,10 @@ final class PostgresProjectTalk {
         $lines = [];
         $left = $chars;
         $rows = $this->db->execute(
-            "SELECT m.role, m.content FROM messages m
+            "SELECT m.role, COALESCE(m.words, m.content) AS content FROM messages m
              JOIN conversations c ON c.id = m.conversation_id
              JOIN project_places p ON p.messenger = c.messenger AND p.chat_id = c.chat_id AND p.thread_id = c.thread_id
-             WHERE p.project_id = ? AND m.role IN ('user', 'assistant') AND m.content <> '' AND m.created_at > now() - interval '1 day'
+             WHERE p.project_id = ? AND m.role IN ('user', 'assistant') AND COALESCE(m.words, m.content) <> '' AND COALESCE(m.view ->> 'kind', '') <> 'system' AND m.created_at > now() - interval '1 day'
              ORDER BY m.id DESC LIMIT ?",
             [$projectId, self::MESSAGES],
         );

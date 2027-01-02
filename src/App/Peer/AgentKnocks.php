@@ -177,7 +177,7 @@ final class AgentKnocks implements CallbackHandler {
         }
         try {
             $conversation = $this->conversations->openConversation($agentOwner->id, $this->messenger->name(), AgentOwnerDirectory::first($this->agentOwnerChatId));
-            $this->transcript->appendUser($conversation, null, $text);
+            $this->transcript->appendUser($conversation, null, $text, null, \OpenCCK\Domain\Agent\MessageView::system());
         } catch (\Throwable $e) {
             $this->logger->warning('Agent request note was not kept', ['error' => $e::class]);
         }

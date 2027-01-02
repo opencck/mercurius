@@ -5,6 +5,12 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent;
 
 use Mercurius\I18n\Catalogs;
+use Mercurius\Messenger\IncomingMessage;
+use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
+use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
+use OpenCCK\App\Service\MessageMeta;
+use OpenCCK\Domain\Agent\SteeringNote;
+use OpenCCK\Domain\Agent\SteeringNoteKind;
 
 /**
  * What a person said themselves in a message kept in the conversation. The application writes more into it for the
@@ -37,6 +43,33 @@ final class MemberWords {
     /** @var array<string, list<string>> */
     private static array $beginnings = [];
 
+    /**
+     * The words of a message as the conversation keeps them, put together from its parts: a short mark of what it
+     * answers, its own text or what it was (a sticker, a photo), a forwarded text in its frame, what the member's voice
+     * said and the lines of the files with their paths — without what the files say. Where several people write, the
+     * words begin with who wrote them: messages of different people are joined into one.
+     *
+     * spec: brief/agent-loop.md#слова-человека
+     * ref: references/hermes-agent/agent/session_persistence.py@e96221fa:L94-L104 (durable_user_row_content) — hermes
+     *      keeps the words of the person as the message; here the text the model got stays, the words lie beside it
+     *
+     * @param string $said the text of the message without any header
+     * @param string $files what the application told the model of its files
+     */
+    public static function said(IncomingMessage $message, string $said, string $files, string $botId, ?int $run = null): string {
+        $files = trim(self::unframed($files));
+        $said = trim($said);
+        if ($said === '' && $files === '') {
+            $said = MessageMeta::content($message);
+        } elseif ($said !== '' && $message->forwarded) {
+            $said = UntrustedWrapper::wrap('forwarded', (MessageMeta::forward($message) ?? '') . ":\n" . $said);
+        }
+        $reply = MessageMeta::reply($message, $botId, $run, true);
+        $words = ($reply === null ? '' : '[' . $reply . "]\n") . trim($said . "\n\n" . $files);
+        $author = $message->isPrivateChat ? '' : MessageMeta::inline($message->displayName ?? $message->userName ?? $message->userId, 64) . ': ';
+        return SecretMasker::mask($author . $words);
+    }
+
     /** The words of the person; '' — there are none. */
     public static function of(string $content): string {
         if (self::isNote($content)) {
@@ -44,23 +77,34 @@ final class MemberWords {
         }
         $content = self::unheaded($content);
         // a block of outside data may stand before the person's words as well as after them; one left open hides the rest
-        $content = preg_replace('~<untrusted-data\b.*?(?:</untrusted-data>|\z)~su', ' ', $content) ?? '';
+        $content = self::unframed($content);
         // ref: references/hermes-dreaming/skills/dreaming/scripts/dream.py@46d2f9e:L1168-L1176 (REPLY_QUOTE_RE),
         //      L1832-L1834 (_own_words) — the message a person answers is left out. The header names the message by its
         //      number and quotes the answered one in «…»; the quote ends at its mark before "]", not at a "]" inside it
-        $content = preg_replace('~^\s*\[(?=[^\]\n«]*#\d)(?:[^\]\n«]|«.*?»)*\]\s*~su', '', $content, 1) ?? $content;
+        //      several messages may have been joined into one: each of them begins after an empty line
+        $content = preg_replace('~(^|\n\n)\s*\[(?=[^\]\n«]*#\d)(?:[^\]\n«]|«.*?»)*\]\s*~su', '$1', $content) ?? $content;
         return trim(self::withoutBlocks($content));
+    }
+
+    /** What people said in a note: a note kept before its words were is read by its text, data from outside is nobody's. */
+    public static function ofNote(SteeringNote $note): string {
+        return $note->words ?? ($note->kind === SteeringNoteKind::Member ? self::of($note->content) : '');
+    }
+
+    /** A text without the data from outside in it; a frame left open hides the rest. */
+    private static function unframed(string $text): string {
+        return preg_replace('~<untrusted-data\b.*?(?:</untrusted-data>|\z)~su', ' ', $text) ?? '';
     }
 
     /**
      * The same for a reader that needs to know who speaks and what of: the headers and the data of files stay, the
-     * application's own blocks and the facts of memory go.
+     * application's own blocks, the facts of memory and the observed talk of a group go.
      */
     public static function inContext(string $content): string {
         if (self::isNote($content)) {
             return '';
         }
-        $content = preg_replace('~<untrusted-data source="memory">.*?</untrusted-data>~su', '', $content) ?? $content;
+        $content = preg_replace('~<untrusted-data source="(?:memory|group-chat)">.*?</untrusted-data>~su', '', $content) ?? $content;
         return trim(self::withoutBlocks($content));
     }
 

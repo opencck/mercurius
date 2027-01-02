@@ -122,8 +122,10 @@ final class MessageMeta {
     /**
      * "оно отвечает на сообщение #id, которое написал ты (агент): «text»"; the root message of a topic is the topic,
      * not a reply. A weak model mixed up "#292; ответ на #291" and named the number of the message itself.
+     *
+     * @param bool $brief the agent's own message too is quoted as one short line
      */
-    public static function reply(IncomingMessage $message, string $botId, ?int $run = null): ?string {
+    public static function reply(IncomingMessage $message, string $botId, ?int $run = null, bool $brief = false): ?string {
         $reply = $message->replied;
         if ($reply === null) {
             return null;
@@ -142,7 +144,7 @@ final class MessageMeta {
             $author .= ', ' . t('service.message_meta.selected');
         }
         // the agent's own message is quoted whole (it wrote it); what someone else wrote is one short inert line
-        $piece = $text === null ? '' : ($own ? mb_substr(trim($text), 0, self::QUOTE) : self::inline($text));
+        $piece = $text === null ? '' : ($own && !$brief ? mb_substr(trim($text), 0, self::QUOTE) : self::inline($text));
         return sprintf(
             t('service.message_meta.ono_otvechaet_na_soobschenie_kotoroe'),
             $reply->messageId,

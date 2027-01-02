@@ -549,8 +549,8 @@ final class ChatService implements MessageHandler {
             if ($routed === null) {
                 return;
             }
-            [$known, $message, $silenceAllowed, $own] = $routed;
-            $this->proceed($known, $message, $silenceAllowed, $own);
+            [$known, $message, $silenceAllowed, $own, $said] = $routed;
+            $this->proceed($known, $message, $silenceAllowed, $own, $said);
             return;
         }
         // spec: brief/members.md#связь-аккаунтов — a code is entered in a private chat only
@@ -587,8 +587,11 @@ final class ChatService implements MessageHandler {
         $this->proceed($member, $message);
     }
 
-    /** @param string|null $own the member's own words in the message, when they are not its whole text (a group) */
-    private function proceed(Member $member, IncomingMessage $message, bool $silenceAllowed = false, ?string $own = null): void {
+    /**
+     * @param string|null $own the member's own words in the message, when they are not its whole text (a group)
+     * @param string|null $said the text of the message when a header stands before it (a group)
+     */
+    private function proceed(Member $member, IncomingMessage $message, bool $silenceAllowed = false, ?string $own = null, ?string $said = null): void {
         // spec: brief/channels.md#как-сделано-группы — a command in a group is a command: it is read from the member's
         //       own words, not from the message the group wraps them in; one no command knows goes to the agent wrapped
         $wrapped = null;
@@ -606,7 +609,7 @@ final class ChatService implements MessageHandler {
                     if ($wrapped === null) {
                         $this->proceed($member, self::withText($message, $piece), $silenceAllowed, $own);
                     } else {
-                        $this->proceed($member, $wrapped, $silenceAllowed, $piece);
+                        $this->proceed($member, $wrapped, $silenceAllowed, $piece, $piece);
                     }
                 }
                 return;
@@ -1117,6 +1120,8 @@ final class ChatService implements MessageHandler {
         // spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by what the member wrote: not by what
         //      their files said, not by the message they answer (the header below quotes it), not by a forwarded text
         $own = $own !== null ? SecretMasker::mask($own) : (MessageMeta::forwarded($message) ? '' : $message->text);
+        $said ??= $message->text;
+        $files = '';
         if ($message->isPrivateChat) {
             // spec: brief/channels.md#разговор-группы — the agent sees what a message answers
             $header = MessageMeta::header($message, $this->botId, run: $this->runOfReply($message));
@@ -1130,6 +1135,7 @@ final class ChatService implements MessageHandler {
             // the spend of the media models is counted on the conversation
             $taken = $intake->intake($member, $this->inContext($member, $policies->forMember($member), $message), $original, new \Amp\TimeoutCancellation(180), $conversationId);
             $outside = $taken->outside ? 'attachments' : null;
+            $files = $taken->text;
             if ($taken->transcripts !== [] && $this->transcripts !== null) {
                 // what the chat shows must not keep the run from starting
                 try {
@@ -1142,7 +1148,7 @@ final class ChatService implements MessageHandler {
             // the member's own voice is their words: it counts with the text
             $own = $taken->outside ? $own : trim($own . "\n\n" . $taken->text);
         }
-        $this->scheduler->submit($member, $message, $conversationId, $silenceAllowed, $outside, $own);
+        $this->scheduler->submit($member, $message, $conversationId, $silenceAllowed, $outside, $own, words: \OpenCCK\App\Agent\MemberWords::said($message, $said, $files, $this->botId, $this->runOfReply($message)));
     }
 
     /**

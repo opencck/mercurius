@@ -74,4 +74,14 @@ final class ForgettingTest extends TestCase {
 
         self::assertSame('длинный текст факта', $forgotten->apply('длинный текст факта'));
     }
+
+    /** the line of a fact someone quoted goes from their words as from the text of the message */
+    public function testAForgottenTextLeavesTheWordsOfMessages(): void {
+        $fact = self::fact('Сейф в кабинете на втором этаже открывается кодом 11');
+        $this->transcript->appendUser(1, null, 'привет', null, null, sprintf('Вера: а это верно? [#%d] Сейф в кабинете на втором этаже открывается кодом 11', $fact->id));
+
+        $this->forgetting->clean($fact, ['Сейф в кабинете на втором этаже открывается кодом 11']);
+
+        self::assertSame(sprintf('Вера: а это верно? [#%d] %s', $fact->id, t('memory.forgotten')), $this->transcript->words[1]);
+    }
 }

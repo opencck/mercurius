@@ -1088,7 +1088,7 @@ final class PeerNetwork {
         }
         // The next turn of the conversation sees the reply as data, not instructions.
         $conversation = $this->conversations->openConversation($out->memberId, $out->messenger, $out->chatId);
-        $this->transcript->appendUser($conversation, null, UntrustedWrapper::wrap('agent:' . $out->peer, sprintf(t('peer.peer_network.itog_zadachi_sosedu'), $out->id, $out->peer, $label, $answer)));
+        $this->transcript->appendUser($conversation, null, UntrustedWrapper::wrap('agent:' . $out->peer, sprintf(t('peer.peer_network.itog_zadachi_sosedu'), $out->id, $out->peer, $label, $answer)), null, \OpenCCK\Domain\Agent\MessageView::system());
         if ($this->answered !== null) {
             ($this->answered)($conversation, 'agent:' . $out->peer);
         }

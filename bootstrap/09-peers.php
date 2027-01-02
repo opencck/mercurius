@@ -387,6 +387,8 @@ if ($a2aServer !== null) {
                 $conversations->openConversation($by->id, $place->messenger, $place->chatId, $place->threadId),
                 null,
                 sprintf(\Mercurius\I18n\t('peer.post.note'), $by->displayName ?? '#' . $by->id, $what),
+                null,
+                \OpenCCK\Domain\Agent\MessageView::system(),
             );
         },
         $logger,

@@ -18,9 +18,10 @@ use OpenCCK\Domain\Agent\ToolCallStatus;
 interface TranscriptRepository {
     /**
      * @param MessageView|null $view what the message is for the model; null — not told, read by its text
+     * @param string|null $words what people said themselves in it (MemberWords::said); '' — nobody, null — not told
      * @return int the number of the message, as Compaction::$uptoId counts
      */
-    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null, ?MessageView $view = null): int;
+    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null, ?MessageView $view = null, ?string $words = null): int;
 
     /**
      * The model's answer with its tool calls, in one transaction: if it fails, nothing is saved.
@@ -49,7 +50,7 @@ interface TranscriptRepository {
      * spec: brief/memory.md#консолидация-dreaming — machine text is no confirmation
      *
      * @param positive-int $limit
-     * @return list<array{string, int}> the stored text and unix seconds
+     * @return list<array{string, int}> their words, or the stored text when those are not kept apart, and unix seconds
      */
     public function spokenBy(int $memberId, int $since, int $limit): array;
 

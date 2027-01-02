@@ -82,7 +82,7 @@ final class EvalRunner {
         $conversation = $conversations->openConversation($agentOwner->id, 'eval', $chat);
         $conversations->setMeta($conversation, PromptBuilder::system($agentOwner, new DateTimeImmutable(), notes: $promptNotes), $model, CorePrompt::VERSION);
         $run = $runs->start($conversation, $agentOwner->id, $model, $limits) ?? throw new \RuntimeException('run did not start');
-        $transcript->appendUser($conversation, $run->id, $task->prompt);
+        $transcript->appendUser($conversation, $run->id, $task->prompt, null, new \OpenCCK\Domain\Agent\MessageView(\OpenCCK\Domain\Agent\MessageView::MEMBER), $task->prompt);
         try {
             $final = $loop->run($run, new MemberPolicy(null, $limits, null, false), $agentOwner, new SilentObserver(), new NullCancellation());
             $conversations->close('eval', $chat);

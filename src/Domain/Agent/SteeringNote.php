@@ -21,6 +21,8 @@ final readonly class SteeringNote {
         public ?string $outside = null,
         /** the author's own words, which facts of memory are looked up by */
         public string $own = '',
+        /** what people said in it, as the conversation keeps it (MemberWords::said); '' — nobody, null — not told */
+        public ?string $words = null,
     ) {}
 
     /**

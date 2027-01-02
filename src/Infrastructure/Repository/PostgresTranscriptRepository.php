@@ -26,10 +26,10 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null, ?MessageView $view = null): int {
+    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null, ?MessageView $view = null, ?string $words = null): int {
         $row = $this->db->execute(
-            "INSERT INTO messages (conversation_id, run_id, role, content, external_message_id, view) VALUES (?, ?, 'user', ?, ?, ?::jsonb) RETURNING id",
-            [$conversationId, $runId, $content, $externalId, $view?->toJson()],
+            "INSERT INTO messages (conversation_id, run_id, role, content, external_message_id, view, words) VALUES (?, ?, 'user', ?, ?, ?::jsonb, ?) RETURNING id",
+            [$conversationId, $runId, $content, $externalId, $view?->toJson(), $words],
         )->fetchRow();
         $id = $row['id'] ?? null;
         return is_int($id) ? $id : throw new UnexpectedValueException('The message was not stored');
@@ -118,7 +118,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
     public function spokenBy(int $memberId, int $since, int $limit): array {
         $lines = [];
         foreach ($this->db->execute(
-            "SELECT m.content, extract(epoch FROM m.created_at)::bigint AS at FROM messages m
+            "SELECT COALESCE(m.words, m.content) AS content, extract(epoch FROM m.created_at)::bigint AS at FROM messages m
              JOIN conversations c ON c.id = m.conversation_id
              WHERE c.member_id = ? AND c.private_chat IS NOT FALSE AND m.role = 'user' AND m.external_message_id IS NOT NULL
                AND m.created_at >= to_timestamp(?)
@@ -265,16 +265,16 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         }
         $changed = 0;
         foreach ($this->db->execute(
-            'UPDATE messages SET content = replace(content, ?, ?), compact_content = replace(compact_content, ?, ?)
-             WHERE strpos(content, ?) > 0 OR strpos(compact_content, ?) > 0 RETURNING id',
-            [$text, $replacement, $text, $replacement, $text, $text],
+            'UPDATE messages SET content = replace(content, ?, ?), compact_content = replace(compact_content, ?, ?), words = replace(words, ?, ?)
+             WHERE strpos(content, ?) > 0 OR strpos(compact_content, ?) > 0 OR strpos(words, ?) > 0 RETURNING id',
+            [$text, $replacement, $text, $replacement, $text, $replacement, $text, $text, $text],
         ) as $row) {
             $changed++;
         }
         $this->db->execute(
-            'UPDATE steering_notes SET content = replace(content, ?, ?), own_text = replace(own_text, ?, ?)
-             WHERE strpos(content, ?) > 0 OR strpos(own_text, ?) > 0',
-            [$text, $replacement, $text, $replacement, $text, $text],
+            'UPDATE steering_notes SET content = replace(content, ?, ?), own_text = replace(own_text, ?, ?), words = replace(words, ?, ?)
+             WHERE strpos(content, ?) > 0 OR strpos(own_text, ?) > 0 OR strpos(words, ?) > 0',
+            [$text, $replacement, $text, $replacement, $text, $replacement, $text, $text, $text],
         );
         return $changed;
     }
@@ -360,8 +360,8 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
 
     public function inbox(int $runId, SteeringNote $note): void {
         $this->db->execute(
-            'INSERT INTO steering_notes (run_id, content, external_message_id, kind, author_member_id, outside_source, own_text) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [$runId, $note->content, $note->messageId, $note->kind->value, $note->authorId, $note->outside, $note->own],
+            'INSERT INTO steering_notes (run_id, content, external_message_id, kind, author_member_id, outside_source, own_text, words) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$runId, $note->content, $note->messageId, $note->kind->value, $note->authorId, $note->outside, $note->own, $note->words],
         );
     }
 
@@ -369,9 +369,9 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         $notes = [];
         foreach ($this->db->execute(
             'WITH consumed AS (
-                UPDATE steering_notes SET consumed_at = now() WHERE run_id = ? AND consumed_at IS NULL RETURNING id, content, external_message_id, kind, author_member_id, outside_source, own_text
+                UPDATE steering_notes SET consumed_at = now() WHERE run_id = ? AND consumed_at IS NULL RETURNING id, content, external_message_id, kind, author_member_id, outside_source, own_text, words
              )
-             SELECT content, external_message_id, kind, author_member_id, outside_source, own_text FROM consumed ORDER BY id',
+             SELECT content, external_message_id, kind, author_member_id, outside_source, own_text, words FROM consumed ORDER BY id',
             [$runId],
         ) as $row) {
             $notes[] = new SteeringNote(
@@ -381,6 +381,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
                 isset($row['author_member_id']) ? self::int($row, 'author_member_id') : null,
                 self::nullableString($row, 'outside_source'),
                 self::nullableString($row, 'own_text') ?? '',
+                self::nullableString($row, 'words'),
             );
         }
         return $notes;

@@ -484,7 +484,7 @@ final class RunQueue {
                         $this->audience()->remember($conversationId, $message->isPrivateChat);
                     }
                     // A delivered report is the agent's own text, often quoting the web: no recall on it.
-                    $runId = $this->start($member, $conversationId, $text, $message?->messageId, mayJoin: false, recall: false, outside: $outside === null ? [] : [$outside]);
+                    $runId = $this->start($member, $conversationId, $text, $message?->messageId, mayJoin: false, recall: false, outside: $outside === null ? [] : [$outside], kind: $message === null ? MessageView::SYSTEM : MessageView::ASSIGNMENT);
                     if ($runId !== null) {
                         $onDelivered($runId);
                         return;
@@ -506,8 +506,10 @@ final class RunQueue {
      * @param string|null $own the member's own words in the message, which facts of memory are looked up by; null —
      *        the whole text when nothing came from outside, none when it did (someone's answer)
      * @param Member|null $author who wrote it when it is not the member it is handed over for (someone's answer)
+     * @param string|null $words what the member said, as the conversation keeps it (MemberWords::said); null — the
+     *        whole text when nothing came from outside, nobody's words in someone's answer
      */
-    public function submit(Member $member, IncomingMessage $message, int $conversationId, bool $silenceAllowed = false, ?string $outside = null, ?string $own = null, ?Member $author = null): void {
+    public function submit(Member $member, IncomingMessage $message, int $conversationId, bool $silenceAllowed = false, ?string $outside = null, ?string $own = null, ?Member $author = null, ?string $words = null): void {
         // spec: brief/channels.md#форум-темы--проекты — the answer goes to the forum topic the message came from
         $this->threads[$conversationId] = $message->threadId;
         // the batch may stay silent only if nobody in it asked the agent
@@ -516,7 +518,7 @@ final class RunQueue {
         // spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by the member's own words: what a
         //      file said or someone else's answer brings facts of words nobody of the conversation wrote
         $own = trim($own ?? ($outside === null ? $text : ''));
-        $note = new \OpenCCK\Domain\Agent\SteeringNote($text, $message->messageId, $author === null ? \OpenCCK\Domain\Agent\SteeringNoteKind::Member : \OpenCCK\Domain\Agent\SteeringNoteKind::Outside, ($author ?? $member)->id, $outside, $own);
+        $note = new \OpenCCK\Domain\Agent\SteeringNote($text, $message->messageId, $author === null ? \OpenCCK\Domain\Agent\SteeringNoteKind::Member : \OpenCCK\Domain\Agent\SteeringNoteKind::Outside, ($author ?? $member)->id, $outside, $own, $author !== null ? '' : $words ?? ($outside === null ? $text : null));
         $this->audience()->remember($conversationId, $message->isPrivateChat);
         // A run being stopped takes no more steering: the message waits and starts the next run.
         $run = isset($this->stopping[$conversationId]) ? null : $this->runs->active($conversationId);
@@ -1259,9 +1261,11 @@ final class RunQueue {
      * @param list<int> $narrowedBy whose words the text holds besides the member's (SteeringNote::narrows)
      * @param list<\OpenCCK\Domain\Agent\SteeringNote> $notes the text as the notes it was made of: when another run won the start, they
      *        join it each with its author and source
+     * @param string $kind what the message is for the model (MessageView)
+     * @param string|null $words what people said in it; null — not told
      * @return int|null the run the text started; null when it joined another run or nothing started
      */
-    private function start(Member $member, int $conversationId, string $text, ?string $messageId, bool $mayJoin = true, bool $recall = true, array $outside = [], ?string $own = null, array $narrowedBy = [], array $notes = []): ?int {
+    private function start(Member $member, int $conversationId, string $text, ?string $messageId, bool $mayJoin = true, bool $recall = true, array $outside = [], ?string $own = null, array $narrowedBy = [], array $notes = [], string $kind = MessageView::MEMBER, ?string $words = null): ?int {
         $meta = $this->conversations->meta($conversationId);
         if ($meta === null) {
             $this->logger->error('Conversation not found', ['conversation' => $conversationId]);
@@ -1360,7 +1364,7 @@ final class RunQueue {
             $add('questions', $this->withQuestions($member, $meta, $said));
             $machineNote = $this->machineNote($member, $conversationId, $policy, $upto);
             $add('machines', $machineNote === null ? $said : $said . "\n\n" . $machineNote['text']);
-            $row = $this->transcript->appendUser($conversationId, $run->id, $said, $messageId, new MessageView(MessageView::MEMBER, $blocks, $this->authors($meta, $member, $narrowedBy)));
+            $row = $this->transcript->appendUser($conversationId, $run->id, $said, $messageId, new MessageView($kind, $blocks, $this->authors($meta, $member, $narrowedBy)), $words);
             $this->planTold($conversationId, $said);
             // after the message: cut off between them, the next message tells it once more
             foreach ([ChangeNotice::SKILLS => $skillNote, ChangeNotice::MACHINES => $machineNote] as $kind => $note) {
@@ -1532,6 +1536,7 @@ final class RunQueue {
             own: implode("\n\n", $own),
             narrowedBy: array_values(array_unique($narrowedBy)),
             notes: $notes,
+            words: implode("\n\n", array_filter(array_map(MemberWords::ofNote(...), $notes), static fn(string $words): bool => $words !== '')),
         );
     }
 

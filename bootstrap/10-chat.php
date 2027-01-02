@@ -274,6 +274,8 @@ $recipients->useRecorder(static function (string $chat, ?string $thread, string 
         $conversations->openConversation($by->id, str_starts_with($chat, \Mercurius\Messenger\Slack\SlackMessenger::PREFIX) ? \Mercurius\Messenger\Slack\SlackMessenger::NAME : TelegramMessenger::NAME, $chat, $thread ?? ''),
         null,
         sprintf(\Mercurius\I18n\t('tool.send_message.place_note'), $by->displayName ?? '#' . $by->id, mb_substr(\OpenCCK\App\Agent\Tool\Guard\SecretMasker::mask($what), 0, 2000)),
+        null,
+        \OpenCCK\Domain\Agent\MessageView::system(),
     );
 });
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($members, $messenger, $messageRelays, $homeMessenger, $sandbox, $peerNetwork, $recipients));

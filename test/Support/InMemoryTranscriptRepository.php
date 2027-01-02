@@ -31,20 +31,23 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
     public ?Closure $beforeUser = null;
     /** @var list<MessageView|null> of the user messages, in order */
     public array $views = [];
+    /** @var array<int, ?string> message id => what people said in it */
+    public array $words = [];
     /** @var list<array{int, string, int}> lines with a channel message id: conversation, text, unix seconds */
     private array $spoken = [];
     /** @var array<int, int> conversation => its person; a conversation not here belongs to the person of its number */
     public array $agentOwners = [];
 
-    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null, ?MessageView $view = null): int {
+    public function appendUser(int $conversationId, ?int $runId, string $content, ?string $externalId = null, ?MessageView $view = null, ?string $words = null): int {
         if ($this->beforeUser !== null) {
             ($this->beforeUser)();
         }
         $this->messages[] = ['conversation' => $conversationId, 'run' => $runId, 'message' => Message::user($content)];
         if ($externalId !== null) {
-            $this->spoken[] = [$conversationId, $content, time()];
+            $this->spoken[] = [$conversationId, $words ?? $content, time()];
         }
         $this->views[] = $view;
+        $this->words[count($this->messages)] = $words;
         return count($this->messages);
     }
 
@@ -199,6 +202,9 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
             $messages[] = $row;
         }
         $this->messages = $messages;
+        foreach ($this->words as $id => $words) {
+            $this->words[$id] = $words === null ? null : str_replace($text, $replacement, $words);
+        }
         foreach ($this->compact as $id => $content) {
             $this->compact[$id] = str_replace($text, $replacement, $content);
         }

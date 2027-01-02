@@ -138,8 +138,9 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     /**
      * What to do with a group message: null — nothing (silent); otherwise who speaks and the message for the agent.
      *
-     * @return array{Member, IncomingMessage, bool, string}|null the sender, the message for the agent, whether it may
-     *         stay silent, the sender's own words (facts of memory are looked up by them)
+     * @return array{Member, IncomingMessage, bool, string, string}|null the sender, the message for the agent, whether it may
+     *         stay silent, the sender's own words (facts of memory are looked up by them), the text of the message
+     *         without its header
      */
     public function route(IncomingMessage $message): ?array {
         // spec: brief/channels.md#форум-темы--проекты — the channel says with every message whether the group has topics
@@ -263,7 +264,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
         // spec: brief/internet.md#приём — in a group files come when the message is addressed to the agent, and always in
         //      the free mode, where the agent takes part in everything (only such messages reach this point)
-        return [$member, MessageCopy::withText($message, $prefix . "\n\n" . $text, false), $group->mode === Group::FREE && !$addressed, $own];
+        return [$member, MessageCopy::withText($message, $prefix . "\n\n" . $text, false), $group->mode === Group::FREE && !$addressed, $own, $text];
     }
 
     /**

@@ -271,4 +271,61 @@ final class RunSchedulerMemoryTest extends AsyncTestCase {
         self::assertStringNotContainsString('untrusted-data source="memory"', $last->content, 'a forwarded message is not the member\'s words');
         unset($agentOwner);
     }
+
+    /** spec: brief/agent-loop.md#слова-человека — the words lie beside the text the model gets */
+    public function testWordsOfAMessageAreStoredApartFromItsBlocks(): void {
+        $this->stack->say('Какой кофе я пью?');
+        $this->stack->scheduler->awaitIdle();
+
+        self::assertStringContainsString('untrusted-data source="memory"', $this->userMessage());
+        self::assertSame('Какой кофе я пью?', $this->stack->transcript->words[1]);
+    }
+
+    public function testAnAnswerPassedOnIsNobodysWords(): void {
+        $member = $this->stack->members->agentOwners()[0] ?? null;
+        $this->stack->say('привет');
+        $this->stack->scheduler->awaitIdle();
+        $member ??= $this->stack->members->agentOwners()[0] ?? self::fail();
+        $this->stack->scheduler->submit($member, $this->stack->message('Ответ Анны: да'), 1, outside: 'relay', author: $member);
+        $this->stack->scheduler->awaitIdle();
+
+        self::assertSame('', $this->stack->transcript->words[3]);
+    }
+
+    public function testAReportDeliveredIsANoteOfTheApplication(): void {
+        $this->stack->say('привет');
+        $this->stack->scheduler->awaitIdle();
+        $this->stack->scheduler->deliver($this->stack->members->agentOwners()[0] ?? self::fail(), 1, 'итог', static function (int $run): void {});
+        $this->stack->scheduler->awaitIdle();
+
+        self::assertSame(['member', 'system'], array_map(static fn(?\OpenCCK\Domain\Agent\MessageView $v): ?string => $v?->kind, $this->stack->transcript->views));
+    }
+
+    /**
+     * After a compaction the message that told the machines, the plan and the open questions is in the summary: the next
+     * one tells them again, whatever the summary kept.
+     *
+     * spec: brief/agent-loop.md#объявления-изменений
+     */
+    public function testAfterACompactionTheAgentStillKnowsWhatItWasTold(): void {
+        $llm = new ScriptedLlm(array_fill(0, 2, ScriptedLlm::text('ок')));
+        $stack = new AgentStack($llm);
+        $todo = new \Mercurius\Todo\Infrastructure\InMemoryTodoStore();
+        $stack->scheduler->usePlan(new \OpenCCK\App\Agent\ConversationTodoList($todo));
+        $place = \OpenCCK\App\Agent\Tool\Todo\TodoListTool::place(1);
+        $todo->save($place, $todo->load($place)->write([['id' => '1', 'content' => 'купить билеты', 'status' => 'pending']]), 0);
+        $stack->scheduler->useJobQuestions(static fn(): string => \Mercurius\I18n\t('job.question.block') . "\nВопрос #1");
+        $stack->scheduler->useMachines(static fn(): array => [new \OpenCCK\App\Machine\MachineLine(1, 'ноутбук', 'ноутбук (#1)')]);
+        $stack->say('раз');
+        $stack->scheduler->awaitIdle();
+        $stack->conversations->saveSummary(1, 'итог', count($stack->transcript->messages), 'итог без подробностей');
+
+        $stack->say('два');
+        $stack->scheduler->awaitIdle();
+
+        $request = implode("\n", array_map(static fn(\Mercurius\Llm\Message $m): string => $m->content, $llm->requests[1]->messages));
+        foreach (['ноутбук (#1)', 'купить билеты', 'Вопрос #1'] as $known) {
+            self::assertStringContainsString($known, $request);
+        }
+    }
 }

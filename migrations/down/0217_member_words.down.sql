@@ -1,0 +1,2 @@
+ALTER TABLE messages DROP COLUMN IF EXISTS words;
+ALTER TABLE steering_notes DROP COLUMN IF EXISTS words;
