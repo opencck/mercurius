@@ -226,4 +226,14 @@ final class ToolSearchTest extends TestCase {
         self::assertStringContainsString('"not_found":["mcp_secret_drop"]', $described->content);
         self::assertTrue($registry->allows(self::policy(), ToolSearchTool::SEARCH), 'the bridge is open to anyone who has MCP tools');
     }
+
+    /** spec: brief/agent-loop.md#редкие-инструменты--за-мостом */
+    public function testASearchPointsToTheHelpOnlyWhenTheSenderHasIt(): void {
+        $registry = self::registry();
+        $registry->register(new FakeTool('self_info'));
+        $found = static fn(MemberPolicy $policy): string => $registry->get(ToolSearchTool::SEARCH)?->execute(['queries' => ['volume of the conversation']], new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), $policy))->content ?? '';
+
+        self::assertStringContainsString(\Mercurius\I18n\t('tool.tool_search.about_self'), $found(new MemberPolicy(['self_info', 'mcp_github_create_issue'], new RunLimits(30, 1000, 900, 120), null, true)));
+        self::assertStringNotContainsString(\Mercurius\I18n\t('tool.tool_search.about_self'), $found(self::policy()));
+    }
 }

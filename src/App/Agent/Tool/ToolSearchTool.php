@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool;
 
 use Mercurius\Llm\ToolDefinition;
+use OpenCCK\App\Agent\Tool\Self\SelfInfoTool;
 use OpenCCK\Domain\Agent\DangerClass;
 
 use function Mercurius\I18n\t;
@@ -69,14 +70,15 @@ final class ToolSearchTool implements Tool {
             // a tool in sight is described too: the model may ask for the one it already has
             return $this->describe($args, $known, $context->policy === null ? [] : $this->registry->offFor($context->policy));
         }
-        return $this->search($args, array_values(array_filter($known, fn(ToolDefinition $d): bool => ToolSearch::deferrable($d->name) || in_array($d->name, $this->deferred, true))));
+        return $this->search($args, array_values(array_filter($known, fn(ToolDefinition $d): bool => ToolSearch::deferrable($d->name) || in_array($d->name, $this->deferred, true))), isset($known[SelfInfoTool::NAME]));
     }
 
     /**
      * @param array<string, mixed> $args
      * @param list<ToolDefinition> $deferred
+     * @param bool $help the sender has the help about itself: a question about the agent is not a search for a tool
      */
-    private function search(array $args, array $deferred): ToolResult {
+    private function search(array $args, array $deferred, bool $help): ToolResult {
         $queries = array_slice(self::strings($args['queries'] ?? []), 0, self::MAX_QUERIES);
         if ($queries === []) {
             return ToolResult::error(t('tool.tool_search.no_queries'));
@@ -102,7 +104,7 @@ final class ToolSearchTool implements Tool {
                 $tools[$hit->name] ??= mb_substr($hit->description, 0, 500);
             }
         }
-        return self::framed(array_keys($tools), self::json(['total_available' => count($deferred), 'results' => $results, 'tools' => $tools]));
+        return self::framed(array_keys($tools), self::json(['total_available' => count($deferred), 'results' => $results, 'tools' => $tools] + ($help ? ['note' => t('tool.tool_search.about_self')] : [])));
     }
 
     /**
