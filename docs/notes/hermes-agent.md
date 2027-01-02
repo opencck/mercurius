@@ -1059,7 +1059,7 @@ ShareGPT; в `state.db` не пишут. `trajectory_compressor.py` не чит�
 **Известно только по оглавлению функций или по документации — тело не читалось:**
 
 - `agent/context_compressor.py` (5,5 тыс. строк) и `agent/conversation_compression.py` (4,4 тыс.) — алгоритм
-  сжатия описан **по документации**, по коду сверены только имена функций и константы;
+  сжатия описан **по документации**, по коду сверены только имена функций и константы; порог и его пол для малых окон прочитаны — см. дополнение 2027-01-02;
 - `agent/tool_executor.py` — исполнитель инструментов: прочитаны константы и оглавление, не тело;
 - `agent/tool_guardrails.py` — константы и оглавление;
 - `agent/turn_finalizer.py`, `turn_final_response.py`, `turn_response_check.py`, `turn_response_intake.py`,
@@ -1087,7 +1087,7 @@ ShareGPT; в `state.db` не пишут. `trajectory_compressor.py` не чит�
   `delegate_tool_auto_resume.py`, `delegate_tool_continue.py`, `delegate_tool_routes.py`,
   `delegate_tool_registry.py` — возобновление и управление живыми субагентами, маршруты по задачам;
 - `agent/micro_compaction.py`, `agent/prepared_compaction.py`, `agent/native_compaction.py`;
-- `agent/credential_pool.py`, `agent/model_metadata.py` (кроме трёх имён), `agent/models_dev.py`;
+- `agent/credential_pool.py`, `agent/model_metadata.py` (кроме трёх имён и порядка поиска окна — дополнение 2027-01-02), `agent/models_dev.py`;
 - `agent/moa_loop.py` (смесь агентов), `agent/background_review.py`, `agent/curator.py`, `agent/memory_*.py` —
   последние три относятся к конспекту memory-skills;
 - `hermes_cli/` (плагины, middleware, хуки жизненного цикла, конфиг), `plugins/`, `providers/plugin_reload.py`;
@@ -1300,3 +1300,60 @@ webhook; подписку чата с курсором. **Не берём:** п�
   снимает следующий вызов; несколько причин до одного холодного чтения — один промах по первой причине. Ключ
   отметки — беседа, а не сессия: он переживает смену сессии при сжатии.
 - Остальное в обоих файлах (счётчики продукта, отправка через NeMo Relay) не читалось.
+
+## Дополнение 2027-01-02: запись и правка файлов, каталог оболочки, порог сжатия, предел ответа
+
+Прочитано под инструменты файлов машины, хранение каталога между командами и точку сжатия; коммит тот же
+(`e96221fa`). Пути — от `references/hermes-agent/`.
+
+**Файлы** (`tools/`):
+
+- `file_tools.py:L1179-L1195` (`WRITE_FILE_SCHEMA`) — `path` и `content`, файл заменяется целиком; `L1197-L1240`
+  (`PATCH_SCHEMA`) — `path`, `old_string`, `new_string`, `replace_all`; разбор V4A показывается только моделям
+  OpenAI (`L1424`, `_patch_schema_overrides`). Обработчики — `L867` (`write_file_tool`), `L963` (`patch_tool`).
+- `file_operations.py:L600-L658` (`_atomic_write`) — временный файл в том же каталоге, права прежнего файла
+  переносятся, затем `mv`; ссылка сначала разворачивается до цели. `L1517-L1536` (`_verify_written_hash`) — sha256
+  записанного сверяется **после** записи; `L1538` (`write_file`), `L1647` (`patch_replace`), `L1605`
+  (`_no_match_result` — сначала «правка уже применена»).
+- `fuzzy_match.py:L289-L298` (`STRATEGIES`) — девять способов по порядку: точный, по обрезанным строкам, со
+  сжатыми пробелами, с гибким отступом, с экранированием, с обрезанными краями, с приведением Unicode и два «по
+  сходству»; `L302` (`SIMILARITY_STRATEGIES`) — два последних при `replace_all` не применяются. `L331`
+  (`is_already_applied`), `L362` (`fuzzy_find_and_replace`), `L770` (`find_closest_lines` — подсказка ближайших
+  строк при промахе).
+- `file_tools_write_guards.py:L166` (`_check_sensitive_path`), `L222-L223` и `L389` (файлы указаний `AGENTS.md`,
+  `CLAUDE.md`, `SOUL.md`, `.cursorrules` — запись только с подтверждением), `L404-L408` (настройки SSH и файлы
+  запуска оболочки — с подтверждением), `L613` (`_stale_overwrite_blocker` — отказ заменить файл, который в этой
+  беседе не читали целиком или который изменился после чтения).
+- `agent/file_safety.py:L302-L306` (файлы и каталоги ключей в домашнем каталоге), `L457-L459` и `L527` (`.env` и
+  его варианты в проекте), `L416` (`is_write_denied`), `L436` (`is_write_approval_required`), `L538`
+  (`get_read_block_error`). В тексте отказа сказано прямо: это не граница безопасности — команда оболочки её обходит.
+
+**Оболочка:**
+
+- `tools/environments/base_session_env.py:L40` (`_cwd_marker`), `L82` (выгрузка `export -p` без переменных
+  сессии), `L120` (`_snapshot_bootstrap_script`), `L163` (`_wrap_command_script`: подключить снимок → `cd` →
+  команда → заново выгрузить переменные → напечатать метку каталога), `L213` (`_split_cwd_marker`). Каталог
+  берётся **из вывода команды** по метке. Живой оболочки нет: каждая команда — новый процесс.
+- `tools/terminal_tool.py:L179-L183` (`TERMINAL_TOOL_DESCRIPTION`): каталог, файлы и экспортированные переменные
+  переживают вызовы; вместо `cat`/`sed`/heredoc — инструменты файлов; вывод обрезается сам, полный текст — в файле.
+  `L267-L290` — каталог по ключу сессии (`record_session_cwd`, `get_session_cwd`, `clear_session_cwd`).
+
+**Сжатие и предел ответа** (`agent/`):
+
+- `context_compressor.py:L2803` — порог по умолчанию 0,50; `L2754-L2758` (`_effective_threshold_percent`) — у окон
+  меньше 512 тыс. не ниже 0,75; `L2041` (`resolve_model_threshold`) — порог по модели, выигрывает самый длинный
+  совпавший ключ; `L2768` (`_compute_threshold_tokens`) — порог считается от окна за вычетом предела ответа, не
+  ниже 64 тыс. (`model_metadata.py:L280`).
+- `model_metadata.py:L2208` (`get_model_context_length`) — откуда окно, по порядку: настройка, кеш, точка входа,
+  каталог провайдера, OpenRouter, встроенная таблица, запасные 256 тыс.
+- `anthropic_adapter.py:L124` (`_ANTHROPIC_OUTPUT_LIMITS`) — предел ответа без настройки равен наибольшему у модели
+  (128 тыс. у новых), у неизвестной модели — тоже 128 тыс. `turn_truncation.py:L390` (`boosted_output_cap`) — при
+  обрыве предел удваивается, но не выше предела модели.
+
+**Слова о завершении работы:** `prompt_builder.py:L383` (`TASK_COMPLETION_GUIDANCE`) — всем моделям
+(`system_prompt.py:L578`); блок с `<verification>` (`L467`) — только моделям из `EXECUTION_GUIDANCE_MODELS`
+(`L376`), Claude в списке нет.
+
+**Вывод:** запись и правка у hermes идут через ту же оболочку, что и команды, поэтому защита путей — просьба, а не
+граница; сумма сверяется после записи, а от чужой правки защищает память о прочитанном, не условие замены. Каталог
+приходит из вывода команды — его может подделать сама команда.

@@ -918,7 +918,7 @@ reviewed: 2026-11-16
 
 - `tools/environments/base.py` и `docker.py` — фрагменты. `local.py`, `local_env_policy.py`, `ssh.py`, `docker_egress.py` — только имена функций и начала. `modal.py`, `managed_modal.py`, `daytona.py`, `vercel_sandbox.py`, `file_sync.py`, `sandbox_scope.py`, `sandbox_conformance.py`, `docker_ownership.py`, `base_processes.py`, `base_output.py` — не читались.
 - `tools/process_registry*.py` — начало основного файла и имена функций спутников (раздел 6.8).
-- `tools/terminal_tool.py` и спутники, sudo (`terminal_tool_sudo*.py`), `file_operations*.py`, `path_security.py`, `file_tools_write_guards.py`, `checkpoint_manager.py` — не читались; сведения о защите путей — из документации.
+- `tools/terminal_tool.py` и спутники, sudo (`terminal_tool_sudo*.py`), `file_operations*.py`, `path_security.py`, `file_tools_write_guards.py`, `checkpoint_manager.py` — не читались; сведения о защите путей — из документации. Описание `terminal_tool.py`, `file_operations.py`, `file_tools_write_guards.py` и `base_session_env.py` прочитаны позже — [дополнение 2027-01-02](hermes-agent.md#дополнение-2027-01-02-запись-и-правка-файлов-каталог-оболочки-порог-сжатия-предел-ответа).
 - `code_execution_tool.py` — константы и имена функций; `code_kernel*.py` — нет.
 - `website/docs/user-guide/egress/`, `terminal-environment-plugin.md`, `tools-runtime.md` — нет.
 - Вопрос «hermes в контейнере + docker-бэкенд через сокет» по коду не проверялся; вывод в 11.3 сделан по документации и `SECURITY.md`.
