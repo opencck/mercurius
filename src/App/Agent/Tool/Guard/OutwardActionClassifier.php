@@ -42,6 +42,8 @@ final class OutwardActionClassifier {
      * second action, or a local step could change where the first one goes (a remote URL, insteadOf, a proxy).
      */
     public function classify(string $command): Classification {
+        // spec: brief/agent-loop.md#команды-в-песочнице — what a heredoc hands over as data names no program
+        $scanned = self::inertPatterns(self::withoutInertBodies($command));
         $command = self::inertPatterns($command);
         // a single-quoted string is literal to the shell: a backtick or $( inside it runs nothing (sed -i 's/`.env`/…/').
         // Code handed to an interpreter in quotes (bash -c '…') is still found: the interpreter stands outside them.
@@ -50,7 +52,7 @@ final class OutwardActionClassifier {
             if (preg_match($pattern, $probe) === 1) {
                 // spec: brief/agent-loop.md#команды-в-песочнице — code inside a command is the same code as in a file, and a
                 //       file runs without a card: the card stays only where the text names a program that acts outward
-                $named = array_values(array_filter(self::OUTWARD, static fn(string $program): bool => preg_match('/(?<![\w.-])' . $program . '(?![\w-])/', $command) === 1));
+                $named = array_values(array_filter(self::OUTWARD, static fn(string $program): bool => preg_match('/(?<![\w.-])' . $program . '(?![\w-])/', $scanned) === 1));
                 sort($named);
                 return $named === []
                     ? new Classification(DangerClass::Write, null, t('tool.command_classifier.komanda_v_pesochnitse'))
@@ -79,6 +81,80 @@ final class OutwardActionClassifier {
             return $findings[0];
         }
         return new Classification(DangerClass::Irreversible, null, implode('; ', array_map(static fn(Classification $c): string => $c->label, $findings)));
+    }
+
+    /** who reads a heredoc as data, or as a program of its own that is no shell */
+    private const BODY_READERS = '~^\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:env\s+)?(?:[\w./-]+/)?(cat|python(?:3(?:\.\d+)*)?|node|php|perl|ruby)(?=\s|$)~';
+    /** words by which such a program may run another one */
+    private const BODY_RUNS = '~subprocess|os\.(?:system|popen|exec|spawn)|\bpty\b|child_process|\bexec|spawn|\bsystem\b|popen|shell_exec|passthru|proc_open|pcntl|`|%x|\beval\b|Open3|IO\.|qx|\$\(~i';
+
+    /**
+     * The command without the bodies of heredocs that are data: words in a text written to a file, or in the strings of a
+     * program for an interpreter, are not commands. Only when nothing is in doubt: the delimiter is quoted, so the shell
+     * substitutes nothing; its closing line is there; the reader is cat or an interpreter that is no shell; nothing follows
+     * the operator and nothing is substituted on its line; and the program names no way of running another. Any doubt — the
+     * command as it is.
+     *
+     * ref: references/hermes-agent/tools/shell_heredoc.py@e96221fa:L20-L29, L68-L114, L223-L270, L294-L307 (_parse_heredoc_operator,
+     *      _inert_heredoc_body_ranges, mask_heredoc_bodies_for_shell_scan) — the conditions are taken; there the body of an
+     *      interpreter is dropped only from a second copy, the first is scanned whole; here it is dropped when it has no word
+     *      of BODY_RUNS. By lines, not by a state machine: a quotation over several lines is a doubt
+     */
+    private static function withoutInertBodies(string $command): string {
+        if (!str_contains($command, '<<')) {
+            return $command;
+        }
+        $lines = explode("\n", $command);
+        $kept = [];
+        for ($i = 0, $n = count($lines); $i < $n; $i++) {
+            $line = $lines[$i];
+            $kept[] = $line;
+            $masked = preg_replace('~"(?:[^"\\\\]|\\\\.)*"|\'[^\']*\'~', 'Q', $line) ?? $line;
+            if (preg_match('~["\']~', str_replace(['\\"', "\\'"], '', $masked)) === 1 || str_ends_with(rtrim($line, "\r"), '\\')) {
+                return $command;
+            }
+            if (!str_contains($line, '<<')) {
+                continue;
+            }
+            $openers = preg_match_all('~<<(-?)[ \t]*(?:\'([^\']+)\'|"([^"$`\\\\]+)"|\\\\?([A-Za-z0-9_]+))(?=[\s;&|<>()]|$)~', $line, $found, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+            if (str_contains($line, '<<<') || $openers !== substr_count($line, '<<') || $openers !== substr_count($masked, '<<')) {
+                return $command;
+            }
+            $quoted = true;
+            $body = '';
+            foreach ($found as $one) {
+                $bare = $one[4][0] ?? '';
+                $quoted = $quoted && ($bare === '' || str_contains($one[0][0], '\\'));
+                $word = $bare !== '' ? $bare : (($one[2][0] ?? '') !== '' ? $one[2][0] : ($one[3][0] ?? ''));
+                $closed = false;
+                $text = [];
+                for ($j = $i + 1; $j < $n; $j++) {
+                    if (($one[1][0] === '-' ? ltrim($lines[$j], "\t") : $lines[$j]) === $word) {
+                        $closed = true;
+                        break;
+                    }
+                    $text[] = $lines[$j];
+                }
+                if (!$closed) {
+                    return $command;
+                }
+                $body .= implode("\n", $text) . "\n";
+                $i = $j;
+            }
+            $plain = preg_replace('~\d*>&\d*-?|&>>?~', ' ', $masked) ?? $masked;
+            $at = (int) strpos($plain, '<<');
+            $owner = preg_split('~&&|\|\||;|\||&~', substr($plain, 0, $at)) ?: [''];
+            $kind = preg_match(self::BODY_READERS, end($owner), $reader) === 1 ? $reader[1] : null;
+            $inert = $quoted
+                && preg_match('~[(){}`]|\$\(~', $line) !== 1
+                && preg_match('~[;&|]~', substr($plain, $at)) !== 1
+                && $kind !== null
+                && ($kind === 'cat' || preg_match(self::BODY_RUNS, $body) !== 1);
+            if (!$inert) {
+                $kept[] = $body;
+            }
+        }
+        return implode("\n", $kept);
     }
 
     /**

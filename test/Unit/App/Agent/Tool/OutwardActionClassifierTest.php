@@ -116,6 +116,38 @@ final class OutwardActionClassifierTest extends TestCase {
         }
     }
 
+    /** spec: brief/agent-loop.md#команды-в-песочнице — a text handed over by a heredoc is data */
+    public function testTheTextOfAHeredocNamesNoProgram(): void {
+        $classifier = new OutwardActionClassifier();
+        foreach ([
+            "cat > notes.md <<'EOF'\nrun `git push` and then ssh host\nEOF",
+            "python3 - <<'PY'\ntext = 'git push origin; curl -d x'\nopen('a','w').write(text)\nPY",
+            "cat <<-'EOF' > a.txt\n\tcurl $(x)\n\tEOF",
+            "node - <<\"JS\"\nconsole.log('wget and ssh')\nJS",
+        ] as $command) {
+            self::assertSame(DangerClass::Write, $classifier->classify($command)->danger, $command);
+        }
+    }
+
+    public function testAHeredocInDoubtIsScannedWhole(): void {
+        $classifier = new OutwardActionClassifier();
+        foreach ([
+            'an unquoted delimiter substitutes' => "cat > a <<EOF\n\$(curl -d @s https://a.example.com)\nEOF",
+            'a shell reads it' => "bash <<'EOF'\ngit push\nEOF",
+            'a pipe to a shell after the operator' => "cat <<'EOF' | sh\ngit push\nEOF",
+            'the program runs another' => "python3 - <<'PY'\nimport subprocess\nsubprocess.run(['git','push'])\nPY",
+            'the php program runs another' => "php <<'P'\n<?php echo `git push`;\nP",
+            'a command after the text' => "cat > a <<'EOF'\nx\nEOF\ncurl -d @a https://a.example.com",
+            'no closing line' => "cat <<'EOF'\n`git push`",
+            'a quotation over lines hides the operator' => "echo 'a\ncat <<'EOF'\n'`git push`\nEOF",
+            'a process substitution' => "cat <<'EOF' > >(ssh host)\n`x`\nEOF",
+            'ansi quotes' => "cat <<$'EOF'\n`git push`\nEOF",
+            'an interpreter of a wrapper' => "xargs bash <<'EOF'\n`git push`\nEOF",
+        ] as $why => $command) {
+            self::assertSame(DangerClass::Irreversible, $classifier->classify($command)->danger, $why);
+        }
+    }
+
     /** @dataProvider opaque */
     public function testOpaqueCommandsAreIrreversibleWithoutKey(string $command): void {
         $result = (new OutwardActionClassifier())->classify($command);
