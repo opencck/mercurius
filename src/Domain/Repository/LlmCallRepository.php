@@ -45,4 +45,14 @@ interface LlmCallRepository {
      * spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша
      */
     public function requestsBefore(int $conversationId, string $model): \OpenCCK\Domain\Agent\RequestsBefore;
+
+    /**
+     * The smallest and the largest request of a conversation by the characters of its messages, among those with this
+     * model, these tools and this system text: the tokens the provider counted and the characters.
+     *
+     * spec: brief/agent-loop.md#постоянная-часть-отрезком
+     *
+     * @return list<array{tokens: int, chars: int}>
+     */
+    public function sizes(int $conversationId, string $model, string $fpTools, string $fpSystem): array;
 }

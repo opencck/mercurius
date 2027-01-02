@@ -1180,10 +1180,45 @@ final class AgentLoop {
         $state->lastUsage = $response->usage;
         $state->fixed = self::measured($state, $request, $response->usage) ?? $state->fixed;
         $seen = $this->observe($state, $request, $response->usage, $started);
+        $state->fixed = $this->segment($state, $response->usage, $seen) ?? $state->fixed;
         $this->events->modelCalled($state->run->id, 'agent', $request, $response, null, ($this->clock)() - $started, $seen?->notes() ?? []);
         $this->settle($state, $reserved, $response->usage);
         $this->record($state, $response->model !== '' ? $response->model : $request->model, $response->finishReason->value, null, $started, $response->usage, $seen);
         return $response;
+    }
+
+    private bool $fixedSegment = false;
+
+    /** The size of the prompt and the tools as a segment and not as a share of the request. */
+    public function useFixedSegment(): void {
+        $this->fixedSegment = true;
+    }
+
+    /**
+     * The segment of the prompt and the tools; null — it is not measured this way. Once measured by two requests it holds
+     * until the tools, the prompt or the model change.
+     *
+     * spec: brief/agent-loop.md#постоянная-часть-отрезком
+     */
+    private function segment(RunState $state, Usage $usage, ?RequestObservation $seen): ?int {
+        $tokens = $usage->promptTokens();
+        if (!$this->fixedSegment || $tokens <= 0 || $seen === null || $seen->fpTools === null || $seen->fpSystem === null) {
+            return null;
+        }
+        $of = $seen->requestModel . "\0" . $seen->fpTools . $seen->fpSystem;
+        if ($state->segment !== null && $state->segmentOf === $of) {
+            return $state->segment;
+        }
+        try {
+            $before = $this->calls->sizes($state->run->conversationId, $seen->requestModel, $seen->fpTools, $seen->fpSystem);
+        } catch (Throwable $e) {
+            $this->logger->warning('The sizes of the requests before are not known', ['run' => $state->run->id, 'error' => $e::class]);
+            return null;
+        }
+        $segment = FixedSegment::of([['tokens' => $tokens, 'chars' => $seen->msgAscii + $seen->msgOther], ...$before]);
+        $state->segmentOf = $of;
+        $state->segment = $segment->measured ? $segment->tokens : null;
+        return $segment->tokens;
     }
 
     private function observe(RunState $state, ChatRequest $request, ?Usage $usage, float $started): ?RequestObservation {

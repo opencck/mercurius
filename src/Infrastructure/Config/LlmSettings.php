@@ -63,6 +63,8 @@ final class LlmSettings {
         public readonly OwnProviders $own = new OwnProviders([]),
         /** the history of a conversation begins at a pinned message instead of the last $historyLimit (spec: brief/agent-loop.md#начало-истории) */
         public readonly bool $historyPinned = false,
+        /** the prompt and the tools are measured as a segment (spec: brief/agent-loop.md#постоянная-часть-отрезком) */
+        public readonly bool $fixedSegment = false,
     ) {
         $this->keys = $keys;
         $this->routeUri = $routeUri;
@@ -173,6 +175,7 @@ final class LlmSettings {
             baseUrls: $baseUrls,
             own: $own,
             historyPinned: Env::oneOf($env, 'LLM_HISTORY_PINNED', ['on', 'off'], 'off') === 'on',
+            fixedSegment: Env::oneOf($env, 'LLM_FIXED_SEGMENT', ['on', 'off'], 'off') === 'on',
         );
     }
 
@@ -351,6 +354,7 @@ final class LlmSettings {
             'maxTokens' => $this->maxTokens,
             'historyLimit' => $this->historyLimit,
             'historyPinned' => $this->historyPinned ? 'on' : 'off',
+            'fixedSegment' => $this->fixedSegment ? 'on' : 'off',
             'contextWindow' => $this->contextWindow,
             'cheapModel' => $this->cheapModel,
         ];

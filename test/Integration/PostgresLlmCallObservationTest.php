@@ -49,6 +49,21 @@ final class PostgresLlmCallObservationTest extends AsyncTestCase {
         return $this->db->execute('SELECT * FROM llm_calls WHERE conversation_id = ? ORDER BY id DESC LIMIT 1', [$this->conversation])->fetchRow() ?? [];
     }
 
+    /** spec: brief/agent-loop.md#постоянная-часть-отрезком */
+    public function testTheSmallestAndTheLargestRequestOfAPairAreFound(): void {
+        $sized = static fn(int $chars, string $tools = 'tttt'): RequestObservation => new RequestObservation('a/one', null, RequestKind::Turn, $tools, 'ssss', 'hhhh', 'aaaa', 5, 2, 10, 20, $chars, 0);
+        foreach ([500, 100, 9000, 700] as $chars) {
+            $this->call($sized($chars));
+        }
+        $this->call($sized(5, 'other'));
+        $this->call($sized(7), 'timeout');
+
+        $sizes = array_column($this->calls->sizes($this->conversation, 'a/one', 'tttt', 'ssss'), 'tokens', 'chars');
+        ksort($sizes);
+        self::assertSame([100 => 1050, 9000 => 1050], $sizes);
+        self::assertSame([], $this->calls->sizes($this->conversation, 'b/two', 'tttt', 'ssss'));
+    }
+
     public function testAnObservationIsWrittenAndReadBack(): void {
         self::assertFalse($this->calls->requestsBefore($this->conversation, 'a/one')->any);
         $this->call(self::seen());

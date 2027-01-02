@@ -25,6 +25,18 @@ final class InMemoryLlmCallRepository implements LlmCallRepository, \OpenCCK\Dom
         return null;
     }
 
+    public function sizes(int $conversationId, string $model, string $fpTools, string $fpSystem): array {
+        $sizes = [];
+        foreach ($this->calls as $c) {
+            $seen = $c->observation;
+            $tokens = $c->inputTokens + $c->cacheReadTokens + $c->cacheWriteTokens;
+            if ($c->conversationId === $conversationId && $c->errorKind === null && $tokens > 0 && $seen !== null && $seen->requestModel === $model && $seen->fpTools === $fpTools && $seen->fpSystem === $fpSystem) {
+                $sizes[] = ['tokens' => $tokens, 'chars' => $seen->msgAscii + $seen->msgOther];
+            }
+        }
+        return $sizes;
+    }
+
     /** set by a test: the store does not answer */
     public bool $failObserved = false;
 

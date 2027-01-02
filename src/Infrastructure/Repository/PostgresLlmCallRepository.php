@@ -99,6 +99,25 @@ final class PostgresLlmCallRepository implements LlmCallRepository, SpendReposit
         return new RequestsBefore($last, $any, $other);
     }
 
+    public function sizes(int $conversationId, string $model, string $fpTools, string $fpSystem): array {
+        $sizes = [];
+        foreach ($this->db->execute(
+            "WITH same AS (
+                 SELECT input_tokens + cache_read_tokens + cache_write_tokens AS tokens, msg_ascii + msg_other AS chars FROM llm_calls
+                 WHERE conversation_id = ? AND purpose = 'agent' AND error_kind IS NULL AND request_model = ? AND fp_tools = ? AND fp_system = ?
+                   AND input_tokens + cache_read_tokens + cache_write_tokens > 0 AND msg_ascii IS NOT NULL AND msg_other IS NOT NULL
+             )
+             (SELECT tokens, chars FROM same ORDER BY chars LIMIT 1) UNION (SELECT tokens, chars FROM same ORDER BY chars DESC LIMIT 1)",
+            [$conversationId, $model, $fpTools, $fpSystem],
+        ) as $row) {
+            [$tokens, $chars] = [$row['tokens'] ?? null, $row['chars'] ?? null];
+            if (is_int($tokens) && is_int($chars)) {
+                $sizes[] = ['tokens' => $tokens, 'chars' => $chars];
+            }
+        }
+        return $sizes;
+    }
+
     public function lastPrompt(int $conversationId): ?array {
         $row = $this->db->execute(
             "SELECT model, input_tokens + cache_read_tokens + cache_write_tokens AS tokens, fixed_tokens FROM llm_calls

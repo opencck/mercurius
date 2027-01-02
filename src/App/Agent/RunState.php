@@ -90,6 +90,9 @@ final class RunState {
     public ?bool $anchored = null;
     /** tokens of the system prompt and the tools, measured by the last call of the model that went through */
     public ?int $fixed = null;
+    /** the prompt and the tools measured by two requests, and what of: the model, the tools, the prompt */
+    public ?int $segment = null;
+    public string $segmentOf = '';
     /** the last model call failed with this kind */
     public ?\Mercurius\Llm\ErrorKind $lastError = null;
     /** clock value up to which active time is saved */
