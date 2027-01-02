@@ -343,7 +343,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         foreach ($this->db->execute(
             // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — the row of a call through tool_call keeps the
             //       arguments of its tool; the call as the model made it, with the name of the tool, is in the history
-            "SELECT t.call_id, t.position, t.name, t.arguments::text AS arguments, t.danger, t.status, t.started_at IS NOT NULL AS started,
+            "SELECT t.call_id, t.position, t.name, t.arguments::text AS arguments, t.danger, t.status, t.started_at IS NOT NULL AS started, extract(epoch FROM t.started_at)::bigint AS started_at,
                     (SELECT c->>'arguments' FROM messages m, jsonb_array_elements(m.tool_calls) c
                       WHERE m.run_id = t.run_id AND m.role = 'assistant' AND c->>'id' = t.call_id LIMIT 1) AS wire
                FROM tool_calls t
@@ -364,6 +364,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
                 DangerClass::from(self::string($row, 'danger')),
                 ToolCallStatus::from(self::string($row, 'status')),
                 started: ($row['started'] ?? false) === true,
+                startedAt: isset($row['started_at']) && is_int($row['started_at']) ? $row['started_at'] : null,
             );
         }
         return $calls;

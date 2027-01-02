@@ -69,6 +69,13 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
             || \OpenCCK\App\Agent\Tool\ResultFiles::covers(Args::string($args, 'cwd') ?? '');
     }
 
+    private ?\OpenCCK\App\Agent\Sandbox\BackgroundCommands $background = null;
+
+    /** spec: brief/agent-loop.md#фоновые-команды */
+    public function useBackground(\OpenCCK\App\Agent\Sandbox\BackgroundCommands $background): void {
+        $this->background = $background;
+    }
+
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.run_command.vypolnyaet_komandu_bash_v_tvoem')
             . t('tool.run_command.php_s_composer_python3_node')
@@ -78,7 +85,9 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
                 'area' => self::areaProperty(),
                 'command' => ['type' => 'string', 'maxLength' => 10000],
                 'cwd' => ['type' => 'string', 'maxLength' => 4096, 'description' => t('tool.run_command.katalog_po_umolchaniyu_rabochiy')],
-                'timeout' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 600, 'description' => t('tool.run_command.sekundy')],
+                'timeout' => ['type' => 'integer', 'minimum' => 1, 'maximum' => \OpenCCK\App\Agent\Sandbox\BackgroundCommands::LIFE_MAX, 'description' => t('tool.run_command.sekundy')],
+                // spec: brief/agent-loop.md#фоновые-команды
+                'background' => ['type' => 'boolean', 'description' => t('tool.run_command.background')],
                 'secrets' => ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'maxLength' => 64], 'description' => t('tool.run_command.secrets')],
             ],
             'required' => ['command'],
@@ -131,6 +140,11 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
     private function ownDescribe(array $args): string {
         $secrets = self::secretsOf($args);
         $label = $this->classify($args)->label;
+        $asked = Args::int($args, 'timeout');
+        if (($args['background'] ?? false) === true || ($asked !== null && $asked > $this->timeout())) {
+            // the card says that the command outlives its call; its key is that of the same command
+            $label .= ' ' . sprintf(t('tool.run_command.in_background'), intdiv($asked ?? \OpenCCK\App\Agent\Sandbox\BackgroundCommands::LIFE_DEFAULT, 60));
+        }
         if ($secrets === []) {
             return $label;
         }
@@ -179,22 +193,54 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
         // an environment has a bound of its own: what the call asked for goes first
         $who = $this->identity?->env($context->member, $command) ?? [];
         $all = count($env) + count($who) > \OpenCCK\Sandbox\CommandRunner::ENV_MAX ? $env : $env + $who;
-        $outcome = $all === [] || $this->env === null
-            ? $this->sandbox->exec($this->holder($args, $context), $limits, $context->callId, $command, $cwd, $timeout, $context->cancellation)
-            : $this->env->execEnv($this->holder($args, $context), $limits, $context->callId, $command, $cwd, $timeout, $all, $context->cancellation);
+        $holder = $this->holder($args, $context);
+        // spec: brief/agent-loop.md#фоновые-команды — a command with secrets never outlives its call: what it prints later could
+        //       not be masked by the values
+        $kept = $secrets === [] ? $this->background : null;
+        $wanted = ($args['background'] ?? false) === true;
+        if ($wanted && $kept === null) {
+            return ToolResult::error(t($secrets === [] ? 'tool.run_command.background_off' : 'tool.run_command.background_secrets'));
+        }
+        $refused = null;
+        if ($kept !== null) {
+            $same = $kept->same($context->conversationId, $holder, $command, $cwd);
+            if ($same !== null) {
+                return ToolResult::error(sprintf(t('tool.run_command.already_running'), $same->id));
+            }
+            $refused = $kept->refusal($context);
+            if ($wanted && $refused !== null) {
+                return ToolResult::error($refused);
+            }
+            // ref: references/hermes-agent/tools/terminal_tool.py@e96221fa:L1247-L1252, L1318-L1335 (_PROMOTED_NOTE,
+            //      _plan_execution) — a wish above the limit is no refusal: the command goes on, tracked, and the model is told
+            //      not to start it again; here it is waited for first, as long as the call may
+            // ref: references/kimi-code/packages/agent-core-v2/src/agent/tools/os/bash/bashTool.ts@a6ac07d:L96-L98
+            //      (autoBackgroundOnTimeout) — a command at its term goes to the background; one given a short term of its own
+            //      is stopped here
+            $detach = $refused === null && ($wanted || $asked === null || $asked > $timeout);
+            $life = \OpenCCK\App\Agent\Sandbox\BackgroundCommands::life($asked, $context);
+            $outcome = $kept->exec($context, $holder, $limits, $command, $cwd, $wanted ? min(self::FIRST_LOOK, $timeout) : $timeout, $all, $detach, $life);
+            if ($outcome->detached) {
+                $row = $kept->adopt($context, $holder, $command, $cwd, $life, $outcome->durationMs);
+                return new ToolResult(implode("\n\n", [$kept->goesOn($row), ...self::streams($outcome->stdout, $outcome->stderr)]), false, \OpenCCK\App\Agent\Step\StepDetail::command(
+                    \OpenCCK\App\Agent\Step\StepDetail::scopeOf($holder),
+                    $command,
+                    0,
+                    rtrim($outcome->stdout . $outcome->stderr, "\n"),
+                ));
+            }
+        } else {
+            $outcome = $all === [] || $this->env === null
+                ? $this->sandbox->exec($holder, $limits, $context->callId, $command, $cwd, $timeout, $context->cancellation)
+                : $this->env->execEnv($holder, $limits, $context->callId, $command, $cwd, $timeout, $all, $context->cancellation);
+        }
         // the values put in are masked whatever their length: the command may print them
         $values = array_values($env);
         usort($values, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
         $hide = static fn(string $text): string => $values === [] ? $text : str_replace($values, '***', $text);
-        $parts = [sprintf(t('tool.run_command.kod_vyhoda'), $outcome->exitCode)];
-        if ($outcome->stdout !== '') {
-            $parts[] = "stdout:\n" . rtrim($hide($outcome->stdout), "\n");
-        }
-        if ($outcome->stderr !== '') {
-            $parts[] = "stderr:\n" . rtrim($hide($outcome->stderr), "\n");
-        }
+        $parts = [sprintf(t('tool.run_command.kod_vyhoda'), $outcome->exitCode), ...self::streams($hide($outcome->stdout), $hide($outcome->stderr))];
         if ($outcome->timedOut) {
-            $parts[] = self::timedOutNote($asked, $timeout, $context);
+            $parts[] = self::timedOutNote($asked, $timeout, $context) . ($refused === null ? '' : ' ' . $refused);
         }
         if ($outcome->overQuota) {
             $parts[] = t('tool.run_command.rabochiy_katalog_prevysil_limit_osvobodi');
@@ -205,6 +251,20 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
             $outcome->exitCode,
             rtrim($hide($outcome->stdout), "\n") . ($outcome->stdout !== '' && $outcome->stderr !== '' ? "\n" : '') . $hide($outcome->stderr),
         ));
+    }
+
+    /** seconds a command asked for the background is watched: a mistake in it shows at once */
+    private const FIRST_LOOK = 5;
+
+    /** @return list<string> what the command printed, each stream under its name */
+    private static function streams(string $stdout, string $stderr): array {
+        $parts = [];
+        foreach (['stdout' => $stdout, 'stderr' => $stderr] as $name => $text) {
+            if ($text !== '') {
+                $parts[] = $name . ":\n" . rtrim($text, "\n");
+            }
+        }
+        return $parts;
     }
 
     public function grantKey(array $args): ?string {

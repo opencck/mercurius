@@ -32,6 +32,7 @@ final class AgentModule implements AppModuleInterface {
         private readonly ?BackgroundDelegations $background = null,
         /** sends again the final answers a failure or a restart kept from their chats */
         private readonly ?\OpenCCK\App\Agent\AnswerDeliveryRecovery $deliveries = null,
+        private readonly ?\OpenCCK\App\Agent\Sandbox\BackgroundCommands $commands = null,
     ) {}
 
     public function start(): void {
@@ -41,6 +42,8 @@ final class AgentModule implements AppModuleInterface {
         $this->deliveries?->recover();
         $this->scheduler->resumeAll();
         $this->background?->resumeAll();
+        // after the runs: a command their calls waited for is found by its key first
+        $this->commands?->start();
         $this->logger->info('Agent runs resumed');
         if ($this->approvals !== null) {
             $this->expire();
@@ -53,6 +56,7 @@ final class AgentModule implements AppModuleInterface {
             EventLoop::cancel($this->timer);
             $this->timer = null;
         }
+        $this->commands?->shutdown();
         $this->background?->shutdown();
         $this->scheduler->shutdown();
         $this->logger->info('Agent runs paused');

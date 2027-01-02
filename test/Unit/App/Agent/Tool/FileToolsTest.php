@@ -268,7 +268,7 @@ description: Дайджест
         $said = (new RunCommandTool($this->sandbox, 120))->execute(['command' => 'sleep 9'], self::context())->content;
         self::assertStringContainsString('строка 1', $said);
         self::assertStringContainsString('Команда не уложилась в 120 с', $said);
-        self::assertStringContainsString('службой песочницы', $said);
+        self::assertStringContainsString('уходит в фон', $said);
         self::assertStringNotContainsString('timeout=', $said);
     }
 

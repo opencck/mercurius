@@ -24,5 +24,7 @@ final class StoredToolCall {
         public readonly ?string $signature = null,
         /** the call began to run: a refused or banned one never does */
         public readonly bool $started = false,
+        /** when it began, in seconds of the epoch; null — not known */
+        public readonly ?int $startedAt = null,
     ) {}
 }

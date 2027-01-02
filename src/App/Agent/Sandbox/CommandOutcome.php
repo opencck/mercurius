@@ -12,5 +12,7 @@ final class CommandOutcome {
         public readonly bool $timedOut,
         public readonly bool $overQuota,
         public readonly int $durationMs,
+        /** it goes on in the background; what it printed is what it has printed so far */
+        public readonly bool $detached = false,
     ) {}
 }

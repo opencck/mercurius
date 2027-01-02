@@ -14,6 +14,7 @@ use Amp\NullCancellation;
 use Amp\TimeoutCancellation;
 use JsonException;
 use OpenCCK\App\Agent\Sandbox\CommandOutcome;
+use OpenCCK\App\Agent\Sandbox\CommandState;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\Domain\Agent\SandboxLimits;
@@ -29,7 +30,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/agent-loop.md#исполнитель — executor behind a token
  */
-final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\LooksInSandbox, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons {
+final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\LooksInSandbox, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons, \OpenCCK\App\Agent\Sandbox\KeepsCommands {
     private const FILE_TIMEOUT = 60;
     private const EXTRA_SECONDS = 10;
     /** the archive of all working folders: an hour, up to 8 GB */
@@ -47,11 +48,54 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
     }
 
     public function execEnv(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, #[SensitiveParameter] array $env, Cancellation $cancellation): CommandOutcome {
-        $fields = ['command' => $command, 'cwd' => $cwd, 'timeout' => $timeoutSeconds] + ($env === [] ? [] : ['env' => (object) $env]);
+        return $this->commanded($memberId, $limits, $callId, $timeoutSeconds, ['command' => $command, 'cwd' => $cwd, 'timeout' => $timeoutSeconds] + ($env === [] ? [] : ['env' => (object) $env]), $cancellation);
+    }
+
+    public function execKept(int $holder, SandboxLimits $limits, string $callId, string $key, string $command, string $cwd, int $timeoutSeconds, #[SensitiveParameter] array $env, bool $detach, int $lifeSeconds, Cancellation $cancellation): CommandOutcome {
+        $fields = ['command' => $command, 'cwd' => $cwd, 'timeout' => $timeoutSeconds, 'keep' => $key, 'detach' => $detach ? 1 : 0, 'life' => $lifeSeconds] + ($env === [] ? [] : ['env' => (object) $env]);
+        return $this->commanded($holder, $limits, $callId, $timeoutSeconds, $fields, $cancellation);
+    }
+
+    public function commandState(int $holder, SandboxLimits $limits, string $key, int $wait, int $bytes, bool $adopt, Cancellation $cancellation): CommandState {
+        $wait = max(0, min(25, $wait));
+        $body = $this->call('command_state', $holder, $limits, ['key' => $key, 'wait' => $wait, 'bytes' => $bytes, 'adopt' => $adopt ? 1 : 0], $wait + self::EXTRA_SECONDS, $cancellation);
+        return new CommandState(self::string($body, 'state'), self::int($body, 'since'), self::string($body, 'reason'), self::int($body, 'exit_code'), self::string($body, 'stdout'), self::string($body, 'stderr'), self::int($body, 'duration_ms'), ($body['over_quota'] ?? false) === true);
+    }
+
+    public function commandsEnded(int $wait, Cancellation $cancellation): array {
+        $wait = max(0, min(25, $wait));
+        $body = $this->call('command_ended', 0, new SandboxLimits(1, 1, 1, 0, 1), ['wait' => $wait], $wait + self::EXTRA_SECONDS, $cancellation);
+        $found = [];
+        /** @var mixed $rows */
+        $rows = $body['commands'] ?? null;
+        /** @var mixed $row */
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (is_array($row) && isset($row['holder'], $row['key']) && is_int($row['holder']) && is_string($row['key'])) {
+                $found[] = ['holder' => $row['holder'], 'key' => $row['key']];
+            }
+        }
+        return $found;
+    }
+
+    public function commandStop(int $holder, SandboxLimits $limits, string $key, Cancellation $cancellation): bool {
+        // the executor gives the command its ten seconds to end
+        return ($this->call('command_stop', $holder, $limits, ['key' => $key], 3 * self::EXTRA_SECONDS, $cancellation)['stopped'] ?? false) === true;
+    }
+
+    public function commandForget(int $holder, SandboxLimits $limits, string $key, Cancellation $cancellation): void {
+        $this->call('command_forget', $holder, $limits, ['key' => $key], self::EXTRA_SECONDS, $cancellation);
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     * @throws SandboxFailure
+     */
+    private function commanded(int $memberId, SandboxLimits $limits, string $callId, int $timeoutSeconds, #[SensitiveParameter] array $fields, Cancellation $cancellation): CommandOutcome {
         try {
             $body = $this->call('exec', $memberId, $limits, $fields, $timeoutSeconds + self::EXTRA_SECONDS, $cancellation, $callId);
         } catch (CancelledException $e) {
-            if ($cancellation->isRequested()) {
+            // spec: brief/agent-loop.md#устойчивость — a restart of the application leaves a command known by its key running
+            if ($cancellation->isRequested() && !(isset($fields['keep']) && self::byShutdown($e))) {
                 try {
                     $this->call('cancel', $memberId, $limits, [], self::EXTRA_SECONDS, new NullCancellation(), $callId);
                 } catch (SandboxFailure) {
@@ -67,7 +111,17 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
             ($body['timed_out'] ?? false) === true,
             ($body['over_quota'] ?? false) === true,
             self::int($body, 'duration_ms'),
+            ($body['detached'] ?? false) === true,
         );
+    }
+
+    private static function byShutdown(\Throwable $e): bool {
+        for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
+            if ($cause instanceof \OpenCCK\App\Agent\ShutdownException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function read(int $memberId, SandboxLimits $limits, string $path, int $startLine, int $maxLines, Cancellation $cancellation): array {

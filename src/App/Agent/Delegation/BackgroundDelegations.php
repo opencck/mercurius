@@ -369,6 +369,6 @@ final class BackgroundDelegations {
         $this->scheduler->deliver($member, $delegation->conversationId, $text, function (int $runId) use ($delegation): void {
             $this->delegations->markDelivered($delegation->id, $runId);
             unset($this->delivering[$delegation->id]);
-        }, 'subagent report');
+        }, 'subagent report', array_values(array_filter($this->runs->find($delegation->runId)->narrowedBy ?? [], static fn(int $id): bool => $id !== $member->id)));
     }
 }

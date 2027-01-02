@@ -436,6 +436,19 @@ final class RunQueue {
         $this->background = $background;
     }
 
+    private ?\OpenCCK\App\Agent\Sandbox\BackgroundCommands $commands = null;
+
+    /** spec: brief/agent-loop.md#фоновые-команды */
+    public function useCommands(\OpenCCK\App\Agent\Sandbox\BackgroundCommands $commands): void {
+        $this->commands = $commands;
+        $commands->useQueue($this);
+    }
+
+    /** Whether a run answers nobody's chat: a subagent, a job, a task of a peer. */
+    public function chatless(Run $run): bool {
+        return $run->parentRunId !== null || $this->jobRunsOf($run) !== null;
+    }
+
     /**
      * A message from the agent itself (a background delegation's report) becomes the first message of a new run, once
      * the conversation is free — not a steering note: a note can be dropped by /stop, and in a group the running run
@@ -464,9 +477,12 @@ final class RunQueue {
     /**
      * @param \Closure(int): void $onDelivered
      * @param string|null $outside where the text came from when it is not the agent's own (a subagent's report)
+     * @param list<int> $narrowedBy who narrowed the run the text comes from: the run that takes it has no more rights
+     * @param (\Closure(int): void)|null $onJoined the text may join a run of this member under way, as a note of the agent
+     *        itself; gets that run
      */
-    public function deliver(Member $member, int $conversationId, string $text, \Closure $onDelivered, ?string $outside = null): void {
-        $this->deliverRun($member, $conversationId, $text, $onDelivered, $outside, null);
+    public function deliver(Member $member, int $conversationId, string $text, \Closure $onDelivered, ?string $outside = null, array $narrowedBy = [], ?\Closure $onJoined = null): void {
+        $this->deliverRun($member, $conversationId, $text, $onDelivered, $outside, null, $narrowedBy, $onJoined);
     }
 
     /**
@@ -480,12 +496,42 @@ final class RunQueue {
         $this->deliverRun($member, $conversationId, trim($message->text), static function (int $runId): void {}, $outside, $message);
     }
 
-    /** @param \Closure(int): void $onDelivered */
-    private function deliverRun(Member $member, int $conversationId, string $text, \Closure $onDelivered, ?string $outside, ?IncomingMessage $message): void {
+    /**
+     * A note of the agent itself into a run of this member under way; null — there is none.
+     *
+     * @param list<int> $narrowedBy
+     */
+    private function join(Member $member, int $conversationId, string $text, ?string $outside, array $narrowedBy): ?int {
+        $run = isset($this->stopping[$conversationId]) ? null : $this->runs->active($conversationId);
+        if ($run === null || $run->memberId !== $member->id) {
+            return null;
+        }
+        // before the note: the model may take it at once
+        if ($outside !== null) {
+            $this->runs->markOutside($run->id, $outside);
+        }
+        foreach ($narrowedBy as $id) {
+            $this->runs->narrow($run->id, $id);
+        }
+        $this->transcript->inbox($run->id, new \OpenCCK\Domain\Agent\SteeringNote($text, null, \OpenCCK\Domain\Agent\SteeringNoteKind::System, $member->id, $outside, '', ''));
+        return $run->id;
+    }
+
+    /**
+     * @param \Closure(int): void $onDelivered
+     * @param list<int> $narrowedBy
+     * @param (\Closure(int): void)|null $onJoined
+     */
+    private function deliverRun(Member $member, int $conversationId, string $text, \Closure $onDelivered, ?string $outside, ?IncomingMessage $message, array $narrowedBy = [], ?\Closure $onJoined = null): void {
         $id = $this->nextDelivery++;
-        $this->deliveries[$id] = async(function () use ($id, $member, $conversationId, $text, $onDelivered, $outside, $message): void {
+        $this->deliveries[$id] = async(function () use ($id, $member, $conversationId, $text, $onDelivered, $outside, $message, $narrowedBy, $onJoined): void {
             try {
                 while (!$this->shuttingDown) {
+                    $joined = $onJoined === null ? null : $this->join($member, $conversationId, $text, $outside, $narrowedBy);
+                    if ($onJoined !== null && $joined !== null) {
+                        $onJoined($joined);
+                        return;
+                    }
                     if (isset($this->active[$conversationId])) {
                         $this->active[$conversationId]['future']->await();
                         continue;
@@ -512,7 +558,7 @@ final class RunQueue {
                         $this->audience()->remember($conversationId, $message->isPrivateChat);
                     }
                     // A delivered report is the agent's own text, often quoting the web: no recall on it.
-                    $runId = $this->start($member, $conversationId, $text, $message?->messageId, mayJoin: false, recall: false, outside: $outside === null ? [] : [$outside], kind: $message === null ? MessageView::SYSTEM : MessageView::ASSIGNMENT);
+                    $runId = $this->start($member, $conversationId, $text, $message?->messageId, mayJoin: false, recall: false, outside: $outside === null ? [] : explode(', ', $outside), narrowedBy: $narrowedBy, kind: $message === null ? MessageView::SYSTEM : MessageView::ASSIGNMENT);
                     if ($runId !== null) {
                         $onDelivered($runId);
                         return;
@@ -654,7 +700,8 @@ final class RunQueue {
     /** Stops the conversation's run and its background delegations; false when nothing runs. */
     public function stop(int $conversationId): bool {
         $background = $this->background?->stop($conversationId) ?? false;
-        return $this->stopRun($conversationId) || $background;
+        $commands = $this->commands?->stopOf($conversationId) ?? false;
+        return $this->stopRun($conversationId) || $background || $commands;
     }
 
     /**
@@ -665,7 +712,7 @@ final class RunQueue {
      */
     public function busy(int $conversationId): bool {
         return isset($this->pending[$conversationId]) || isset($this->active[$conversationId])
-            || $this->runs->active($conversationId) !== null || ($this->background?->runs($conversationId) ?? false);
+            || $this->runs->active($conversationId) !== null || ($this->background?->runs($conversationId) ?? false) || ($this->commands?->runs($conversationId) ?? false);
     }
 
     /**
@@ -1428,13 +1475,21 @@ final class RunQueue {
     }
 
     /**
-     * A call that writes and was cut off by the restart is not made again: nobody knows how much of it was done.
+     * A call that writes and was cut off by the restart is not made again: nobody knows how much of it was done. A command of
+     * the sandbox is asked about by its key: the executor was not restarted with the application.
      *
      * spec: brief/agent-loop.md#устойчивость
      */
     private function closeInterrupted(Run $run): void {
         foreach ($this->transcript->pendingCalls($run->id) as $call) {
             if ($call->status === ToolCallStatus::Running && $call->danger !== DangerClass::Read) {
+                $commands = $this->commands;
+                $member = $commands === null ? null : $this->members->find($run->memberId);
+                $known = $commands === null || $member === null ? null : $commands->interrupted($run, $call, $member);
+                if ($known !== null) {
+                    $this->transcript->appendToolResult($run->conversationId, $run->id, $call->callId, $known->isError ? ToolCallStatus::Failed : ToolCallStatus::Done, $known->content, false, null, $known->path);
+                    continue;
+                }
                 $this->transcript->appendToolResult($run->conversationId, $run->id, $call->callId, ToolCallStatus::Interrupted, \Mercurius\I18n\t(self::INTERRUPTED));
             }
         }
@@ -1557,16 +1612,18 @@ final class RunQueue {
     /**
      * @param non-empty-list<\OpenCCK\Domain\Agent\SteeringNote> $notes
      * @param list<string> $outside sources of outside data besides those of the notes
+     * @param list<int> $narrowedBy who narrows the run besides the authors of the notes
      */
-    private function startFrom(Member $member, int $conversationId, array $notes, ?string $messageId, array $outside = []): void {
+    private function startFrom(Member $member, int $conversationId, array $notes, ?string $messageId, array $outside = [], array $narrowedBy = []): void {
         $own = [];
-        $narrowedBy = [];
+        $said = false;
         foreach ($notes as $note) {
             $outside = [...$outside, ...$note->sources()];
             $narrows = $note->narrows($member->id);
             if ($narrows !== null) {
                 $narrowedBy[] = $narrows;
             }
+            $said = $said || $note->kind !== \OpenCCK\Domain\Agent\SteeringNoteKind::System;
             if ($note->own !== '' && $note->authorId === $member->id) {
                 $own[] = $note->own;
             }
@@ -1580,6 +1637,8 @@ final class RunQueue {
             own: implode("\n\n", $own),
             narrowedBy: array_values(array_unique($narrowedBy)),
             notes: $notes,
+            // only words of the agent itself are left: nobody speaks in them
+            kind: $said ? MessageView::MEMBER : MessageView::SYSTEM,
             words: implode("\n\n", array_filter(array_map(MemberWords::ofNote(...), $notes), static fn(string $words): bool => $words !== '')),
         );
     }
@@ -1601,7 +1660,9 @@ final class RunQueue {
                 }
             }
             $active = $author !== null && $author->status === \OpenCCK\Domain\Entity\MemberStatus::Active;
-            $this->startFrom($active ? $author : $member, $run->conversationId, $left, null);
+            // a word of the agent itself carries the rights of the run it was given to: they were narrowed by it already
+            $system = array_filter($left, static fn(\OpenCCK\Domain\Agent\SteeringNote $n): bool => $n->kind === \OpenCCK\Domain\Agent\SteeringNoteKind::System) !== [];
+            $this->startFrom($active ? $author : $member, $run->conversationId, $left, null, narrowedBy: $system ? $this->runs->find($run->id)->narrowedBy ?? [] : []);
         } catch (Throwable $e) {
             $this->logger->error('Could not start a run from leftover messages', ['run' => $run->id, 'error' => $e::class]);
         }

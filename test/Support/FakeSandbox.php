@@ -14,7 +14,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 /**
  * Files in memory per member; commands answer with $outcome. $failure makes every call fail.
  */
-final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\LooksInSandbox, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons {
+final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\LooksInSandbox, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons, \OpenCCK\App\Agent\Sandbox\KeepsCommands {
     /** @var array<string, string> the environment of the last command that had one */
     public array $env = [];
     /** @var array<int, array<string, string>> */
@@ -31,6 +31,57 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
     public function exec(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, Cancellation $cancellation): CommandOutcome {
         $this->record(sprintf('exec %d %s @%s t%d', $memberId, $command, $cwd, $timeoutSeconds));
         return array_shift($this->outcomes) ?? $this->outcome ?? new CommandOutcome(0, 'ok', '', false, false, 1);
+    }
+
+    /** @var array<string, \OpenCCK\App\Agent\Sandbox\CommandState> what the executor knows of its commands by key */
+    public array $kept = [];
+    /** the next kept commands go to the background at their term */
+    public bool $detaches = false;
+    public int $since = 0;
+
+    public function execKept(int $holder, SandboxLimits $limits, string $callId, string $key, string $command, string $cwd, int $timeoutSeconds, array $env, bool $detach, int $lifeSeconds, Cancellation $cancellation): CommandOutcome {
+        $this->record(sprintf('kept %d %s t%d d%d l%d', $holder, $command, $timeoutSeconds, $detach ? 1 : 0, $lifeSeconds));
+        if ($this->detaches && $detach) {
+            $this->kept[$key] = new \OpenCCK\App\Agent\Sandbox\CommandState('running', $this->since, stdout: 'begun', durationMs: 5000);
+            return new CommandOutcome(0, 'begun', '', false, false, 5000, true);
+        }
+        return array_shift($this->outcomes) ?? $this->outcome ?? new CommandOutcome(0, 'ok', '', false, false, 1);
+    }
+
+    /** A kept command ends, as the executor would tell it. */
+    public function finish(string $key, int $code = 0, string $stdout = 'over', string $reason = 'exited'): void {
+        $this->kept[$key] = new \OpenCCK\App\Agent\Sandbox\CommandState('ended', $this->since, $reason, $code, $stdout, durationMs: 60_000);
+    }
+
+    public function commandState(int $holder, SandboxLimits $limits, string $key, int $wait, int $bytes, bool $adopt, Cancellation $cancellation): \OpenCCK\App\Agent\Sandbox\CommandState {
+        $this->record('state ' . $key);
+        return $this->kept[$key] ?? new \OpenCCK\App\Agent\Sandbox\CommandState('unknown', $this->since);
+    }
+
+    public function commandsEnded(int $wait, Cancellation $cancellation): array {
+        $ended = [];
+        foreach ($this->kept as $key => $state) {
+            if ($state->state === 'ended') {
+                $ended[] = ['holder' => 1, 'key' => $key];
+            }
+        }
+        if ($ended === []) {
+            \Amp\delay(0.01, cancellation: $cancellation);
+        }
+        return $ended;
+    }
+
+    public function commandStop(int $holder, SandboxLimits $limits, string $key, Cancellation $cancellation): bool {
+        $this->record('stop ' . $key);
+        if (($this->kept[$key]->state ?? '') !== 'running') {
+            return false;
+        }
+        $this->finish($key, 143, 'begun', 'stopped');
+        return true;
+    }
+
+    public function commandForget(int $holder, SandboxLimits $limits, string $key, Cancellation $cancellation): void {
+        unset($this->kept[$key]);
     }
 
     public function execEnv(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, array $env, Cancellation $cancellation): CommandOutcome {

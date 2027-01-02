@@ -61,6 +61,8 @@ final class ExecutorServer implements RequestHandler {
         private readonly ?Daemons $daemons = null,
         /** the entrance of daemons; null — off */
         private readonly ?DaemonEntrance $entrance = null,
+        /** commands known by a key: in the background, and answers nobody took; null — off */
+        private readonly ?KeptCommands $kept = null,
     ) {}
 
     public function handleRequest(HttpRequest $request): Response {
@@ -251,6 +253,11 @@ final class ExecutorServer implements RequestHandler {
             // spec: brief/agent-loop.md#точка-входа-служб — the calls of daemons go to the application, its answers back
             'daemon_calls' => ['calls' => $this->entrance()->take((float) $request->int('wait', 20, 0, 25))],
             'daemon_answer' => ['answered' => $this->entrance()->answer($request->string('call'), self::answerOf($request->string('answer')))],
+            // spec: brief/agent-loop.md#фоновые-команды — a command by the key of the application
+            'command_state' => $this->kept()->state($request->string('key'), $id, $request->int('wait', 0, 0, 25), $request->int('bytes', 0, 0, 200_000), $request->int('adopt', 0, 0, 1) === 1),
+            'command_ended' => ['commands' => $this->kept()->ended($request->int('wait', 20, 0, 25))],
+            'command_stop' => ['stopped' => $this->kept()->stop($request->string('key'), $id)],
+            'command_forget' => $this->forget($request),
             default => throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404),
         };
     }
@@ -264,13 +271,18 @@ final class ExecutorServer implements RequestHandler {
         if ($request->callId !== '') {
             $this->running[$request->callId] = $deferred;
         }
+        $timeout = max(1, $request->int('timeout', 120, 1, 600));
+        $key = $request->string('keep', '');
         try {
+            if ($key !== '' && $this->kept !== null) {
+                return $this->kept->run($key, $request->memberId, $request->limits, $request->string('command'), $cwd, $env, $timeout, $request->int('detach', 0, 0, 1) === 1, max(1, $request->int('life', 3600, 1, KeptCommands::LIFE_MAX)), $deferred->getCancellation());
+            }
             return $this->runner->run(
                 $request->memberId,
                 $request->limits,
                 $request->string('command'),
                 $cwd,
-                max(1, $request->int('timeout', 120, 1, 600)),
+                $timeout,
                 null,
                 $deferred->getCancellation(),
                 $env,
@@ -278,6 +290,20 @@ final class ExecutorServer implements RequestHandler {
         } finally {
             unset($this->running[$request->callId]);
         }
+    }
+
+    /** @throws SandboxError */
+    private function kept(): KeptCommands {
+        return $this->kept ?? throw new SandboxError(t('sandbox.executor_server.net_takoy_operatsii'), 404);
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @throws SandboxError
+     */
+    private function forget(Request $request): array {
+        $this->kept()->forget($request->string('key'), $request->memberId);
+        return [];
     }
 
     /** @throws SandboxError */

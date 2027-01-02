@@ -53,7 +53,7 @@ final class ToolSearch {
      * spec: brief/agent-loop.md#редкие-инструменты--за-мостом
      */
     public const DEFERRED = [
-        'chat_model', 'checkpoint', 'conversation_context', 'daemon', 'documents', 'experience_search', 'file_write',
+        'background_command', 'chat_model', 'checkpoint', 'conversation_context', 'daemon', 'documents', 'experience_search', 'file_write',
         'forum_topic', 'group_ignore', 'groups', 'improvement_propose', 'job_finish', 'job_manage', 'job_question', 'machine_audio',
         'machine_connect', 'machine_file', 'machine_net', 'machine_run', 'machine_screen', 'mail_folders', 'mail_list',
         'mail_read', 'mail_send', 'mcp_install', 'mcp_manage', 'mcp_resources', 'media_prefs', 'memory_feedback', 'model_list',

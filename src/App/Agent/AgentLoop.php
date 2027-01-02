@@ -198,6 +198,20 @@ final class AgentLoop {
         $this->round->useFolders($folders);
     }
 
+    /** @var (\Closure(int): bool)|null */
+    private ?\Closure $turnComes = null;
+
+    /**
+     * A run whose background command will give the agent a turn may promise to come back: it will.
+     *
+     * spec: brief/agent-loop.md#обещание-вернуться-позже
+     *
+     * @param \Closure(int): bool $comes by the number of the run
+     */
+    public function useTurns(\Closure $comes): void {
+        $this->turnComes = $comes;
+    }
+
     /** spec: brief/agent-loop.md#разрешения-навсегда — grants of a scope and runs with nobody to ask */
     public function useScopes(RunScopes $scopes): void {
         $this->round->useScopes($scopes);
@@ -590,7 +604,7 @@ final class AgentLoop {
         //       a promise to come back later stands only on a job set in this run
         // ref: references/hermes-agent/agent/prompt_builder.py@e96221fa:L344-L353 (TOOL_USE_ENFORCEMENT_GUIDANCE) — «never end
         //      your turn with a promise of future action»; hermes says it in the prompt, here the loop also catches it
-        if (!$state->laterRetried && self::promisesLater($text) && !$this->called($state->run->id, self::JOB_CREATE)) {
+        if (!$state->laterRetried && self::promisesLater($text) && !$this->called($state->run->id, self::JOB_CREATE) && !($this->turnComes !== null && ($this->turnComes)($state->run->id))) {
             $state->laterRetried = true;
             $state->laterPromise = $text;
             $this->retract($state);

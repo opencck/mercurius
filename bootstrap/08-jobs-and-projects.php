@@ -61,6 +61,8 @@ use Mercurius\Memory\Domain\ContentScreen;
  * @var OpenCCK\Infrastructure\Repository\PostgresRunRepository $runs
  * @var OpenCCK\Infrastructure\Repository\PostgresRoutingDecisionRepository $routingDecisions
  * @var OpenCCK\Infrastructure\Sandbox\HttpSandboxClient|null $sandbox
+ * @var OpenCCK\App\Agent\Tool\ResultStore|null $resultStore
+ * @var OpenCCK\App\Agent\Tool\Sandbox\RunCommandTool|null $runCommandTool
  * @var OpenCCK\Infrastructure\Repository\PostgresApprovalRepository $approvalStore
  * @var OpenCCK\App\Agent\Tool\Web\BrowserTool|null $browserTool
  * @var OpenCCK\App\Agent\Grants\RepoFolders|null $repoFolders
@@ -282,6 +284,7 @@ $runQueue->useProjectPolicy($projectPolicy);
 // spec: brief/network.md#участник-просит-инструмент — a tool asked for in a project goes to the project's rights
 $requestTool->useProjects($projectPolicy, $projectRepository);
 // spec: brief/agent-loop.md#папка-контекста — a project works in its folder by its own user
+$backgroundCommands = null;
 $sandboxHolders = new \OpenCCK\App\Service\SandboxHolders(static fn(): ?int => $agentOwnerDirectory->member()?->id);
 $runQueue->useSandboxHolders($sandboxHolders);
 $scheduler->useSandboxHolders($sandboxHolders);
@@ -346,6 +349,28 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
     $projectEditTool->useStop(static function (int $projectId) use ($daemonSupervisor, $daemonRepository): void {
         \Amp\Future\awaitAll(array_map(static fn(\OpenCCK\Domain\Daemon\Daemon $daemon): \Amp\Future => \Amp\async($daemonSupervisor->remove(...), $daemon), $daemonRepository->list(\OpenCCK\Domain\Agent\WorkContext::project($projectId))));
     });
+    // spec: brief/agent-loop.md#фоновые-команды — a command at the term of its call goes on, its end gives the agent a turn
+    $backgroundCommands = new \OpenCCK\App\Agent\Sandbox\BackgroundCommands(
+        $sandbox,
+        new \OpenCCK\Infrastructure\Repository\PostgresBackgroundCommandRepository($db),
+        $runs,
+        $transcript,
+        $conversations,
+        $members,
+        $logger,
+        $resultStore,
+        static function (string $context, Member $member) use ($projectRepository): bool {
+            if (preg_match('/^project:(\d+)$/D', $context, $m) !== 1) {
+                return $context !== \OpenCCK\Domain\Agent\WorkContext::GLOBAL || $member->isAgentOwner();
+            }
+            $project = $projectRepository->find((int) $m[1]);
+            return $project !== null && $project->levelOf($member, $projectRepository->memberLevel($project->id, $member->id)) !== null;
+        },
+    );
+    $runQueue->useCommands($backgroundCommands);
+    $loop->useTurns($backgroundCommands->turnComes(...));
+    $runCommandTool?->useBackground($backgroundCommands);
+    $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\BackgroundCommandTool($backgroundCommands, $projectRepository));
     $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\DaemonTool($daemonRepository, $daemonSupervisor, $projectRepository, $runs));
     if ($repoFolders !== null) {
         $daemonSupervisor->useFolders($repoFolders);

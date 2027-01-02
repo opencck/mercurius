@@ -835,7 +835,9 @@ final class Scheduler implements ChatlessRuns {
         // ref: references/hermes-agent/cron/scheduler.py@e96221fa:L469-L500 (_resolve_cron_enabled_toolsets) — an empty list is
         //      «nothing», not «as by default»; names of tools here, not of sets
         if ($job->tools !== null) {
-            $tools = array_values(array_intersect($tools, $job->tools));
+            // a command that outlives its call is waited for by a tool of its own
+            $own = in_array('run_command', $job->tools, true) ? [...$job->tools, 'background_command'] : $job->tools;
+            $tools = array_values(array_intersect($tools, $own));
         }
         if (self::mayFinish($job) && $this->registry->get(self::FINISH) !== null) {
             $tools[] = self::FINISH;

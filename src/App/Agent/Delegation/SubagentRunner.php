@@ -13,6 +13,8 @@ use OpenCCK\App\Agent\Model\ModelSelector;
 use OpenCCK\App\Agent\RunQueue;
 use OpenCCK\App\Agent\SilentObserver;
 use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
+use OpenCCK\App\Agent\Tool\Sandbox\BackgroundCommandTool;
+use OpenCCK\App\Agent\Tool\Sandbox\RunCommandTool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
 use Mercurius\Todo\Item;
@@ -158,6 +160,8 @@ final class SubagentRunner {
         }
         $allowed = $this->allowed;
         return array_values(array_filter($names, static function (string $name) use ($allowed): bool {
+            // spec: brief/agent-loop.md#фоновые-команды — who may run a command may wait for it
+            $name = $name === BackgroundCommandTool::NAME ? RunCommandTool::NAME : $name;
             foreach ($allowed as $rule) {
                 if ($rule === $name || (str_ends_with($rule, '*') && str_starts_with($name, substr($rule, 0, -1)))) {
                     return true;
@@ -571,6 +575,8 @@ final class SubagentRunner {
                 fn(string $name): bool => $this->registry->get($name, $parent->policy)?->danger([]) === DangerClass::Read,
             ));
         }
+        $asked = array_diff($asked, [BackgroundCommandTool::NAME]);
+        $asked = array_values(in_array(RunCommandTool::NAME, $asked, true) ? [...$asked, BackgroundCommandTool::NAME] : $asked);
         if ($part->memory !== 'none') {
             $asked = [...$asked, ...self::MEMORY_READ, ...($part->memory === 'write' ? self::MEMORY_WRITE : [])];
         }

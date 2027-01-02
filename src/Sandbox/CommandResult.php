@@ -15,6 +15,10 @@ final class CommandResult {
         public readonly bool $overQuota = false,
     ) {}
 
+    public function withOverQuota(bool $over): self {
+        return new self($this->exitCode, $this->stdout, $this->stderr, $this->timedOut, $this->cancelled, $this->durationMs, $over);
+    }
+
     /** @return array<string, int|string|bool> */
     public function toArray(): array {
         return [

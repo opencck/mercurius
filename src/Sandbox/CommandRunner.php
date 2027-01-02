@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace OpenCCK\Sandbox;
 
 use Amp\Cancellation;
+use Amp\CompositeCancellation;
+use Amp\TimeoutCancellation;
 use OpenCCK\Domain\Agent\SandboxLimits;
 
 use function Mercurius\I18n\t;
@@ -49,29 +51,48 @@ final class CommandRunner implements Runner {
         Cancellation $cancellation,
         array $env = [],
     ): CommandResult {
+        $live = $this->open($memberId, $limits, $command, $cwd, $stdin, $env);
+        try {
+            $ended = $live->wait(new CompositeCancellation($cancellation, new TimeoutCancellation($timeoutSeconds)));
+            $result = $ended ? $live->end() : $live->end(timedOut: !$cancellation->isRequested(), cancelled: $cancellation->isRequested());
+        } finally {
+            $this->release($memberId);
+        }
+        return $result->withOverQuota($this->over($memberId, $limits));
+    }
+
+    /**
+     * Starts a command of the member and takes one of their places for commands; release() gives it back.
+     *
+     * @param array<string, string> $env
+     * @throws SandboxError
+     */
+    public function open(int $memberId, SandboxLimits $limits, string $command, string $cwd, ?string $stdin, array $env): LiveProcess {
         self::checkEnv($env);
+        $input = self::input($command, $stdin);
         $this->users->ensure($memberId);
         if (($this->running[$memberId] ?? 0) >= $limits->concurrentCommands) {
             throw new SandboxError(sprintf(t('sandbox.command_runner.slishkom_mnogo_odnovremennyh_komand_ne'), $limits->concurrentCommands), 429);
         }
+        // The process starts in the home (as root, before the privilege drop); the requested directory is entered
+        // by the member's shell, so a symlink into another home is refused by the kernel.
+        // With an environment of its own the command gets it from the process, not from `env -i` arguments, which
+        // other users could read in /proc.
+        $live = $env === []
+            ? $this->proc->open($this->argv($memberId, $limits, $cwd), $this->workspace->home($memberId), $input)
+            : $this->proc->open($this->streamArgv($memberId, $limits, $cwd), $this->workspace->home($memberId), $input, $this->baseEnv($memberId) + $env, array_values($env));
         $this->running[$memberId] = ($this->running[$memberId] ?? 0) + 1;
-        try {
-            // The process starts in the home (as root, before the privilege drop); the requested directory is entered
-            // by the member's shell, so a symlink into another home is refused by the kernel.
-            // With an environment of its own the command gets it from the process, not from `env -i` arguments, which
-            // other users could read in /proc.
-            $result = $env === []
-                ? $this->proc->run($this->argv($memberId, $limits, $cwd), $this->workspace->home($memberId), $timeoutSeconds, self::input($command, $stdin), $cancellation)
-                : $this->proc->run($this->streamArgv($memberId, $limits, $cwd), $this->workspace->home($memberId), $timeoutSeconds, self::input($command, $stdin), $cancellation, $this->baseEnv($memberId) + $env, array_values($env));
-        } finally {
-            $this->running[$memberId]--;
-        }
-        if ($memberId === Workspace::AGENT_OWNERS) {
-            // the area has no quota of its own: its files lie in the members' folders and in the root
-            return new CommandResult($result->exitCode, $result->stdout, $result->stderr, $result->timedOut, $result->cancelled, $result->durationMs, false);
-        }
-        $over = $this->files->usage($memberId) > $limits->diskBytes;
-        return new CommandResult($result->exitCode, $result->stdout, $result->stderr, $result->timedOut, $result->cancelled, $result->durationMs, $over);
+        return $live;
+    }
+
+    public function release(int $memberId): void {
+        $this->running[$memberId] = max(0, ($this->running[$memberId] ?? 0) - 1);
+    }
+
+    /** Whether the folder of the member has outgrown its limit. */
+    public function over(int $memberId, SandboxLimits $limits): bool {
+        // the area of the owners has no quota of its own: its files lie in the members' folders and in the root
+        return $memberId !== Workspace::AGENT_OWNERS && $this->files->usage($memberId) > $limits->diskBytes;
     }
 
     /** Names and values the executor accepts: no loader or shell variables, short values, at most a few. */

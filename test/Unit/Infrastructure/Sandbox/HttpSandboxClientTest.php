@@ -49,6 +49,23 @@ final class HttpSandboxClientTest extends AsyncTestCase {
         self::assertSame(['member_id' => 7, 'call_id' => 'c1', 'limits' => ['disk_bytes' => 100, 'processes' => 10, 'cpu_seconds' => 5, 'memory_bytes' => 1000, 'concurrent_commands' => 1], 'command' => 'ls', 'cwd' => 'src', 'timeout' => 30], $body);
     }
 
+    /** spec: brief/agent-loop.md#устойчивость — a restart of the application leaves the command running, a stop does not */
+    public function testAKeptCommandIsCancelledByAStopAndNotByAShutdown(): void {
+        foreach ([[new \OpenCCK\App\Agent\ShutdownException(), ['/v1/exec']], [null, ['/v1/exec', '/v1/cancel']]] as [$why, $paths]) {
+            $client = $this->client(static fn(string $path): array => $path === '/v1/exec' ? [-1, ''] : [200, '{"ok":true}']);
+            $stop = new DeferredCancellation();
+            $call = async(fn() => $client->execKept(7, self::limits(), 'c1', 'c1-0000000000000000', 'ls', '.', 30, [], true, 60, new \Amp\CompositeCancellation($stop->getCancellation(), new \Amp\TimeoutCancellation(60))));
+            delay(0.01);
+            $stop->cancel($why);
+            try {
+                $call->await();
+                self::fail('cancelled');
+            } catch (CancelledException) {
+            }
+            self::assertSame($paths, array_map(static fn(array $sent): string => $sent[0], $this->http->sent));
+        }
+    }
+
     /**
      * spec: brief/agent-loop.md#файлы-между-ядром-песочницей-и-чатом — a made file goes as it is, by the stream: a video of tens of MB in base64
      * inside JSON took the executor past its memory and it fell
