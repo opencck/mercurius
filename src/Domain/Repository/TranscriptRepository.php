@@ -38,7 +38,7 @@ interface TranscriptRepository {
 
     /** The result message and the call's final status, in one transaction. */
     /** @param bool $refused the policy of the member did not allow the call, or there is no such tool */
-    public function appendToolResult(int $conversationId, int $runId, string $callId, ToolCallStatus $status, string $content, bool $refused = false, ?int $durationMs = null): void;
+    public function appendToolResult(int $conversationId, int $runId, string $callId, ToolCallStatus $status, string $content, bool $refused = false, ?int $durationMs = null, ?string $resultPath = null): void;
 
     /** @return list<Message> every message of the run in order */
     public function runMessages(int $runId): array;

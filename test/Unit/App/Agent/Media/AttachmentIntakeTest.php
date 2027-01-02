@@ -57,6 +57,34 @@ final class AttachmentIntakeTest extends AsyncTestCase {
         return new IncomingMessage('telegram', '42', '42', 'owner', 'Сергей', $text, '7', null, true, new DateTimeImmutable(), 'u7', attachments: $attachments);
     }
 
+    /** spec: brief/internet.md#приём */
+    public function testAReplyToAFileTheAgentSentNamesItsPathInsteadOfACopy(): void {
+        $files = new \OpenCCK\Test\Support\InMemorySentFileRepository();
+        $sent = new \OpenCCK\App\Agent\Media\SentFiles($files, $this->sandbox);
+        $intake = new AttachmentIntake($this->messenger, $this->sandbox, MediaSettings::fromEnv([]), new DateTimeZone('+03:00'), sent: $sent);
+        $file = new Attachment(AttachmentKind::Document, 'f1', 'report.csv', 'text/csv', 5);
+        $this->messenger->downloads['f1'] = 'a;b;c';
+        $limits = self::policy()->sandbox;
+        self::assertNotNull($limits);
+        $state = static fn(string $text): CommandOutcome => new CommandOutcome(0, $text, '', false, false, 1);
+        $reply = new IncomingMessage('telegram', '42', '42', 'owner', 'Сергей', 'поправь', '8', '7', true, new DateTimeImmutable(), 'u8', repliedAttachments: [$file]);
+        $take = fn(int $holder = 1): string => $intake->intake($this->agentOwner, new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), $limits, true, holder: $holder), $reply, new NullCancellation())->text;
+
+        $this->sandbox->outcomes = [$state("5 1700000000\n")];
+        $sent->sent('42', '7', 1, $limits, "out/it's.csv", new NullCancellation());
+        self::assertStringContainsString("stat -L -c '%s %Y' -- 'out/it'\\''s.csv'", $this->sandbox->calls[0] ?? '');
+
+        $this->sandbox->outcomes = [$state("5 1700000000\n")];
+        $text = $take();
+        self::assertStringContainsString("out/it's.csv", $text);
+        self::assertStringContainsString(\Mercurius\I18n\t('media.intake.already_here'), $text);
+        self::assertSame([], $this->sandbox->files, 'no copy');
+
+        $this->sandbox->outcomes = [$state("6 1700000001\n")];
+        self::assertStringNotContainsString("out/it's.csv", $take(), 'a changed file is not the one that was sent');
+        self::assertStringNotContainsString("out/it's.csv", $take(2), 'nor is one in another folder');
+    }
+
     private function take(Attachment ...$attachments): IntakeResult {
         return $this->intake()->intake($this->agentOwner, self::policy(), self::message(array_values($attachments)), new NullCancellation());
     }

@@ -22,7 +22,7 @@ final class FolderGit {
     public const ASKS = 'asks';
     private const SECONDS = 60;
     /** what a new repository does not follow: files of people, dependencies, caches, secrets */
-    private const EXCLUDES = ['.checkpoints/', '.mercurius/no-git', 'inbox/', '.media/', 'node_modules/', '.cache/', '.local/', '.npm/', '.venv/', '__pycache__/', '.env', '.env.*', '.ssh/', '.gnupg/', '.aws/', '.netrc', '.git-credentials'];
+    private const EXCLUDES = ['.checkpoints/', '.mercurius/no-git', '.mercurius/results/', 'inbox/', '.media/', 'node_modules/', '.cache/', '.local/', '.npm/', '.venv/', '__pycache__/', '.env', '.env.*', '.ssh/', '.gnupg/', '.aws/', '.netrc', '.git-credentials'];
 
     public function __construct(private readonly Sandbox $sandbox) {}
 

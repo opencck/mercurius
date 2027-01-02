@@ -47,11 +47,12 @@ final class Files implements FileStore {
 
     public function read(int $memberId, SandboxLimits $limits, string $path, int $startLine, int $maxLines): array {
         $file = $this->workspace->resolve($memberId, $path);
-        $end = $startLine + $maxLines - 1;
+        // a last line without a line break is a line too: `wc -l` did not count it
         $result = $this->asUser($memberId, $limits, sprintf(
-            'test -f %1$s || { echo "not a file" >&2; exit 2; }; wc -l < %1$s; sed -n %2$s %1$s',
+            'test -f %1$s || { echo "not a file" >&2; exit 2; }; n=$(sed -n "$=" < %1$s); n=${n:-0}; s=%2$d; [ "$s" -ge 1 ] || s=$((n + s + 1)); [ "$s" -ge 1 ] || s=1; echo "$n $s"; sed -n "$s,$((s + %3$d))p" < %1$s',
             escapeshellarg($file),
-            escapeshellarg($startLine . ',' . $end . 'p'),
+            $startLine,
+            $maxLines - 1,
         ));
         if ($result->exitCode !== 0) {
             throw new SandboxError(sprintf(t('sandbox.files.ne_udalos_prochitat'), $path, self::reason($result)), 404);
@@ -60,7 +61,8 @@ final class Files implements FileStore {
         if (!mb_check_encoding($text, 'UTF-8')) {
             throw new SandboxError(sprintf(t('sandbox.files.dvoichnyy_fayl_ego_ne_pokazat'), $path), 409);
         }
-        return ['text' => $text, 'totalLines' => (int) trim($count)];
+        [$total, $from] = explode(' ', trim($count), 2) + [1 => '1'];
+        return ['text' => $text, 'totalLines' => (int) $total, 'startLine' => (int) $from];
     }
 
     /**

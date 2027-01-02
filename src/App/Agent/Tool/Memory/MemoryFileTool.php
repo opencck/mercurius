@@ -29,7 +29,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/memory.md#файл-памяти-места
  */
-final class MemoryFileTool implements Tool {
+final class MemoryFileTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillable {
     public const NAME = 'memory_file';
 
     public function __construct(

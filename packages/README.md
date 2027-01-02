@@ -14,7 +14,7 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 | [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `eef86ee` | 2026-12-16 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
 | [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `08fec95` | 2027-01-01 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `2fb01e2` | 2027-01-02 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `422d6e9` | 2027-01-02 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `1f31070` | 2027-01-02 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `73fa8a2` | 2026-12-09 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `e890de0` | 2027-01-02 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `ba9971a` | 2026-12-09 | Список дел беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
@@ -58,7 +58,7 @@ compose, по умолчанию выключен ([Модули: сервисы
 | [mercurius-voiceprint](https://github.com/opencck/mercurius-voiceprint) | [../services/voiceprint/](../services/voiceprint/) | `2c54c53` | 2026-12-17 | `voiceprint` | Голоса при любой модели речи на процессоре (Rust, parakeet-rs): кто говорит когда — Nemotron-3 Diarization, чей голос — отпечатки CAM++; запись, поток, образец |
 | [mercurius-llama](https://github.com/opencck/mercurius-llama) | [../services/llama/](../services/llama/) | `3548d93` | 2026-12-09 | `llama` | Локальные модели: `llama-server` из llama.cpp за API OpenAI, модель GGUF в `storage/llama`; провайдер `llamacpp:` |
 | [mercurius-mail-mcp](https://github.com/opencck/mercurius-mail-mcp) | [../mcp/mail/](../mcp/mail/) | `d7826b3` | 2026-11-26 | — | MCP-сервер почты по stdio, один ящик на процесс: свой асинхронный IMAP и SMTP, проверка подлинности отправителя; ставится в песочницу, обёртка — в ядре |
-| [mercurius-mcp-ssh](https://github.com/opencck/mercurius-mcp-ssh) | [../mcp/ssh/](../mcp/ssh/) | `8ee4a78` | 2026-12-09 | — | MCP-сервер SSH: команда, файл, проба порта, закреплённый ключ хоста, маршруты, sudo через stdin; ставится в песочницу, обёртка — в ядре |
+| [mercurius-mcp-ssh](https://github.com/opencck/mercurius-mcp-ssh) | [../mcp/ssh/](../mcp/ssh/) | `d3ee37c` | 2027-01-02 | — | MCP-сервер SSH: команда, файл, проба порта, закреплённый ключ хоста, маршруты, sudo через stdin; ставится в песочницу, обёртка — в ядре |
 | [mercurius-mcp-gemini-api](https://github.com/opencck/mercurius-mcp-gemini-api) | [../mcp/gemini-api/](../mcp/gemini-api/) | `4a349c7` | 2026-12-16 | — | MCP-сервер медиа Google по ключу Gemini API: картинки, речь, музыка, видео, транскрипция, анализ файлов, фоновые исследовательские агенты — на официальном клиенте gemini-api закреплённой версии; ставится в песочницу |
 `b947b4b` | 2026-12-03 | — | Мост MCP к агенту Меркуриуса по A2A: личная беседа, проекты, места, события, справочник сети, модели экземпляра (контракт провайдера моделей от MCP); для Claude Code, Claude Desktop, hermes и Меркуриуса; ключ клиента P-256, закрепление ключа агента; исходники, phar или образ Docker |
 
@@ -74,6 +74,10 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ## Журнал
 
+- **2027-01-02 — конец длинного вывода.** `mercurius-mcp-ssh` `d3ee37c`: у команды остаются 40% начала и 60% конца
+  каждого потока, у чтения файла — начало.
+- **2027-01-02 — файлы результатов.** `mercurius-i18n` `1f31070`: тексты файла результата, окна «начало и конец»,
+  чтения с конца и ответа на файл, который отправил агент; раздел справки `self.files`.
 - **2027-01-02 — память участника.** `mercurius-i18n` `422d6e9`: тексты карточек о чувствительном и «забыть всё»,
   перечня фактов о себе, справки `self.memory`.
 - **2027-01-02 — чувствительные сведения и память участника.** `mercurius-memory` `e890de0`: такое предложение

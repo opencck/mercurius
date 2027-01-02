@@ -19,6 +19,26 @@ final class FilesTest extends SandboxTestCase {
         self::assertSame('20007', trim($this->sh(7, 'stat -c %u dir/a.txt')->stdout));
     }
 
+    public function testTheEndOfAFileIsReadAndTheLastLineWithoutABreakCounts(): void {
+        $this->files->write(7, self::limits(), 'log', "one\ntwo\nthree");
+
+        self::assertSame(['text' => "two\nthree", 'totalLines' => 3, 'startLine' => 2], $this->files->read(7, self::limits(), 'log', -2, 2000));
+        self::assertSame(1, $this->files->read(7, self::limits(), 'log', -50, 1)['startLine']);
+        $this->files->write(7, self::limits(), 'empty', '');
+        self::assertSame(['text' => '', 'totalLines' => 0, 'startLine' => 1], $this->files->read(7, self::limits(), 'empty', 1, 10));
+    }
+
+    /** spec: brief/agent-loop.md#файлы-результатов */
+    public function testTheCleanerTakesOldResultsOnlyAndFollowsNoLink(): void {
+        $this->sh(7, 'mkdir -p .mercurius/results/5 projects/3/.mercurius/results keep && touch -d "20 days ago" .mercurius/results/old.txt .mercurius/results/5/c1.txt projects/3/.mercurius/results/old.txt keep/old.txt .mercurius/old.txt'
+            . ' && touch .mercurius/results/new.txt && touch -d "20 days ago" .mercurius/results/.gitignore && mkdir -p projects/4/.mercurius && ln -s "$HOME/keep" projects/4/.mercurius/results');
+
+        $this->sh(7, \OpenCCK\App\Agent\Tool\ResultCleaner::command());
+
+        self::assertSame(['.mercurius/old.txt', '.mercurius/results/.gitignore', '.mercurius/results/new.txt', 'keep/old.txt'],
+            explode("\n", trim($this->sh(7, 'find .mercurius projects keep -type f | sort')->stdout)));
+    }
+
     /**
      * spec: brief/channels.md#личные-сообщения-участникам — a file larger than any read window goes in and out whole as a
      *       stream, as the member, and a fetch over its limit is refused before reading (such as a video of 7.8 MB)

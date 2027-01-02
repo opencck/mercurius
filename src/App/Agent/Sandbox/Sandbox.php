@@ -21,7 +21,8 @@ interface Sandbox {
     public function exec(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, Cancellation $cancellation): CommandOutcome;
 
     /**
-     * @return array{text: string, totalLines: int}
+     * @param int $startLine from one; below zero — from the end: −100 is the last hundred lines
+     * @return array{text: string, totalLines: int, startLine: int} startLine — the number of the first line read
      * @throws SandboxFailure
      */
     public function read(int $memberId, SandboxLimits $limits, string $path, int $startLine, int $maxLines, Cancellation $cancellation): array;

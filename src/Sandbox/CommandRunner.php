@@ -54,7 +54,7 @@ final class CommandRunner implements Runner {
             // other users could read in /proc.
             $result = $env === []
                 ? $this->proc->run($this->argv($memberId, $limits, $cwd), $this->workspace->home($memberId), $timeoutSeconds, self::input($command, $stdin), $cancellation)
-                : $this->proc->run($this->streamArgv($memberId, $limits, $cwd), $this->workspace->home($memberId), $timeoutSeconds, self::input($command, $stdin), $cancellation, $this->baseEnv($memberId) + $env);
+                : $this->proc->run($this->streamArgv($memberId, $limits, $cwd), $this->workspace->home($memberId), $timeoutSeconds, self::input($command, $stdin), $cancellation, $this->baseEnv($memberId) + $env, array_values($env));
         } finally {
             $this->running[$memberId]--;
         }

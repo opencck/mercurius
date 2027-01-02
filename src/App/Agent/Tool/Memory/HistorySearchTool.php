@@ -30,7 +30,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/session_search_tool.py@e96221fa:L816-L832 (SESSION_SEARCH_SCHEMA) — search and
  *      scroll shapes, "search before asking the user to repeat"; no browse and no whole-session read: the window is enough
  */
-final class HistorySearchTool implements Tool {
+final class HistorySearchTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillable {
     public const NAME = 'history_search';
     public const LIMIT = 8;
     public const PER_CONVERSATION = 2;

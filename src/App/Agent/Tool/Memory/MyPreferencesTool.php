@@ -21,7 +21,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/members.md#несколько-пользователей
  */
-final class MyPreferencesTool implements Tool {
+final class MyPreferencesTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillable {
     public const NAME = 'my_preferences';
 
     public function __construct(

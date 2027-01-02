@@ -47,7 +47,7 @@ final class FileToolsTest extends TestCase {
 
         $result = $tool->execute(['path' => 'a.txt', 'start_line' => 2, 'max_lines' => 1], self::context());
 
-        self::assertSame("2| two\nПоказаны строки 2–2 из 3.", $result->content);
+        self::assertSame(['2| two', 'Показаны строки 2–2 из 3. Дальше — start_line=3.'], [$result->content, $result->notice]);
         self::assertInstanceOf(Unspillable::class, $tool);
         self::assertSame(DangerClass::Read, $tool->danger([]));
     }

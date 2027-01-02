@@ -87,7 +87,7 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
     /** @var array<string, int|null> milliseconds each call took by itself; null — it did not run */
     public array $durations = [];
 
-    public function appendToolResult(int $conversationId, int $runId, string $callId, ToolCallStatus $status, string $content, bool $refused = false, ?int $durationMs = null): void {
+    public function appendToolResult(int $conversationId, int $runId, string $callId, ToolCallStatus $status, string $content, bool $refused = false, ?int $durationMs = null, ?string $resultPath = null): void {
         $this->durations[$callId] = $durationMs;
         if ($refused) {
             $this->refused[] = $callId;

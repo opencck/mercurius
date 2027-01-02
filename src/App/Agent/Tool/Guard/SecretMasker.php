@@ -191,14 +191,28 @@ final class SecretMasker {
         ] : []);
     }
 
+    /**
+     * The same for the output of tools that is kept in a file: the known values and what is named or shaped as a secret, but
+     * not every long run of hex or base64 — those are the hashes of commits and checksums the agent reads for.
+     *
+     * spec: brief/agent-loop.md#файлы-результатов
+     */
+    public static function maskOutput(string $text): string {
+        return self::masked($text, false);
+    }
+
     public static function mask(string $text): string {
+        return self::masked($text, true);
+    }
+
+    private static function masked(string $text, bool $bare): string {
         if (self::$known !== []) {
             $values = array_values(self::$known);
             // the longest first: a value inside another is not left half-shown
             usort($values, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
             $text = str_replace($values, '***', $text);
         }
-        foreach (self::patterns() as $pattern => $replacement) {
+        foreach (self::patterns($bare) as $pattern => $replacement) {
             $text = preg_replace($pattern, $replacement, $text) ?? $text;
         }
         return preg_replace_callback(self::CARD, static fn(array $m): string => self::luhn($m[0]) ? '***' : $m[0], $text) ?? $text;

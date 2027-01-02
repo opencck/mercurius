@@ -102,8 +102,9 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
             throw new SandboxFailure('Не удалось прочитать ' . $path . ': нет файла');
         }
         $lines = explode("\n", rtrim($this->files[$memberId][$path], "\n"));
+        $startLine = $startLine >= 1 ? $startLine : max(1, count($lines) + $startLine + 1);
         $slice = array_slice($lines, $startLine - 1, $maxLines);
-        return ['text' => $slice === [] ? '' : implode("\n", $slice) . "\n", 'totalLines' => count($lines)];
+        return ['text' => $slice === [] ? '' : implode("\n", $slice) . "\n", 'totalLines' => count($lines), 'startLine' => $startLine];
     }
 
     public function write(int $memberId, SandboxLimits $limits, string $path, string $content, Cancellation $cancellation): void {

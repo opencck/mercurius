@@ -15,8 +15,14 @@ namespace OpenCCK\App\Agent\Tool;
 final class ResultFiles {
     public const DIR = '.mercurius/results';
 
-    public static function path(int $runId, string $callId): string {
-        return sprintf('%s/%d/%s.txt', self::DIR, $runId, $callId);
+    /** The path of a kept result by the hash of its text: another text never lands on it, the same one is known again. */
+    public static function path(string $sha256): string {
+        return self::DIR . '/' . substr($sha256, 0, 32) . '.txt';
+    }
+
+    /** Whether the path is exactly that of a kept result: only such a one is read from the folder of the member. */
+    public static function isKept(string $path): bool {
+        return preg_match('~^(?:\./)?' . preg_quote(self::DIR, '~') . '/[0-9a-f]{32}\.txt$~D', $path) === 1;
     }
 
     /** Whether the path is the folder of results, something in it, or leads through it. */

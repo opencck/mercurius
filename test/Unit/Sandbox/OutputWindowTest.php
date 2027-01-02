@@ -34,4 +34,14 @@ final class OutputWindowTest extends TestCase {
         self::assertLessThan(200, strlen($window->text()));
         self::assertSame(100_000, $window->totalBytes());
     }
+
+    /** spec: brief/agent-loop.md#файлы-результатов */
+    public function testAValueCutByTheWindowIsHiddenOnBothSides(): void {
+        $window = new OutputWindow(10, 10);
+        $window->append('key=SECRETVALUE and then key=SECRETVALUE!');
+
+        self::assertStringNotContainsString('SECR', $window->text(['SECRETVALUE']));
+        self::assertStringNotContainsString('VALUE', $window->text(['SECRETVALUE']));
+        self::assertStringContainsString('SECR', $window->text(), 'without the values nothing is known');
+    }
 }

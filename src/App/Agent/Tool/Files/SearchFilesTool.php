@@ -62,7 +62,7 @@ final class SearchFilesTool extends SandboxTool implements \OpenCCK\App\Agent\To
         $command = (Args::string($args, 'target') ?? 'content') === 'files'
             ? sprintf("find -- %s %s %s -not -path '*/.checkpoints/*' 2>/dev/null%s | head -n %d", self::quote($path), $bare ? '-iname' : '-name', self::quote($bare ? '*' . $pattern . '*' : $pattern), $skip, $limit)
             : sprintf('grep -rInE --exclude-dir=.checkpoints %s-e %s -- %s 2>/dev/null%s | head -n %d', $glob === null || $glob === '' ? '' : '--include=' . self::quote($glob) . ' ', self::quote($pattern), self::quote($path), $skip, $limit);
-        $outcome = $this->sandbox->exec($this->holder($args, $context), $limits, $context->callId, $command, '.', 60, $context->cancellation);
+        $outcome = $this->sandbox->exec(\OpenCCK\App\Agent\Tool\ResultFiles::isKept($path) && !self::worksInAgentOwnersArea($args) ? $context->member->id : $this->holder($args, $context), $limits, $context->callId, $command, '.', 60, $context->cancellation);
         $found = rtrim($outcome->stdout, "\n");
         if ($found === '') {
             return ToolResult::ok(t('tool.search_files.nothing'));

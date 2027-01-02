@@ -822,7 +822,7 @@ final class ContextCompactor {
         }
         $texts = $ids === [] ? [] : $this->transcript->originals($ids);
         return array_map(static fn(TranscriptEntry $e): TranscriptEntry => isset($texts[$e->id])
-            ? new TranscriptEntry($e->id, Message::toolResult((string) $e->message->toolCallId, $texts[$e->id]), $e->toolName)
+            ? new TranscriptEntry($e->id, Message::toolResult((string) $e->message->toolCallId, $texts[$e->id]), $e->toolName, resultPath: $e->resultPath)
             : $e, $entries);
     }
 
@@ -842,7 +842,9 @@ final class ContextCompactor {
             if ($entry->message->role !== MessageRole::Tool || mb_strlen($content) <= self::PRUNE_ABOVE || $entry->compacted) {
                 continue;
             }
-            $path = preg_match('/: (\S+?)\.\s[^\]]*read_file/u', $content, $match) === 1 ? sprintf(t('context.context_compactor.polnyy_v'), $match[1]) : '';
+            // a row written before the column names its file only in the text
+            $file = $entry->resultPath ?? (preg_match('~: (\.mercurius/results/\S+\.txt)\.\s[^\]]*read_file~u', $content, $match) === 1 ? $match[1] : null);
+            $path = $file === null ? '' : sprintf(t('context.context_compactor.polnyy_v'), $file);
             $short = sprintf(
                 t('context.context_compactor.staryy_rezultat_instrumenta_ubran_iz'),
                 \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::rewrap($content, mb_substr($content, 0, self::PRUNE_ABOVE)),

@@ -25,7 +25,7 @@ use function Mercurius\I18n\t;
  *      clamped to [0, 1], the time of the change stays. Here no «confirmed»: what a person confirms goes through the
  *      owner's card (memory_propose)
  */
-final class MemoryFeedbackTool implements Tool {
+final class MemoryFeedbackTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillable {
     public const NAME = 'memory_feedback';
     public const HELPFUL = 0.05;
     public const UNHELPFUL = -0.10;

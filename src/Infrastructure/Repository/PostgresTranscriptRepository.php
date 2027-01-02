@@ -95,7 +95,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         $this->db->execute('UPDATE tool_calls SET status = ? WHERE run_id = ? AND call_id = ?', [$status->value, $runId, $callId]);
     }
 
-    public function appendToolResult(int $conversationId, int $runId, string $callId, ToolCallStatus $status, string $content, bool $refused = false, ?int $durationMs = null): void {
+    public function appendToolResult(int $conversationId, int $runId, string $callId, ToolCallStatus $status, string $content, bool $refused = false, ?int $durationMs = null, ?string $resultPath = null): void {
         $transaction = $this->db->beginTransaction();
         try {
             $transaction->execute(
@@ -103,8 +103,8 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
                 [$conversationId, $runId, $content, $callId],
             );
             $transaction->execute(
-                'UPDATE tool_calls SET status = ?, result_preview = ?, finished_at = now(), refused = ?, duration_ms = ? WHERE run_id = ? AND call_id = ?',
-                [$status->value, mb_substr($content, 0, self::PREVIEW_CHARS), $refused, $durationMs, $runId, $callId],
+                'UPDATE tool_calls SET status = ?, result_preview = ?, finished_at = now(), refused = ?, duration_ms = ?, result_path = ? WHERE run_id = ? AND call_id = ?',
+                [$status->value, mb_substr($content, 0, self::PREVIEW_CHARS), $refused, $durationMs, $resultPath, $runId, $callId],
             );
             $transaction->commit();
         } catch (Throwable $e) {
@@ -164,12 +164,12 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         $entries = [];
         foreach ($this->db->execute(
             "SELECT m.id, m.role, COALESCE(m.compact_content, m.content) AS content, m.compact_content IS NOT NULL AS compacted,
-                    m.tool_calls::text AS tool_calls, m.tool_call_id, c.name AS tool_name
+                    m.tool_calls::text AS tool_calls, m.tool_call_id, c.name AS tool_name, c.result_path
              FROM messages m LEFT JOIN tool_calls c ON m.role = 'tool' AND c.run_id = m.run_id AND c.call_id = m.tool_call_id
              WHERE m.run_id = ? AND m.id > ? ORDER BY m.id",
             [$runId, $afterId],
         ) as $row) {
-            $entries[] = new TranscriptEntry(self::id($row), self::message($row), self::nullableString($row, 'tool_name'), ($row['compacted'] ?? false) === true);
+            $entries[] = new TranscriptEntry(self::id($row), self::message($row), self::nullableString($row, 'tool_name'), ($row['compacted'] ?? false) === true, self::nullableString($row, 'result_path'));
         }
         return $entries;
     }

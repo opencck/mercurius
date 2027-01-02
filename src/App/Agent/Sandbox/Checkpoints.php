@@ -25,7 +25,7 @@ use Throwable;
 final class Checkpoints {
     /** What does not go into a snapshot unless the repository keeps it itself. */
     private const EXCLUDES = [
-        '.checkpoints/', 'inbox/', '.media/', 'node_modules/', 'vendor/', 'dist/', 'build/', 'target/', 'out/', '.next/', '.nuxt/',
+        '.checkpoints/', '.mercurius/results/', 'inbox/', '.media/', 'node_modules/', 'vendor/', 'dist/', 'build/', 'target/', 'out/', '.next/', '.nuxt/',
         '__pycache__/', '*.pyc', '*.pyo', '.cache/', '.pytest_cache/', '.mypy_cache/', '.ruff_cache/', '.local/', '.npm/',
         '.venv/', 'venv/', '.hg/', '.svn/',
         '*.so', '*.so.*', '*.dylib', '*.dll', '*.o', '*.a', '*.jar', '*.class', '*.exe', '*.obj',

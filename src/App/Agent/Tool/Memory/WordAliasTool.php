@@ -21,7 +21,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/memory.md#словари — the agent fills the table itself
  */
-final class WordAliasTool implements Tool {
+final class WordAliasTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillable {
     public const NAME = 'word_alias';
 
     public function __construct(private readonly WordAliases $wordAliases) {}

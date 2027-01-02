@@ -44,7 +44,7 @@ final class CheckpointsTest extends AsyncTestCase {
 
     public function testASnapshotBeforeTheFirstChangeOfARunOnly(): void {
         $checkpoints = new Checkpoints($this->sandbox);
-        $executor = new ToolExecutor(sandbox: $this->sandbox, checkpoints: $checkpoints);
+        $executor = new ToolExecutor(checkpoints: $checkpoints);
         $write = new WriteFileTool($this->sandbox);
         $call = static fn(string $path): ValidatedCall => new ValidatedCall(new ToolCall('c-' . $path, 'write_file', '{}'), $write, ['path' => $path, 'content' => 'x'], null, DangerClass::Write);
 
@@ -67,7 +67,7 @@ final class CheckpointsTest extends AsyncTestCase {
     public function testTheEndOfAChangingCallIsToldAndOfAReadingOneIsNot(): void {
         /** @var \ArrayObject<int, int> $told */
         $told = new \ArrayObject();
-        $executor = new ToolExecutor(sandbox: $this->sandbox);
+        $executor = new ToolExecutor();
         $executor->onChanged(static function (int $holder) use ($told): void {
             $told->append($holder);
         });
@@ -85,7 +85,7 @@ final class CheckpointsTest extends AsyncTestCase {
 
     public function testASkillWrittenIntoTheFolderGetsASnapshotFirst(): void {
         $checkpoints = new Checkpoints($this->sandbox);
-        $executor = new ToolExecutor(sandbox: $this->sandbox, checkpoints: $checkpoints);
+        $executor = new ToolExecutor(checkpoints: $checkpoints);
         $save = new class implements \OpenCCK\App\Agent\Tool\Tool, \OpenCCK\App\Agent\Tool\Sandbox\ChangesSandbox {
             public function definition(): \Mercurius\Llm\ToolDefinition {
                 return new \Mercurius\Llm\ToolDefinition('skill_save', 'x', ['type' => 'object']);
@@ -117,7 +117,7 @@ final class CheckpointsTest extends AsyncTestCase {
     /** spec: brief/agent-loop.md#раскладка-каталогов — the owners' area is every member's folder: no snapshot of it */
     public function testAChangeInTheAgentOwnersAreaTakesNoSnapshot(): void {
         $checkpoints = new Checkpoints($this->sandbox);
-        $executor = new ToolExecutor(sandbox: $this->sandbox, checkpoints: $checkpoints);
+        $executor = new ToolExecutor(checkpoints: $checkpoints);
         $write = new WriteFileTool($this->sandbox);
 
         $executor->run(new ValidatedCall(new ToolCall('c1', 'write_file', '{}'), $write, ['path' => 'a.txt', 'content' => 'x', 'area' => 'owners'], null, DangerClass::Write), self::context(), 10);
@@ -128,7 +128,7 @@ final class CheckpointsTest extends AsyncTestCase {
 
     public function testReadsTakeNoSnapshot(): void {
         $checkpoints = new Checkpoints($this->sandbox);
-        $executor = new ToolExecutor(sandbox: $this->sandbox, checkpoints: $checkpoints);
+        $executor = new ToolExecutor(checkpoints: $checkpoints);
         $read = new \OpenCCK\App\Agent\Tool\Files\ReadFileTool($this->sandbox);
         $this->sandbox->files[1]['a.txt'] = 'x';
 

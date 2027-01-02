@@ -8,10 +8,7 @@ use Amp\CancelledException;
 use Amp\CompositeCancellation;
 use Amp\TimeoutCancellation;
 use Closure;
-use OpenCCK\App\Agent\Sandbox\Sandbox;
-use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\App\Agent\Tool\Files\CheckpointTool;
-use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use OpenCCK\App\Agent\Tool\Machines\ChangesMachine;
 use OpenCCK\App\Agent\Tool\Sandbox\ChangesSandbox;
 use OpenCCK\App\Agent\Tool\Sandbox\SandboxTool;
@@ -37,11 +34,21 @@ final class ToolExecutor {
     public function __construct(
         private readonly int $maxResultChars = 50_000,
         private readonly LoggerInterface $logger = new NullLogger(),
-        private readonly ?Sandbox $sandbox = null,
+        /** where long results are kept; null — they are cut */
+        private readonly ?ResultStore $results = null,
         private readonly int $previewChars = 1500,
         /** snapshots of the working folder before the first change of a run; null — none */
         private readonly ?\OpenCCK\App\Agent\Sandbox\Checkpoints $checkpoints = null,
     ) {}
+
+    /**
+     * Output of a command above the first is shown by a window of the second size: two numbers, or a text a little above the
+     * threshold would lose its middle for nothing.
+     *
+     * spec: brief/agent-loop.md#файлы-результатов
+     */
+    private const WINDOW_ABOVE = 24_000;
+    private const WINDOW_KEEP = 16_000;
 
     /** @var (Closure(int): void)|null */
     private ?Closure $changed = null;
@@ -92,7 +99,7 @@ final class ToolExecutor {
         // the snapshot above has a bound of its own: the seconds of the call begin with the call
         $timeout = new TimeoutCancellation($timeoutSeconds);
         try {
-            $result = $tool->execute($call->args, $context->withSeconds($timeoutSeconds)->withCancellation(new CompositeCancellation($context->cancellation, $timeout)));
+            $result = $tool->execute($call->args, $context->withSeconds($timeoutSeconds, $maxChars ?? $this->maxResultChars)->withCancellation(new CompositeCancellation($context->cancellation, $timeout)));
         } catch (CancelledException $e) {
             if ($context->cancellation->isRequested()) {
                 throw $e;
@@ -123,62 +130,70 @@ final class ToolExecutor {
         }
 
         // PostgreSQL text cannot hold NUL, and a fetched body may contain it.
-        $content = str_replace("\0", "\u{FFFD}", $result->content);
+        $plain = str_replace("\0", "\u{FFFD}", $result->content);
+        $frame = $tool->untrusted() && !$result->own ? $name : null;
         $limit = $maxChars ?? $this->maxResultChars;
-        $content = $tool instanceof Unspillable ? $this->truncate($content, $limit) : ($this->spill($content, $context, $limit) ?? $this->truncate($content, $limit));
-        if ($tool->untrusted() && !$result->own) {
-            $content = UntrustedWrapper::wrap($name, $content);
+        $result = new ToolResult('', $result->isError, $result->step, outside: $result->outside, notice: $result->notice, frame: $frame, plain: $tool instanceof Unspillable ? null : $plain);
+        if ($result->plain === null) {
+            return $this->cut($result, $plain, $limit);
         }
-        if ($result->notice !== null) {
-            $content = $result->notice . "\n" . $content;
+        $window = $tool instanceof HeadAndTail && $limit >= self::WINDOW_KEEP;
+        $kept = mb_strlen($plain) > ($window ? min($limit, self::WINDOW_ABOVE) : $limit) ? $this->results?->keep($plain, $frame, $result->outside, $context) : null;
+        if ($kept === null) {
+            return $this->cut($result, $plain, $limit);
         }
-        return new ToolResult($content, $result->isError, $result->step, outside: $result->outside);
+        $shown = $window ? OutputCut::of($kept->text, self::WINDOW_KEEP) : null;
+        return $shown === null
+            ? $this->preview($result, $kept)
+            : self::dressed($result, $kept, $shown->joined(), sprintf(t('tool.tool_executor.window'), $shown->from, $shown->to, $kept->path, $shown->from));
     }
 
     /**
-     * A long result goes into the member's sandbox home; the context gets its beginning and the path.
-     * Null when it is short or there is nowhere to put it (no sandbox, write failed).
-     *
-     * spec: brief/agent-loop.md#инструменты — a large result is saved to a file, a preview and the path stay in the context
-     * ref: references/hermes-agent/tools/tool_result_storage.py@e96221fa:L278-L300, L424 (generate_preview,
-     *      maybe_persist_tool_result) — persist instead of cutting, preview with the path; the threshold is fixed here
-     *      until the model catalogue gives the window size
-     */
-    /**
-     * Makes a result small for the budget of the turn: its file and a preview, or a cut to the preview when there is
-     * no sandbox.
+     * Makes a result small for the budget of the turn: its file and a preview, or a cut to the preview when there is no
+     * sandbox. What is in a file already is not written again: the file holds the whole, the context has only a part.
      *
      * spec: brief/agent-loop.md#контекст-модели — the results of a turn fit 30% of the window
+     * ref: references/hermes-agent/tools/tool_result_storage.py@e96221fa:L529-L532 (enforce_turn_budget) — a persisted result is
+     *      not persisted again; there it is left as it is, here it still shrinks to its preview
      */
-    public function shrink(string $content, ToolContext $context): string {
-        return $this->spill($content, $context, $this->previewChars) ?? $this->truncate($content, $this->previewChars);
+    public function shrink(ToolResult $result, ToolContext $context): ToolResult {
+        if ($result->plain === null) {
+            $length = mb_strlen($result->content);
+            return $length <= $this->previewChars ? $result : $result->withContent(Guard\UntrustedWrapper::rewrap($result->content, mb_substr($result->content, 0, $this->previewChars))
+                . sprintf(t('tool.tool_executor.obrezano_pokazano_iz_simvolov'), $this->previewChars, $length));
+        }
+        if (mb_strlen($result->plain) <= $this->previewChars) {
+            return $result;
+        }
+        $kept = $result->path !== null ? new KeptResult($result->path, $result->plain) : $this->results?->keep($result->plain, $result->frame, $result->outside, $context);
+        return $kept === null ? $this->cut($result, $result->plain, $this->previewChars) : $this->preview($result, $kept);
     }
 
-    private function spill(string $content, ToolContext $context, int $limit): ?string {
-        $length = mb_strlen($content);
-        $limits = $context->policy?->sandbox;
-        if ($length <= $limit || $this->sandbox === null || $limits === null) {
-            return null;
-        }
-        $callId = preg_replace('/[^A-Za-z0-9_-]/', '_', $context->callId) ?? '';
-        $callId = $callId === '' ? 'call' : $callId;
-        $path = ResultFiles::path($context->runId, $callId);
-        try {
-            $this->sandbox->write(SandboxTool::holderOf($context), $limits, $path, $content, $context->cancellation);
-        } catch (SandboxFailure $e) {
-            $this->logger->warning('Could not spill a tool result', ['run' => $context->runId]);
-            return null;
-        }
-        return Guard\UntrustedWrapper::rewrap($content, mb_substr($content, 0, $this->previewChars))
-            . sprintf(t('tool.tool_executor.polnyy_rezultat_simvolov_sohranen_chitay'), $length, $path);
+    /**
+     * The beginning of a kept result and the path of the whole.
+     *
+     * spec: brief/agent-loop.md#файлы-результатов
+     * ref: references/hermes-agent/tools/tool_result_storage.py@e96221fa:L278-L300, L424 (generate_preview,
+     *      maybe_persist_tool_result) — persist instead of cutting, a preview with the path
+     */
+    private function preview(ToolResult $result, KeptResult $kept): ToolResult {
+        return self::dressed($result, $kept, mb_substr($kept->text, 0, $this->previewChars), sprintf(t('tool.tool_executor.kept'), mb_strlen($kept->text), $kept->path, ResultStore::DAYS));
     }
 
-    private function truncate(string $content, int $limit): string {
-        $length = mb_strlen($content);
-        if ($length <= $limit) {
-            return $content;
-        }
-        return Guard\UntrustedWrapper::rewrap($content, mb_substr($content, 0, $limit))
-            . sprintf(t('tool.tool_executor.obrezano_pokazano_iz_simvolov'), $limit, $length);
+    private function cut(ToolResult $result, string $plain, int $limit): ToolResult {
+        $length = mb_strlen($plain);
+        return $length <= $limit
+            ? self::dressed($result, null, $plain, '')
+            : self::dressed($result, null, mb_substr($plain, 0, $limit), sprintf(t('tool.tool_executor.obrezano_pokazano_iz_simvolov'), $limit, $length));
+    }
+
+    /**
+     * A text in the frame of its source, with the words of the application outside of it: first those of the tool, last where
+     * the rest is.
+     */
+    private static function dressed(ToolResult $result, ?KeptResult $kept, string $shown, string $rest): ToolResult {
+        $shown = Guard\UntrustedWrapper::rewrap($kept->text ?? $result->plain ?? $shown, $shown);
+        $content = ($result->notice === null ? '' : $result->notice . "\n") . ($result->frame === null ? $shown : Guard\UntrustedWrapper::wrap($result->frame, $shown)) . $rest;
+        return new ToolResult($content, $result->isError, $result->step, $result->own, $result->outside, $result->notice, $kept?->path, $result->frame, $result->plain === null ? null : $kept->text ?? $result->plain);
     }
 }

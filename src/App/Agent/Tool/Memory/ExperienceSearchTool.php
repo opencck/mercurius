@@ -23,7 +23,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/memory.md#как-сделано-история-бесед-и-поиск — layer 7, experience through search
  */
-final class ExperienceSearchTool implements Tool {
+final class ExperienceSearchTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillable {
     public const NAME = 'experience_search';
     public const LIMIT = 8;
     private const GOAL_CHARS = 300;

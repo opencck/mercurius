@@ -11,7 +11,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
  */
 interface FileStore {
     /**
-     * @return array{text: string, totalLines: int}
+     * @return array{text: string, totalLines: int, startLine: int}
      * @throws SandboxError
      */
     public function read(int $memberId, SandboxLimits $limits, string $path, int $startLine, int $maxLines): array;

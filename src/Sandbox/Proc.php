@@ -33,8 +33,9 @@ final class Proc {
      * @param list<string> $argv
      * @param array<string, string> $env
      * @param positive-int $timeoutSeconds
+     * @param list<string> $sensitive values whose halves at the cut of a long output are hidden
      */
-    public function run(array $argv, string $cwd, int $timeoutSeconds, ?string $stdin = null, ?Cancellation $cancellation = null, array $env = []): CommandResult {
+    public function run(array $argv, string $cwd, int $timeoutSeconds, ?string $stdin = null, ?Cancellation $cancellation = null, array $env = [], array $sensitive = []): CommandResult {
         $started = microtime(true);
         $cancellation ??= new NullCancellation();
         $process = Process::start($argv, $cwd, $env);
@@ -95,8 +96,8 @@ final class Proc {
 
         return new CommandResult(
             $exitCode,
-            $stdout->text(),
-            $stderr->text(),
+            $stdout->text($sensitive),
+            $stderr->text($sensitive),
             $timedOut,
             $cancelled,
             (int) round((microtime(true) - $started) * 1000.0),

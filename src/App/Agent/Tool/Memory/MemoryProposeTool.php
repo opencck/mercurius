@@ -24,7 +24,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/memory.md#как-сделано-области-и-факты — the agent proposes, the owner decides
  */
-final class MemoryProposeTool implements Tool {
+final class MemoryProposeTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillable {
     public const NAME = 'memory_propose';
     /** Cards one run may send, so a confused run does not flood the owner. */
     public const PER_RUN = 5;

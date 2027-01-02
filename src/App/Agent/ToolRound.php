@@ -184,18 +184,15 @@ final class ToolRound {
             //       the largest are spilled to a file (else cut) until the turn fits
             $room = new ResultBudget($this->budget->perResult, max(1, $this->budget->perTurn - $turnUsed));
             $contents = array_map(static fn(ToolResult $r): string => $r->content, $results);
-            $fitted = $room->fit($contents, fn(string $content, int $index): string => $this->executor->shrink($content, $this->contextOf($state, $segment[$index])));
-            foreach ($fitted as $index => $content) {
-                $result = $results[$index] ?? null;
-                if ($result instanceof ToolResult && $content !== $result->content) {
-                    $results[$index] = new ToolResult($content, $result->isError);
-                }
-                $turnUsed += mb_strlen($content);
-            }
+            $fitted = $room->fit($contents, function (string $content, int $index) use (&$results, $state, $segment): string {
+                $results[$index] = $this->executor->shrink($results[$index], $this->contextOf($state, $segment[$index]));
+                return $results[$index]->content;
+            });
+            $turnUsed += array_sum(array_map(mb_strlen(...), $fitted));
             if ($admission === 'granted') {
                 $first = $results[0] ?? null;
                 if ($first instanceof ToolResult) {
-                    $results[0] = new ToolResult($first->content . t('agent.agent_loop.vypolneno_po_sohranennomu_razresheniyu_v'), $first->isError);
+                    $results[0] = $first->withContent($first->content . t('agent.agent_loop.vypolneno_po_sohranennomu_razresheniyu_v'));
                 }
             }
             foreach ($segment as $index => $call) {
@@ -205,7 +202,7 @@ final class ToolRound {
                 }
                 // spec: brief/agent-loop.md#запасная-модель-и-ограничитель-зацикливания — the same call written several times in one
                 //       answer is one slip of the model, not a loop: the guard counts it once
-                $signature = $call->args === null ? null : LoopGuard::signature($call->call->name, $call->args, $result->content);
+                $signature = $call->args === null ? null : LoopGuard::signature($call->call->name, $call->args, $result->plain ?? $result->content);
                 $verdict = $signature === null || isset($observed[$signature]) ? GuardVerdict::Ok : $state->guard->observe($signature, LoopGuard::isPoll($call->call->name, $call->args));
                 if ($signature !== null) {
                     $observed[$signature] = true;
@@ -223,7 +220,7 @@ final class ToolRound {
                 }
                 // spec: brief/agent-loop.md#контекст-модели — the same long result again is a reference to the first
                 if (!$result->isError && mb_strlen($result->content) >= self::SAME_RESULT_MIN) {
-                    $hash = hash('sha256', $result->content);
+                    $hash = hash('sha256', $result->plain ?? $result->content);
                     $first = $state->seenResults[$hash] ?? null;
                     if ($first === null) {
                         $state->seenResults[$hash] = $call->call->id;
@@ -452,7 +449,7 @@ final class ToolRound {
     private function writeResult(RunState $state, ValidatedCall $call, ToolResult $result): void {
         $status = $result->isError ? ToolCallStatus::Failed : ToolCallStatus::Done;
         // spec: brief/self-improvement.md#самоулучшение — a call the policy did not allow is marked for the review
-        $this->transcript->appendToolResult($state->run->conversationId, $state->run->id, $call->call->id, $status, $result->content, $call->tool === null, $state->callMs[$call->call->id] ?? null);
+        $this->transcript->appendToolResult($state->run->conversationId, $state->run->id, $call->call->id, $status, $result->content, $call->tool === null, $state->callMs[$call->call->id] ?? null, $result->path);
         unset($state->callMs[$call->call->id]);
     }
     /**

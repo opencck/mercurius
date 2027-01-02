@@ -17,7 +17,7 @@ final class ResultFilesTest extends TestCase {
     /** @return list<array{string, bool}> */
     public static function paths(): array {
         return [
-            [ResultFiles::path(7, 'c1'), true],
+            [ResultFiles::path(hash('sha256', 'x')), true],
             ['.mercurius/results', true],
             ['./.mercurius//results/7/c1.txt', true],
             ['src/../.mercurius/./results/7', true],
@@ -28,6 +28,15 @@ final class ResultFilesTest extends TestCase {
             ['.mercurius/results-old/7.txt', false],
             ['.', false],
         ];
+    }
+
+    public function testOnlyTheExactPathOfAKeptResultGoesToTheFolderOfTheMember(): void {
+        $path = ResultFiles::path(hash('sha256', 'x'));
+        self::assertTrue(ResultFiles::isKept($path));
+        self::assertTrue(ResultFiles::isKept('./' . $path));
+        foreach (['/' . $path, 'projects/3/' . $path, '.mercurius/results/../' . $path, '.mercurius/results/7/c1.txt', $path . "\n", $path . '/../../x', strtoupper($path), '.mercurius/results'] as $other) {
+            self::assertFalse(ResultFiles::isKept($other), $other);
+        }
     }
 
     /** @dataProvider commands */

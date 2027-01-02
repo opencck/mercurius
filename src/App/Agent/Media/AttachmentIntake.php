@@ -78,6 +78,8 @@ final class AttachmentIntake {
         private readonly ?\OpenCCK\Infrastructure\Media\DocsService $docs = null,
         /** @var (Closure(string, string): ?string)|null where a big file of a chat lies on the disk, by the chat and its id */
         private readonly ?Closure $shelved = null,
+        /** the files the agent sent: a reply to one names its path instead of a copy */
+        private readonly ?SentFiles $sent = null,
     ) {
         $this->now = $now ?? static fn(): DateTimeImmutable => new DateTimeImmutable();
         $this->maxFile = min($maxFile, self::SANDBOX_MAX);
@@ -118,6 +120,13 @@ final class AttachmentIntake {
                 $blocks[] = $this->line($attachment, $name, null, null) . "\n" . sprintf(t('media.intake.not_downloaded'), sprintf(t('media.intake.too_many'), self::MAX_FILES));
                 continue;
             }
+            $here = $limits !== null && isset($replied[$attachment->fileId])
+                ? $this->sent?->path($message->chatId, $message->replyToMessageId, $policy->holder ?? $member->id, $limits, $cancellation) : null;
+            // a picture or a sound is still shown to its model; a document the agent reads itself, where it lies
+            if ($here !== null && !isset(self::MODEL[self::category($attachment)])) {
+                $blocks[] = $this->line($attachment, $name, null, $here) . t('media.intake.replied') . "\n" . t('media.intake.already_here');
+                continue;
+            }
             $big = $this->big($member, $policy, $limits, $message->chatId, $folder, $attachment, $name, $maxFile, $cancellation);
             if ($big !== null) {
                 $blocks[] = $big;
@@ -150,8 +159,8 @@ final class AttachmentIntake {
                 $blocks[] = $this->line($attachment, $name, strlen($bytes), $path) . "\n" . $content;
                 continue;
             }
-            $path = $limits === null ? null : $this->keep($policy->holder ?? $member->id, $limits, $folder, $name, $bytes, $cancellation);
-            $blocks[] = $this->line($attachment, $name, strlen($bytes), $path) . $note
+            $path = $limits === null ? null : $here ?? $this->keep($policy->holder ?? $member->id, $limits, $folder, $name, $bytes, $cancellation);
+            $blocks[] = $this->line($attachment, $name, strlen($bytes), $path) . $note . ($here === null ? '' : "\n" . t('media.intake.already_here'))
                 . "\n" . $this->content($member, $limits, $attachment, $name, $bytes, $path, $cancellation, $call, said: $said);
         }
         return new IntakeResult(implode("\n\n", $blocks), $outside, $said);

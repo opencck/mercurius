@@ -133,9 +133,9 @@ final class HttpSandboxClientTest extends AsyncTestCase {
     }
 
     public function testReadReturnsTextAndTotal(): void {
-        $client = $this->client(static fn(string $path): array => [200, '{"ok":true,"text":"a\nb\n","totalLines":9}']);
+        $client = $this->client(static fn(string $path): array => [200, '{"ok":true,"text":"a\nb\n","totalLines":9,"startLine":8}']);
 
-        self::assertSame(['text' => "a\nb\n", 'totalLines' => 9], $client->read(7, self::limits(), 'f', 1, 2, new NullCancellation()));
+        self::assertSame(['text' => "a\nb\n", 'totalLines' => 9, 'startLine' => 8], $client->read(7, self::limits(), 'f', -2, 2, new NullCancellation()));
     }
     public function testTheWorkspacesComeAsAFileAndGoBackFromOne(): void {
         $client = $this->client(static fn(string $path): array => $path === '/archive' ? [200, 'TARGZ'] : [200, '{"ok":true}']);

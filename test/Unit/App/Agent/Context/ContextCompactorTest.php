@@ -321,12 +321,24 @@ final class ContextCompactorTest extends AsyncTestCase {
     public function testPrunedSpilledResultKeepsItsPath(): void {
         $this->summaryRests();
         $this->user('задача');
-        $this->tool(str_repeat('x', 5000) . "\n…\n[Полный результат (90000 символов) сохранён: /workspace/p1/.results/a.txt. Читай его через read_file.]");
+        $this->tool(str_repeat('x', 5000) . "\n…\n[Полный результат (90000 символов) сохранён: .mercurius/results/7/c1.txt. Читай его через read_file.]");
         $this->tool(str_repeat('z', 4400));
 
         $this->compactor()->ensure($this->run, 'system', 40, 4000);
 
-        self::assertStringContainsString('Полный — в /workspace/p1/.results/a.txt', $this->contents()[2]);
+        self::assertStringContainsString('Полный — в .mercurius/results/7/c1.txt', $this->contents()[2], 'a row of before the column');
+    }
+
+    /** spec: brief/agent-loop.md#файлы-результатов */
+    public function testThePathOfAPrunedResultComesFromItsColumnNotFromItsWords(): void {
+        $this->summaryRests();
+        $this->user('задача');
+        $this->tool('status: ok. see read_file ' . str_repeat('x', 5000));
+        $this->tool(str_repeat('z', 4400));
+
+        $this->compactor()->ensure($this->run, 'system', 40, 4000);
+
+        self::assertStringNotContainsString('Полный', $this->contents()[2]);
     }
 
     /** spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша */

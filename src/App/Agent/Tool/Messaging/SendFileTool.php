@@ -51,6 +51,7 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
         private readonly ?Recipients $recipients = null,
         /** @var (\Closure(int, string, string): bool)|null a file sent in a task of another agent goes with the answer */
         private readonly ?\Closure $answerTask = null,
+        private readonly ?\OpenCCK\App\Agent\Media\SentFiles $sent = null,
     ) {
         parent::__construct($sandbox);
     }
@@ -156,6 +157,7 @@ final class SendFileTool extends SandboxTool implements GrantKeyed {
         if (!$sent->success) {
             return ToolResult::error(sprintf(t('tool.send_file.not_sent'), $name, $sent->error ?? ''));
         }
+        $this->sent?->sent($chat, $sent->messageId, $this->holder($args, $context), $limits, $path, $context->cancellation);
         $this->recipients?->sent($to, sprintf(t('tool.send_message.with_files'), $name) . ($caption === null ? '' : ' — ' . $caption), $context->member);
         return ToolResult::ok(sprintf(t('tool.send_file.sent_as'), $name, $size, $kind->value));
     }

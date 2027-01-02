@@ -72,7 +72,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
 
     public function read(int $memberId, SandboxLimits $limits, string $path, int $startLine, int $maxLines, Cancellation $cancellation): array {
         $body = $this->call('read', $memberId, $limits, ['path' => $path, 'start_line' => $startLine, 'max_lines' => $maxLines], self::FILE_TIMEOUT, $cancellation);
-        return ['text' => self::string($body, 'text'), 'totalLines' => self::int($body, 'totalLines')];
+        return ['text' => self::string($body, 'text'), 'totalLines' => self::int($body, 'totalLines'), 'startLine' => self::int($body, 'startLine')];
     }
 
     public function write(int $memberId, SandboxLimits $limits, string $path, string $content, Cancellation $cancellation): void {

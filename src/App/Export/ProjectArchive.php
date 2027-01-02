@@ -243,7 +243,7 @@ final class ProjectArchive {
             return '';
         }
         $archive = '.mercurius/project-export-' . $projectId . '.tgz';
-        $packed = $this->sandbox->exec($projectOwner, $limits, 'project-export-' . $projectId, sprintf('if [ -d projects/%1$d ]; then mkdir -p .mercurius && tar -czf %2$s -C projects/%1$d . && echo packed; else echo none; fi', $projectId, $archive), '.', 300, $cancellation);
+        $packed = $this->sandbox->exec($projectOwner, $limits, 'project-export-' . $projectId, sprintf('if [ -d projects/%1$d ]; then mkdir -p .mercurius && tar -czf %2$s --exclude=./.mercurius/results -C projects/%1$d . && echo packed; else echo none; fi', $projectId, $archive), '.', 300, $cancellation);
         if (trim($packed->stdout) !== 'packed') {
             return '';
         }

@@ -37,7 +37,7 @@ use function Mercurius\I18n\t;
  * see the header in its environment. Hermes adds the header and nothing more.
  * spec: brief/agent-loop.md#секреты-маскирование-и-вызовы-с-секретом — a call with a secret is always a card with the pair secret + address
  */
-final class GitTool extends SandboxTool implements GrantKeyed {
+final class GitTool extends SandboxTool implements GrantKeyed, \OpenCCK\App\Agent\Tool\HeadAndTail {
     use \OpenCCK\App\Agent\Tool\SecretInheritance;
 
     public const NAME = 'git';

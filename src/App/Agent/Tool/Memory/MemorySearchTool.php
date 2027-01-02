@@ -22,7 +22,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/memory.md#как-сделано-области-и-факты
  */
-final class MemorySearchTool implements Tool {
+final class MemorySearchTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillable {
     public const NAME = 'memory_search';
     /** facts of a page and the facts paged through at most */
     private const MINE = 20;

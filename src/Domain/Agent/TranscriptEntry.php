@@ -17,5 +17,7 @@ final class TranscriptEntry {
         public readonly ?string $toolName = null,
         /** the text is a shortened one: the whole of it stays in the store */
         public readonly bool $compacted = false,
+        /** the file the whole of a result of a tool is kept in */
+        public readonly ?string $resultPath = null,
     ) {}
 }

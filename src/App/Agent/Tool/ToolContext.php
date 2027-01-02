@@ -23,13 +23,15 @@ final class ToolContext {
         public readonly bool $approved = false,
         /** seconds the call may take before it is cut off; null — not known */
         public readonly ?int $seconds = null,
+        /** characters the result of the call may keep in the context; null — not known */
+        public readonly ?int $resultChars = null,
     ) {}
 
     public function withCancellation(Cancellation $cancellation): self {
-        return new self($this->runId, $this->conversationId, $this->member, $cancellation, $this->policy, $this->callId, $this->approved, $this->seconds);
+        return new self($this->runId, $this->conversationId, $this->member, $cancellation, $this->policy, $this->callId, $this->approved, $this->seconds, $this->resultChars);
     }
 
-    public function withSeconds(int $seconds): self {
-        return new self($this->runId, $this->conversationId, $this->member, $this->cancellation, $this->policy, $this->callId, $this->approved, $seconds);
+    public function withSeconds(int $seconds, ?int $resultChars = null): self {
+        return new self($this->runId, $this->conversationId, $this->member, $this->cancellation, $this->policy, $this->callId, $this->approved, $seconds, $resultChars ?? $this->resultChars);
     }
 }

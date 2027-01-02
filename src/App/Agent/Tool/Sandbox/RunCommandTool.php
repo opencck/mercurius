@@ -28,7 +28,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/mcp_tool_config.py@e96221fa:L199-L246 (_build_safe_env) — a credential reaches a
  *      child process through its own environment only; here per call, by name, after the owner's card
  */
-final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant, \OpenCCK\App\Agent\Tool\PreparesCall, \OpenCCK\App\Agent\Tool\ReadsOutside {
+final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\App\Agent\Tool\WideGrant, \OpenCCK\App\Agent\Tool\PreparesCall, \OpenCCK\App\Agent\Tool\ReadsOutside, \OpenCCK\App\Agent\Tool\HeadAndTail {
     public const NAME = 'run_command';
 
     /** @param positive-int $defaultTimeout seconds when the model gives none (AGENT_TOOL_TIMEOUT) */

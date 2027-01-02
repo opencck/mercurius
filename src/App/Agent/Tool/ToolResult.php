@@ -18,10 +18,22 @@ final class ToolResult {
         /** words of the application about the result: they stand first and outside the frame of outside data, where the
          *  text of the result cannot write them */
         public readonly ?string $notice = null,
+        /** the file the whole of it is kept in, from the folder of the member; null — none */
+        public readonly ?string $path = null,
+        /** the source in the frame of outside data around the text; null — no frame */
+        public readonly ?string $frame = null,
+        /** the text without the frame and the words of the application: results are compared and made smaller by it; null —
+         *  the result may not go into a file */
+        public readonly ?string $plain = null,
     ) {}
 
     public function withNotice(?string $notice): self {
-        return new self($this->content, $this->isError, $this->step, $this->own, $this->outside, $notice);
+        return new self($this->content, $this->isError, $this->step, $this->own, $this->outside, $notice, $this->path, $this->frame, $this->plain);
+    }
+
+    /** The same result with another text, the rest as it was. */
+    public function withContent(string $content, ?string $path = null): self {
+        return new self($content, $this->isError, $this->step, $this->own, $this->outside, $this->notice, $path ?? $this->path, $this->frame, $this->plain);
     }
 
     /** A result whose text someone outside wrote, or may have: known only once the call has ended. */

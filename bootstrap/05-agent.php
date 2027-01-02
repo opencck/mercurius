@@ -303,9 +303,27 @@ $sshKeys = null;
 // spec: brief/client-app.md#автор-коммитов-участника
 $gitPeople = new \OpenCCK\Infrastructure\Repository\PostgresGitPersonRepository($db);
 $repoFolders = null;
+$resultStore = null;
+// spec: brief/internet.md#приём — a reply to a file the agent sent names its path, not one more copy
+$sentFileRepository = new \OpenCCK\Infrastructure\Repository\PostgresSentFileRepository($db);
+$sentFiles = $sandbox === null ? null : new \OpenCCK\App\Agent\Media\SentFiles($sentFileRepository, $sandbox, $logger);
 if ($sandbox !== null && $checkpoints !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\CheckpointTool($sandbox, $checkpoints));
-    $tools->register(new ReadFileTool($sandbox));
+    // spec: brief/agent-loop.md#файлы-результатов — long results lie in the folder of the member, with a register of where they came from
+    $resultFiles = new \OpenCCK\Infrastructure\Repository\PostgresResultFileRepository($db);
+    $resultStore = new \OpenCCK\App\Agent\Tool\ResultStore($sandbox, $resultFiles, $logger, static fn(int $run): ?string => $runs->find($run)?->outside);
+    $resultCleaner = new \OpenCCK\App\Agent\Tool\ResultCleaner($members, $policies, $sandbox, $resultFiles, $logger, $sentFileRepository);
+    // by what is old, not by a day since the start: a timer of a day never comes between restarts
+    $cleanResults = static function () use ($resultCleaner, $logger): void {
+        try {
+            $resultCleaner->run();
+        } catch (Throwable $e) {
+            $logger->warning('Results were not cleaned', ['error' => $e::class]);
+        }
+    };
+    \Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(600, $cleanResults));
+    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(21600, $cleanResults));
+    $tools->register(new ReadFileTool($sandbox, $resultStore));
     $tools->register(new ListFilesTool($sandbox));
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\SearchFilesTool($sandbox));
     $writeFile = new WriteFileTool($sandbox);
@@ -329,7 +347,7 @@ if ($sandbox !== null && $checkpoints !== null) {
     // spec: brief/internet.md#между-агентами — in a task of another agent a file goes with the answer
     $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendFileTool($sandbox, $messenger, $conversations, $recipients, static function (int $runId, string $name, string $bytes) use (&$a2aServer): bool {
         return $a2aServer instanceof \OpenCCK\App\Peer\A2aServer && $a2aServer->answerFile($runId, $name, $bytes);
-    }));
+    }, $sentFiles));
 }
 // spec: brief/channels.md#личные-сообщения-участникам — a location, a contact, a poll, an article: what the messenger carries
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendContentTool($messenger, $conversations, $recipients));
@@ -494,7 +512,7 @@ $loop = new AgentLoop(
     $llmCalls,
     $tools,
     // spec: brief/scheduler.md#снимки-в-настоящем-репозитории — a snapshot of the working folder before the first change of each run
-    $toolExecutor = new ToolExecutor(logger: $logger, sandbox: $sandbox, checkpoints: $checkpoints),
+    $toolExecutor = new ToolExecutor(logger: $logger, results: $resultStore, checkpoints: $checkpoints),
     $llmSettings->maxTokens,
     $llmSettings->reasoningEffort === 'none' ? null : $llmSettings->reasoningEffort,
     $llmSettings->historyLimit,
