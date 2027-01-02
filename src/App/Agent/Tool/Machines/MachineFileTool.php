@@ -198,7 +198,8 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
             Args::string($args, 'fingerprint') ?? '',
             \OpenCCK\CommandPolicy\CardText::command(Args::string($args, 'path') ?? ''),
             Args::string($args, 'sandbox_path') ?? '',
-        ) . ($action === 'put' && ($args['overwrite'] ?? false) === true ? "\n" . t('tool.machine_file.describe_overwrite') : '');
+        ) . ($action === 'put' && ($args['overwrite'] ?? false) === true ? "\n" . t('tool.machine_file.describe_overwrite') : '')
+            . ($action === 'put' && ($args['machine_old_client'] ?? false) === true && MachinePaths::inside(Args::string($args, 'path') ?? '', Args::string($args, 'machine_folder') ?? '') ? "\n" . t('tool.machine_file.old_client') : '');
     }
 
     /** The holder of the machine decides. */

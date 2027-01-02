@@ -82,11 +82,12 @@ final class MachineTarget {
         }
         // spec: brief/connections.md#разрешение-на-папку-машины — the folder of the project itself, not the working one
         $own = $projectId === null || $shared || $m->memberId !== $member->id ? null : ($m->projectFolders[$projectId] ?? null);
-        if ($own !== null && in_array('files.root', $m->capabilities, true)) {
-            $fixed['machine_project_folder'] = $own;
+        if ($own !== null) {
+            // a client before v0.15.0 cannot say where a file lands: the card tells it instead of staying silent
+            $fixed += in_array('files.root', $m->capabilities, true) ? ['machine_project_folder' => $own] : ['machine_old_client' => true];
         }
         // marks of this side: what the model wrote under their names does not count
-        unset($args['machine_admin'], $args['machine_shared'], $args['machine_folder'], $args['machine_project_folder'], $args['machine_in_folder']);
+        unset($args['machine_admin'], $args['machine_shared'], $args['machine_folder'], $args['machine_project_folder'], $args['machine_in_folder'], $args['machine_old_client']);
         return $fixed + $args;
     }
 

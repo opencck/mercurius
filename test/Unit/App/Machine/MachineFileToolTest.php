@@ -347,6 +347,22 @@ final class MachineFileToolTest extends AsyncTestCase {
         self::assertSame(['/home/u/game'], $this->roots, 'the machine checks the folder once more at the write');
     }
 
+    /** spec: brief/connections.md#разрешение-на-папку-машины — an old client: the card says why it offers only the exact file */
+    public function testTheCardOfAnOldClientSaysWhyThereIsNoFolder(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->machines->seen($m->id, 'c', $m->info, ['files'], '/home/u', [5 => '/home/u/game']);
+        $this->sandbox->files[$this->agentOwner->id]['a'] = 'x';
+        $old = \Mercurius\I18n\t('tool.machine_file.old_client');
+        $put = fn(string $path, string $action = 'put'): string => $this->tool->describe($this->inProject(['action' => $action, 'path' => $path, 'sandbox_path' => 'a']));
+
+        self::assertStringContainsString($old, $put('/home/u/game/a'));
+        self::assertStringNotContainsString($old, $put('/home/u/other/a'), 'a new client would not offer it either');
+        self::assertStringNotContainsString($old, $put('/home/u/game/a', 'get'));
+        $this->machines->seen($m->id, 'c', $m->info, ['files', 'files.root'], '/home/u', [5 => '/home/u/game']);
+        self::assertStringNotContainsString($old, $put('/home/u/game/a'));
+        self::assertArrayNotHasKey('machine_old_client', $this->inProject(['action' => 'put', 'path' => '/home/u/game/a', 'sandbox_path' => 'a', 'machine_old_client' => true]), 'not a word of the model');
+    }
+
     /** @param array<string, mixed> $more */
     private function noFolderGrant(string $path, string $why, string $action = 'put', array $more = []): void {
         $args = $this->inProject(['action' => $action, 'path' => $path, 'sandbox_path' => 'a'] + $more);
