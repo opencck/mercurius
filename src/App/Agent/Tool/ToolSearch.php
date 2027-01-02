@@ -195,13 +195,13 @@ final class ToolSearch {
         if (!is_string($name) || $name === '' || !is_array($arguments) || ($arguments !== [] && array_is_list($arguments))) {
             return t('tool.tool_call.bad');
         }
+        /** @var array<string, mixed> $arguments */
         if ($name === self::CALL && $depth < 2) {
             return self::unwrap($arguments, $depth + 1);
         }
         if (in_array($name, self::BRIDGE, true)) {
             return sprintf(t('tool.tool_call.nested'), $name);
         }
-        /** @var array<string, mixed> $arguments */
         return ['name' => $name, 'arguments' => $arguments];
     }
 

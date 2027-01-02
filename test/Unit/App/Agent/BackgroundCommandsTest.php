@@ -164,8 +164,8 @@ final class BackgroundCommandsTest extends AsyncTestCase {
         $ask = function (string $text): string {
             $this->stack->say($text);
             $this->stack->scheduler->awaitIdle();
-            $requests = $this->stack->llm->requests;
-            return array_slice($requests[count($requests) - 1]->messages, -1)[0]->content ?? '';
+            $last = array_slice($this->stack->llm->requests, -1)[0] ?? null;
+            return array_slice($last->messages ?? [], -1)[0]->content ?? '';
         };
         $told = $ask('поправь кристалл');
         self::assertStringContainsString(\Mercurius\I18n\t('agent.background_command.now') . "\nФоновая команда №1: идёт", $told);
