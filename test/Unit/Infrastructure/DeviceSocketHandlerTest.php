@@ -88,6 +88,7 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
                 }
             }, clientFactory: new \Amp\Websocket\Server\Rfc6455ClientFactory(
                 heartbeatQueue: new \Amp\Websocket\PeriodicHeartbeatQueue(heartbeatPeriod: 10, queuedPingLimit: 3),
+                rateLimit: DeviceSocketHandler::rateLimit(),
                 parserFactory: new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: LinkParams::MAX_TEXT + \Mercurius\Device\Frame::HEADER, frameSizeLimit: LinkParams::MAX_TEXT + \Mercurius\Device\Frame::HEADER),
             )),
             new DefaultErrorHandler(),
@@ -122,6 +123,17 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
         self::assertContains('ack', $types);
         self::assertCount(1, $this->messages);
         self::assertTrue($this->hub->online($id), 'still connected after a request');
+
+        // spec: brief/connections.md#окно-потока-файла — more than the hundred frames and the megabyte of the library in a second
+        $started = microtime(true);
+        for ($i = 0; $i < 300; $i++) {
+            $ws->sendText(json_encode(['jsonrpc' => '2.0', 'method' => 'nothing', 'params' => str_repeat('x', 10_000)], JSON_THROW_ON_ERROR));
+        }
+        $ws->sendText(json_encode(['jsonrpc' => '2.0', 'id' => 99, 'method' => 'chat.send', 'params' => ['type' => 'projects']], JSON_THROW_ON_ERROR));
+        do {
+            $reply = $this->read($ws);
+        } while (($reply['id'] ?? null) !== 99);
+        self::assertLessThan(1.5, microtime(true) - $started);
         $ws->close();
         delay(0.1);
 

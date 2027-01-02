@@ -45,6 +45,21 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
         private readonly ?\Closure $onMachine = null,
     ) {}
 
+    /** What is read from one device in a second: bytes and frames. */
+    private const BYTES_PER_SECOND = 64 << 20;
+    private const FRAMES_PER_SECOND = 8192;
+
+    /**
+     * The library reads 1 MB and 100 frames a second of a client when nobody says otherwise, and a file of a machine went no
+     * faster whatever its window was. What a device may send is bound by the windows of its streams and, before it is
+     * known, by two small messages; this is only a bound on a flood.
+     *
+     * spec: brief/connections.md#окно-потока-файла
+     */
+    public static function rateLimit(): \Amp\Websocket\ConstantRateLimit {
+        return new \Amp\Websocket\ConstantRateLimit(self::BYTES_PER_SECOND, self::FRAMES_PER_SECOND);
+    }
+
     public function handleHandshake(Request $request): Response {
         $offered = array_map('trim', explode(',', $request->getHeader('sec-websocket-protocol') ?? ''));
         if (!in_array(Handshake::SUBPROTOCOL, $offered, true)) {

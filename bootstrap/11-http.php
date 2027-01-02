@@ -213,7 +213,7 @@ if ($deviceHandler !== null) {
         $logger,
         $deviceHandler,
         $deviceHandler,
-        clientFactory: new \Amp\Websocket\Server\Rfc6455ClientFactory(heartbeatQueue: new \Amp\Websocket\PeriodicHeartbeatQueue(heartbeatPeriod: 10, queuedPingLimit: 3), parserFactory: $deviceParser),
+        clientFactory: new \Amp\Websocket\Server\Rfc6455ClientFactory(heartbeatQueue: new \Amp\Websocket\PeriodicHeartbeatQueue(heartbeatPeriod: 10, queuedPingLimit: 3), rateLimit: \OpenCCK\Infrastructure\API\Handler\DeviceSocketHandler::rateLimit(), parserFactory: $deviceParser),
     )];
 }
 
