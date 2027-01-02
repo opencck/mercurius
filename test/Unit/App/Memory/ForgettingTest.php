@@ -48,7 +48,7 @@ final class ForgettingTest extends TestCase {
         $saved = $this->conversations->compaction(1);
         self::assertSame('Узнали: ' . t('memory.forgotten') . '.', $saved->summary);
         self::assertSame('Справка. Узнали: ' . t('memory.forgotten') . '.', $saved->message);
-        self::assertSame([sprintf('[#%d] %s', $fact->id, t('memory.forgotten'))], $this->transcript->userMessages(1, 0, 10));
+        self::assertSame(sprintf('[#%d] %s', $fact->id, t('memory.forgotten')), array_map(static fn(\OpenCCK\Domain\Agent\UserLine $l): string => $l->content, $this->transcript->userMessages(1, 0, 10))[0]);
         self::assertSame(t('memory.forgotten') . '!', $this->forgotten->apply('Сейф открывается кодом 11!'), 'and from a summary being written now');
     }
 

@@ -222,13 +222,15 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
     }
 
     public function userMessages(int $conversationId, int $afterId, int $uptoId): array {
-        $texts = [];
+        $lines = [];
+        $user = -1;
         foreach ($this->messages as $index => $row) {
+            $user += $row['message']->role === MessageRole::User ? 1 : 0;
             if ($row['conversation'] === $conversationId && $row['message']->role === MessageRole::User && $index + 1 > $afterId && $index + 1 <= $uptoId) {
-                $texts[] = $row['message']->content;
+                $lines[] = new \OpenCCK\Domain\Agent\UserLine($row['message']->content, $this->words[$index + 1] ?? null, ($this->views[$user] ?? null)?->kind);
             }
         }
-        return $texts;
+        return $lines;
     }
 
     private function entry(int $id, Message $message, ?int $runId): TranscriptEntry {

@@ -389,8 +389,9 @@ abstract class RunStoreContract extends AsyncTestCase {
         $this->transcript->appendUser($this->conversationId, $first, 'три');
         $ids = array_map(static fn($e) => $e->id, $this->transcript->runEntries($first));
 
-        self::assertSame(['раз', 'два'], $this->transcript->userMessages($this->conversationId, 0, $ids[2]));
-        self::assertSame(['два'], $this->transcript->userMessages($this->conversationId, $ids[0], $ids[2]));
+        $texts = fn(int $after): array => array_map(static fn(\OpenCCK\Domain\Agent\UserLine $l): string => $l->content, $this->transcript->userMessages($this->conversationId, $after, $ids[2]));
+        self::assertSame(['раз', 'два'], $texts(0));
+        self::assertSame(['два'], $texts($ids[0]));
         $this->runs->finish($first, RunStatus::Done, StopReason::Answered);
         $second = $this->startRun();
         self::assertSame(['раз', 'ответ', 'два', 'три'], array_map(static fn($e) => $e->message->content, $this->transcript->historyEntries($this->conversationId, $second, 10)));
@@ -580,6 +581,8 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertSame(['', 'сейф: код 11'], array_column($this->transcript->spokenBy($this->memberId, time() - 3600, 10), 0));
         $this->transcript->redact('код 11', '…');
 
+        $line = $this->transcript->userMessages($this->conversationId, 0, PHP_INT_MAX)[0];
+        self::assertSame(["сейф: …\n\nфакты", 'сейф: …', null], [$line->content, $line->words, $line->kind]);
         self::assertSame(['', 'сейф: …'], array_column($this->transcript->spokenBy($this->memberId, time() - 3600, 10), 0));
     }
 

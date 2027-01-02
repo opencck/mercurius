@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OpenCCK\Test\Unit\App\Agent\Context;
 
+use OpenCCK\Domain\Agent\MessageView;
+use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use Amp\PHPUnit\AsyncTestCase;
 use DateTimeImmutable;
 use Mercurius\Llm\ErrorKind;
@@ -25,6 +27,8 @@ use OpenCCK\Test\Support\InMemoryRunRepository;
 use OpenCCK\Test\Support\InMemoryTranscriptRepository;
 use OpenCCK\Test\Support\ScriptedLlm;
 use Psr\Log\NullLogger;
+
+use function Mercurius\I18n\t;
 
 /**
  * Context compaction: a 4096-token window, so the threshold is 3072 tokens and the protected tail 1024.
@@ -818,18 +822,91 @@ final class ContextCompactorTest extends AsyncTestCase {
         }
     }
 
-    public function testUserListIsCappedNewestFirst(): void {
+    /**
+     * The message of a summary over these rows of the user's role, with a window of $window tokens.
+     *
+     * @param positive-int $window
+     */
+    private function over(int $window = 200_000): string {
+        $this->conversations->saveSummary(1, 'резюме', count($this->transcript->messages));
+        $wide = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), $window, 'cheap/model', new NullLogger());
+        return (string) $wide->summaryMessage(1);
+    }
+
+    /** spec: brief/agent-loop.md#сжатие-контекста */
+    public function testServiceBlocksDoNotEnterTheWordsBlock(): void {
+        $this->transcript->appendUser(1, null, "шапка\n\nглянь отчёт\n\nФАКТЫ\n\nМАШИНЫ", null, new MessageView(MessageView::MEMBER, ['facts', 'machines']), 'глянь отчёт');
+        $this->transcript->appendUser(1, null, 'ЗАМЕТКА О ДЕЙСТВИЯХ', null, MessageView::system());
+        $this->transcript->appendUser(1, null, 'ЧУЖОЙ ОТВЕТ', null, new MessageView(MessageView::MEMBER), '');
+
+        $message = $this->over();
+
+        self::assertStringEndsWith("\n- глянь отчёт", $message);
+        foreach (['ФАКТЫ', 'МАШИНЫ', 'ЗАМЕТКА', 'ЧУЖОЙ', 'шапка'] as $service) {
+            self::assertStringNotContainsString($service, $message);
+        }
+    }
+
+    public function testAnAssignmentOfAJobStaysWhole(): void {
+        $task = "Собери ленты\n\n" . UntrustedWrapper::wrap('event', 'данные события');
+        $this->transcript->appendUser(1, null, $task, null, MessageView::assignment());
+
+        self::assertStringEndsWith('- ' . $task, $this->over());
+    }
+
+    public function testARowWithoutItsKindIsReadByItsText(): void {
+        $this->transcript->appendUser(1, null, "старое\n\n" . t('agent.todo.header') . "\n- купить");
+        $this->transcript->appendUser(1, null, sprintf(t('agent.agent_loop.actions_note'), 'mail ×1'));
+
+        self::assertStringEndsWith('- старое', $this->over());
+    }
+
+    public function testALongMessageKeepsItsBeginningAndItsEnd(): void {
+        $this->transcript->appendUser(1, null, '', null, new MessageView(MessageView::MEMBER), 'НАЧАЛО ' . str_repeat('а', 10_000) . ' КОНЕЦ');
+
+        $message = $this->over();
+
+        self::assertStringContainsString('НАЧАЛО', $message);
+        self::assertStringEndsWith('КОНЕЦ', $message);
+        self::assertLessThan(4200 + mb_strlen(t(CompactionSummary::HEADER) . t(CompactionSummary::USERS)), mb_strlen($message));
+    }
+
+    public function testAFrameCutInAMessageStaysClosed(): void {
+        $this->transcript->appendUser(1, null, '', null, new MessageView(MessageView::MEMBER), UntrustedWrapper::wrap('forwarded', str_repeat('чужое ', 2000)) . "\n\nсвоё");
+
+        $message = $this->over();
+
+        self::assertSame(substr_count($message, '<untrusted-data source="forwarded">'), substr_count($message, '</untrusted-data>'));
+        self::assertStringEndsWith("</untrusted-data>\n\nсвоё", $message);
+    }
+
+    public function testTheEarliestAndTheNewestMessagesStayAndTheRestIsCounted(): void {
+        for ($i = 1; $i <= 30; $i++) {
+            $this->user(sprintf('сообщение %02d ', $i) . str_repeat('а', 1900));
+        }
+
+        $message = $this->over();
+
+        self::assertLessThan(25_500, mb_strlen($message));
+        $shown = array_map(intval(...), preg_match_all('~сообщение (\d\d)~u', $message, $m) > 0 ? $m[1] : []);
+        self::assertSame($shown, array_values(array_unique($shown)));
+        $sorted = $shown;
+        sort($sorted);
+        self::assertSame($sorted, $shown, 'in order');
+        self::assertSame([1, 2], array_slice($shown, 0, 2));
+        self::assertSame([30], array_slice($shown, -1));
+        self::assertStringContainsString(sprintf(t('context.context_compactor.rannih_soobscheniy_ne_pokazano_oni'), 30 - count($shown)), $message);
+    }
+
+    public function testASmallWindowGivesAnEighthOfItself(): void {
         for ($i = 1; $i <= 20; $i++) {
             $this->user(sprintf('сообщение %02d ', $i) . str_repeat('а', 3000));
         }
-        $this->conversations->saveSummary(1, 'резюме', 1000);
 
-        $message = (string) $this->compactor()->summaryMessage(1);
+        $message = $this->over(8000);
 
-        self::assertLessThan(self::WINDOW * 4, mb_strlen($message));
+        self::assertLessThan(4000 + 300 + mb_strlen(t(CompactionSummary::HEADER) . t(CompactionSummary::USERS)), mb_strlen($message));
         self::assertStringContainsString('сообщение 20', $message);
-        self::assertStringNotContainsString('сообщение 01', $message);
-        self::assertStringContainsString('ранних сообщений не показано', $message);
     }
 
     /**

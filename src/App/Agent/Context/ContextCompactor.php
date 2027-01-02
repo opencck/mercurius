@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Agent\Context;
 
+use OpenCCK\App\Agent\MemberWords;
+use OpenCCK\Domain\Agent\MessageView;
+use OpenCCK\Domain\Agent\UserLine;
 use Amp\Cancellation;
 use Amp\CancelledException;
 use Amp\CompositeCancellation;
@@ -71,6 +74,10 @@ final class ContextCompactor {
     private const IN_PROGRESS_MAX = 16_000;
     /** a message of it is never shown shorter than this: with less room it is only counted */
     private const IN_PROGRESS_LEAST = 400;
+    /** characters of what people said that stand next to a summary, of them for the earliest messages, and of one message */
+    private const SAID_MAX = 24_000;
+    private const SAID_EARLY = 4000;
+    private const SAID_MESSAGE = 4000;
     /** a part smaller than this share of the protected tail is not worth a summary */
     private const WORTH = 4;
     /** a cut that leaves less than this share of the volume under the threshold is followed by a summary */
@@ -325,31 +332,68 @@ final class ContextCompactor {
     }
 
     /**
-     * The reference-only header, the summary, then the user messages of that part verbatim — the newest first to fit,
-     * each at most 2000 characters, all of them at most a tenth of the window — and the todo list of that moment.
+     * The reference-only header, the summary, then what people said in that part, word for word, in order — and the todo
+     * list of that moment.
      *
      * ref: references/hermes-agent/agent/conversation_compression.py@e96221fa:L2974-L3000 (_fold_todo_snapshot) — the
      *      list is folded into the summary at the boundary of a compaction; here it says that it is of that moment,
      *      since the live list goes with the last message
      */
     private function compose(int $conversationId, string $summary, int $uptoId, ?string $todo): string {
-        $budget = intdiv($this->windowFor($this->conversations->meta($conversationId)?->model) * 4, 10);
-        $shown = [];
-        $users = $this->transcript->userMessages($conversationId, 0, $uptoId);
-        for ($i = count($users) - 1; $i >= 0; $i--) {
-            if ($budget < 100) {
-                break;
-            }
-            // The newest message that does not fit whole is cut to what is left.
-            $line = '- ' . self::cut($users[$i], min(2000, $budget - 3));
-            $budget -= mb_strlen($line);
-            array_unshift($shown, $line);
+        $room = min(self::SAID_MAX, intdiv($this->windowFor($this->conversations->meta($conversationId)?->model) * 4, 8));
+        $said = self::said(array_values(array_filter(array_map(self::wordsOf(...), $this->transcript->userMessages($conversationId, 0, $uptoId)), static fn(string $words): bool => $words !== '')), $room);
+        return \Mercurius\I18n\t(CompactionSummary::HEADER) . "\n\n" . $summary
+            . ($said === '' ? '' : "\n\n" . \Mercurius\I18n\t(CompactionSummary::USERS) . "\n" . $said) . ($todo === null ? '' : "\n\n" . $todo);
+    }
+
+    /**
+     * What a message of the user's role gives to the list of what people said: their words, an assignment whole, nothing
+     * for a note of the application. A row without its kind is read by its text.
+     *
+     * spec: brief/agent-loop.md#сжатие-контекста
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L958-L985 (_build_verbatim_user_section) — the
+     *      lines of the application are left out; hermes knows them by their beginning, here by the kind of the message
+     * ref: references/kimi-code/packages/agent-core-v2/src/agent/contextMemory/compactionHandoff.ts@a6ac07d:L190-L216
+     *      (compactionUserMessageDisposition) — kept by where it came from; an assignment stays here
+     */
+    private static function wordsOf(UserLine $line): string {
+        return trim(match ($line->kind) {
+            MessageView::SYSTEM => '',
+            MessageView::ASSIGNMENT => $line->content,
+            default => $line->words ?? MemberWords::of($line->content),
+        });
+    }
+
+    /**
+     * The texts in order, within $room characters: the newest first, and a share for the earliest — what the work began
+     * with is asked about as often as its end. A long one is shown by its beginning and its end.
+     *
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L934-L936 — 24 000 characters, 4 000 a message
+     * ref: references/kimi-code/packages/agent-core-v2/src/agent/contextMemory/compactionHandoff.ts@a6ac07d:L240-L303
+     *      (selectCompactionUserMessages) — a share of the earliest messages and the tail
+     *
+     * @param list<string> $texts
+     */
+    private static function said(array $texts, int $room): string {
+        $early = min(self::SAID_EARLY, intdiv($room, 6));
+        $left = $room - $early;
+        $last = [];
+        for ($i = count($texts) - 1; $i >= 0 && $left >= 100; $i--) {
+            $line = '- ' . self::ends($texts[$i], min(self::SAID_MESSAGE, $left));
+            $left -= mb_strlen($line);
+            array_unshift($last, $line);
         }
-        $hidden = count($users) - count($shown);
-        $list = $shown === [] && $hidden === 0 ? '' : "\n\n" . \Mercurius\I18n\t(CompactionSummary::USERS) . "\n"
+        $left = $early + max(0, $left);
+        $first = [];
+        for ($j = 0; $j <= $i && $left >= 100; $j++) {
+            $line = '- ' . self::ends($texts[$j], min(self::SAID_MESSAGE, $left));
+            $left -= mb_strlen($line);
+            $first[] = $line;
+        }
+        $hidden = $i + 1 - count($first);
+        return ($first === [] ? '' : implode("\n", $first) . "\n")
             . ($hidden > 0 ? sprintf(t('context.context_compactor.rannih_soobscheniy_ne_pokazano_oni'), $hidden) : '')
-            . implode("\n", $shown);
-        return \Mercurius\I18n\t(CompactionSummary::HEADER) . "\n\n" . $summary . $list . ($todo === null ? '' : "\n\n" . $todo);
+            . implode("\n", $last);
     }
 
     /**

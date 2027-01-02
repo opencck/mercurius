@@ -288,14 +288,14 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
     }
 
     public function userMessages(int $conversationId, int $afterId, int $uptoId): array {
-        $texts = [];
+        $lines = [];
         foreach ($this->db->execute(
-            "SELECT content FROM messages WHERE conversation_id = ? AND role = 'user' AND id > ? AND id <= ? ORDER BY id",
+            "SELECT content, words, view ->> 'kind' AS kind FROM messages WHERE conversation_id = ? AND role = 'user' AND id > ? AND id <= ? ORDER BY id",
             [$conversationId, $afterId, $uptoId],
         ) as $row) {
-            $texts[] = self::string($row, 'content');
+            $lines[] = new \OpenCCK\Domain\Agent\UserLine(self::string($row, 'content'), self::nullableString($row, 'words'), self::nullableString($row, 'kind'));
         }
-        return $texts;
+        return $lines;
     }
 
     /** @param array<string, mixed> $row */

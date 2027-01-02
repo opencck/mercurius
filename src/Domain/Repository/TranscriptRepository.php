@@ -104,7 +104,7 @@ interface TranscriptRepository {
      */
     public function userMessagesOfRun(int $runId, int $uptoId): array;
 
-    /** @return list<string> user messages of the conversation with $afterId < id <= $uptoId, in order */
+    /** @return list<\OpenCCK\Domain\Agent\UserLine> user messages of the conversation with $afterId < id <= $uptoId, in order */
     public function userMessages(int $conversationId, int $afterId, int $uptoId): array;
 
     /** @return list<StoredToolCall> calls of the run that have no result yet (pending, running, awaiting approval), in order */
