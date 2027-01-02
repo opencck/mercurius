@@ -126,8 +126,9 @@ final class DaemonsTest extends SandboxTestCase {
         delay(1.0);
         self::assertStringContainsString('"message":"42"', $this->daemons->tail(918, self::limits(), 'questioner', 2000));
 
+        // it only listens: the refusal may come and the socket close before a word is sent
         $path = \OpenCCK\Sandbox\DaemonEntrance::DIR . '/918-questioner.sock';
-        $other = $this->sh(918, 'python3 -c \'import socket;s=socket.socket(socket.AF_UNIX);s.connect("' . $path . '");s.sendall(b"{}\\n");print(s.recv(4096).decode())\'');
+        $other = $this->sh(918, 'python3 -c \'import socket;s=socket.socket(socket.AF_UNIX);s.connect("' . $path . '");print(s.recv(4096).decode())\'');
         self::assertStringContainsString('not this daemon', $other->stdout, 'a command of the same user is not the daemon');
     }
 
