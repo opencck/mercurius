@@ -310,7 +310,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
             $free = $limits->diskBytes - $this->sandbox->usage($holder, $limits, $context->cancellation);
             return $size > $free ? sprintf(t('tool.machine_file.no_room'), number_format($size, 0, '.', ' '), number_format(max(0, $free), 0, '.', ' ')) : null;
         };
-        $file = $this->files->receive($machine, $path, $local, $context->cancellation, $accept);
+        $file = $this->files->receive($machine, $path, $local, $context->cancellation, $accept, allowed: $this->allowed($machine, $context));
         // the quota of the folder is checked by the sandbox before it takes the file
         $this->streams()->putFrom(SandboxTool::holderOf($context), $this->limits($context), $place, $local, $context->cancellation);
         return sprintf(t('tool.machine_file.got'), $path, $place, number_format($file['size'], 0, '.', ' '), $file['sha256']);
@@ -328,10 +328,26 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         //       machine of another member are not read: reading them waits for a card of its own
         $readable = $this->never($args) === null && !MachinePaths::secret($path) && !$this->readsOutside($args);
         $before = $overwrite ? ($readable ? $this->before($machine, $path, $local . '.before', $context->cancellation) : new FileBefore(false)) : new FileBefore(true);
-        $size = $this->files->send($machine, $local, $path, $overwrite, $context->cancellation, root: ($args['machine_in_folder'] ?? false) === true ? Args::string($args, 'machine_project_folder') : null);
+        $size = $this->files->send($machine, $local, $path, $overwrite, $context->cancellation, root: ($args['machine_in_folder'] ?? false) === true ? Args::string($args, 'machine_project_folder') : null, allowed: $this->allowed($machine, $context));
         $after = $size <= FileChange::READ_MAX ? file_get_contents($local) : false;
         $step = StepDetail::files('member:' . $machine->memberId, $after === false ? FileChange::of($path, null, '', false) : $before->changed($path, $after));
         return sprintf(t('tool.machine_file.put_done'), $place, $path, number_format($size, 0, '.', ' '));
+    }
+
+    /**
+     * The machine once more, before a transfer goes on after a lost link: still on, still of the same holder, and the
+     * member who asked is still one.
+     *
+     * spec: brief/connections.md#докачка
+     *
+     * @return \Closure(): ?Machine
+     */
+    private function allowed(Machine $machine, ToolContext $context): \Closure {
+        return function () use ($machine, $context): ?Machine {
+            $now = $this->machines->byId($machine->id);
+            return $now !== null && $now->status === Machine::ACTIVE && $now->memberId === $machine->memberId
+                && $this->members->find($context->member->id)?->status === \OpenCCK\Domain\Entity\MemberStatus::Active ? $now : null;
+        };
     }
 
     /**

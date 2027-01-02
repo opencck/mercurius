@@ -65,7 +65,7 @@ $agentIdentity = $vault->enabled()
 // spec: brief/network.md#вход-по-websocket-и-несколько-ключей — keys the agent makes itself, the
 // transport of a peer from its card: a WebSocket opened with the entrance token, or HTTP
 $agentKeys = new \OpenCCK\App\Peer\AgentKeys($vault, static fn(): ?Member => $agentOwnerDirectory->member(), $agentIdentity);
-// native WebSocket pings from this side too: every 10 s; three unanswered — the connection is dead and is closed
+// native WebSocket pings from this side too: every 10 s; four unanswered — the connection is dead and is closed
 // spec: brief/internet.md#между-агентами — files go ahead by POST /a2a/files (http, by default) or as bytes over a WebSocket (ws)
 // spec: brief/network.md#запрос-к-текстовой-модели — a frame after the handshake may reach 28 MB: a call of a model of a
 //       peer the owner let in; the handshake itself stays at 256 KB

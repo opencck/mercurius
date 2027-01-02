@@ -192,7 +192,7 @@ final class DeviceEndpoint {
         } catch (RpcError) {
             return true;
         } catch (\Throwable) {
-            $held->close();
+            $held->close('displaced');
             return false;
         }
     }

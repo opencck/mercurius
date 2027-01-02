@@ -273,6 +273,12 @@ final class McpManager {
         }
     }
 
+    /** A machine that is off is an ordinary thing: its entries are no warning (spec: brief/connections.md#причина-потери-связи). */
+    private function unreachable(McpConnection $server, Throwable $e): void {
+        $machine = str_starts_with($server->url, 'machine:');
+        $this->logger->log($machine ? 'info' : 'warning', 'MCP server is not reachable', ['server' => $server->key(), 'error' => $e::class] + ($machine ? ['cause' => 'machine_offline'] : []));
+    }
+
     private function connect(McpConnection $server): void {
         if ($this->fromCache($server)) {
             return;
@@ -280,7 +286,7 @@ final class McpManager {
         try {
             $this->sync($server, false, new NullCancellation());
         } catch (Throwable $e) {
-            $this->logger->warning('MCP server is not reachable', ['server' => $server->key(), 'error' => $e::class]);
+            $this->unreachable($server, $e);
             $this->markDown($server, 0, $e);
         }
     }
@@ -481,7 +487,7 @@ final class McpManager {
             try {
                 $this->sync($server, false, new NullCancellation());
             } catch (Throwable $e) {
-                $this->logger->warning('MCP server is not reachable', ['server' => $server->key(), 'error' => $e::class]);
+                $this->unreachable($server, $e);
                 $this->markDown($server, 0, $e);
             }
         }

@@ -18,6 +18,7 @@ use Mercurius\Device\ProtocolError;
 use OpenCCK\App\Machine\DeviceChat;
 use OpenCCK\App\Machine\DeviceEndpoint;
 use OpenCCK\App\Machine\HandshakeLimiter;
+use OpenCCK\App\Machine\LinkCloseReason;
 use OpenCCK\App\Machine\MachineHub;
 use OpenCCK\Domain\Machine\Machine;
 use OpenCCK\Infrastructure\Machine\WebsocketDeviceTransport;
@@ -77,6 +78,7 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
             return;
         }
         [$machine, $session] = $admitted;
+        $since = microtime(true);
         $chat = $machine->type === Machine::TYPE_CHAT ? $this->chat : null;
         try {
             // a member's desktop client waiting for the owner stays connected unserved; the owner's approval
@@ -84,7 +86,7 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
             if ($machine->type === Machine::TYPE_CHAT && $machine->status === Machine::ACTIVE && ($chat === null || !$chat->open($machine, $session))) {
                 // spec: brief/connections.md#вход-клиента-без-мессенджеров — not served (no gateway, the member
                 //       is no longer active): the device does not stay connected doing nothing
-                $session->close();
+                $session->close('unserved');
                 return;
             }
             if ($machine->type === Machine::TYPE_MACHINE && $this->onMachine !== null) {
@@ -100,8 +102,11 @@ final class DeviceSocketHandler implements WebsocketAcceptor, WebsocketClientHan
                 // a revoked machine is closed: what is kept of it goes
                 ($this->onMachine)($machine->id);
             }
-            // how the connection ended: the close code and reason of the socket, or "open" — the session ended first
-            $this->logger->info('Machine disconnected', ['machine' => $machine->id, 'socket' => $client->isClosed() ? ($client->getCloseInfo()->getCode() . ' ' . mb_substr($client->getCloseInfo()->getReason(), 0, 60)) : 'open']);
+            // spec: brief/connections.md#причина-потери-связи — a word and numbers: no address, no text of an error
+            $info = $client->isClosed() ? $client->getCloseInfo() : null;
+            $reason = LinkCloseReason::of($session->cause(), $info?->getCode(), $info?->isByPeer() === true, $transport->timedOut());
+            $idle = $transport->idle();
+            $this->logger->info('Machine disconnected', ['machine' => $machine->id, 'type' => $machine->type, 'reason' => $reason->value, 'by' => $reason->by(), 'code' => $info?->getCode(), 'age' => (int) round(microtime(true) - $since), 'idle' => $idle === null ? null : (int) round($idle)]);
         }
     }
 

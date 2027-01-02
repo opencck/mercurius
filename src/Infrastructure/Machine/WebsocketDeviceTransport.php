@@ -28,6 +28,8 @@ final class WebsocketDeviceTransport implements Transport {
     /** hello and auth: two messages before anyone is known */
     private const HANDSHAKE_MESSAGES = 2;
     private int $received = 0;
+    private bool $timedOut = false;
+    private ?float $heardAt = null;
 
     public function __construct(
         private readonly WebsocketClient $socket,
@@ -50,9 +52,20 @@ final class WebsocketDeviceTransport implements Transport {
         try {
             async($send)->await(new TimeoutCancellation($this->sendTimeout));
         } catch (CancelledException) {
+            $this->timedOut = true;
             $this->socket->close();
             throw new \RuntimeException('the device does not take what is sent');
         }
+    }
+
+    /** A send was not taken in time. */
+    public function timedOut(): bool {
+        return $this->timedOut;
+    }
+
+    /** Seconds since the last message of the device; null — none came. */
+    public function idle(): ?float {
+        return $this->heardAt === null ? null : microtime(true) - $this->heardAt;
     }
 
     public function receive(?Cancellation $cancellation = null): ?array {
@@ -61,6 +74,7 @@ final class WebsocketDeviceTransport implements Transport {
             if ($message === null) {
                 return null;
             }
+            $this->heardAt = microtime(true);
             $binary = $message->isBinary();
             $limit = $this->received++ < self::HANDSHAKE_MESSAGES
                 ? Handshake::MAX_MESSAGE

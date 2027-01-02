@@ -382,4 +382,19 @@ final class MachineFileToolTest extends AsyncTestCase {
         self::assertFalse($this->call($args, approved: true)->isError);
         self::assertSame([null], $this->roots, 'an old client gets no field it does not know');
     }
+
+    /** spec: brief/connections.md#докачка — what allowed the transfer is asked again before it goes on */
+    public function testARevokedMachineOrAMemberWhoIsNoLongerOneStopsTheResume(): void {
+        $m = $this->machine($this->roman);
+        $ask = new \ReflectionMethod($this->tool, 'allowed');
+        $allowed = $ask->invoke($this->tool, $m, new ToolContext(1, 1, $this->roman, new NullCancellation(), $this->policy($this->roman)));
+        self::assertInstanceOf(\Closure::class, $allowed);
+        self::assertInstanceOf(Machine::class, $allowed());
+        $this->members->setRole($this->roman->id, Role::user(), MemberStatus::Rejected);
+        self::assertNull($allowed(), 'no longer a member');
+        $this->members->setRole($this->roman->id, Role::user(), MemberStatus::Active);
+        self::assertInstanceOf(Machine::class, $allowed());
+        $this->machines->setStatus($m->id, Machine::REVOKED);
+        self::assertNull($allowed(), 'the machine was disconnected');
+    }
 }

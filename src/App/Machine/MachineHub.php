@@ -79,10 +79,10 @@ final class MachineHub {
      *
      * @throws \OverflowException every stream of the session is taken
      */
-    public function openStream(Session $session): Stream {
+    public function openStream(Session $session, ?int $window = null): Stream {
         $id = isset($this->next[$session]) ? (int) $this->next[$session] : 1;
         $this->next[$session] = $id + 2;
-        return $session->openStream($id);
+        return $session->openStream($id, $window);
     }
 
     /** @param bool $chat a desktop client (role "chat"): online, but not a machine */
@@ -223,14 +223,14 @@ final class MachineHub {
     }
 
     /** Ends the connection of a machine: revoked, refused or disconnected by a person. */
-    public function close(int $machineId): void {
+    public function close(int $machineId, string $cause = 'revoked'): void {
         $s = $this->sessions[$machineId] ?? null;
         $tabs = $this->tabs[$machineId] ?? [];
         unset($this->sessions[$machineId], $this->tabs[$machineId], $this->settling[$machineId], $this->lost[$machineId]);
         $this->wake($machineId);
-        $s?->close();
+        $s?->close($cause);
         foreach ($tabs as $tab) {
-            $tab->close();
+            $tab->close($cause);
         }
         if ($s !== null) {
             $this->present($machineId);

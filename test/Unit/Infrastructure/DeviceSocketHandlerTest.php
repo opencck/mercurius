@@ -97,7 +97,7 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
         $base = 'http://127.0.0.1:' . $address->getPort();
         $entrance = new DeviceEndpoint($machines, $codes, $this->hub, $instanceKey, Handshake::audience($base), new LinkParams(),
             static fn(int $id): bool => $id === $agentOwner->id, static fn(Machine $m) => null, static fn(Machine $m) => null, new NullLogger(), chat: $chat);
-        $acceptor->inner = $client->inner = new DeviceSocketHandler($entrance, $this->hub, new HandshakeLimiter(), new LinkParams(), new NullLogger(), chat: $chat);
+        $acceptor->inner = $client->inner = new DeviceSocketHandler($entrance, $this->hub, new HandshakeLimiter(), new LinkParams(), $log = new \OpenCCK\Test\Support\RecordingLogger(), chat: $chat);
 
         $ws = connect((new WebsocketHandshake('ws://127.0.0.1:' . $address->getPort() . '/connect/ws'))->withHeader('Sec-WebSocket-Protocol', Handshake::SUBPROTOCOL));
         $device = DeviceKey::generate();
@@ -123,6 +123,12 @@ final class DeviceSocketHandlerTest extends AsyncTestCase {
         self::assertCount(1, $this->messages);
         self::assertTrue($this->hub->online($id), 'still connected after a request');
         $ws->close();
+        delay(0.1);
+
+        // spec: brief/connections.md#причина-потери-связи — a word and numbers: no address, no text of an error
+        $ended = array_values(array_filter($log->records, static fn(array $r): bool => $r['message'] === 'Machine disconnected'))[0]['context'] ?? [];
+        self::assertSame(['machine', 'type', 'reason', 'by', 'code', 'age', 'idle'], array_keys($ended));
+        self::assertSame([$id, Machine::TYPE_CHAT, 'peer', 'peer', 1000], [$ended['machine'], $ended['type'], $ended['reason'], $ended['by'], $ended['code']]);
     }
 
     /** @return array<string, mixed> */

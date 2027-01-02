@@ -29,10 +29,21 @@ use function Mercurius\I18n\t;
  *      the sum and the answer-then-data order are ours
  */
 final class MachineFiles {
-    /** seconds for an answer: the machine sums a whole file before it answers, and files have no size limit */
-    /** a transfer over a link that is lost: so many times, waiting so many seconds for the machine */
+    /**
+     * The window of a file stream: at a quarter of a second there and back the window of the link lets through 1 MB/s.
+     *
+     * spec: brief/connections.md#окно-потока-файла
+     */
+    public const FILE_WINDOW = 4 << 20;
+    /** such windows at once on a link, and bytes of them in the whole app: what a slow reader may hold in memory */
+    private const BIG_STREAMS = 4;
+    private const BIG_TOTAL = 64 << 20;
+    /** a transfer over a link that is lost: so many times in a row with nothing new, waiting so many seconds for the machine */
     private const TRIES = 3;
+    /** and so many in all */
+    private const MAX_TRIES = 20;
     private const BACK_WAIT = 60.0;
+    /** seconds for an answer: the machine sums a whole file before it answers, and files have no size limit */
     private const ANSWER_TIMEOUT = 3600.0;
     /** a list answers at once */
     private const LIST_TIMEOUT = 60.0;
@@ -41,7 +52,37 @@ final class MachineFiles {
     public function __construct(
         private readonly MachineHub $hub,
         private readonly LoggerInterface $logger,
+        private readonly int $fileWindow = self::FILE_WINDOW,
     ) {
+        /** @var \WeakMap<Session, int> $big */
+        $big = new \WeakMap();
+        $this->big = $big;
+    }
+
+    /** @var \WeakMap<Session, int> streams with the big window by link */
+    private \WeakMap $big;
+    private int $bigBytes = 0;
+
+    /** The window of a file stream for this machine; null — that of the link: an old client, or too many big ones. */
+    private function window(Machine $machine, Session $session): ?int {
+        if (!in_array('files.window', $machine->capabilities, true) || $this->fileWindow <= $session->policy->window
+            || $this->bigOn($session) >= self::BIG_STREAMS || $this->bigBytes + $this->fileWindow > self::BIG_TOTAL) {
+            return null;
+        }
+        $this->big[$session] = $this->bigOn($session) + 1;
+        $this->bigBytes += $this->fileWindow;
+        return $this->fileWindow;
+    }
+
+    private function bigOn(Session $session): int {
+        return isset($this->big[$session]) ? (int) $this->big[$session] : 0;
+    }
+
+    private function free(Session $session, ?int $window): void {
+        if ($window !== null) {
+            $this->big[$session] = max(0, $this->bigOn($session) - 1);
+            $this->bigBytes -= $window;
+        }
     }
 
     /**
@@ -50,7 +91,7 @@ final class MachineFiles {
      */
     public function list(Machine $machine, string $path, Cancellation $cancellation): array {
         /** @var mixed $answer */
-        $answer = $this->again($machine, $cancellation, fn(): mixed => $this->ask($this->session($machine, $cancellation), 'file.list', ['path' => $path], $cancellation, null, self::LIST_TIMEOUT));
+        $answer = $this->again($machine, $cancellation, fn(Machine $machine): mixed => $this->ask($this->session($machine, $cancellation), 'file.list', ['path' => $path], $cancellation, null, self::LIST_TIMEOUT));
         $entries = [];
         /** @var mixed $raw */
         $raw = is_array($answer) ? ($answer['entries'] ?? null) : null;
@@ -83,25 +124,29 @@ final class MachineFiles {
 
     /**
      * A file of the machine into $localFile. $accept, given the size the machine names, may refuse it before a byte
-     * comes (a string — why).
+     * comes (a string — why). $allowed is asked before the transfer goes on after a lost link: the machine as it is now;
+     * null — it goes no further.
      *
+     * @param (\Closure(): ?Machine)|null $allowed
      * @return array{size: int, sha256: string}
      * @throws MachineFailure
      */
-    public function receive(Machine $machine, string $path, string $localFile, Cancellation $cancellation, ?\Closure $accept = null, bool $plain = false): array {
+    public function receive(Machine $machine, string $path, string $localFile, Cancellation $cancellation, ?\Closure $accept = null, bool $plain = false, ?\Closure $allowed = null): array {
         // spec: brief/skills-mcp.md#раскрытие-по-проводу — plain: no link on the way (a client older than `skills` does not get it)
-        return $this->fetch($machine, 'file.read', ['path' => $path, 'max' => 0] + ($plain ? ['plain' => true] : []), $localFile, $cancellation, $accept);
+        return $this->fetch($machine, 'file.read', ['path' => $path, 'max' => 0] + ($plain ? ['plain' => true] : []), $localFile, $cancellation, $accept, $allowed);
     }
 
     /**
      * What a method of the machine answers with a size and a sum and sends after the answer, into $localFile.
      *
      * @param array<string, mixed> $params without the stream
+     * @param (\Closure(): ?Machine)|null $allowed
      * @return array{size: int, sha256: string}
      * @throws MachineFailure
      */
-    public function fetch(Machine $machine, string $method, array $params, string $localFile, Cancellation $cancellation, ?\Closure $accept = null): array {
-        return $this->again($machine, $cancellation, fn(): array => $this->fetchOnce($machine, $method, $params, $localFile, $cancellation, $accept));
+    public function fetch(Machine $machine, string $method, array $params, string $localFile, Cancellation $cancellation, ?\Closure $accept = null, ?\Closure $allowed = null): array {
+        $part = new FilePart();
+        return $this->again($machine, $cancellation, fn(Machine $machine): array => $this->fetchOnce($machine, $method, $params, $localFile, $cancellation, $accept, $part), $allowed, $part);
     }
 
     /**
@@ -109,55 +154,71 @@ final class MachineFiles {
      * @return array{size: int, sha256: string}
      * @throws MachineFailure
      */
-    private function fetchOnce(Machine $machine, string $method, array $params, string $localFile, Cancellation $cancellation, ?\Closure $accept): array {
+    private function fetchOnce(Machine $machine, string $method, array $params, string $localFile, Cancellation $cancellation, ?\Closure $accept, FilePart $part): array {
         $session = $this->session($machine, $cancellation);
-        $stream = $this->open($session);
-        /** @var mixed $answer */
-        $answer = $this->ask($session, $method, ['stream' => $stream->id] + $params, $cancellation, $stream);
-        $size = is_array($answer) ? ($answer['size'] ?? null) : null;
-        $sum = is_array($answer) ? ($answer['sha256'] ?? null) : null;
-        if (!is_int($size) || $size < 0 || !is_string($sum) || preg_match('/^[0-9a-f]{64}$/', $sum) !== 1) {
-            $stream->reset('bad answer');
-            throw new MachineFailure(t('machine.console.bad_answer'));
-        }
-        // where the file goes says before the bytes come whether it has room (the quota of the folder)
-        /** @var mixed $refusal */
-        $refusal = $accept === null ? null : $accept($size);
-        if (is_string($refusal)) {
-            $stream->reset('no room');
-            throw new MachineFailure($refusal, true);
-        }
-        $got = 0;
+        $window = $method === 'file.read' ? $this->window($machine, $session) : null;
         try {
-            $file = openFile($localFile, 'w');
-            $hash = hash_init('sha256');
-            try {
-                while (($chunk = $stream->read($cancellation)) !== null) {
-                    $got += strlen($chunk);
-                    if ($got > $size) {
-                        throw new MachineFailure(t('machine.files.broken'));
-                    }
-                    hash_update($hash, $chunk);
-                    $file->write($chunk);
+            $stream = $this->open($session, $window);
+            // spec: brief/connections.md#докачка — a file of a skill ("plain") is small and always comes whole
+            $asked = $method === 'file.read' && $part->got > 0 && !isset($params['plain']) && in_array('files.resume', $machine->capabilities, true) ? $part->got : 0;
+            /** @var mixed $answer */
+            $answer = $this->ask($session, $method, ['stream' => $stream->id] + $params + ($window === null ? [] : ['window' => $window]) + ($asked === 0 ? [] : ['offset' => $asked, 'expect' => $part->sum]), $cancellation, $stream);
+            $size = is_array($answer) ? ($answer['size'] ?? null) : null;
+            $sum = is_array($answer) ? ($answer['sha256'] ?? null) : null;
+            /** @var mixed $from */
+            $from = is_array($answer) ? ($answer['offset'] ?? 0) : null;
+            if (!is_int($size) || $size < 0 || !is_string($sum) || preg_match('/^[0-9a-f]{64}$/', $sum) !== 1 || ($from !== 0 && ($asked === 0 || $from !== $asked || $sum !== $part->sum || $size !== $part->size))) {
+                $stream->reset('bad answer');
+                throw new MachineFailure(t('machine.console.bad_answer'));
+            }
+            if ($from === 0) {
+                // the first time, or the file changed meanwhile: nothing of the old one stays
+                [$part->got, $part->size, $part->sum, $part->hash] = [0, $size, $sum, hash_init('sha256')];
+                // where the file goes says before the bytes come whether it has room (the quota of the folder)
+                /** @var mixed $refusal */
+                $refusal = $accept === null ? null : $accept($size);
+                if (is_string($refusal)) {
+                    $stream->reset('no room');
+                    throw new MachineFailure($refusal, true);
                 }
-            } finally {
-                $file->close();
+            } else {
+                $this->logger->info('A machine file transfer resumed', ['machine' => $machine->id, 'offset' => $asked]);
             }
-            if ($got !== $size || hash_final($hash) !== $sum) {
-                throw new MachineFailure(t('machine.files.broken'));
+            $hash = $part->hash ??= hash_init('sha256');
+            try {
+                $file = openFile($localFile, 'c');
+                try {
+                    $file->truncate($part->got);
+                    $file->seek($part->got);
+                    while (($chunk = $stream->read($cancellation)) !== null) {
+                        if ($part->got + strlen($chunk) > $size) {
+                            throw new MachineFailure(t('machine.files.broken'));
+                        }
+                        $file->write($chunk);
+                        hash_update($hash, $chunk);
+                        $part->got += strlen($chunk);
+                    }
+                } finally {
+                    $file->close();
+                }
+                if ($part->got !== $size || hash_final($hash) !== $sum) {
+                    throw new MachineFailure(t('machine.files.broken'));
+                }
+                // both ends closed: the session forgets the stream and its slot is free again
+                $stream->closeWrite();
+            } catch (ResetError) {
+                throw new MachineFailure(t('machine.files.broken'), lost: $session->isClosed());
+            } catch (SessionClosed) {
+                throw new MachineFailure(t('machine.files.broken'), lost: true);
+            } catch (Throwable $e) {
+                // a cancel, a full disk, a broken transfer: the machine stops sending and frees its slot
+                $stream->reset('failed');
+                throw $e;
             }
-            // both ends closed: the session forgets the stream and its slot is free again
-            $stream->closeWrite();
-        } catch (ResetError) {
-            throw new MachineFailure(t('machine.files.broken'), lost: $session->isClosed());
-        } catch (SessionClosed) {
-            throw new MachineFailure(t('machine.files.broken'), lost: true);
-        } catch (Throwable $e) {
-            // a cancel, a full disk, a broken transfer: the machine stops sending and frees its slot
-            $stream->reset('failed');
-            throw $e;
+            return ['size' => $size, 'sha256' => $sum];
+        } finally {
+            $this->free($session, $window);
         }
-        return ['size' => $got, 'sha256' => $sum];
     }
 
     /**
@@ -165,10 +226,11 @@ final class MachineFiles {
      * size and the sum match.
      *
      * @param string|null $root the folder the file must land in by the real path, as the machine checks it
+     * @param (\Closure(): ?Machine)|null $allowed as in receive()
      * @return int the size written
      * @throws MachineFailure
      */
-    public function send(Machine $machine, string $localFile, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs = false, ?string $root = null): int {
+    public function send(Machine $machine, string $localFile, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs = false, ?string $root = null, ?\Closure $allowed = null): int {
         $size = (int) @filesize($localFile);
         // in parts, so a file of any size does not hold the event loop
         $hash = hash_init('sha256');
@@ -181,22 +243,46 @@ final class MachineFiles {
             $reader->close();
         }
         $sum = hash_final($hash);
-        return $this->again($machine, $cancellation, fn(): int => $this->sendOnce($machine, $localFile, $size, $sum, $path, $overwrite, $cancellation, $dirs, $root));
+        $part = new FilePart();
+        return $this->again($machine, $cancellation, fn(Machine $machine): int => $this->sendOnce($machine, $localFile, $size, $sum, $path, $overwrite, $cancellation, $dirs, $root, $part), $allowed, $part);
     }
 
     /** @throws MachineFailure */
-    private function sendOnce(Machine $machine, string $localFile, int $size, string $sum, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs, ?string $root): int {
+    private function sendOnce(Machine $machine, string $localFile, int $size, string $sum, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs, ?string $root, FilePart $part): int {
         $session = $this->session($machine, $cancellation);
-        $stream = $this->open($session);
+        $window = $this->window($machine, $session);
+        try {
+            return $this->sendInto($session, $this->open($session, $window), $window, $machine, $localFile, $size, $sum, $path, $overwrite, $cancellation, $dirs, $root, $part);
+        } finally {
+            $this->free($session, $window);
+        }
+    }
+
+    /** @throws MachineFailure */
+    private function sendInto(Session $session, Stream $stream, ?int $window, Machine $machine, string $localFile, int $size, string $sum, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs, ?string $root, FilePart $part): int {
+        $resume = in_array('files.resume', $machine->capabilities, true);
         // a client older than `skills` refuses a field it does not know: dirs goes only when asked
-        $params = ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite] + ($dirs ? ['dirs' => true] : []) + ($root === null ? [] : ['root' => $root]);
-        $this->ask($session, 'file.write', $params, $cancellation, $stream);
+        $params = ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite] + ($dirs ? ['dirs' => true] : []) + ($root === null ? [] : ['root' => $root]) + ($window === null ? [] : ['window' => $window]) + ($resume ? ['resume' => true] : []);
+        /** @var mixed $answer */
+        $answer = $this->ask($session, 'file.write', $params, $cancellation, $stream);
+        // spec: brief/connections.md#докачка — the machine says how much of this very file it has from before
+        /** @var mixed $from */
+        $from = $resume && is_array($answer) ? ($answer['offset'] ?? 0) : 0;
+        if (!is_int($from) || $from < 0 || $from > $size) {
+            $stream->reset('bad answer');
+            throw new MachineFailure(t('machine.console.bad_answer'));
+        }
+        $part->got = $from;
+        if ($from > 0) {
+            $this->logger->info('A machine file transfer resumed', ['machine' => $machine->id, 'offset' => $from]);
+        }
         // once all the bytes went the machine may have put the file in its place: without overwrite the same again would
         // be refused by the file just written
         $whole = false;
         try {
             $file = openFile($localFile, 'r');
             try {
+                $file->seek($from);
                 while (($chunk = $file->read($cancellation, self::CHUNK)) !== null) {
                     $stream->write($chunk, $cancellation);
                 }
@@ -239,32 +325,38 @@ final class MachineFiles {
     }
 
     /**
-     * The same from the beginning when the link was lost on the way and the machine came back: a file lands whole or
-     * not at all, so nothing is done twice.
+     * The same once more when the link was lost on the way and the machine came back: from where it broke, if the client
+     * can. A file lands whole or not at all, so nothing is done twice. Before it goes on, what allowed it is asked again.
      *
-     * spec: brief/connections.md#работа-при-обрывах-связи
+     * spec: brief/connections.md#докачка
      *
      * @template T
-     * @param \Closure(): T $transfer
+     * @param \Closure(Machine): T $transfer
+     * @param (\Closure(): ?Machine)|null $allowed
      * @return T
      * @throws MachineFailure
      */
-    private function again(Machine $machine, Cancellation $cancellation, \Closure $transfer): mixed {
+    private function again(Machine $machine, Cancellation $cancellation, \Closure $transfer, ?\Closure $allowed = null, ?FilePart $part = null): mixed {
+        $idle = 0;
         for ($try = 1; ; $try++) {
+            $before = $part->got ?? 0;
             try {
-                return $transfer();
+                return $transfer($machine);
             } catch (MachineFailure $e) {
-                if (!$e->lost || $try >= self::TRIES || $this->hub->await($machine->id, self::BACK_WAIT, $cancellation) === null) {
+                // a long file over a bad link moves on: only tries that brought nothing are counted
+                $idle = ($part->got ?? 0) > $before ? 1 : $idle + 1;
+                if (!$e->lost || $idle >= self::TRIES || $try >= self::MAX_TRIES || $this->hub->await($machine->id, self::BACK_WAIT, $cancellation) === null) {
                     throw $e;
                 }
+                $machine = $allowed === null ? $machine : ($allowed() ?? throw new MachineFailure(t('machine.files.withdrawn'), true));
             }
         }
     }
 
     /** @throws MachineFailure */
-    private function open(Session $session): Stream {
+    private function open(Session $session, ?int $window = null): Stream {
         try {
-            return $this->hub->openStream($session);
+            return $this->hub->openStream($session, $window);
         } catch (\OverflowException) {
             throw new MachineFailure(t('machine.console.busy'));
         } catch (Throwable $e) {

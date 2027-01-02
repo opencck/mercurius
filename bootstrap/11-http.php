@@ -192,7 +192,7 @@ if ($a2aServer !== null && $a2aServer->entrances()) {
         $routes[] = ['POST', '/a2a', new \OpenCCK\Infrastructure\API\Handler\A2aHandler($a2aServer)];
     } else {
         $a2aSocket = new \OpenCCK\Infrastructure\API\Handler\A2aSocketHandler($a2aServer, frameMax: $a2aFrameMax);
-        // the server pings every client every 10 s (three unanswered — closed): a live connection survives the proxy timeout
+        // the server pings every client every 10 s (four unanswered — closed): a live connection survives the proxy timeout
         $routes[] = ['GET', '/a2a/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
             $http,
             $logger,
@@ -204,7 +204,7 @@ if ($a2aServer !== null && $a2aServer->entrances()) {
 }
 
 // spec: brief/connections.md#рукопожатие-и-опознание-устройства — the entrance of machines: a text message up to 1 MiB,
-//       a binary one up to a frame of the policy; the server pings every 10 s, three unanswered — closed
+//       a binary one up to a frame of the policy; the server pings every 10 s, four unanswered (50–55 s) — closed
 if ($deviceHandler !== null) {
     $deviceParser = new \Amp\Websocket\Parser\Rfc6455ParserFactory(messageSizeLimit: \Mercurius\Device\LinkParams::MAX_TEXT + \Mercurius\Device\Frame::HEADER, frameSizeLimit: \Mercurius\Device\LinkParams::MAX_TEXT + \Mercurius\Device\Frame::HEADER);
     $routes[] = ['GET', '/connect/ws', static fn(\Amp\Http\Server\HttpServer $http): \Amp\Websocket\Server\Websocket => new \Amp\Websocket\Server\Websocket(
