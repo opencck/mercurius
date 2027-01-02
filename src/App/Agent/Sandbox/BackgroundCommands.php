@@ -203,6 +203,10 @@ final class BackgroundCommands {
         $told = $this->added;
         $this->added = new DeferredFuture();
         $told->complete();
+        $this->follow($made);
+        if ($this->changed !== null) {
+            ($this->changed)($made->context);
+        }
         return $made;
     }
 
@@ -211,7 +215,33 @@ final class BackgroundCommands {
         foreach ($this->commands->undelivered() as $command) {
             $this->deliver($command, '');
         }
+        foreach ($this->commands->running() as $command) {
+            $this->follow($command);
+        }
         async($this->watch(...))->ignore();
+    }
+
+    /** Waits for the end of a command of a machine: nobody tells of it, as the executor of the sandbox does. */
+    private function follow(BackgroundCommand $command): void {
+        if ($command->machineId === null) {
+            return;
+        }
+        async(function () use ($command): void {
+            $cancellation = $this->halt->getCancellation();
+            while (!$this->stopping) {
+                delay(1, false, $cancellation);
+                try {
+                    if (($this->commands->find($command->id)->state ?? '') !== BackgroundCommand::RUNNING) {
+                        return;
+                    }
+                    if ($this->stateOf($command, self::WAIT, 1, $cancellation)->state !== CommandState::RUNNING) {
+                        $this->settle($command);
+                    }
+                } catch (SandboxFailure) {
+                    delay(self::REVIEW, false, $cancellation);
+                }
+            }
+        })->ignore();
     }
 
     public function shutdown(): void {
@@ -275,7 +305,14 @@ final class BackgroundCommands {
             try {
                 $run = $command->runId === null ? null : $this->runs->find($command->runId);
                 if (!$this->mayWork($command) || (!$command->wakes && ($run === null || $run->stopReason !== null))) {
-                    $this->halt($command);
+                    try {
+                        $this->halt($command);
+                    } catch (SandboxFailure $e) {
+                        // a machine off the line: closed when its life is over, the sandbox is asked again
+                        if ($command->machineId === null) {
+                            throw $e;
+                        }
+                    }
                     $this->settle($command);
                     continue;
                 }
@@ -326,6 +363,9 @@ final class BackgroundCommands {
                 $this->forget($command);
                 $closed = $this->commands->find($command->id) ?? $known;
                 $this->logger->info('A background command ended', ['command' => $closed->id, 'state' => $closed->state, 'reason' => $closed->reason, 'code' => $closed->exitCode]);
+                if ($this->changed !== null) {
+                    ($this->changed)($closed->context);
+                }
                 $this->deliver($closed, $output);
                 return $closed;
             } finally {
@@ -433,6 +473,38 @@ final class BackgroundCommands {
         return $lines === [] ? '' : t('agent.background_command.now') . "\n" . implode("\n", $lines) . "\n" . t('agent.background_command.now_rule');
     }
 
+    /** @var (Closure(string): void)|null told the context where a command went to the background or ended */
+    private ?Closure $changed = null;
+
+    /** @param Closure(string): void $changed */
+    public function onChange(Closure $changed): void {
+        $this->changed = $changed;
+    }
+
+    /** @return list<BackgroundCommand> */
+    public function runningIn(string $context): array {
+        return array_values(array_filter($this->commands->running(), static fn(BackgroundCommand $c): bool => $c->context === $context));
+    }
+
+    /** The name of the machine it runs on; null — the sandbox. */
+    public function machineOf(BackgroundCommand $command): ?string {
+        return $command->machineId === null ? null : $this->machines?->nameOf($command->machineId) ?? '';
+    }
+
+    /**
+     * The end of what a command has printed, secrets masked; of an ended one — nothing, its output is in a file.
+     *
+     * @throws SandboxFailure
+     */
+    public function outputOf(BackgroundCommand $command, int $bytes, Cancellation $cancellation): string {
+        return $command->state === BackgroundCommand::RUNNING ? SecretMasker::maskOutput($this->stateOf($command, 0, $bytes, $cancellation)->output()) : '';
+    }
+
+    /** The beginning of the command in one line, secrets masked; '' — not kept. */
+    public function textOf(BackgroundCommand $command): string {
+        return trim($this->label($command), '`—');
+    }
+
     /** The beginning of the command, from the arguments of its call; secrets masked. */
     private function label(BackgroundCommand $command): string {
         foreach ($command->runId === null ? [] : $this->transcript->calls($command->runId) as $call) {
@@ -520,6 +592,11 @@ final class BackgroundCommands {
             }
         }
         return $found;
+    }
+
+    /** @return list<BackgroundCommand> the commands this run began that go on and will give the agent a turn */
+    public function pendingOf(int $runId): array {
+        return array_values(array_filter($this->commands->running(), static fn(BackgroundCommand $c): bool => $c->runId === $runId && $c->wakes));
     }
 
     /** Whether a command this run began will give the agent a turn. */

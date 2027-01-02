@@ -23,6 +23,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
 /**
  * Made by the parts before this one:
  *
+ * @var \OpenCCK\App\Agent\Sandbox\BackgroundCommands|null $backgroundCommands
  * @var OpenCCK\Infrastructure\I18n\ScopedTranslator $languages
  * @var OpenCCK\App\Service\DailyCleanup $dailyCleanup
  * @var OpenCCK\App\Agent\Delegation\WatchedDelegations $delegationRepository
@@ -550,6 +551,7 @@ $runSteps = new \OpenCCK\Infrastructure\Repository\PostgresRunStepRepository($db
 $runQueue->useSteps($runSteps);
 $appSteps = new \OpenCCK\App\Api\AppSteps($runSteps, $appChatRepository, $projectRepository);
 $appHistory->useSteps($appSteps);
+$appSteps->useSpans($runs->spans(...));
 // spec: brief/channels.md#сводка-хода — what a run did, under its answer in other messengers, with the way to the app
 $runLinks = new \OpenCCK\App\Service\RunLinks(
     $botMiniApp,
@@ -803,6 +805,10 @@ $appSubagents->useGiven(static function (\OpenCCK\Domain\Entity\Member $m, strin
 });
 if ($daemonCommands !== null) {
     $appProtocol->useDaemons($daemonCommands);
+}
+if ($backgroundCommands !== null) {
+    $appProtocol->useBackground(new \OpenCCK\App\Api\AppBackground($backgroundCommands, $appJobs->sees(...), (new \OpenCCK\App\Agent\Tool\Sandbox\BackgroundCommandTool($backgroundCommands, $projectRepository))->stops(...)));
+    $backgroundCommands->onChange(static fn(string $context) => $appProtocol->contextChanged('background', $context));
 }
 // spec: brief/client-app.md#группы-возможностей — what this agent has to work with, asked at each call; the clients hear
 //      when a service comes up or falls

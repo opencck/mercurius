@@ -12,6 +12,7 @@ use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
 use OpenCCK\Domain\Agent\BackgroundCommand;
+use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Agent\DangerClass;
 use OpenCCK\Domain\Agent\WorkContext;
 use OpenCCK\Domain\Project\ProjectLevel;
@@ -77,7 +78,7 @@ final class BackgroundCommandTool implements Tool {
         if ($command === null || $command->context !== $where) {
             return ToolResult::error(sprintf(t('tool.background_command.unknown'), $id));
         }
-        $may = $action === 'stop' ? $this->stops($command, $context) : $this->sees($command, $context);
+        $may = $action === 'stop' ? $this->stops($command, $context->member) : $this->sees($command, $context);
         if (!$may) {
             return ToolResult::error(sprintf(t('tool.background_command.not_yours'), $id));
         }
@@ -108,14 +109,15 @@ final class BackgroundCommandTool implements Tool {
         return BackgroundCommands::sees($command, $context->member);
     }
 
-    private function stops(BackgroundCommand $command, ToolContext $context): bool {
-        if ($this->sees($command, $context)) {
+    /** Whether a member may stop a command: whoever reads it, and in a project — who may change its files. */
+    public function stops(BackgroundCommand $command, Member $member): bool {
+        if (BackgroundCommands::sees($command, $member)) {
             return true;
         }
         if (preg_match('/^project:(\d+)$/D', $command->context, $m) !== 1) {
             return false;
         }
         $project = $this->projects?->find((int) $m[1]);
-        return $project?->levelOf($context->member, $this->projects?->memberLevel($project->id, $context->member->id))?->atLeast(ProjectLevel::Write) === true;
+        return $project?->levelOf($member, $this->projects?->memberLevel($project->id, $member->id))?->atLeast(ProjectLevel::Write) === true;
     }
 }

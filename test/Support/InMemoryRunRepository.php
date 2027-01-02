@@ -44,6 +44,21 @@ final class InMemoryRunRepository implements RunRepository {
         return null;
     }
 
+    public function beganAt(int $runId): ?\DateTimeImmutable {
+        return $this->find($runId) === null ? null : new \DateTimeImmutable('2026-12-31T00:00:00Z');
+    }
+
+    public function spans(array $runIds): array {
+        $found = [];
+        foreach ($runIds as $id) {
+            $run = $this->find($id);
+            if ($run !== null) {
+                $found[$id] = ['began' => '2026-12-31T00:00:00Z', 'ended' => $run->status->isActive() ? null : '2026-12-31T00:52:00Z'];
+            }
+        }
+        return $found;
+    }
+
     public function startedAt(int $conversationId): ?\DateTimeImmutable {
         return $this->active($conversationId) === null ? null : new \DateTimeImmutable('2026-12-31T00:00:00Z');
     }

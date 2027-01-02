@@ -46,6 +46,8 @@ final class MessengerRunObserver implements RunObserver {
     private const PULSE_AFTER = 30.0;
     private const PULSE_EVERY = 60.0;
     private const PULSE_EVERY_SHARED = 120.0;
+    /** commands that go on, named under an answer */
+    private const PENDING = 3;
 
     private ?string $messageId = null;
     /** the native stream of the run (Slack), when the channel opened one; null — the status message as before */
@@ -120,6 +122,10 @@ final class MessengerRunObserver implements RunObserver {
         ?\OpenCCK\App\Agent\Step\RunDigest $digest = null,
         /** the steps that run now, for who watches the run in the client app; null — not told */
         private readonly ?\OpenCCK\App\Agent\Step\RunningSteps $running = null,
+        /** the clock of the people of the chat; null — the time is not said */
+        private readonly ?\OpenCCK\App\Agent\Step\TurnClock $turn = null,
+        /** @var (Closure(int): list<\OpenCCK\Domain\Agent\BackgroundCommand>)|null the commands of a run that go on and will give a turn */
+        private readonly ?Closure $pending = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
         $this->interval = $this->shared() && $editInterval > 0.0 ? max($editInterval, self::SHARED_INTERVAL) : $editInterval;
@@ -145,8 +151,25 @@ final class MessengerRunObserver implements RunObserver {
             return '';
         }
         $link = $this->link;
-        $line = $this->digest->line($this->shared(), $link === null || $mode !== ParseMode::Markdown ? null : static fn(?int $step): string => $link($run->id, $step));
+        $line = $this->digest->line($this->shared(), $link === null || $mode !== ParseMode::Markdown ? null : static fn(?int $step): string => $link($run->id, $step), $this->turn?->span(($this->clock)()) ?? '');
         return $mode === ParseMode::Markdown ? $line : str_replace('`', '', $line);
+    }
+
+    /**
+     * The commands the run leaves going: who reads the answer sees that more will come. Written by the application, the
+     * model neither sees nor writes it.
+     *
+     * spec: brief/agent-loop.md#фоновые-команды
+     */
+    private function goesOn(Run $run): string {
+        $going = $this->pending === null ? [] : ($this->pending)($run->id);
+        $lines = array_map(fn(\OpenCCK\Domain\Agent\BackgroundCommand $c): string => $this->turn === null
+            ? sprintf(t('agent.background_command.pending_plain'), $c->id)
+            : sprintf(t('agent.background_command.pending'), $c->id, $this->turn->at((float) $c->startedAt->getTimestamp())), array_slice($going, 0, self::PENDING));
+        if (count($going) > self::PENDING) {
+            $lines[] = t('run.digest.more', ['count' => count($going) - self::PENDING]);
+        }
+        return implode("\n", $lines);
     }
 
     /** Sends the placeholder; called when the run starts or resumes. */
@@ -284,9 +307,14 @@ final class MessengerRunObserver implements RunObserver {
             return;
         }
         $this->pulsed = true;
-        $seconds = (int) ($now - $call[2]);
+        $long = \OpenCCK\App\Agent\Step\TurnClock::long($now - $call[2]);
+        if ($this->turn === null) {
+            return;
+        }
         $lines = explode("\n", $call[0], 2);
-        $lines[0] = sprintf(t('agent.channel_run_observer.pulse'), $lines[0], $seconds < 60 ? sprintf(t('tool.background_command.seconds_short'), $seconds) : sprintf(t('agent.channel_run_observer.minutes'), intdiv($seconds, 60)));
+        $lines[0] = $long === ''
+            ? sprintf(t('agent.channel_run_observer.pulse'), $lines[0], $this->turn->at($call[2]))
+            : sprintf(t('agent.channel_run_observer.pulse_long'), $lines[0], $this->turn->at($call[2]), $long);
         $this->show(implode("\n", $lines), $call[1]);
     }
 
@@ -362,6 +390,7 @@ final class MessengerRunObserver implements RunObserver {
         // ref: references/hermes-agent/gateway/display_config.py@e96221fa:L36-L37 (live_status "verb") — paths and arguments
         //      stay out of a shared chat; a group is told only which tool runs
         $this->working();
+        $info = $info?->startedAt((int) ($this->clock)());
         if ($callId !== '' && $info !== null) {
             $this->running?->began($run->id, $callId, $info, $this->stepsChat(), $this->digest->steps());
         }
@@ -617,7 +646,7 @@ final class MessengerRunObserver implements RunObserver {
             $finalText = $this->mark . "\n\n" . $finalText;
         }
         $mode = $reason === StopReason::Answered ? ParseMode::Markdown : ParseMode::Plain;
-        $summary = $this->summary($run, $mode);
+        $summary = implode("\n", array_filter([$this->summary($run, $mode), $reason === StopReason::Answered ? $this->goesOn($run) : ''], static fn(string $line): bool => $line !== ''));
         if ($this->stream !== null && $this->streamed($run, $summary === '' ? $finalText : $finalText . "\n\n" . $summary, $mode, $reason)) {
             return;
         }

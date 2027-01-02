@@ -151,8 +151,9 @@ final class RunDigest {
      * details; the address is the caller's (null — no links), the text of a link is ours.
      *
      * @param (Closure(?int): string)|null $link the address of the run, or of a step of it
+     * @param string $span how long the turn went and when it ended (TurnClock); '' — not said
      */
-    public function line(bool $shared, ?Closure $link): string {
+    public function line(bool $shared, ?Closure $link, string $span = ''): string {
         $steps = tp('run.digest.steps', $this->steps);
         $parts = [$link !== null && !$shared ? sprintf('[%s](%s)', $steps, $link(null)) : $steps];
         if ($this->files !== []) {
@@ -172,6 +173,9 @@ final class RunDigest {
         }
         if ($this->failed > 0) {
             $parts[] = t('run.digest.failed', ['count' => $this->failed]);
+        }
+        if ($span !== '') {
+            $parts[] = $span;
         }
         if ($shared && $link !== null) {
             $parts[] = sprintf('[%s](%s)', t('run.digest.details'), $link(null));

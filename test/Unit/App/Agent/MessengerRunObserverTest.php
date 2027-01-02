@@ -711,9 +711,11 @@ final class MessengerRunObserverTest extends AsyncTestCase {
     /** spec: brief/agent-loop.md#пульс-и-долг-статуса */
     public function testALongCallMovesTheStatus(): void {
         $messenger = new FakeMessenger();
-        $observer = new MessengerRunObserver($messenger, '42', null, 1.5, fn(): float => $this->now);
+        $zone = new \DateTimeZone('Europe/Moscow');
+        $observer = new MessengerRunObserver($messenger, '42', null, 1.5, fn(): float => $this->now, turn: new \OpenCCK\App\Agent\Step\TurnClock($zone, $this->now));
         $observer->start();
         $this->now += 2.0;
+        $since = (new \DateTimeImmutable('@' . (int) $this->now))->setTimezone($zone)->format('H:i');
         $observer->toolStarted(self::finishedRun(), 'run_command', '{"command":"render"}', 'c1');
         $edits = [];
         for ($i = 0; $i < 95; $i++) {
@@ -727,13 +729,37 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame([30, 90], $edits);
         $texts = $messenger->texts('edit');
         self::assertStringContainsString('run_command', (string) end($texts));
-        self::assertStringContainsString('идёт 1 мин', (string) end($texts));
+        self::assertStringEndsWith(' · с ' . $since . ' · 1 мин', explode("\n", (string) end($texts))[0]);
+        self::assertStringEndsWith(' · с ' . $since, explode("\n", (string) prev($texts))[0], 'no seconds: they stand still between the edits');
 
         $observer->waiting(self::finishedRun(), 'Жду подтверждения.');
         $count = count($messenger->texts('edit'));
         $this->now += 300.0;
         $observer->tick();
         self::assertCount($count, $messenger->texts('edit'), 'a run that waits has no pulse');
+    }
+
+    /** spec: brief/channels.md#сводка-хода */
+    public function testALongTurnSaysHowLongItWentWhenItEndedAndWhatGoesOn(): void {
+        $zone = new \DateTimeZone('Asia/Tokyo');
+        $command = static fn(int $id): \OpenCCK\Domain\Agent\BackgroundCommand => new \OpenCCK\Domain\Agent\BackgroundCommand($id, 'member:1', 1, 1, 1, 1, 'c', 'k', 'h', true, 0, 'running', '', null, 60, new \DateTimeImmutable('2027-01-02T09:43:00Z'), null, null, false);
+        $last = function (float $went, int $commands) use ($zone, $command): string {
+            $messenger = new FakeMessenger();
+            $observer = new MessengerRunObserver($messenger, '42', null, 0.0, fn(): float => $this->now, summary: 'always', turn: new \OpenCCK\App\Agent\Step\TurnClock($zone, $this->now - $went), pending: static fn(int $run): array => array_map($command, $commands === 0 ? [] : range(1, $commands)));
+            $observer->start();
+            $observer->toolStarted(self::finishedRun(), 'run_command', '{}', 'c1');
+            $call = new \OpenCCK\App\Agent\Tool\ValidatedCall(new \Mercurius\Llm\ToolCall('c1', 'run_command', '{}'), null, [], null, \OpenCCK\Domain\Agent\DangerClass::Write);
+            $observer->toolFinished(self::finishedRun(), 'c1', \OpenCCK\App\Agent\Step\StepOutcome::of($call, \OpenCCK\App\Agent\Tool\ToolResult::ok('ok'), false));
+            $observer->finished(self::finishedRun(), 'Готово.', StopReason::Answered);
+            $texts = $messenger->texts('edit');
+            return (string) end($texts);
+        };
+        $now = (new \DateTimeImmutable('@' . (int) $this->now))->setTimezone($zone)->format('H:i');
+        self::assertStringContainsString(' · 52 мин · до ' . $now, $last(3130.0, 0));
+        self::assertStringContainsString(' · 1 ч 2 мин · до ' . $now, $last(3725.0, 0));
+        self::assertStringNotContainsString(' · до ', $last(59.0, 0), 'less than a minute is not said');
+        self::assertStringEndsWith("\nв фоне: команда №1, с 18:43 — отвечу, когда кончится", $last(5.0, 1));
+        self::assertStringEndsWith("\nещё 2", $last(5.0, 5));
     }
 
     /** spec: brief/agent-loop.md#пульс-и-долг-статуса */

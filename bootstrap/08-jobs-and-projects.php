@@ -95,6 +95,7 @@ $proactiveBudget = new \OpenCCK\App\Job\ProactiveBudget($proactivePerDay !== nul
 // spec: brief/members.md#несколько-пользователей — a member's own time zone and quiet hours for their jobs
 $memberPrefs = new \OpenCCK\Infrastructure\Repository\PostgresMemberPrefRepository($db);
 $memberClock = new \OpenCCK\App\Job\MemberClock($memberPrefs, $agentOwnerZone, $quietHours);
+$runQueue->useTimes($memberClock);
 // spec: brief/scheduler.md#часовой-пояс-проекта — a project keeps its own clock, the environment's by default
 $projectPrefs = new \OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository($db);
 $memberClock->useProjects($projectPrefs);
@@ -365,6 +366,7 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
         },
     );
     $runQueue->useCommands($backgroundCommands);
+    $runQueue->usePending($backgroundCommands->pendingOf(...));
     $loop->useTurns($backgroundCommands->turnComes(...));
     $loop->useRunningCommands($backgroundCommands->nowIn(...));
     $runCommandTool?->useBackground($backgroundCommands);

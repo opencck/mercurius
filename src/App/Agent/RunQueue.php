@@ -166,6 +166,33 @@ final class RunQueue {
         $this->summary = $summary;
     }
 
+    private ?\OpenCCK\App\Job\MemberClock $times = null;
+    /** @var (Closure(int): list<\OpenCCK\Domain\Agent\BackgroundCommand>)|null */
+    private ?Closure $left = null;
+
+    /** spec: brief/agent-loop.md#пульс-и-долг-статуса — the time in a chat is the time of its people */
+    public function useTimes(\OpenCCK\App\Job\MemberClock $times): void {
+        $this->times = $times;
+    }
+
+    /**
+     * spec: brief/agent-loop.md#фоновые-команды
+     *
+     * @param Closure(int): list<\OpenCCK\Domain\Agent\BackgroundCommand> $pending the commands of a run that go on and will give a turn
+     */
+    public function usePending(Closure $pending): void {
+        $this->left = $pending;
+    }
+
+    /** The clock of a turn: of the member in a chat only they read, of the agent in a chat of several people. */
+    private function turnOf(ConversationMeta $meta, Member $member, ?\DateTimeImmutable $began): ?\OpenCCK\App\Agent\Step\TurnClock {
+        if ($this->times === null) {
+            return null;
+        }
+        $shared = \OpenCCK\App\Service\PlaceKind::shared($meta->chatId);
+        return new \OpenCCK\App\Agent\Step\TurnClock($this->times->zone($shared ? null : $member->id), (float) ($began?->getTimestamp() ?? time()));
+    }
+
     /** What a run that goes on did so far; null — nothing is kept, it is counted anew. */
     private function digestOf(Run $run): ?\OpenCCK\App\Agent\Step\RunDigest {
         try {
@@ -831,7 +858,7 @@ final class RunQueue {
         // the observer that waited knows better than the record: a stream has no message
         $status = $paused === null ? $waited['status'] : $paused->statusMessage();
         $goesOn = $status !== null && !$byText && $waited['card'] !== $meta->chatId;
-        $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps, summary: $this->summary === null ? 'off' : ($this->summary)(), link: $this->links?->of($meta->chatId), running: $this->running, digest: $this->digestOf($run));
+        $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps, summary: $this->summary === null ? 'off' : ($this->summary)(), link: $this->links?->of($meta->chatId), running: $this->running, digest: $this->digestOf($run), turn: $this->turnOf($meta, $member, $this->runs->beganAt($run->id)), pending: $this->left);
         if ($goesOn) {
             $since = $paused?->startedAt();
             $paused?->handOver();
@@ -1587,7 +1614,7 @@ final class RunQueue {
                     $this->changes?->told($member, $conversationId, $kind, $note['told'], $row);
                 }
             }
-            $observer = new MessengerRunObserver($this->messenger, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps, summary: $this->summary === null ? 'off' : ($this->summary)(), link: $this->links?->of($meta->chatId), running: $this->running);
+            $observer = new MessengerRunObserver($this->messenger, $meta->chatId, $messageId, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps, summary: $this->summary === null ? 'off' : ($this->summary)(), link: $this->links?->of($meta->chatId), running: $this->running, turn: $this->turnOf($meta, $member, null), pending: $this->left);
             $observer->start();
         } catch (Throwable $e) {
             // The run exists but will never run: free the conversation.
@@ -1628,7 +1655,7 @@ final class RunQueue {
         }
         $this->closeInterrupted($run);
         $this->logger->info('Resuming run after restart', ['run' => $run->id]);
-        $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps, summary: $this->summary === null ? 'off' : ($this->summary)(), link: $this->links?->of($meta->chatId), running: $this->running, digest: $this->digestOf($run));
+        $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps, summary: $this->summary === null ? 'off' : ($this->summary)(), link: $this->links?->of($meta->chatId), running: $this->running, digest: $this->digestOf($run), turn: $this->turnOf($meta, $member, $this->runs->beganAt($run->id)), pending: $this->left);
         $observer->start(\Mercurius\I18n\t(self::RESUMED));
         $this->launch($run, $member, $observer);
     }

@@ -4,6 +4,7 @@
 #
 #   bin/update.sh            — из каталога экземпляра на хосте (клон opencck/mercurius, ветка master)
 #   bin/update.sh --backup   — сначала bin/backup.sh; неудачная копия останавливает обновление
+#   bin/update.sh --now      — не ждать, даже если в песочнице идут фоновые команды
 #
 # Откат: git checkout <прошлый коммит> && docker compose up -d --build; база — bin/restore.sh backups/<время>, если копия есть.
 #
@@ -36,6 +37,15 @@ echo "update: $before → $after"
 # Модели модулей whisper, nemotron, parakeet, voiceprint и llama пишут пользователи их контейнеров, как профили браузера — каталоги
 # с правами 1777
 chmod 1777 storage/whisper storage/nemotron storage/parakeet storage/voiceprint storage/llama 2>/dev/null || true
+# Пересборка образа песочницы обрывает её фоновые команды: сказать и дать время отменить. Команды на машинах это переживают.
+# spec: brief/agent-loop.md#фоновые-команды
+if [ "${1:-}" != "--now" ]; then
+    going="$(docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT count(*) FROM background_commands WHERE state = '"'running'"' AND machine_id IS NULL"' 2>/dev/null </dev/null || true)"
+    case "$going" in
+        ''|0|*[!0-9]*) ;;
+        *) echo "update: идут фоновые команды песочницы: $going. Новый образ песочницы их оборвёт. Продолжу через 15 с (Ctrl+C — отменить)"; sleep 15 ;;
+    esac
+fi
 # --wait: до здоровья сервисов с проверкой здоровья; ошибка запуска — ненулевой выход
 # the commit goes into the image: the archive of the agent names it (spec: brief/operations.md#экспорт-и-импорт-агента)
 APP_COMMIT="$(git rev-parse --short HEAD)" docker compose up -d --build --remove-orphans --wait

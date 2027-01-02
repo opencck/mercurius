@@ -72,6 +72,44 @@ final class AppSteps {
         $this->goes = $goes;
     }
 
+    /** @var (Closure(list<int>): array<int, array{began: string, ended: ?string}>)|null */
+    private ?Closure $spans = null;
+
+    /**
+     * Lets a turn say when it began and ended.
+     *
+     * @param Closure(list<int>): array<int, array{began: string, ended: ?string}> $spans
+     */
+    public function useSpans(Closure $spans): void {
+        $this->spans = $spans;
+    }
+
+    /**
+     * When the turns of the answers of a page began and ended; a turn that goes on is not among them.
+     *
+     * @param array<int, list<array<string, mixed>>> $steps the steps above each message
+     * @return array<int, array{began: string, ended: string}> by message
+     */
+    public function turns(array $steps): array {
+        $runs = [];
+        foreach ($steps as $message => $of) {
+            /** @var mixed $run */
+            $run = $of === [] ? null : $of[count($of) - 1]['run'] ?? null;
+            if (is_int($run)) {
+                $runs[$message] = $run;
+            }
+        }
+        $spans = $this->spans === null || $runs === [] ? [] : ($this->spans)(array_values(array_unique($runs)));
+        $told = [];
+        foreach ($runs as $message => $run) {
+            $ended = $spans[$run]['ended'] ?? null;
+            if ($ended !== null) {
+                $told[$message] = ['began' => $spans[$run]['began'], 'ended' => $ended];
+            }
+        }
+        return $told;
+    }
+
     public function readsRuns(): bool {
         return $this->memberOfRun !== null;
     }
@@ -83,7 +121,7 @@ final class AppSteps {
      * there. `going` — the run goes on: more steps may come, and those that run now stand at the end without details.
      * Null — no such run or not theirs to see: the two are not told apart.
      *
-     * @return array{chat: ?string, going: bool, steps: list<array<string, mixed>>}|null
+     * @return array{chat: ?string, going: bool, steps: list<array<string, mixed>>, began?: string, ended?: ?string}|null
      */
     public function ofRun(Member $m, int $runId): ?array {
         // before the kept ones: a step that ends in between is told twice at worst, never lost
@@ -109,11 +147,12 @@ final class AppSteps {
         foreach ($running as $s) {
             $told[$s['id']] ??= self::now($s['id'], $runId, $s['info'], $hide);
         }
+        $span = $this->spans === null ? null : ($this->spans)([$runId])[$runId] ?? null;
         return [
             'chat' => $this->reads !== null && ($this->reads)($m, $chat) ? $chat : null,
             'going' => $going,
             'steps' => self::fitted(array_values($told), AppHistory::PAGE_BYTES)[0],
-        ];
+        ] + ($span === null ? [] : ['began' => $span['began'], 'ended' => $going ? null : $span['ended']]);
     }
 
     /**

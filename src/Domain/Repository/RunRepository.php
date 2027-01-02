@@ -42,6 +42,17 @@ interface RunRepository {
 
     public function active(int $conversationId): ?Run;
 
+    /** When a run began, whatever it waited for since; null — no such run. */
+    public function beganAt(int $runId): ?\DateTimeImmutable;
+
+    /**
+     * When runs began and ended, ISO 8601 in UTC; ended null — it goes on or waits.
+     *
+     * @param list<int> $runIds
+     * @return array<int, array{began: string, ended: ?string}>
+     */
+    public function spans(array $runIds): array;
+
     /** When the active run of a conversation began; null — nothing runs. */
     public function startedAt(int $conversationId): ?\DateTimeImmutable;
 

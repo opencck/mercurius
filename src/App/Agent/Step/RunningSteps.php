@@ -33,7 +33,7 @@ final class RunningSteps {
     public function began(int $run, string $callId, StepInfo $info, string $chat, int $before = 0, bool $inFeed = true): void {
         $this->done[$run] = max($this->done[$run] ?? 0, $before);
         $steps = $this->runs[$run] ?? [];
-        $steps[$callId] = ['id' => StepKey::of($run, $callId), 'chat' => $chat, 'info' => $info, 'feed' => $inFeed];
+        $steps[$callId] = ['id' => StepKey::of($run, $callId), 'chat' => $chat, 'info' => $info->since === null ? $info->startedAt(time()) : $info, 'feed' => $inFeed];
         $this->runs[$run] = array_slice($steps, -self::OF_RUN, null, true);
         if (count($this->runs) > self::RUNS) {
             unset($this->runs[array_key_first($this->runs)]);

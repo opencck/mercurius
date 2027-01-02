@@ -63,6 +63,31 @@ final class PostgresRunRepository implements RunRepository {
         return $row === null ? null : self::run($row);
     }
 
+    public function beganAt(int $runId): ?\DateTimeImmutable {
+        /** @var mixed $at */
+        $at = $this->db->execute('SELECT created_at::text AS at FROM runs WHERE id = ?', [$runId])->fetchRow()['at'] ?? null;
+        return is_string($at) ? new \DateTimeImmutable($at) : null;
+    }
+
+    public function spans(array $runIds): array {
+        if ($runIds === []) {
+            return [];
+        }
+        $found = [];
+        $iso = "'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'";
+        $rows = $this->db->execute(
+            "SELECT id, to_char(created_at AT TIME ZONE 'UTC', $iso) AS began,
+                CASE WHEN status IN ('running', 'waiting_approval') THEN NULL ELSE to_char(updated_at AT TIME ZONE 'UTC', $iso) END AS ended
+             FROM runs WHERE id = ANY(?::bigint[])",
+            ['{' . implode(',', $runIds) . '}'],
+        );
+        foreach ($rows as $row) {
+            /** @var array{id: int, began: string, ended: ?string} $row */
+            $found[$row['id']] = ['began' => $row['began'], 'ended' => $row['ended']];
+        }
+        return $found;
+    }
+
     public function startedAt(int $conversationId): ?\DateTimeImmutable {
         $row = $this->db->execute("SELECT created_at::text AS at FROM runs WHERE conversation_id = ? AND status IN ('running', 'waiting_approval')", [$conversationId])->fetchRow();
         /** @var mixed $at */

@@ -251,7 +251,7 @@ final class AppHistory {
      *
      * spec: brief/client-app.md#окно-ленты
      *
-     * @return array{items: list<array{id: string, row: int, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string, quote?: string, steps?: list<array<string, mixed>>}>, next: ?int, prev?: ?int, tail?: list<array<string, mixed>>}
+     * @return array{items: list<array{id: string, row: int, author: string, member: ?int, name: string, text: string, replyTo: ?string, buttons: list<list<array{text: string, data: string}>>, files: list<array{name: string, mime: ?string, size: int, file: ?string, kind: string, duration?: int, transcript?: ?string}>, at: string, editedAt: ?string, quote?: string, steps?: list<array<string, mixed>>, turn?: array{began: string, ended: string}}>, next: ?int, prev?: ?int, tail?: list<array<string, mixed>>}
      */
     public function page(string $chatId, ?int $before, int $limit, ?int $after = null): array {
         $limit = max(1, min(self::PAGE_MAX, $limit));
@@ -262,6 +262,8 @@ final class AppHistory {
         $waiting = $this->waitingIn($chatId);
         [$tail, $bytes] = $before === null && ($after === null || !$more) ? $this->tail($chatId, $waiting) : [[], 0];
         $steps = $this->above($chatId, $after !== null ? $rows : array_reverse($rows), $waiting);
+        // spec: brief/channels.md#сводка-хода — how long the work above an answer went and when it ended
+        $turns = $this->steps?->turns($steps) ?? [];
         // in the order read while the page fits one text of the protocol; then oldest first for the client
         $items = [];
         $bytes += 64;
@@ -285,6 +287,9 @@ final class AppHistory {
             }
             if (isset($steps[$m->id])) {
                 $item['steps'] = $steps[$m->id];
+                if (isset($turns[$m->id])) {
+                    $item['turn'] = $turns[$m->id];
+                }
             }
             $size = strlen((string) json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)) + 1;
             if ($items !== [] && $bytes + $size > self::PAGE_BYTES) {
