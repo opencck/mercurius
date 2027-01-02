@@ -24,11 +24,19 @@ final class CommandRunner implements Runner {
     /** @var array<int, int> running commands per member */
     private array $running = [];
 
+    /**
+     * Bytes of the beginning and of the end of each stream: the application keeps the whole answer in a file and shows a part
+     * of it, so a window as small as what is shown made the file a part too, with lines numbered past a hole.
+     *
+     * spec: brief/agent-loop.md#файлы-результатов
+     */
+    private const OUTPUT_WINDOW = 1_000_000;
+
     public function __construct(
         private readonly Workspace $workspace,
         private readonly Users $users,
         private readonly FileStore $files,
-        private readonly Proc $proc = new Proc(),
+        private readonly Proc $proc = new Proc(windowBytes: self::OUTPUT_WINDOW),
     ) {}
 
     public function run(

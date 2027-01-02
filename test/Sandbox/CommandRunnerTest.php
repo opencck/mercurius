@@ -73,6 +73,13 @@ final class CommandRunnerTest extends SandboxTestCase {
         $this->runner->run(7, self::limits(), "echo a\0b", $this->workspace->home(7), 10, null, new \Amp\NullCancellation());
     }
 
+    /** spec: brief/agent-loop.md#файлы-результатов — the file of a result has no hole in it */
+    public function testALongOutputComesWhole(): void {
+        $result = $this->sh(7, 'seq 1 200000');
+
+        self::assertSame(implode("\n", range(1, 200_000)) . "\n", $result->stdout);
+    }
+
     public function testAMemberDoesNotSeeTheProcessesOfOthers(): void {
         // spec: brief/agent-loop.md#mcp-в-песочнице-и-скрытые-процессы — /proc with hidepid: the executor and other members are hidden
         $result = $this->sh(7, '[ -d /proc/1 ] && echo SEES || echo HIDDEN');
