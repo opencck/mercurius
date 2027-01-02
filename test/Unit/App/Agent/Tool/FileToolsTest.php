@@ -134,6 +134,17 @@ final class FileToolsTest extends TestCase {
         self::assertCount($calls, $this->sandbox->calls, 'nothing reached the sandbox');
     }
 
+    public function testACommandThatCountsTheMachineIsToldItsLimitsAreOther(): void {
+        $run = new RunCommandTool($this->sandbox, 120);
+        $note = \Mercurius\I18n\t('tool.run_command.host_numbers');
+        foreach (['free -h', 'cd a && nproc', 'x=$(nproc)', 'cat /proc/meminfo', 'render -j "$(nproc --all)"'] as $command) {
+            self::assertStringContainsString($note, $run->execute(['command' => $command], self::context())->content, $command);
+        }
+        foreach (['ls', 'echo free-form', 'cat nproc.md', 'npm run free'] as $command) {
+            self::assertStringNotContainsString($note, $run->execute(['command' => $command], self::context())->content, $command);
+        }
+    }
+
     public function testTheSharedContextOfAConversationWorksInTheAgentOwnersArea(): void {
         // spec: brief/members.md#контекст-беседы-в-личном-чате — in the shared context the folder is the root
         $policy = (new MemberPolicy(null, new RunLimits(30, 1000, 900, 120), new SandboxLimits(100, 10, 5, 1000, 1), true))->withMcpContext('global', open: true);

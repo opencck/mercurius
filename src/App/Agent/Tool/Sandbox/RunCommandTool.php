@@ -281,6 +281,9 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
         if ($outcome->overQuota) {
             $parts[] = t('tool.run_command.rabochiy_katalog_prevysil_limit_osvobodi');
         }
+        if (preg_match(self::COUNTS_HOST, $command) === 1) {
+            $parts[] = t('tool.run_command.host_numbers');
+        }
         return new ToolResult(implode("\n\n", $parts), $outcome->exitCode !== 0 || $outcome->timedOut, \OpenCCK\App\Agent\Step\StepDetail::command(
             \OpenCCK\App\Agent\Step\StepDetail::scopeOf($this->holder($args, $context)),
             $command,
@@ -288,6 +291,13 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
             rtrim($hide($outcome->stdout), "\n") . ($outcome->stdout !== '' && $outcome->stderr !== '' ? "\n" : '') . $hide($outcome->stderr),
         ));
     }
+
+    /**
+     * Commands that count the memory and the cores of the server, not those of the container the sandbox lives in.
+     *
+     * spec: brief/agent-loop.md#ресурсы-сервера-и-песочницы
+     */
+    private const COUNTS_HOST = '~(?:^|[\n;|&(`])\s*(?:free|nproc|lscpu)(?![\w.-])|/proc/(?:meminfo|cpuinfo)\b~';
 
     /** seconds a command asked for the background is watched: a mistake in it shows at once */
     private const FIRST_LOOK = 5;
