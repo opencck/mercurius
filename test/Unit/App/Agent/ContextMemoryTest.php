@@ -53,6 +53,15 @@ final class ContextMemoryTest extends TestCase {
         self::assertSame('places/telegram_-200_17/MEMORY.md', $this->memory->shared($this->member, 'telegram', '-200', '17', false)?->path, 'a forum topic is a place of its own');
     }
 
+    /** spec: brief/memory.md#забывание */
+    public function testAScopeOfFactsNamesItsFile(): void {
+        $project = $this->projects->create('Job Hunt', '', 7);
+        $of = fn(string $scope): ?string => $this->memory->ofScope($scope)?->key();
+
+        self::assertSame(['1:MEMORY.md', '9:MEMORY.md', '7:projects/' . $project->id . '/MEMORY.md', '1:places/telegram_-200/MEMORY.md'], [$of('owner'), $of('member:9'), $of('project:' . $project->id), $of('chat:telegram:-200')]);
+        self::assertSame([null, null, null, null], [$of('member:../1'), $of('project:'), $of('chat:telegram'), $of('другое')]);
+    }
+
     public function testAProjectFileIsForThoseWithAccessToTheProject(): void {
         $project = $this->projects->create('Job Hunt', '', 7);
         $this->projects->chats['a2a:a2a-agent-1:'] = $project->id;

@@ -99,7 +99,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
                 throw new SandboxFailure(self::error(buffer($response->getBody(), $cancellation)));
             }
         } catch (HttpException) {
-            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'), SandboxFailure::UNREACHABLE);
         }
         return [$response->getBody(), max(0, (int) ($response->getHeader('content-length') ?? '0'))];
     }
@@ -142,7 +142,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
             $response = $this->http->request($request, $cancellation);
             $bytes = buffer($response->getBody(), $cancellation);
         } catch (HttpException) {
-            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'), SandboxFailure::UNREACHABLE);
         }
         if ($response->getStatus() !== 200) {
             throw new SandboxFailure(self::error($bytes));
@@ -332,7 +332,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
             }
             \Amp\ByteStream\pipe($response->getBody(), $out, $cancellation);
         } catch (HttpException) {
-            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'), SandboxFailure::UNREACHABLE);
         } finally {
             $out->close();
         }
@@ -354,7 +354,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
             $response = $this->http->request($request, $cancellation);
             $text = buffer($response->getBody());
         } catch (HttpException) {
-            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'), SandboxFailure::UNREACHABLE);
         }
         if ($response->getStatus() !== 200) {
             throw new SandboxFailure(self::error($text));
@@ -387,7 +387,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
             }
             \Amp\ByteStream\pipe($response->getBody(), $out, $cancellation);
         } catch (HttpException) {
-            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'), SandboxFailure::UNREACHABLE);
         } finally {
             $out->close();
         }
@@ -410,7 +410,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
             $response = $this->http->request($request, $cancellation);
             $text = buffer($response->getBody());
         } catch (HttpException) {
-            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'), SandboxFailure::UNREACHABLE);
         }
         if ($response->getStatus() !== 200) {
             throw new SandboxFailure(self::error($text));
@@ -456,7 +456,7 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
             }
             throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_ne_otvetila_vovremya'));
         } catch (HttpException) {
-            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'));
+            throw new SandboxFailure(t('sandbox.http_sandbox_client.pesochnitsa_nedostupna'), SandboxFailure::UNREACHABLE);
         }
 
         try {

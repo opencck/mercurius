@@ -161,7 +161,8 @@ final class ImportCommands {
         async(function () use ($chatId, $part, $memberId, $partial): void {
             try {
                 if ($part === 'memory') {
-                    $this->say($chatId, sprintf(t('import.memory_done'), $partial->memory($this->import->staging())));
+                    $done = $partial->memory($this->import->staging());
+                    $this->say($chatId, sprintf(t('import.memory_done'), $done['added']) . ($done['held'] > 0 ? ' ' . sprintf(t('import.memory_held'), $done['held']) : ''));
                 } else {
                     $names = $partial->skills($this->import->staging(), $memberId, new TimeoutCancellation(self::TIMEOUT));
                     $this->say($chatId, $names === [] ? t('import.skills_none') : sprintf(t('import.skills_done'), implode(', ', $names)));

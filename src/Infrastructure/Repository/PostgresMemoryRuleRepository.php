@@ -58,6 +58,14 @@ final class PostgresMemoryRuleRepository implements MemoryRuleRepository {
         $this->db->execute('UPDATE memory_rule_changes SET undone_at = now() WHERE id = ?', [$id]);
     }
 
+    public function forgetText(string $text): void {
+        if ($text === '') {
+            return;
+        }
+        $this->db->execute('DELETE FROM memory_rule_snapshots WHERE strpos(rules, ?) > 0', [$text]);
+        $this->db->execute('DELETE FROM memory_rule_changes WHERE strpos(before, ?) > 0 OR strpos(after, ?) > 0', [$text, $text]);
+    }
+
     public function forget(): void {
         $this->db->query('DELETE FROM memory_rule_snapshots');
         $this->db->query('DELETE FROM memory_rule_changes');

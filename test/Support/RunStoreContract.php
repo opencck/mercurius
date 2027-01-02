@@ -273,6 +273,18 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertSame(['I should look', ''], array_map(static fn(\Mercurius\Llm\Message $m): string => $m->reasoning, $assistant));
     }
 
+    /** spec: brief/memory.md#забывание */
+    public function testAForgottenTextLeavesThePreviewsOfResults(): void {
+        $id = $this->startRun();
+        $this->transcript->appendAssistant($this->conversationId, $id, '', [new StoredToolCall('m2', 0, 'memory_search', [], '{}', DangerClass::Read, ToolCallStatus::Done)]);
+        $text = '#7 сейф ' . uniqid() . ' (0.80)';
+        $this->transcript->appendToolResult($this->conversationId, $id, 'm2', ToolCallStatus::Done, $text);
+
+        self::assertSame(1, $this->transcript->redactPreviews($text, '(забыто)'));
+        self::assertSame(0, $this->transcript->redactPreviews($text, '(забыто)'));
+        self::assertSame(0, $this->transcript->redactPreviews('', '(забыто)'));
+    }
+
     public function testAForgottenFactLeavesTheArgumentsOfCalls(): void {
         $id = $this->startRun();
         $fact = 'у Пети аллергия на "орехи"';

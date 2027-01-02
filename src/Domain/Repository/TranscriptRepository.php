@@ -97,6 +97,9 @@ interface TranscriptRepository {
     /** Replaces a text in the arguments of every stored tool call (a forgotten fact proposed by a tool); returns how many changed. */
     public function redactCalls(string $text, string $replacement): int;
 
+    /** Replaces a text in the kept beginnings of the results of tools (a forgotten fact memory_search answered with). */
+    public function redactPreviews(string $text, string $replacement): int;
+
     /**
      * What people asked of this run up to $uptoId, in order and whole: the message that began it and the notes.
      *

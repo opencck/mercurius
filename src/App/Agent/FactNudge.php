@@ -21,7 +21,10 @@ use OpenCCK\Domain\Entity\Member;
 use OpenCCK\Domain\Entity\MemberType;
 use OpenCCK\Domain\Repository\ConversationRepository;
 use OpenCCK\Domain\Repository\TranscriptRepository;
+use OpenCCK\Domain\Repository\ForgetMarkRepository;
 use Mercurius\Memory\App\MemoryProposals;
+use Mercurius\Memory\Domain\Gate;
+use Mercurius\Memory\Domain\Origin;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -29,7 +32,8 @@ use function Mercurius\I18n\t;
 
 /**
  * Every N turns of a person a cheap model reads the last turns and proposes facts worth keeping; each goes to the
- * owner's card, nothing is remembered without it. A turn where the agent proposed a fact itself starts the count again.
+ * point every text passes on its way to memory, and is written with a word about it in the person's private chat. A turn
+ * where the agent proposed a fact itself starts the count again.
  *
  * spec: brief/memory.md#факты — the background proposal of facts
  * ref: references/hermes-agent/agent/turn_context.py@e96221fa:L820-L829 (_tick_memory_nudge) — every
@@ -80,6 +84,13 @@ final class FactNudge {
         $this->files = $files;
     }
 
+    private ?ForgetMarkRepository $marks = null;
+
+    /** spec: brief/memory.md#забывание — what was said before a forgetting is not read for facts again */
+    public function useForgetMarks(ForgetMarkRepository $marks): void {
+        $this->marks = $marks;
+    }
+
     public function afterRun(Run $run, Member $member): void {
         if ($this->every <= 0 || $run->stopReason !== StopReason::Answered || $member->type === MemberType::Agent) {
             return;
@@ -114,7 +125,8 @@ final class FactNudge {
             return;
         }
         $lines = [];
-        foreach ($this->transcript->history($run->conversationId, $run->id + 1, max(2, $this->every * 2)) as $message) {
+        foreach ($this->transcript->historyEntries($run->conversationId, $run->id + 1, max(2, $this->every * 2), $this->marks?->last($scopes) ?? 0) as $entry) {
+            $message = $entry->message;
             $said = $message->role === MessageRole::User ? self::said($message->content) : trim($message->content);
             if (($message->role === MessageRole::User || $message->role === MessageRole::Assistant) && $said !== '') {
                 $lines[] = t($message->role === MessageRole::User ? 'agent.fact_nudge.person' : 'agent.fact_nudge.agent') . ': ' . $said;
@@ -205,12 +217,18 @@ final class FactNudge {
         }
         $file = MemoryFile::parse($this->files->read($place));
         $added = 0;
+        $held = 0;
         foreach ($rules as $rule) {
-            $next = SecretMasker::mask($rule) === $rule ? $file->withRule($rule) : null;
+            $gate = $this->memoryProposals->gate($rule, Origin::Rule);
+            $held += $gate->outcome === Gate::WRITE ? 0 : 1;
+            $next = $gate->outcome === Gate::WRITE && SecretMasker::mask($rule) === $rule ? $file->withRule($rule) : null;
             if ($next !== null) {
                 $file = $next;
                 $added++;
             }
+        }
+        if ($held > 0) {
+            $this->logger->info('Rules held back from MEMORY.md', ['run' => $run->id, 'rules' => $held]);
         }
         if ($added === 0) {
             return;

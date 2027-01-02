@@ -9,6 +9,8 @@ use Amp\PHPUnit\AsyncTestCase;
 use OpenCCK\App\Export\AgentImport;
 use OpenCCK\App\Export\PartialImport;
 use OpenCCK\Domain\Agent\SandboxLimits;
+use Mercurius\Memory\App\MemoryProposals;
+use Mercurius\Memory\Domain\ContentScreen;
 use Mercurius\Memory\Domain\TextAnalyzer;
 use OpenCCK\Test\Support\FakeSandbox;
 use Mercurius\Memory\Infrastructure\InMemoryMemoryStore;
@@ -77,13 +79,27 @@ final class PartialImportTest extends AsyncTestCase {
         return $sandbox->files[3][$path] ?? null;
     }
 
+    private static function proposals(InMemoryMemoryStore $memory): MemoryProposals {
+        return new MemoryProposals($memory, new TextAnalyzer(), new ContentScreen(), 'k');
+    }
+
+    /** spec: brief/memory.md#забывание */
+    public function testAForgottenFactDoesNotComeBackWithAnArchive(): void {
+        $memory = new InMemoryMemoryStore();
+        $proposals = self::proposals($memory);
+        $proposals->forget($memory->addFact('owner', 'knowledge', 'Владелец пьёт чай без сахара', [], 0.5, 'agent', null)->id);
+
+        self::assertSame(['added' => 2, 'held' => 1], (new PartialImport(self::fake(...), $memory, $proposals))->memory($this->staging));
+        self::assertNotContains('Владелец пьёт чай без сахара', array_map(static fn($f): string => $f->text, $memory->active(100)));
+    }
+
     public function testTheAgentOwnersFactsComeInOnceAndOthersStayOut(): void {
         $memory = new InMemoryMemoryStore();
         $memory->addFact('owner', 'knowledge', 'Уже известно', [], 0.5, 'agent', null);
-        $import = new PartialImport(self::fake(...), $memory, new TextAnalyzer());
+        $import = new PartialImport(self::fake(...), $memory, self::proposals($memory));
 
-        self::assertSame(2, $import->memory($this->staging));
-        self::assertSame(0, $import->memory($this->staging), 'a second import adds nothing');
+        self::assertSame(['added' => 2, 'held' => 0], $import->memory($this->staging));
+        self::assertSame(['added' => 0, 'held' => 0], $import->memory($this->staging), 'a second import adds nothing');
 
         $texts = array_map(static fn($f): string => $f->text, $memory->active(100));
         self::assertContains('Владелец пьёт чай без сахара', $texts);
@@ -98,7 +114,7 @@ final class PartialImportTest extends AsyncTestCase {
     public function testTheAgentOwnersSkillsGoToTheNewAgentOwnerAndAKnownOneIsKept(): void {
         $sandbox = new FakeSandbox();
         $sandbox->files[3]['.mercurius/skills/notes/SKILL.md'] = '# my notes';
-        $import = new PartialImport(self::fake(...), new InMemoryMemoryStore(), new TextAnalyzer(), $sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
+        $import = new PartialImport(self::fake(...), $memory = new InMemoryMemoryStore(), self::proposals($memory), $sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
 
         self::assertSame(['deploy'], $import->skills($this->staging, 3, new NullCancellation()));
 
@@ -123,14 +139,14 @@ user		20	{tools,skills}	{}
 \.
 ",
         ];
-        $import = new PartialImport(self::fake(...), new InMemoryMemoryStore(), new TextAnalyzer(), new FakeSandbox(), static fn(int $id): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
+        $import = new PartialImport(self::fake(...), $memory = new InMemoryMemoryStore(), self::proposals($memory), new FakeSandbox(), static fn(int $id): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
 
         self::assertSame(['deploy', 'notes'], $import->skills($this->staging, 3, new NullCancellation()), 'the earliest owner, p7');
     }
 
     public function testAnArchiveWithoutSkillsGivesNone(): void {
         self::$noSkills = true;
-        $import = new PartialImport(self::fake(...), new InMemoryMemoryStore(), new TextAnalyzer(), new FakeSandbox(), static fn(int $id): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
+        $import = new PartialImport(self::fake(...), $memory = new InMemoryMemoryStore(), self::proposals($memory), new FakeSandbox(), static fn(int $id): SandboxLimits => new SandboxLimits(100, 10, 5, 1000, 1));
 
         self::assertSame([], $import->skills($this->staging, 3, new NullCancellation()));
     }

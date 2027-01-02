@@ -179,7 +179,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MemoryFeedbackTool($memorySt
 $tools->register(new \OpenCCK\App\Agent\Tool\Memory\WordAliasTool($memoryAliases));
 // spec: brief/memory.md#файл-памяти-места — the MEMORY.md of this place or the person's own
 if ($contextMemory !== null) {
-    $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MemoryFileTool($contextMemory, $conversations, $audience));
+    $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MemoryFileTool($contextMemory, $conversations, $audience, $memoryProposals));
 }
 $tools->register(new MemoryProposeTool($memoryProposals, $memoryCards, $audience));
 $tools->register(new HistorySearchTool(new PostgresEpisodeRepository($db), $audience, $loop->visibleFrom(...)));
@@ -554,7 +554,7 @@ $chat->useImport(new \OpenCCK\App\Export\ImportCommands(
     new \OpenCCK\App\Export\PartialImport(
         \OpenCCK\App\Export\ProcessRunner::closure(),
         $memoryStore,
-        $textAnalyzer,
+        $memoryProposals,
         $sandbox,
         static function (int $id) use ($members, $policies): ?\OpenCCK\Domain\Agent\SandboxLimits {
             $member = $members->find($id);

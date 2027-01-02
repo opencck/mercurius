@@ -7,6 +7,7 @@ namespace OpenCCK\App\Agent;
 use Amp\Cancellation;
 use Amp\TimeoutCancellation;
 use Closure;
+use Mercurius\Memory\App\Audience;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\App\Agent\Sandbox\SandboxFailure;
 use OpenCCK\Domain\Agent\SandboxLimits;
@@ -61,6 +62,74 @@ final class ContextMemory {
         }
         $holder = ($this->ownerId)();
         return $holder === null ? null : new MemoryFileHolder($holder, 'places/' . self::key($messenger, $chatId, $threadId) . '/' . self::FILE, MemoryFileHolder::PLACE);
+    }
+
+    /**
+     * The file beside the facts of a scope: of the person, of the project, of the chat itself (a topic of it has a file of
+     * its own, and its facts are the chat's). Null — there is none.
+     *
+     * spec: brief/memory.md#забывание
+     */
+    public function ofScope(string $scope): ?MemoryFileHolder {
+        $owner = ($this->ownerId)();
+        $parts = explode(':', $scope, 3);
+        $kind = $parts[0];
+        $name = $parts[1] ?? '';
+        $number = ctype_digit($name) && count($parts) === 2 ? (int) $name : null;
+        if ($kind === Audience::AGENT_OWNER) {
+            return $owner === null ? null : new MemoryFileHolder($owner, self::FILE, MemoryFileHolder::PERSON);
+        }
+        if ($kind === 'member' && $number !== null) {
+            return new MemoryFileHolder($number, self::FILE, MemoryFileHolder::PERSON);
+        }
+        if ($kind === 'project' && $number !== null) {
+            $holder = $this->projects->find($number)->ownerId ?? $owner;
+            return $holder === null ? null : new MemoryFileHolder($holder, 'projects/' . $number . '/' . self::FILE, MemoryFileHolder::PROJECT, $number);
+        }
+        $chatId = $parts[2] ?? '';
+        return $kind !== 'chat' || $owner === null || $name === '' || $chatId === ''
+            ? null
+            : new MemoryFileHolder($owner, 'places/' . self::key($name, $chatId, '') . '/' . self::FILE, MemoryFileHolder::PLACE);
+    }
+
+    /**
+     * Takes the lines with any of the texts out of a file. The file is written only if it is still what was read: an edit
+     * made meanwhile is not lost, the caller tries again.
+     *
+     * spec: brief/memory.md#забывание
+     *
+     * @param list<string> $texts
+     * @return int lines removed
+     * @throws SandboxFailure the sandbox did not answer, or the file changed
+     */
+    public function dropLines(MemoryFileHolder $place, array $texts, Cancellation $cancellation): int {
+        $limits = ($this->limitsOf)($place->holder);
+        if ($limits === null) {
+            return 0;
+        }
+        try {
+            $file = $this->sandbox->fetch($place->holder, $limits, $place->path, self::MAX_BYTES, $cancellation);
+        } catch (SandboxFailure $e) {
+            if ($e->getCode() === SandboxFailure::UNREACHABLE) {
+                throw $e;
+            }
+            // no such file, or one too long to be a memory file
+            return 0;
+        }
+        $lines = explode("\n", $file);
+        $left = array_filter($lines, static function (string $line) use ($texts): bool {
+            foreach ($texts as $text) {
+                if ($text !== '' && str_contains($line, $text)) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        $gone = count($lines) - count($left);
+        if ($gone > 0) {
+            $this->sandbox->replace($place->holder, $limits, $place->path, $file, implode("\n", $left), $cancellation);
+        }
+        return $gone;
     }
 
     /** The folder of a place: its messenger, chat and thread, in letters a path may hold. */

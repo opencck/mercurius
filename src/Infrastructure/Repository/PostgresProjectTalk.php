@@ -17,7 +17,7 @@ final class PostgresProjectTalk {
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    /** The messages of the people and the agent, oldest first, within $chars from the newest; '' — no talk today. */
+    /** The messages of the people and the agent, oldest first, within $chars from the newest; '' — no talk today. What was said before a fact of the project was forgotten is not read (spec: brief/memory.md#забывание). */
     public function ofDay(int $projectId, int $chars): string {
         $lines = [];
         $left = $chars;
@@ -26,8 +26,9 @@ final class PostgresProjectTalk {
              JOIN conversations c ON c.id = m.conversation_id
              JOIN project_places p ON p.messenger = c.messenger AND p.chat_id = c.chat_id AND p.thread_id = c.thread_id
              WHERE p.project_id = ? AND m.role IN ('user', 'assistant') AND COALESCE(m.words, m.content) <> '' AND COALESCE(m.view ->> 'kind', '') <> 'system' AND m.created_at > now() - interval '1 day'
+               AND m.id > COALESCE((SELECT message_id FROM memory_forget_marks WHERE scope = ?), 0)
              ORDER BY m.id DESC LIMIT ?",
-            [$projectId, self::MESSAGES],
+            [$projectId, \Mercurius\Memory\App\Audience::project($projectId), self::MESSAGES],
         );
         foreach ($rows as $row) {
             $role = isset($row['role']) && is_string($row['role']) ? $row['role'] : '';

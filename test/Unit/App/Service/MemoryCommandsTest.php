@@ -83,7 +83,9 @@ final class MemoryCommandsTest extends AsyncTestCase {
 
         $this->chat->handle($this->stack->message('/forget ' . $fact->id));
 
-        self::assertStringContainsString('забыт', $this->lastReply());
+        self::assertSame(sprintf(\Mercurius\I18n\t('service.memory_commands.forgotten_report'), $fact->id, 1, 0), $this->lastReply());
+        // spec: brief/memory.md#забывание — the answer names what stays
+        self::assertStringContainsString('Осталось: переписка', $this->lastReply());
         self::assertNull($this->store->fact($fact->id));
         self::assertNotSame([], $this->store->tombstones);
     }
@@ -140,7 +142,8 @@ final class MemoryCommandsTest extends AsyncTestCase {
         $consolidation->useStandingPermission(static fn(): array => ['copy'], $edits = new \Mercurius\Memory\Infrastructure\InMemorySleepEdits());
         $copy = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Кофе без сахара', ['кофе'], 0.8, Fact::AGENT_OWNER_SAID, null);
         $this->store->endFact($copy->id, 'копия');
-        $edits->record('copy', null, null, $copy->id, 15);
+        $kept = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Пьёт кофе без сахара', ['кофе'], 0.8, Fact::AGENT_OWNER_SAID, null);
+        $edits->record('copy', $kept->id, null, $copy->id, 15);
         $commands = new MemoryCommands($this->store, $this->memoryProposals, new MemoryContext($this->store, new Recall($this->store, $analyzer)), $consolidation);
 
         self::assertSame(\Mercurius\I18n\t('service.memory_commands.dream_undo_usage'), $commands->consolidate(' undo'));

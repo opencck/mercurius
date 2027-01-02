@@ -186,9 +186,10 @@ final class MemoryCommands {
         if (!ctype_digit($id)) {
             return t('service.memory_commands.ukazhite_nomer_fakta_forget_12');
         }
-        return $this->memoryProposals->forget((int) $id)
-            ? sprintf(t('service.memory_commands.fakt_zabyt_tekst_i_ego'), $id)
-            : sprintf(t('service.memory_commands.fakta_net'), $id);
+        $forgotten = $this->memoryProposals->forget((int) $id);
+        return $forgotten === null
+            ? sprintf(t('service.memory_commands.fakta_net'), $id)
+            : sprintf(t('service.memory_commands.forgotten_report'), (int) $id, $forgotten->wordings, $forgotten->copies);
     }
 
     private static function cut(string $text): string {

@@ -176,10 +176,11 @@ final class MemoryCards implements CallbackHandler {
             $this->messenger->answerCallback($callback->callbackId, t('agent.callback_router.eto_mozhet_tolko_vladelets'), true);
             return;
         }
-        $done = $this->memoryProposals->forget($factId);
-        $this->messenger->answerCallback($callback->callbackId, $done ? t('agent.memory_cards.forgotten') : t('agent.memory_cards.uzhe_resheno'));
-        if ($done && $callback->messageId !== null) {
-            $this->messenger->edit($callback->chatId, $callback->messageId, t('agent.memory_cards.forgotten'));
+        $forgotten = $this->memoryProposals->forget($factId);
+        $this->messenger->answerCallback($callback->callbackId, $forgotten !== null ? t('agent.memory_cards.forgotten') : t('agent.memory_cards.uzhe_resheno'));
+        if ($forgotten !== null && $callback->messageId !== null) {
+            // spec: brief/memory.md#забывание — what stays is said where there is room for it, not in the pop-up
+            $this->messenger->edit($callback->chatId, $callback->messageId, sprintf(t('service.memory_commands.forgotten_report'), $factId, $forgotten->wordings, $forgotten->copies));
         }
     }
 

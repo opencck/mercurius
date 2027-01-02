@@ -292,6 +292,38 @@ final class MemoryToolsTest extends AsyncTestCase {
         ];
     }
 
+    /** spec: brief/memory.md#забывание */
+    public function testTheCollectorDoesNotReadWhatWasSaidBeforeForgettingNorWriteAForgottenRule(): void {
+        $llm = new ScriptedLlm([ScriptedLlm::text('ответ 1'), ScriptedLlm::text('ответ 2')]);
+        $llm->byModel['cheap/model'] = [ScriptedLlm::text('{"facts": [], "rules": ["Отвечай всегда коротко", "Пиши всегда по-английски"]}')];
+        $this->current = $stack = $this->stack($llm);
+        $memoryProposals = new MemoryProposals($this->store, new TextAnalyzer(), new ContentScreen(), 'k');
+        $memoryProposals->forget($this->store->addFact('owner', Fact::KNOWLEDGE, 'Отвечай всегда коротко', [], 0.8, Fact::AGENT, null)->id);
+        $recorded = new \OpenCCK\App\Agent\Model\RecordedLlm($llm, new \OpenCCK\Test\Support\InMemoryLlmCallRepository(), new \OpenCCK\App\Agent\Model\CallCost(), 'facts', new \Psr\Log\NullLogger());
+        $nudge = new \OpenCCK\App\Agent\FactNudge($recorded, static fn(): array => ['cheap/model'], $stack->transcript, $stack->conversations, $memoryProposals, $this->cards, $this->audience, new \Psr\Log\NullLogger(), every: 2);
+        $marks = new \OpenCCK\Test\Support\InMemoryForgetMarkRepository($stack->transcript);
+        $nudge->useForgetMarks($marks);
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $nudge->useMemoryFiles(new \OpenCCK\App\Agent\ContextMemory($sandbox, static fn(int $id): \OpenCCK\Domain\Agent\SandboxLimits => new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), new \OpenCCK\Test\Support\InMemoryProjectRepository(), static fn(): int => 1));
+        $stack->scheduler->useAfterRun($nudge->afterRun(...));
+
+        $stack->say('сейф открывается кодом 11');
+        $stack->scheduler->awaitIdle();
+        $marks->mark('owner');
+        $stack->say('а теперь про погоду');
+        $stack->scheduler->awaitIdle();
+        \Amp\delay(0.05);
+
+        $cheap = array_values(array_filter($llm->requests, static fn($r): bool => $r->model === 'cheap/model'));
+        self::assertCount(1, $cheap);
+        $read = json_encode($cheap[0]->messages, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        self::assertStringContainsString('про погоду', $read);
+        self::assertStringNotContainsString('кодом 11', $read);
+        $files = implode("\n", array_merge(...array_map(array_values(...), array_values($sandbox->files))));
+        self::assertStringContainsString('Пиши всегда по-английски', $files);
+        self::assertStringNotContainsString('Отвечай всегда коротко', $files);
+    }
+
     public function testCardSaysWhoWhereAndOldTextAndForgettingClearsIt(): void {
         $this->current = $stack = $this->stack(new ScriptedLlm([ScriptedLlm::text('ок')]));
         $fact = $this->store->addFact('owner', Fact::KNOWLEDGE, 'Сервер в Хельсинки', ['сервер'], 0.8, Fact::AGENT_OWNER_SAID, null);

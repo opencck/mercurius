@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\App\Agent\Tool\Memory;
 
 use Mercurius\Llm\ToolDefinition;
+use Mercurius\Memory\App\MemoryProposals;
 use OpenCCK\App\Agent\ContextMemory;
 use OpenCCK\App\Agent\ConversationAudience;
 use OpenCCK\App\Agent\MemoryFileHolder;
@@ -33,6 +34,7 @@ final class MemoryFileTool implements Tool {
         private readonly ContextMemory $memory,
         private readonly ConversationRepository $conversations,
         private readonly ConversationAudience $audience,
+        private readonly ?MemoryProposals $memoryProposals = null,
     ) {}
 
     public function definition(): ToolDefinition {
@@ -81,6 +83,10 @@ final class MemoryFileTool implements Tool {
                 return ToolResult::error(t('tool.memory_file.secret'));
             }
         }
+        $forgotten = $this->forgottenLine($content ?? $new ?? '', $place, $context);
+        if ($forgotten !== null) {
+            return ToolResult::error(sprintf(t('tool.memory_file.forgotten_line'), $forgotten));
+        }
         try {
             if ($action === 'write' && $content !== null) {
                 $this->memory->write($place, $content, $context->cancellation);
@@ -93,6 +99,29 @@ final class MemoryFileTool implements Tool {
             return ToolResult::error(sprintf(t('tool.memory_file.failed'), $e->getMessage()));
         }
         return ToolResult::ok(sprintf(t('tool.memory_file.saved'), $place->kind === MemoryFileHolder::PERSON ? t('tool.memory_file.of_person') : t('tool.memory_file.of_place')));
+    }
+
+    /**
+     * The number of the first line that brings a forgotten text to the file; a line that is in the file already is no news.
+     *
+     * spec: brief/memory.md#забывание
+     */
+    private function forgottenLine(string $text, MemoryFileHolder $place, ToolContext $context): ?int {
+        if ($this->memoryProposals === null || $text === '') {
+            return null;
+        }
+        $there = null;
+        foreach (explode("\n", $text) as $at => $line) {
+            $bare = trim($line, " \t\r-*•");
+            if ($bare === '' || !$this->memoryProposals->isForgotten($bare)) {
+                continue;
+            }
+            $there ??= explode("\n", $this->memory->read($place, $context->cancellation));
+            if (!in_array($line, $there, true)) {
+                return $at + 1;
+            }
+        }
+        return null;
     }
 
     /**

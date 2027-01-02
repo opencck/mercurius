@@ -96,6 +96,7 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
             ($this->beforeToolResult)();
         }
         $this->messages[] = ['conversation' => $conversationId, 'run' => $runId, 'message' => Message::toolResult($callId, $content)];
+        $this->previews[$callId] = mb_substr($content, 0, 300);
         $this->setStatus($runId, $callId, $status);
     }
 
@@ -187,6 +188,20 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
             $rows[] = $row;
         }
         $this->messages = $rows;
+        return $changed;
+    }
+
+    /** @var array<string, string> the beginnings of the results, by the id of the call */
+    public array $previews = [];
+
+    public function redactPreviews(string $text, string $replacement): int {
+        $changed = 0;
+        foreach ($this->previews as $call => $preview) {
+            if ($text !== '' && str_contains($preview, $text)) {
+                $this->previews[$call] = str_replace($text, $replacement, $preview);
+                $changed++;
+            }
+        }
         return $changed;
     }
 

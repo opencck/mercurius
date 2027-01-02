@@ -25,6 +25,8 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
     /** @var list<CommandOutcome> answers of the next commands in turn, before $outcome */
     public array $outcomes = [];
     public ?string $failure = null;
+    /** every call fails as when nothing answers at the address of the sandbox */
+    public bool $unreachable = false;
 
     public function exec(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, Cancellation $cancellation): CommandOutcome {
         $this->record(sprintf('exec %d %s @%s t%d', $memberId, $command, $cwd, $timeoutSeconds));
@@ -144,6 +146,9 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
 
     private function record(string $call): void {
         $this->calls[] = $call;
+        if ($this->unreachable) {
+            throw new SandboxFailure('the sandbox is away', SandboxFailure::UNREACHABLE);
+        }
         if ($this->failure !== null) {
             throw new SandboxFailure($this->failure);
         }

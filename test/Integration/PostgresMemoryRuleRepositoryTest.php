@@ -44,6 +44,13 @@ final class PostgresMemoryRuleRepositoryTest extends AsyncTestCase {
         $rules->undone($id);
         self::assertTrue($rules->change($id)['undone'] ?? false);
 
+        $rules->keep('2:MEMORY.md', '- код 11');
+        $other = $rules->record(2, 'MEMORY.md', 'person', null, '- код 11', '');
+        $rules->forgetText('код 11');
+        self::assertNull($rules->snapshot('2:MEMORY.md'));
+        self::assertNull($rules->change($other));
+        self::assertNotNull($rules->change($id), 'what holds no such text stays');
+
         $rules->forget();
         self::assertNull($rules->snapshot('1:MEMORY.md'));
         self::assertNull($rules->change($id));

@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
  * A new column with the text of a conversation is a new place where a forgotten fact stays: it fails here until it is
  * cleaned or named as one that holds no such text.
  *
- * spec: brief/memory.md#запись-сведения-о-людях-и-забывание
+ * spec: brief/memory.md#забывание
  */
 final class TextCopiesTest extends TestCase {
     /** table.column => what cleans it */
@@ -23,6 +23,13 @@ final class TextCopiesTest extends TestCase {
         'steering_notes.content' => 'TranscriptRepository::redact',
         'steering_notes.own_text' => 'TranscriptRepository::redact',
         'conversations.summary' => 'ConversationRepository::redactSummaries',
+        'tool_calls.arguments' => 'TranscriptRepository::redactCalls',
+        'tool_calls.result_preview' => 'TranscriptRepository::redactPreviews',
+        'memory_core.text' => 'MemoryStore::redactCore',
+        'memory_rule_snapshots.rules' => 'MemoryRuleRepository::forgetText',
+        'memory_rule_changes.before' => 'MemoryRuleRepository::forgetText',
+        'memory_rule_changes.after' => 'MemoryRuleRepository::forgetText',
+        'memory_forgetting.wordings' => 'MemoryStore::forgettingDone, forgettingDrop',
         'conversations.summary_message' => 'ConversationRepository::redactSummaries',
     ];
     /** table.column => why nothing cleans it */
@@ -37,6 +44,18 @@ final class TextCopiesTest extends TestCase {
         'steering_notes.external_message_id' => 'a number',
         'steering_notes.kind' => 'a name of the code',
         'steering_notes.outside_source' => 'a name of a source',
+        'tool_calls.call_id' => 'a number',
+        'tool_calls.name' => 'a name of a tool',
+        'tool_calls.result_path' => 'a path: the file of a long result lies in the folder of the person and goes by its own term',
+        'tool_calls.danger' => 'a name of the code',
+        'tool_calls.status' => 'a name of the code',
+        'memory_core.section' => 'a name of the code',
+        'memory_rule_snapshots.file' => 'a path',
+        'memory_rule_changes.path' => 'a path',
+        'memory_rule_changes.kind' => 'a name of the code',
+        'memory_forgetting.scope' => 'a name of a place',
+        'memory_forgetting.steps' => 'names of steps',
+        'memory_forgetting.why' => 'a name of the code',
         'conversations.channel' => 'a name of the code',
         'conversations.chat_id' => 'a number',
         'conversations.thread_id' => 'a number',
@@ -48,10 +67,10 @@ final class TextCopiesTest extends TestCase {
 
     public function testEveryColumnWithTheTextOfAConversationIsCleaned(): void {
         $columns = [];
-        $files = glob(dirname(__DIR__, 4) . '/migrations/*.sql');
-        foreach ($files === false ? [] : $files as $file) {
+        $files = [...(glob(dirname(__DIR__, 4) . '/migrations/*.sql') ?: []), ...(glob(\Mercurius\Memory\Migrations::directory() . '/*.sql') ?: [])];
+        foreach ($files as $file) {
             $sql = preg_replace('~--.*$~m', '', (string) file_get_contents($file)) ?? '';
-            preg_match_all('~(?:CREATE TABLE|ALTER TABLE)(?: IF (?:NOT )?EXISTS)?\s+(conversations|messages|steering_notes|run_inbox|change_notices)\b(.*?);~is', $sql, $tables, PREG_SET_ORDER);
+            preg_match_all('~(?:CREATE TABLE|ALTER TABLE)(?: IF (?:NOT )?EXISTS)?\s+(conversations|messages|steering_notes|run_inbox|change_notices|tool_calls|memory_core|memory_rule_snapshots|memory_rule_changes|memory_forgetting)\b(.*?);~is', $sql, $tables, PREG_SET_ORDER);
             foreach ($tables as $table) {
                 preg_match_all('~(?:^|,|\(|COLUMN(?: IF NOT EXISTS)?)\s*(\w+)\s+(?:text|jsonb|varchar)\b~im', $table[2], $found);
                 foreach ($found[1] as $column) {

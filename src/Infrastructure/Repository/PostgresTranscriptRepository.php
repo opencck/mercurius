@@ -259,6 +259,20 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         return $changed;
     }
 
+    public function redactPreviews(string $text, string $replacement): int {
+        if ($text === '') {
+            return 0;
+        }
+        $changed = 0;
+        foreach ($this->db->execute(
+            'UPDATE tool_calls SET result_preview = replace(result_preview, ?, ?) WHERE strpos(result_preview, ?) > 0 RETURNING call_id',
+            [$text, $replacement, $text],
+        ) as $_) {
+            $changed++;
+        }
+        return $changed;
+    }
+
     public function redact(string $text, string $replacement): int {
         if ($text === '') {
             return 0;

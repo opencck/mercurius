@@ -53,6 +53,17 @@ final class PostgresProjectSleepTest extends AsyncTestCase {
         self::assertSame("user: бэкапы в /srv/backup\nassistant: понял", $talk->ofDay($project->id, 1000));
         self::assertSame('assistant: понял', $talk->ofDay($project->id, 20), 'the newest within the length');
 
+        // spec: brief/memory.md#забывание — what was said before a fact of the project was forgotten is not read again
+        $marks = new \OpenCCK\Infrastructure\Repository\PostgresForgetMarkRepository($this->db);
+        $scope = 'project:' . $project->id;
+        self::assertSame(0, $marks->last([$scope]));
+        $marks->mark($scope);
+        self::assertGreaterThan(0, $marks->last(['owner-none', $scope]));
+        self::assertSame('', $talk->ofDay($project->id, 1000));
+        $say($conversation, 'user', 'новое');
+        $marks->mark('project:0');
+        self::assertSame('user: новое', $talk->ofDay($project->id, 1000));
+
         $sleep->set($project->id, false);
         self::assertFalse($sleep->on($project->id));
     }

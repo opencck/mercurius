@@ -8,8 +8,8 @@ use Amp\Cancellation;
 use Closure;
 use OpenCCK\App\Agent\Sandbox\Sandbox;
 use OpenCCK\Domain\Agent\SandboxLimits;
+use Mercurius\Memory\App\MemoryProposals;
 use Mercurius\Memory\Domain\MemoryStore;
-use Mercurius\Memory\Domain\TextAnalyzer;
 use RuntimeException;
 
 /**
@@ -30,19 +30,27 @@ final class PartialImport {
     public function __construct(
         private readonly Closure $run,
         private readonly MemoryStore $memory,
-        private readonly TextAnalyzer $analyzer,
+        private readonly MemoryProposals $memoryProposals,
         private readonly ?Sandbox $sandbox = null,
         private readonly ?Closure $limitsOf = null,
     ) {}
 
-    /** The facts of the archive owner's scope as new facts of this owner; returns how many were added. */
-    public function memory(string $staging): int {
+    /**
+     * The facts of the archive owner's scope as new facts of this owner. What was forgotten here does not come back with an
+     * archive.
+     *
+     * spec: brief/memory.md#забывание
+     *
+     * @return array{added: int, held: int} facts written and facts the gate of memory did not let in
+     */
+    public function memory(string $staging): array {
         $rows = $this->table($staging, 'facts');
         $known = [];
         foreach ($this->memory->active(100_000) as $fact) {
             $known[$fact->scope . "\0" . $fact->text] = true;
         }
         $added = 0;
+        $held = 0;
         foreach ($rows as $row) {
             if (($row['scope'] ?? null) !== 'owner' || ($row['status'] ?? 'active') !== 'active') {
                 continue;
@@ -53,11 +61,14 @@ final class PartialImport {
             }
             $category = ($row['category'] ?? '') === 'rule' ? 'rule' : 'knowledge';
             $trust = is_numeric($row['trust'] ?? null) ? max(0.0, min(1.0, (float) $row['trust'])) : 0.5;
-            $this->memory->addFact('owner', $category, $text, $this->analyzer->keys($text), $trust, $row['provenance'] ?? 'agent', null);
+            if ($this->memoryProposals->import('owner', $category, $text, $trust, $row['provenance'] ?? 'agent') === null) {
+                $held++;
+                continue;
+            }
             $known['owner' . "\0" . $text] = true;
             $added++;
         }
-        return $added;
+        return ['added' => $added, 'held' => $held];
     }
 
     /**

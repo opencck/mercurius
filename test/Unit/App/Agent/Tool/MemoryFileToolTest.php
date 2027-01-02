@@ -50,4 +50,29 @@ final class MemoryFileToolTest extends TestCase {
         self::assertTrue($tool->execute(['action' => 'write', 'content' => 'пароль: sk-or-v1-0123456789abcdef0123456789abcdef'], $member)->isError, 'no secrets');
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'read']));
     }
+
+    /** spec: brief/memory.md#забывание */
+    public function testAForgottenLineIsNotWrittenBack(): void {
+        $sandbox = new FakeSandbox();
+        $conversations = new InMemoryConversationRepository();
+        $store = new \Mercurius\Memory\Infrastructure\InMemoryMemoryStore();
+        $proposals = new \Mercurius\Memory\App\MemoryProposals($store, new \Mercurius\Memory\Domain\TextAnalyzer(), new \Mercurius\Memory\Domain\ContentScreen(), 'k');
+        $proposals->forget($store->addFact('owner', 'knowledge', 'Сейф открывается кодом 11', [], 0.8, 'agent', null)->id);
+        $tool = new MemoryFileTool(
+            new ContextMemory($sandbox, static fn(int $id): SandboxLimits => new SandboxLimits(100_000_000, 64, 60, 1_000_000_000, 4), new InMemoryProjectRepository(), static fn(): int => 1),
+            $conversations,
+            new ConversationAudience($conversations),
+            $proposals,
+        );
+        $context = new ToolContext(1, $conversations->openConversation(1, 'telegram', '-200'), new Member(1, MemberType::Human, Role::admin(), 'owner'), new NullCancellation());
+
+        $refused = $tool->execute(['action' => 'write', 'content' => "## Заметки\n- сейф открывается кодом 11."], $context);
+
+        self::assertTrue($refused->isError);
+        self::assertSame(sprintf(\Mercurius\I18n\t('tool.memory_file.forgotten_line'), 2), $refused->content);
+        self::assertSame([], $sandbox->files);
+
+        $sandbox->files = [1 => ['places/telegram_-200/MEMORY.md' => "- Сейф открывается кодом 11\n"]];
+        self::assertFalse($tool->execute(['action' => 'write', 'content' => "- Сейф открывается кодом 11\n- ещё"], $context)->isError, 'a line that is there already is not brought back');
+    }
 }

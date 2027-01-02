@@ -24,6 +24,9 @@ interface MemoryRuleRepository {
 
     public function undone(int $id): void;
 
+    /** What is kept with this text goes: a button must not bring a forgotten text back. */
+    public function forgetText(string $text): void;
+
     /** With the notice off nothing is kept: snapshots and changes go. */
     public function forget(): void;
 }

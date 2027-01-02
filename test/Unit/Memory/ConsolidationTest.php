@@ -189,8 +189,8 @@ final class ConsolidationTest extends AsyncTestCase {
         }
         $first = $guard->run();
         self::assertNull($first);
-        $this->store->forgetFact($facts[0]->id, 'f1');
-        $this->store->forgetFact($facts[1]->id, 'f2');
+        $this->store->forgetFact($facts[0]->id, ['f1']);
+        $this->store->forgetFact($facts[1]->id, ['f2']);
 
         $this->delivered = false;
         $alert = $guard->run();

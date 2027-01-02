@@ -36,6 +36,11 @@ final class InMemoryMemoryRuleRepository implements MemoryRuleRepository {
         }
     }
 
+    public function forgetText(string $text): void {
+        $this->snapshots = array_filter($this->snapshots, static fn(string $rules): bool => !str_contains($rules, $text));
+        $this->changes = array_filter($this->changes, static fn(array $c): bool => !str_contains($c['before'] . "\0" . $c['after'], $text));
+    }
+
     public function forget(): void {
         $this->snapshots = [];
         $this->changes = [];

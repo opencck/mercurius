@@ -218,6 +218,8 @@ if ($sandbox !== null) {
 if (!$memorySettings->hasSecret()) {
     $logger->warning($telegram->enabled ? 'MEMORY_SECRET is not set: the key of forgotten texts comes from the bot token' : 'MEMORY_SECRET is not set: the key of forgotten texts comes from SECRETS_MASTER_KEY');
 }
+// spec: brief/memory.md#постоянное-разрешение — edits sleep made by itself: recorded, undoable, not a loss for the guard
+$sleepEdits = new \Mercurius\Memory\Infrastructure\PostgresSleepEdits($db);
 $memoryProposals = new MemoryProposals(
     $memoryStore,
     $textAnalyzer,
@@ -226,6 +228,7 @@ $memoryProposals = new MemoryProposals(
     $memorySettings->key($telegram->enabled ? $telegram->token() : (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'SECRETS_MASTER_KEY') ?? '')),
     // spec: brief/memory.md#запись-сведения-о-людях-и-забывание — «завтра» of a fact gets its date, by the owner's day
     static fn(): DateTimeImmutable => new DateTimeImmutable('now', new DateTimeZone(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'AGENT_OWNER_TIMEZONE') ?? '+03:00')),
+    $sleepEdits,
 );
 $memoryCards = new MemoryCards($memoryProposals, $memoryStore, $messenger, $agentOwnerDirectory, $members, $logger);
 $memoryProposals->onForget($memoryCards->forgotten(...));
@@ -293,22 +296,49 @@ $subagents->useWindow(static function (string $model) use ($modelCatalog, $llmSe
     }
 });
 $consolidationJournal = new PostgresConsolidationJournal($db);
-// spec: brief/memory.md#запись-сведения-о-людях-и-забывание — every wording goes: from the lines of recall, the
-//       arguments of calls, the summaries of compactions, the traces, the experience and the nightly reports
+// spec: brief/memory.md#забывание — every wording goes from every place that keeps it, step by step
 $forgottenTexts = new \OpenCCK\App\Memory\ForgottenTexts();
 $loop->useForgotten($forgottenTexts);
-$factForgetting = new \OpenCCK\App\Memory\FactForgetting($transcript, $conversations, $forgottenTexts);
-$memoryProposals->onForget(static function (Fact $fact, array $_, array $wordings) use ($factForgetting, $experience, $traces, $consolidationJournal): void {
-    $factForgetting->clean($fact, $wordings);
-    $gone = \Mercurius\I18n\t('memory.forgotten');
-    foreach ($wordings as $text) {
-        $traces->redactPayloads(sprintf('[#%d] %s', $fact->id, $text), sprintf('[#%d] %s', $fact->id, $gone));
-        $experience->redact($text, $gone);
-        $consolidationJournal->redact($text, $gone);
+$forgetMarks = new \OpenCCK\Infrastructure\Repository\PostgresForgetMarkRepository($db);
+$factNudge->useForgetMarks($forgetMarks);
+$factForgetting = new \OpenCCK\App\Memory\FactForgetting(
+    $transcript,
+    $conversations,
+    $forgottenTexts,
+    $traces,
+    $experience,
+    $consolidationJournal,
+    $memoryStore,
+    $forgetMarks,
+    new \OpenCCK\Infrastructure\Repository\PostgresMemoryRuleRepository($db),
+    $contextMemory,
+);
+foreach ($factForgetting->steps() as $step => $clean) {
+    $memoryProposals->onClean($step, $clean);
+}
+// the message of an exception may carry the text: only its class is logged
+$memoryProposals->onFailure(static fn(string $step, Throwable $e) => $logger->warning('A step of forgetting failed', ['step' => $step, 'error' => $e::class]));
+// what a failure or a stop left is gone on with at the start and every ten minutes; after a week it is given up and told
+$forgettingSweep = static function () use ($memoryProposals, $memoryStore, $messenger, $agentOwnerDirectory, $logger): void {
+    try {
+        $left = $memoryProposals->resume();
+        $stuck = $memoryStore->forgettingDrop(7);
+        if ($stuck !== []) {
+            $steps = implode(', ', array_values(array_unique(array_merge(...$stuck))));
+            $logger->error('Forgetting given up', ['facts' => count($stuck), 'steps' => $steps]);
+            $chat = \OpenCCK\App\Service\AgentOwnerDirectory::chat($agentOwnerDirectory);
+            if ($chat !== '') {
+                $messenger->send(new \Mercurius\Messenger\OutgoingMessage($chat, sprintf(\Mercurius\I18n\t('memory.forgetting_stuck'), count($stuck), $steps)));
+            }
+        } elseif ($left > 0) {
+            $logger->notice('Forgetting is not finished', ['facts' => $left]);
+        }
+    } catch (Throwable $e) {
+        $logger->warning('Forgetting was not gone on with', ['error' => $e::class]);
     }
-});
-// spec: brief/memory.md#постоянное-разрешение — edits sleep made by itself: recorded, undoable, not a loss for the guard
-$sleepEdits = new \Mercurius\Memory\Infrastructure\PostgresSleepEdits($db);
+};
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(30, $forgettingSweep));
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(600, $forgettingSweep));
 // spec: brief/memory.md#страж-потерь — the guard every night and on command, with or without sleep
 // spec: brief/memory.md#пробы-владельца-агента — and the owner's probes: questions memory must always answer
 $memoryProbes = new \Mercurius\Memory\Infrastructure\PostgresProbes($db);
@@ -399,4 +429,4 @@ $consolidation->useEnrichment(new \Mercurius\Memory\App\Enrichment(
     static fn(): bool => $settingsService->current('MEMORY_SLEEP_TRANSLATE') === '1',
     $memoryAliases,
 ));
-$memoryProposals->onForget(static fn(Fact $fact) => $verdictCache->forgetFact($fact->id));
+$memoryProposals->onClean('verdicts', static fn(\Mercurius\Memory\Domain\ForgettingJob $job) => $verdictCache->forgetFact($job->factId));
