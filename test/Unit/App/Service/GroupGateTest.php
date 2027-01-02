@@ -424,12 +424,12 @@ final class GroupGateTest extends AsyncTestCase {
         // a forwarded text is somebody else's even when a member sent it
         $this->say('@mrcuribot вот письмо', '77', ['forward_origin' => ['type' => 'hidden_user', 'sender_user_name' => 'Кто-то', 'date' => 1]]);
         delay(0.3);
-        $runs = array_values($this->stack->runs->runs);
-        self::assertSame('group outsider', end($runs) === false ? null : end($runs)->outside);
+        $marks = array_map(static fn(\OpenCCK\Domain\Agent\Run $run): ?string => $run->outside, array_values($this->stack->runs->runs));
+        self::assertSame('group outsider', array_pop($marks));
         $this->say('@mrcuribot а теперь?', '77');
         delay(0.3);
-        $runs = array_values($this->stack->runs->runs);
-        self::assertSame('group outsider', end($runs) === false ? null : end($runs)->outside, 'the text is still in the conversation');
+        $marks = array_map(static fn(\OpenCCK\Domain\Agent\Run $run): ?string => $run->outside, array_values($this->stack->runs->runs));
+        self::assertSame('group outsider', array_pop($marks), 'the text is still in the conversation');
     }
 
     public function testANewGroupWaitsForTheAgentOwnerAndARefusalLeaves(): void {
