@@ -240,6 +240,15 @@ final class ToolRegistry {
         return $why;
     }
 
+    /**
+     * The tool whose right and whose ban cover this one: writing a text onto a machine is a part of its files.
+     *
+     * spec: brief/connections.md#запись-содержимого-и-точечная-правка
+     */
+    public static function comesWith(string $name): ?string {
+        return in_array($name, [Machines\MachineWriteTool::NAME, Machines\MachineEditTool::NAME], true) ? Machines\MachineFileTool::NAME : null;
+    }
+
     /** Whether the rights of the run let it have the tool. */
     private function granted(MemberPolicy $policy, string $name, Tool $tool): bool {
         if ($tool instanceof OfferedWithTools) {
@@ -260,7 +269,8 @@ final class ToolRegistry {
             //       their list; a narrowed run (a subagent, the self-review, a visitor in the group) goes by its list
             return true;
         }
-        return $policy->allowsTool($name);
+        $with = self::comesWith($name);
+        return $policy->allowsTool($name) || ($with !== null && $policy->allowsTool($with));
     }
 
     /** @return list<string> every registered tool */

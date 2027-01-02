@@ -98,6 +98,13 @@ final class GrantKeys {
      */
     public const MACHINE_SECRET = 'machine-secret:';
     /**
+     * a file with secrets written whole at this path, and every such file of the folder of a project on a machine
+     *
+     * spec: brief/connections.md#запись-содержимого-и-точечная-правка
+     */
+    public const MACHINE_SECRET_WRITE = 'machine-secret:write:';
+    public const MACHINE_SECRET_FOLDER = 'machine-secret:folder:';
+    /**
      * a call in the scope of the owners of the agent — the root of the sandbox: it reaches every member's folder,
      * only its own grant lets it run
      */
@@ -118,7 +125,9 @@ final class GrantKeys {
     public static function of(?Tool $tool, array $args, string $name): self {
         $own = $tool instanceof GrantKeyed ? $tool->grantKey($args) : null;
         $strict = $own !== null && self::strict($own);
-        $wide = $strict || !$tool instanceof WideGrant ? null : $tool->wideGrant($args);
+        $wide = $tool instanceof WideGrant ? $tool->wideGrant($args) : null;
+        // what stays apart may have a wider key only of its own kind
+        $wide = $strict && $wide !== null && !self::strict($wide[0]) ? null : $wide;
         return new self($own ?? self::any($name), $wide !== null && $wide[0] !== $own ? $wide : null, $strict);
     }
 
@@ -165,6 +174,11 @@ final class GrantKeys {
         return self::MACHINE_HARDLINE . 'place:' . $machineId . ':' . $kind;
     }
 
+    /** Every file of the folder of a project on a machine, its files with secrets too: no wider grant covers those. */
+    public static function machineSecretFolder(int $machineId, string $folder): string {
+        return self::MACHINE_SECRET_FOLDER . $machineId . ':' . $folder;
+    }
+
     public static function strict(string $key): bool {
         foreach (self::STRICT as $prefix) {
             if (str_starts_with($key, $prefix)) {
@@ -183,8 +197,11 @@ final class GrantKeys {
     public function candidates(string $tool, array $scopes): array {
         $keys = [$this->exact];
         if ($this->strict) {
+            if ($this->wide !== null) {
+                $keys[] = $this->wide[0];
+            }
             foreach ($scopes as $scope) {
-                $keys[] = $scope . '|' . $this->exact;
+                $keys = [...$keys, ...array_map(static fn(string $key): string => $scope . '|' . $key, $this->wide === null ? [$this->exact] : [$this->exact, $this->wide[0]])];
             }
             return $keys;
         }
@@ -214,6 +231,12 @@ final class GrantKeys {
         }
         if (preg_match('~^' . self::MACHINE_FOLDER . '(\d+):(.+)$~su', $key, $m) === 1) {
             return sprintf(t('agent.grants.l_machine_folder'), $m[1], $m[2]);
+        }
+        if (preg_match('~^' . self::MACHINE_SECRET_FOLDER . '(\d+):(.+)$~su', $key, $m) === 1) {
+            return sprintf(t('agent.grants.l_machine_secret_folder'), $m[1], $m[2]);
+        }
+        if (preg_match('~^' . self::MACHINE_SECRET_WRITE . '(\d+):(.+)$~su', $key, $m) === 1) {
+            return sprintf(t('agent.grants.l_machine_secret_write'), $m[1], $m[2]);
         }
         if (preg_match('~^scope:project:(\d+)$~', $key, $m) === 1) {
             return sprintf(t('agent.grants.scope_project'), $m[1]);

@@ -190,7 +190,7 @@ $loop->useToolSearch($toolSearch, static function (\OpenCCK\Domain\Agent\Run $ru
         $project = \OpenCCK\App\Machine\MachineRunContext::project($policy);
         foreach ([...$machineRepository->inContext($run->memberId, $project), ...($policy->readOnly ? [] : $machineShares->of($run->memberId, $project))] as $machine) {
             if ($machine->status === \OpenCCK\Domain\Machine\Machine::ACTIVE && $machineHub->reachable($machine->id)) {
-                $inSight = ['machine_run', 'machine_file', 'machine_screen'];
+                $inSight = ['machine_run', 'machine_write', 'machine_edit', 'machine_screen'];
                 break;
             }
         }
@@ -331,10 +331,15 @@ if ($machineDoor !== null) {
         $machineDoorPort,
     ));
 }
+// spec: brief/connections.md#запись-содержимого-и-точечная-правка
+$machineWrites = new \OpenCCK\App\Machine\MachineWrites($machineFiles, $machineRepository, $members, $commandAudit, $logger);
+$machineTarget = new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub, $machineShares);
+$tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineWriteTool($machineWrites, $machineTarget, $machineHub, $members));
+$tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineEditTool($machineWrites, $machineTarget, $machineHub, $members));
 $tools->register(new \OpenCCK\App\Agent\Tool\Machines\MachineFileTool(
     $machineFiles,
-    new \OpenCCK\App\Machine\MachineTarget($machineRepository, $machineHub, $machineShares),
-    $machineRepository,
+    $machineTarget,
+    $machineWrites,
     $machineHub,
     $members,
     $commandAudit,

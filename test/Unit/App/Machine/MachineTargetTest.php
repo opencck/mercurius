@@ -23,7 +23,7 @@ final class MachineTargetTest extends TestCase {
     public static function paths(): iterable {
         yield 'absolute posix' => ['/etc/hosts', '/home/me', '/etc/hosts'];
         yield 'absolute windows' => ['D:\\x\\y.txt', 'C:\\Users\\me', 'D:\\x\\y.txt'];
-        yield 'home of the user' => ['~/notes.md', '/home/me', '~/notes.md'];
+        yield 'home of the user' => ['~/notes.md', '/home/me', null];
         yield 'network path stays for the client to refuse' => ['\\\\host\\share', 'C:\\Users\\me', '\\\\host\\share'];
         yield 'relative posix' => ['game/index.html', '/home/me/work', '/home/me/work/game/index.html'];
         yield 'relative windows' => ['game/index.html', 'C:\\Users\\me\\work', 'C:\\Users\\me\\work\\game\\index.html'];

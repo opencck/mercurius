@@ -21,7 +21,6 @@ use function Mercurius\I18n\t;
  *      their parameters); no reference repository has a PowerShell classifier
  */
 final class PowerShellCommandClassifier {
-    public const MAX_LENGTH = 5000;
     /** raised whenever the lists or the rules change: grants given under an older policy stop working */
     public const VERSION = 1;
 
@@ -100,7 +99,7 @@ final class PowerShellCommandClassifier {
         if ($command === '') {
             return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.pustaya_komanda'));
         }
-        if (strlen($command) > self::MAX_LENGTH * 4 || mb_strlen($command) > self::MAX_LENGTH || str_contains($command, "\0")) {
+        if (strlen($command) > CommandLimit::SCAN_MAX || str_contains($command, "\0")) {
             return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.komanda_slishkom_dlinnaya_ili_s'));
         }
         $never = $this->rules->never($command);
@@ -110,6 +109,10 @@ final class PowerShellCommandClassifier {
         $raised = $this->rules->raises($command);
         if ($raised !== null) {
             return new CommandClass(CommandClass::PRIVILEGED, $raised);
+        }
+        // after the "never" list and raised rights: a padded command does not slip into a wider grant
+        if (strlen($command) > CommandLimit::of('powershell')) {
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.komanda_slishkom_dlinnaya_ili_s'));
         }
         if (WindowsRules::remote($command)) {
             return new CommandClass(CommandClass::CHANGE, t('commandpolicy.windows.remote_path'));

@@ -80,6 +80,10 @@ final class MachineTarget {
         if ($shared) {
             $fixed['machine_shared'] = true;
         }
+        // spec: brief/connections.md#запись-содержимого-и-точечная-правка — whether its client compares the file before replacing it
+        if (in_array('files.expect', $m->capabilities, true)) {
+            $fixed['machine_expects'] = true;
+        }
         // spec: brief/connections.md#разрешение-на-папку-машины — the folder of the project itself, not the working one
         $own = $projectId === null || $shared || $m->memberId !== $member->id ? null : ($m->projectFolders[$projectId] ?? null);
         if ($own !== null) {
@@ -87,6 +91,7 @@ final class MachineTarget {
             $fixed += in_array('files.root', $m->capabilities, true) ? ['machine_project_folder' => $own] : ['machine_old_client' => true];
         }
         // marks of this side: what the model wrote under their names does not count
+        unset($args['machine_expect'], $args['machine_expects'], $args['machine_spots'], $args['machine_was'], $args['machine_noop'], $args['machine_miss']);
         unset($args['machine_admin'], $args['machine_shared'], $args['machine_folder'], $args['machine_project_folder'], $args['machine_in_folder'], $args['machine_old_client']);
         return $fixed + $args;
     }
@@ -110,6 +115,9 @@ final class MachineTarget {
             }
             return $args;
         }
+        if (str_starts_with(trim($given), '~')) {
+            return sprintf(t('tool.machine_run.tilde'), mb_substr(trim($given), 0, 200));
+        }
         $path = self::resolve($given, $folder);
         if ($path === null) {
             /** @var mixed $name */
@@ -122,8 +130,8 @@ final class MachineTarget {
     }
 
     /**
-     * An absolute path (`/…`, `\…`, `C:…`, `~…`) as given — the client checks it; a relative one joined to the folder
-     * with the folder's own separator, without "." parts. A ".." part or no folder — null: a relative path never
+     * An absolute path (`/…`, `\…`, `C:…`) as given — the client checks it; a relative one joined to the folder
+     * with the folder's own separator, without "." parts. A ".." part, a "~" no machine expands or no folder — null: a relative path never
      * leaves the folder it is taken from.
      *
      * ref: references/hermes-agent/tools/file_tools_paths.py@e96221fa:L363-L370 (_resolve_path_for_task) — a relative
@@ -131,10 +139,10 @@ final class MachineTarget {
      */
     public static function resolve(string $path, ?string $folder): ?string {
         $path = trim($path);
-        if (preg_match('#^([/\\\\~]|[A-Za-z]:)#', $path) === 1) {
+        if (preg_match('#^([/\\\\]|[A-Za-z]:)#', $path) === 1) {
             return $path;
         }
-        if ($folder === null || $folder === '') {
+        if ($folder === null || $folder === '' || str_starts_with($path, '~')) {
             return null;
         }
         $parts = [];

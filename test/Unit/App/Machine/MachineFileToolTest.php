@@ -63,7 +63,7 @@ final class MachineFileToolTest extends AsyncTestCase {
         $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $roman = $this->members->createVisitor('telegram', '77', 'Roman');
         $this->roman = $this->members->decideVisitor($roman->id, Role::user(), MemberStatus::Active) ?? $roman;
-        $this->tool = new MachineFileTool(new MachineFiles($this->hub, new NullLogger()), new MachineTarget($this->machines, $this->hub), $this->machines, $this->hub, $this->members, $this->audit, $this->sandbox, new NullLogger());
+        $this->tool = new MachineFileTool(new MachineFiles($this->hub, new NullLogger()), new MachineTarget($this->machines, $this->hub), new \OpenCCK\App\Machine\MachineWrites(new MachineFiles($this->hub, new NullLogger()), $this->machines, $this->members, $this->audit, new NullLogger()), $this->hub, $this->members, $this->audit, $this->sandbox, new NullLogger());
     }
 
     private function machine(Member $holder, ?int $project = null): Machine {
@@ -363,6 +363,33 @@ final class MachineFileToolTest extends AsyncTestCase {
         self::assertArrayNotHasKey('machine_old_client', $this->inProject(['action' => 'put', 'path' => '/home/u/game/a', 'sandbox_path' => 'a', 'machine_old_client' => true]), 'not a word of the model');
     }
 
+    /** spec: brief/connections.md#запись-содержимого-и-точечная-правка — a file with secrets in the folder has its own grant */
+    public function testAPutOfAFileWithSecretsInTheFolderNeedsItsOwnGrant(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->machines->seen($m->id, 'c', $m->info, ['files', 'files.root'], '/home/u', [5 => '/home/u/game']);
+        $keys = GrantKeys::of($this->tool, $this->inProject(['action' => 'put', 'path' => '.env', 'sandbox_path' => 'a']), 'machine_file')->candidates('machine_file', ['project:5']);
+
+        self::assertSame(['machine-secret:write:' . $m->id . ':/home/u/game/.env', 'machine-secret:folder:' . $m->id . ':/home/u/game'], array_slice($keys, 0, 2));
+        self::assertSame([], array_intersect($keys, ['scope:project:5', 'tool:machine_file', 'machine-folder:' . $m->id . ':/home/u/game']));
+        self::assertNotSame($keys[1], GrantKeys::label($keys[1]));
+    }
+
+    public function testTheWriteActionIsTheSameCallAsMachineWrite(): void {
+        $this->machine($this->agentOwner);
+        $write = new \OpenCCK\App\Agent\Tool\Machines\MachineWriteTool(new \OpenCCK\App\Machine\MachineWrites(new MachineFiles($this->hub, new NullLogger()), $this->machines, $this->members, $this->audit, new NullLogger()), new MachineTarget($this->machines, $this->hub), $this->hub, $this->members);
+        $call = ['machine' => 'desk', 'path' => '/home/u/a.txt', 'content' => "one\n"];
+        $other = $write->prepare($call, $this->agentOwner, $this->policy($this->agentOwner), new NullCancellation());
+        self::assertIsArray($other);
+        $args = $this->prepare(['action' => 'write'] + $call);
+
+        self::assertSame([$write->grantKey($other), $write->describe($other)], [$this->tool->grantKey($args), $this->tool->describe($args)]);
+        self::assertFalse($this->call($args, approved: true)->isError);
+        self::assertSame("one\n", $this->disk['/home/u/a.txt']);
+        foreach ([['action' => 'write', 'machine' => 'desk', 'path' => '/x'], ['action' => 'write', 'sandbox_path' => 'a'] + $call, ['action' => 'put', 'sandbox_path' => 'a'] + $call] as $bad) {
+            self::assertIsString($this->tool->prepare($bad, $this->agentOwner, $this->policy($this->agentOwner), new NullCancellation()));
+        }
+    }
+
     /** @param array<string, mixed> $more */
     private function noFolderGrant(string $path, string $why, string $action = 'put', array $more = []): void {
         $args = $this->inProject(['action' => $action, 'path' => $path, 'sandbox_path' => 'a'] + $more);
@@ -402,9 +429,8 @@ final class MachineFileToolTest extends AsyncTestCase {
     /** spec: brief/connections.md#докачка — what allowed the transfer is asked again before it goes on */
     public function testARevokedMachineOrAMemberWhoIsNoLongerOneStopsTheResume(): void {
         $m = $this->machine($this->roman);
-        $ask = new \ReflectionMethod($this->tool, 'allowed');
-        $allowed = $ask->invoke($this->tool, $m, new ToolContext(1, 1, $this->roman, new NullCancellation(), $this->policy($this->roman)));
-        self::assertInstanceOf(\Closure::class, $allowed);
+        $writes = new \OpenCCK\App\Machine\MachineWrites(new MachineFiles($this->hub, new NullLogger()), $this->machines, $this->members, $this->audit, new NullLogger());
+        $allowed = $writes->allowed($m, new ToolContext(1, 1, $this->roman, new NullCancellation(), $this->policy($this->roman)));
         self::assertInstanceOf(Machine::class, $allowed());
         $this->members->setRole($this->roman->id, Role::user(), MemberStatus::Rejected);
         self::assertNull($allowed(), 'no longer a member');

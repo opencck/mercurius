@@ -38,7 +38,16 @@ final class MachinePaths {
      *
      * spec: brief/skills-mcp.md#запись-скиллов-на-машину
      */
-    private const INSTRUCTION_PARTS = ['/.mercurius/skills/' => 'skills', '/.git/hooks/' => 'hooks', '/.mcp.json/' => 'mcp'];
+    private const INSTRUCTION_PARTS = [
+        '/.mercurius/skills/' => 'skills', '/.git/hooks/' => 'hooks', '/.mcp.json/' => 'mcp',
+        '/agents.md/' => 'agents', '/claude.md/' => 'agents', '/claude.local.md/' => 'agents', '/gemini.md/' => 'agents', '/soul.md/' => 'agents',
+        '/.cursorrules/' => 'agents', '/.windsurfrules/' => 'agents', '/.clinerules/' => 'agents', '/.github/copilot-instructions.md/' => 'agents',
+        '/.cursor/rules/' => 'agents', '/.claude/' => 'agents',
+    ];
+    /** the same places as the words of a command name them */
+    private const AGENT_WORDS = ['agents.md', 'claude.md', 'claude.local.md', 'gemini.md', 'soul.md', '.cursorrules', '.windsurfrules', '.clinerules', 'copilot-instructions', '.claude/', '.cursor/rules'];
+    /** endings of a `.env` file that holds no secrets: an example for people */
+    private const ENV_EXAMPLES = ['example', 'sample', 'template', 'dist', 'defaults'];
 
     /**
      * The kind of place of instructions a path lies in. `.mcp.json` is one too: its entries are programs the client of
@@ -46,10 +55,10 @@ final class MachinePaths {
      *
      * spec: brief/skills-mcp.md#запись-агентом
      *
-     * @return 'skills'|'hooks'|'mcp'|null
+     * @return 'skills'|'hooks'|'mcp'|'agents'|null
      */
     public static function instructions(string $path): ?string {
-        $p = self::normal($path) . '/';
+        $p = self::spelled($path) . '/';
         foreach (self::INSTRUCTION_PARTS as $part => $kind) {
             if (str_contains($p, $part)) {
                 return $kind;
@@ -62,7 +71,7 @@ final class MachinePaths {
      * The kind of place of instructions the words of a command name. A command can build a name the check does not
      * see whole (`"$D/sk""ills"`), so any mention of `.mercurius`, or of `.git` and `hooks` together, counts.
      *
-     * @return 'skills'|'hooks'|'mcp'|null
+     * @return 'skills'|'hooks'|'mcp'|'agents'|null
      */
     public static function instructionsIn(string $text): ?string {
         $t = strtolower(str_replace('\\', '/', $text));
@@ -70,26 +79,31 @@ final class MachinePaths {
             str_contains($t, '.mercurius') || str_contains($t, 'mercur~') => 'skills',
             str_contains($t, '.git') && str_contains($t, 'hooks') => 'hooks',
             str_contains($t, '.mcp') || (str_contains($t, 'mcp') && str_contains($t, '.json')) => 'mcp',
+            array_filter(self::AGENT_WORDS, static fn(string $word): bool => str_contains($t, $word)) !== [] => 'agents',
             default => null,
         };
     }
 
     /** The name of the skill whose SKILL.md a path is, read as the file system reads it; null — not such a file. */
     public static function skillFile(string $path): ?string {
-        return preg_match('~/\.mercurius/skills/([^/]+)/skill\.md$~', self::normal($path), $m) === 1 ? $m[1] : null;
+        return preg_match('~/\.mercurius/skills/([^/]+)/skill\.md$~', self::spelled($path), $m) === 1 ? $m[1] : null;
     }
 
     public static function secret(string $path): bool {
         if (self::short($path)) {
             return true;
         }
-        $p = self::normal($path);
+        $p = self::spelled($path);
         foreach (self::SECRET_PARTS as $part) {
             // a folder holds secrets at any depth; a file is a secret by its whole name
             $folder = str_ends_with($part, '/');
             if (str_contains($p . '/', $folder ? $part : $part . '/') || str_ends_with($p, rtrim($part, '/'))) {
                 return true;
             }
+        }
+        // `.env.local` and `.envrc` are as secret as `.env`
+        if (preg_match('~/\.env(?:rc|\.([^/]+))$~', $p, $m) === 1 && !in_array($m[1] ?? '', self::ENV_EXAMPLES, true)) {
+            return true;
         }
         foreach (self::SECRET_ENDINGS as $end) {
             if (str_ends_with($p, $end)) {
@@ -109,8 +123,8 @@ final class MachinePaths {
         if (self::short($path) || preg_match('~(^|[/\\\\])\.\.([/\\\\]|$)~', $path) === 1) {
             return false;
         }
-        $root = rtrim(self::normal($folder), '/') . '/';
-        $p = self::normal($path);
+        $root = rtrim(self::spelled($folder), '/') . '/';
+        $p = self::spelled($path);
         return $root !== '/' && str_starts_with($p, $root) && preg_match('~/\.(git|mercurius)(/|$)~', substr($p, strlen($root) - 1)) !== 1;
     }
 
@@ -119,7 +133,7 @@ final class MachinePaths {
         if (self::short($path)) {
             return '8.3';
         }
-        $p = self::normal($path);
+        $p = self::spelled($path);
         foreach (self::NEVER_PARTS as $part) {
             if (str_contains($p . '/', $part)) {
                 return trim($part, '/');
@@ -142,7 +156,7 @@ final class MachinePaths {
      * The path as the file system reads it: lower case, forward slashes, no "." parts, each part without the trailing
      * dots and spaces Windows drops and without an alternate stream (`name:stream`).
      */
-    private static function normal(string $path): string {
+    public static function spelled(string $path): string {
         $p = mb_strtolower(str_replace('\\', '/', trim($path)));
         $drive = preg_match('~^[a-z]:~', $p) === 1 ? substr($p, 0, 2) : '';
         $parts = [];

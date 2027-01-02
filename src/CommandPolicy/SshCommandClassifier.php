@@ -18,7 +18,6 @@ use function Mercurius\I18n\t;
  *      unrecognised command is not "safe" but a change that asks
  */
 final class SshCommandClassifier {
-    public const MAX_LENGTH = 5000;
     /** raised whenever the lists or the rules change: grants given under an older policy stop working */
     public const VERSION = 2;
 
@@ -209,7 +208,7 @@ final class SshCommandClassifier {
         if ($command === '') {
             return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.pustaya_komanda'));
         }
-        if (mb_strlen($command) > self::MAX_LENGTH || str_contains($command, "\0")) {
+        if (strlen($command) > CommandLimit::SCAN_MAX || str_contains($command, "\0")) {
             return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.komanda_slishkom_dlinnaya_ili_s'));
         }
         $never = $this->never($command);
@@ -235,6 +234,10 @@ final class SshCommandClassifier {
             if ($name === 'docker' && (in_array('--privileged', $words, true) || self::hasRootUser($words))) {
                 return new CommandClass(CommandClass::PRIVILEGED, t('commandpolicy.command_classifier.docker_s_pravami_root'));
             }
+        }
+        // after the "never" list and raised rights: a padded command does not slip into a wider grant
+        if (strlen($command) > CommandLimit::of('bash')) {
+            return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.komanda_slishkom_dlinnaya_ili_s'));
         }
         if (preg_match('~[;&|<>`$(){}\n\r\\\\]~', $command) === 1) {
             return new CommandClass(CommandClass::CHANGE, t('commandpolicy.command_classifier.sintaksis_obolochki_prochitat_komandu_ne'));

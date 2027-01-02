@@ -339,6 +339,26 @@ final class MachineRunToolTest extends AsyncTestCase {
     }
 
     /** spec: Б17, Б19 — environment and stdin can make a read run code */
+    /** spec: brief/connections.md#предел-команды */
+    public function testACommandOverTheLimitNamesTheToolsThatCarryAText(): void {
+        $m = $this->machine($this->agentOwner);
+        $ask = fn(int $bytes): array|string => $this->prepare(['machine' => 'desk', 'shell' => 'bash', 'command' => str_repeat('x', $bytes)]);
+        $old = $ask(5001);
+        self::assertIsString($old);
+        self::assertStringContainsString(\Mercurius\I18n\t('tool.machine_run.too_long_old'), $old);
+        self::assertIsArray($ask(5000));
+        $this->machines->seen($m->id, 'c', ['os' => 'linux'] + $m->info, ['exec:bash', 'exec.long']);
+        self::assertIsArray($ask(16_000));
+        foreach ([16_001, 200_000] as $bytes) {
+            $long = $ask($bytes);
+            self::assertIsString($long);
+            self::assertStringContainsString('machine_write', $long);
+            self::assertStringNotContainsString('v0.16.0', $long);
+        }
+        $this->machines->seen($m->id, 'c', ['os' => 'windows'] + $m->info, ['exec:bash', 'exec.long']);
+        self::assertIsString($ask(8001), 'bash of Windows cuts a longer one');
+    }
+
     public function testEnvironmentOrStdinMakeAReadAChange(): void {
         $this->machine($this->agentOwner);
         $env = $this->prepare(['machine' => 'desk', 'shell' => 'bash', 'command' => 'ls', 'env' => ['X' => '1']]);

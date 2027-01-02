@@ -55,7 +55,7 @@ final class ToolSearch {
     public const DEFERRED = [
         'background_command', 'chat_model', 'checkpoint', 'conversation_context', 'daemon', 'documents', 'experience_search', 'file_write',
         'forum_topic', 'group_ignore', 'groups', 'improvement_propose', 'job_finish', 'job_manage', 'job_question', 'machine_audio',
-        'machine_connect', 'machine_file', 'machine_net', 'machine_run', 'machine_screen', 'mail_folders', 'mail_list',
+        'machine_connect', 'machine_edit', 'machine_file', 'machine_net', 'machine_run', 'machine_screen', 'machine_write', 'mail_folders', 'mail_list',
         'mail_read', 'mail_send', 'mcp_install', 'mcp_manage', 'mcp_resources', 'media_prefs', 'memory_feedback', 'model_list',
         'my_preferences', 'openrouter_byok', 'own_messages', 'peer_call', 'peer_cancel', 'peer_control', 'peer_delegate', 'peer_directory', 'peer_keys',
         'peer_links', 'peer_models', 'peer_orchestrate', 'peer_places', 'project_edit', 'public_channel_post', 'send_content',

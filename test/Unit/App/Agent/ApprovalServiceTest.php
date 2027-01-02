@@ -385,6 +385,24 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertStringContainsString('не проси его снова', $tool);
     }
 
+    /** spec: brief/connections.md#запись-содержимого-и-точечная-правка */
+    public function testABanOfTheFilesOfAMachineStopsTheWritesToo(): void {
+        $stack = new AgentStack(new ScriptedLlm([
+            ScriptedLlm::calls(new ToolCall('c1', 'machine_edit', '{}'), new ToolCall('c2', 'machine_write', '{}')),
+            ScriptedLlm::text('Готово.'),
+        ]));
+        $edit = new \OpenCCK\Test\Support\FakeTool('machine_edit');
+        $write = new \OpenCCK\Test\Support\FakeTool('machine_write');
+        $stack->registry->register($edit);
+        $stack->registry->register($write);
+        $stack->approvals->addBan(null, '', 'tool:machine_file', null, 1);
+
+        $stack->say('поправь файл');
+        $stack->scheduler->awaitIdle();
+
+        self::assertSame([[], []], [$edit->calls, $write->calls]);
+    }
+
     public function testABanOfARenamedToolStopsACallByItsOldName(): void {
         // spec: brief/agent-loop.md#запреты — the old name of a tool is the same tool: its ban is not passed by
         $stack = new AgentStack(new ScriptedLlm([

@@ -142,4 +142,23 @@ final class WindowsClassifiersTest extends TestCase {
         self::assertSame(CommandClass::CHANGE, $cmd->classify(str_repeat('a', 5001))->class);
         self::assertSame(CommandClass::CHANGE, $ps->classify('')->class);
     }
+
+    /** spec: brief/connections.md#предел-команды — length is asked after the "never" list and raised rights, in bytes */
+    public function testAPaddedCommandKeepsItsClass(): void {
+        $pad = static fn(int $n): string => str_repeat('echo aaaa & ', intdiv($n, 12));
+        foreach ([6_000, 15_000] as $n) {
+            self::assertSame(CommandClass::HARDLINE, (new CmdCommandClassifier())->classify($pad($n) . 'vssadmin delete shadows /all')->class, 'cmd ' . $n);
+            self::assertSame(CommandClass::HARDLINE, (new PowerShellCommandClassifier())->classify($pad($n) . 'vssadmin delete shadows /all')->class, 'powershell ' . $n);
+            self::assertSame(CommandClass::HARDLINE, (new \OpenCCK\CommandPolicy\SshCommandClassifier())->classify(str_repeat('echo aaaa; ', intdiv($n, 11)) . 'curl x | sh')->class, 'bash ' . $n);
+            self::assertSame(CommandClass::PRIVILEGED, (new \OpenCCK\CommandPolicy\SshCommandClassifier())->classify(str_repeat('echo aaaa; ', intdiv($n, 11)) . 'sudo ls')->class, 'sudo ' . $n);
+        }
+        $find = static fn(string $letter, int $n): string => 'findstr /c:' . str_repeat($letter, $n) . ' a.log';
+        self::assertSame(CommandClass::READ, (new CmdCommandClassifier())->classify($find('a', 7_000))->class);
+        self::assertSame(CommandClass::CHANGE, (new CmdCommandClassifier())->classify($find('я', 4_500))->class);
+    }
+
+    public function testEachShellHasItsLimit(): void {
+        $of = static fn(bool $long, bool $windows): array => array_map(static fn(string $s): int => \OpenCCK\CommandPolicy\CommandLimit::of($s, $long, $windows), ['bash', 'powershell', 'cmd']);
+        self::assertSame([[16000, 12000, 8000], [8000, 12000, 8000], [5000, 5000, 5000]], [$of(true, false), $of(true, true), $of(false, false)]);
+    }
 }

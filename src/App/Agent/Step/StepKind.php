@@ -24,7 +24,7 @@ enum StepKind: string {
     case Other = 'other';
 
     private const OF = [
-        'write_file' => self::Edit, 'file_write' => self::Edit, 'skill_save' => self::Edit,
+        'write_file' => self::Edit, 'file_write' => self::Edit, 'skill_save' => self::Edit, 'machine_write' => self::Edit, 'machine_edit' => self::Edit,
         'run_command' => self::Command, 'git' => self::Command, 'ssh_run' => self::Command, 'machine_run' => self::Command, 'sql_query' => self::Command,
         'search_files' => self::Search, 'web_search' => self::Search, 'memory_search' => self::Search, 'history_search' => self::Search, 'experience_search' => self::Search,
         'delegate_task' => self::Delegate, 'peer_delegate' => self::Delegate, 'peer_orchestrate' => self::Delegate,

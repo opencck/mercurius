@@ -227,10 +227,11 @@ final class MachineFiles {
      *
      * @param string|null $root the folder the file must land in by the real path, as the machine checks it
      * @param (\Closure(): ?Machine)|null $allowed as in receive()
+     * @param string|null $expect the sum of the file this one replaces: the machine refuses when another file is there
      * @return int the size written
      * @throws MachineFailure
      */
-    public function send(Machine $machine, string $localFile, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs = false, ?string $root = null, ?\Closure $allowed = null): int {
+    public function send(Machine $machine, string $localFile, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs = false, ?string $root = null, ?\Closure $allowed = null, ?string $expect = null): int {
         $size = (int) @filesize($localFile);
         // in parts, so a file of any size does not hold the event loop
         $hash = hash_init('sha256');
@@ -244,25 +245,29 @@ final class MachineFiles {
         }
         $sum = hash_final($hash);
         $part = new FilePart();
-        return $this->again($machine, $cancellation, fn(Machine $machine): int => $this->sendOnce($machine, $localFile, $size, $sum, $path, $overwrite, $cancellation, $dirs, $root, $part), $allowed, $part);
+        return $this->again($machine, $cancellation, fn(Machine $machine): int => $this->sendOnce($machine, $localFile, $size, $sum, $path, $overwrite, $cancellation, $dirs, $root, $expect, $part), $allowed, $part);
     }
 
     /** @throws MachineFailure */
-    private function sendOnce(Machine $machine, string $localFile, int $size, string $sum, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs, ?string $root, FilePart $part): int {
+    private function sendOnce(Machine $machine, string $localFile, int $size, string $sum, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs, ?string $root, ?string $expect, FilePart $part): int {
+        // a client that does not know the field would replace the file whatever it is
+        if ($expect !== null && !in_array('files.expect', $machine->capabilities, true)) {
+            throw new MachineFailure(sprintf(t('tool.machine_edit.old_client'), $machine->name, $machine->id), true);
+        }
         $session = $this->session($machine, $cancellation);
         $window = $this->window($machine, $session);
         try {
-            return $this->sendInto($session, $this->open($session, $window), $window, $machine, $localFile, $size, $sum, $path, $overwrite, $cancellation, $dirs, $root, $part);
+            return $this->sendInto($session, $this->open($session, $window), $window, $machine, $localFile, $size, $sum, $path, $overwrite, $cancellation, $dirs, $root, $expect, $part);
         } finally {
             $this->free($session, $window);
         }
     }
 
     /** @throws MachineFailure */
-    private function sendInto(Session $session, Stream $stream, ?int $window, Machine $machine, string $localFile, int $size, string $sum, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs, ?string $root, FilePart $part): int {
+    private function sendInto(Session $session, Stream $stream, ?int $window, Machine $machine, string $localFile, int $size, string $sum, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs, ?string $root, ?string $expect, FilePart $part): int {
         $resume = in_array('files.resume', $machine->capabilities, true);
         // a client older than `skills` refuses a field it does not know: dirs goes only when asked
-        $params = ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite] + ($dirs ? ['dirs' => true] : []) + ($root === null ? [] : ['root' => $root]) + ($window === null ? [] : ['window' => $window]) + ($resume ? ['resume' => true] : []);
+        $params = ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite] + ($dirs ? ['dirs' => true] : []) + ($root === null ? [] : ['root' => $root]) + ($expect === null ? [] : ['expect' => $expect]) + ($window === null ? [] : ['window' => $window]) + ($resume ? ['resume' => true] : []);
         /** @var mixed $answer */
         $answer = $this->ask($session, 'file.write', $params, $cancellation, $stream);
         // spec: brief/connections.md#докачка — the machine says how much of this very file it has from before
@@ -277,7 +282,7 @@ final class MachineFiles {
             $this->logger->info('A machine file transfer resumed', ['machine' => $machine->id, 'offset' => $from]);
         }
         // once all the bytes went the machine may have put the file in its place: without overwrite the same again would
-        // be refused by the file just written
+        // be refused by the file just written, and with the sum of the prior file too
         $whole = false;
         try {
             $file = openFile($localFile, 'r');
@@ -301,7 +306,7 @@ final class MachineFiles {
         } catch (ResetError $e) {
             throw new MachineFailure(sprintf(t('machine.console.refused'), mb_substr($e->reason, 0, 64)), true);
         } catch (SessionClosed) {
-            throw new MachineFailure(sprintf(t('machine.console.dropped'), $machine->name), lost: $overwrite || !$whole);
+            throw new MachineFailure(sprintf(t('machine.console.dropped'), $machine->name), lost: ($overwrite && $expect === null) || !$whole);
         } catch (Throwable $e) {
             // the machine drops its temporary file and frees its slot
             $stream->reset('failed');

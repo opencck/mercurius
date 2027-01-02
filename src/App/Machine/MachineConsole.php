@@ -12,6 +12,7 @@ use Mercurius\Device\Session;
 use Mercurius\Device\SessionClosed;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
 use OpenCCK\CommandPolicy\CommandClass;
+use OpenCCK\CommandPolicy\CommandLimit;
 use OpenCCK\CommandPolicy\CmdCommandClassifier;
 use OpenCCK\CommandPolicy\PowerShellCommandClassifier;
 use OpenCCK\CommandPolicy\SshCommandClassifier;
@@ -62,6 +63,18 @@ final class MachineConsole {
         private readonly PowerShellCommandClassifier $powershell,
         private readonly LoggerInterface $logger,
     ) {}
+
+    /**
+     * Why the command does not fit into its shell on this machine; null — it does. The words name the tools that carry a
+     * large text.
+     *
+     * spec: brief/connections.md#предел-команды
+     */
+    public static function overlong(Machine $machine, string $shell, string $command): ?string {
+        $long = in_array('exec.long', $machine->capabilities, true);
+        $max = CommandLimit::of($shell, $long, $machine->info['os'] === 'windows');
+        return strlen($command) <= $max ? null : sprintf(t('tool.machine_run.too_long'), strlen($command), $max, $shell) . ($long ? '' : ' ' . t('tool.machine_run.too_long_old'));
+    }
 
     /**
      * The class of a command in its shell. Environment pairs and stdin turn a read into a change: they can make a
@@ -121,11 +134,16 @@ final class MachineConsole {
      * @return array{0: bool, 1: string, 2?: list<FileChange>} success, the text for the model (already masked), the files changed
      */
     public function run(Member $member, ?int $runId, Machine $machine, array $request, Cancellation $cancellation, bool $approved = false): array {
+        $long = self::overlong($machine, $request['shell'], $request['command']);
         $class = $this->classify($request['shell'], $request['command'], $request['env'], $request['stdin'], $request['cwd']);
         $record = ['member' => $member->id, 'run' => $runId, 'server' => 'machine:' . $machine->id, 'command' => SecretMasker::mask($request['shell'] . ': ' . $request['command']), 'class' => $class->class, 'exit' => null, 'ms' => null, 'error' => null];
         if ($class->class === CommandClass::HARDLINE && !$approved) {
             $this->journal(['event' => 'refused', 'error' => $class->reason] + $record);
             return [false, sprintf(t('server.server_console.eta_komanda_zapreschena_vsegda'), $class->reason)];
+        }
+        if ($long !== null) {
+            $this->journal(['event' => 'refused', 'error' => 'too long'] + $record);
+            return [false, $long];
         }
         $session = $this->hub->await($machine->id, self::COME_BACK, $cancellation);
         $fresh = $this->machines->byId($machine->id);

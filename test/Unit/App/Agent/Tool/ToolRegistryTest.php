@@ -29,6 +29,17 @@ final class ToolRegistryTest extends TestCase {
         self::assertSame([], $registry->names($this->policy([])));
     }
 
+    /** spec: brief/connections.md#запись-содержимого-и-точечная-правка — writing a text comes with the right to the files */
+    public function testTheWriteToolsComeWithMachineFile(): void {
+        $registry = new ToolRegistry();
+        foreach (['machine_file', 'machine_write', 'machine_edit'] as $name) {
+            $registry->register(new FakeTool($name));
+        }
+        self::assertSame(['machine_file', 'machine_write', 'machine_edit'], $registry->names($this->policy(['machine_file'])));
+        self::assertSame(['machine_edit'], $registry->names($this->policy(['machine_edit'])));
+        self::assertSame([], $registry->names($this->policy(['machine_run'])));
+    }
+
     /** spec: brief/agent-loop.md#порядок-инструментов */
     public function testMcpToolsGoAfterTheCoreOnesByName(): void {
         $registry = new ToolRegistry();

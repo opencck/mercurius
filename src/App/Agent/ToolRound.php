@@ -365,9 +365,9 @@ final class ToolRound {
         //       the run works in; after outside data only a grant the owner gave for that
         $keys = GrantKeys::of($tool, $args, $name)->candidates($name, $this->scopes?->of($run) ?? []);
         if ($run->outside !== null) {
-            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — a place of instructions is never written on a saved
+            // spec: brief/skills-mcp.md#запись-скиллов-на-машину — a place of instructions and a file with secrets are never written on a saved
             //       grant in a run that read outside data
-            $keys = array_values(array_filter($keys, static fn(string $k): bool => !str_contains($k, GrantKeys::MACHINE_HARDLINE . 'place:')));
+            $keys = array_values(array_filter($keys, static fn(string $k): bool => !str_contains($k, GrantKeys::MACHINE_HARDLINE . 'place:') && !str_contains($k, GrantKeys::MACHINE_SECRET_WRITE) && !str_contains($k, GrantKeys::MACHINE_SECRET_FOLDER)));
             if ($keys === []) {
                 return false;
             }
@@ -406,7 +406,8 @@ final class ToolRound {
             return null;
         }
         $keys = GrantKeys::of($tool, $args, $name);
-        $own = array_values(array_unique(array_filter([$keys->exact, $keys->wide[0] ?? null, GrantKeys::any($name)], static fn(?string $k): bool => $k !== null)));
+        $with = Tool\ToolRegistry::comesWith($name);
+        $own = array_values(array_unique(array_filter([$keys->exact, $keys->wide[0] ?? null, GrantKeys::any($name), $with === null ? null : GrantKeys::any($with)], static fn(?string $k): bool => $k !== null)));
         // a ban saved in the old form of a key and not moved by the migration still holds
         $own = array_values(array_unique([...$own, ...GrantKeys::oldForms($own)]));
         $scopes = $this->scopes?->of($this->runs->find($state->run->id) ?? $state->run) ?? [];

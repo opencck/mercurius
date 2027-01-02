@@ -282,6 +282,23 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
         self::assertSame('web', $this->runs->find($run->id)?->outside);
     }
 
+    /** spec: brief/connections.md#запись-содержимого-и-точечная-правка — even a grant given for outside data does not write secrets */
+    public function testAGrantOfAFileWithSecretsIsNotUsedAfterOutsideData(): void {
+        foreach (['machine-secret:write:1:/w/.env', 'machine-secret:folder:1:/w', 'machine-hardline:place:1:agents'] as $i => $key) {
+            $this->registry = new ToolRegistry();
+            $keyed = new \OpenCCK\Test\Support\FakeKeyedTool('push', $key);
+            $this->registry->register($keyed);
+            $this->approvals->addGrant(1, $key, outside: true);
+            $run = $this->runs->start(1, 1, 'test/model', new RunLimits(30, 100_000, 900, 120), null, 'group chat');
+            self::assertNotNull($run);
+            $this->transcript->appendUser(1, $run->id, 'задача');
+            $this->execute($this->loop(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c' . $i, 'push', '{}'))])), $run);
+            self::assertSame(0, $keyed->runs, $key);
+            $this->runs->finish($run->id, RunStatus::Done, null);
+        }
+        self::assertSame(['c0', 'c1', 'c2'], $this->asked);
+    }
+
     public function testRunStartedWithOutsideDataAsksDespiteAGrant(): void {
         $this->registry = new ToolRegistry();
         $keyed = new \OpenCCK\Test\Support\FakeKeyedTool('push', 'git-push:origin');

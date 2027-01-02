@@ -64,7 +64,7 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
             'properties' => [
                 'machine' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 64, 'description' => t('tool.machine_run.machine')],
                 'shell' => ['type' => 'string', 'enum' => MachineConsole::SHELLS],
-                'command' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 5000],
+                'command' => ['type' => 'string', 'minLength' => 1],
                 'cwd' => ['type' => 'string', 'maxLength' => 1024, 'description' => t('tool.machine_run.cwd')],
                 'env' => ['type' => 'object', 'maxProperties' => 32, 'additionalProperties' => ['type' => 'string', 'maxLength' => 4096], 'description' => t('tool.machine_run.env')],
                 'stdin' => ['type' => 'string', 'maxLength' => 65536, 'description' => t('tool.machine_run.stdin')],
@@ -89,7 +89,12 @@ final class MachineRunTool implements Tool, GrantKeyed, WideGrant, PreparesCall,
      */
     public function prepare(array $args, Member $member, MemberPolicy $policy, Cancellation $cancellation): array|string {
         $fixed = (new MachineTarget($this->machines, $this->hub, $this->shares))->fix($args, Args::string($args, 'machine') ?? '', $member, $policy, $cancellation);
-        return is_string($fixed) ? $fixed : MachineTarget::anchor($fixed, 'cwd', true);
+        if (is_string($fixed)) {
+            return $fixed;
+        }
+        $machine = $this->machines->byId(Args::int($fixed, 'machine_id') ?? 0);
+        $long = $machine === null ? null : MachineConsole::overlong($machine, Args::string($args, 'shell') ?? '', Args::string($args, 'command') ?? '');
+        return $long ?? MachineTarget::anchor($fixed, 'cwd', true);
     }
 
     public function danger(array $args): DangerClass {
