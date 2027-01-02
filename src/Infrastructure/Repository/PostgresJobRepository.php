@@ -6,12 +6,13 @@ namespace OpenCCK\Infrastructure\Repository;
 
 use Amp\Postgres\PostgresLink;
 use DateTimeImmutable;
+use OpenCCK\Domain\Job\HeldReport;
 use OpenCCK\Domain\Job\Job;
 use OpenCCK\Domain\Repository\JobRepository;
 use UnexpectedValueException;
 
 final class PostgresJobRepository implements JobRepository {
-    private const COLUMNS = "id, member_id, messenger, chat_id, title, prompt, schedule, extract(epoch FROM next_run_at)::bigint AS next, runs, last_result, pending_report, status, hook_secret, watch_url, watch_hash, origin, trusted, thread_id, hook_filter, model_role, project_id, deliver, deliver_chat, deliver_thread, check_command, token_budget, message_filter";
+    private const COLUMNS = "id, member_id, messenger, chat_id, title, prompt, schedule, extract(epoch FROM next_run_at)::bigint AS next, runs, last_result, status, hook_secret, watch_url, watch_hash, origin, trusted, thread_id, hook_filter, model_role, project_id, deliver, deliver_chat, deliver_thread, check_command, token_budget, message_filter, no_model, on_change, check_hash, tools::text AS tools, skills::text AS skills";
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -88,27 +89,46 @@ final class PostgresJobRepository implements JobRepository {
         )->fetchRow() !== null;
     }
 
-    public function finish(int $id, string $result, ?string $pendingReport): void {
+    public function finish(int $id, string $result): void {
         $this->db->execute(
-            "UPDATE jobs SET running = false, last_result = ?, pending_report = ?, status = CASE WHEN next_run_at IS NULL AND schedule NOT IN ('event', 'message') THEN 'done' ELSE status END WHERE id = ?",
-            [$result, $pendingReport, $id],
+            "UPDATE jobs SET running = false, last_result = ?, status = CASE WHEN next_run_at IS NULL AND schedule NOT IN ('event', 'message') THEN 'done' ELSE status END WHERE id = ?",
+            [$result, $id],
         );
     }
 
-    public function pendingReports(): array {
-        $found = [];
-        foreach ($this->db->query('SELECT ' . self::COLUMNS . ' FROM jobs WHERE pending_report IS NOT NULL ORDER BY id') as $row) {
-            $found[] = self::job($row);
+    public function hold(int $id, int $number, string $report, string $reason, string $note = ''): void {
+        $this->db->execute('INSERT INTO job_held_reports (job_id, number, report, reason, note) VALUES (?, ?, ?, ?, ?)', [$id, $number, $report, $reason, $note]);
+        $this->db->execute(
+            'DELETE FROM job_held_reports WHERE job_id = ? AND id NOT IN (SELECT id FROM job_held_reports WHERE job_id = ? ORDER BY id DESC LIMIT ?)',
+            [$id, $id, HeldReport::PER_JOB],
+        );
+    }
+
+    public function held(): array {
+        $held = [];
+        foreach ($this->db->query('SELECT id, job_id, number, report, reason, note, extract(epoch FROM held_at)::bigint AS at FROM job_held_reports ORDER BY id') as $row) {
+            $int = static fn(string $k): int => isset($row[$k]) && is_int($row[$k]) ? $row[$k] : 0;
+            $str = static fn(string $k): string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : '';
+            $held[] = new HeldReport($int('id'), $int('job_id'), $int('number'), $str('report'), $str('reason'), $str('note'), new DateTimeImmutable(sprintf('@%d', $int('at'))));
         }
-        return $found;
+        return $held;
     }
 
-    public function clearPending(int $id): void {
-        $this->db->execute('UPDATE jobs SET pending_report = NULL WHERE id = ?', [$id]);
+    public function dropHeld(int $jobId, array $ids): void {
+        $this->db->execute('DELETE FROM job_held_reports WHERE job_id = ? AND id = ANY(?::bigint[])', [$jobId, $ids]);
     }
 
-    public function holdReport(int $id, string $report): void {
-        $this->db->execute('UPDATE jobs SET pending_report = ? WHERE id = ?', [$report, $id]);
+    public function heldCounts(array $jobIds): array {
+        $counts = [];
+        foreach ($this->db->execute(
+            'SELECT job_id, count(*)::int AS n, (array_agg(reason ORDER BY id DESC))[1] AS reason FROM job_held_reports WHERE job_id = ANY(?::bigint[]) GROUP BY job_id',
+            [$jobIds],
+        ) as $row) {
+            if (isset($row['job_id'], $row['n'], $row['reason']) && is_int($row['job_id']) && is_int($row['n']) && is_string($row['reason'])) {
+                $counts[$row['job_id']] = ['count' => $row['n'], 'reason' => $row['reason']];
+            }
+        }
+        return $counts;
     }
 
     public function noteResult(int $id, string $line): void {
@@ -179,8 +199,22 @@ final class PostgresJobRepository implements JobRepository {
         return $this->db->execute('UPDATE jobs SET deliver = ?, deliver_chat = ?, deliver_thread = ? WHERE id = ? RETURNING id', [$deliver, $chat, $thread, $id])->fetchRow() !== null;
     }
 
-    public function setRunOptions(int $id, string $check, int $tokenBudget): bool {
-        return $this->db->execute('UPDATE jobs SET check_command = ?, token_budget = ? WHERE id = ? RETURNING id', [$check, max(0, $tokenBudget), $id])->fetchRow() !== null;
+    public function setRunOptions(int $id, string $check, int $tokenBudget, bool $noModel = false, bool $onChange = false): bool {
+        return $this->db->execute(
+            'UPDATE jobs SET check_hash = CASE WHEN check_command = ? AND on_change = ? THEN check_hash END, check_command = ?, token_budget = ?, no_model = ?, on_change = ? WHERE id = ? RETURNING id',
+            [$check, $onChange, $check, max(0, $tokenBudget), $noModel, $onChange, $id],
+        )->fetchRow() !== null;
+    }
+
+    public function setCheckHash(int $id, string $hash): void {
+        $this->db->execute('UPDATE jobs SET check_hash = ? WHERE id = ?', [$hash, $id]);
+    }
+
+    public function setToolset(int $id, ?array $tools, array $skills): bool {
+        return $this->db->execute(
+            'UPDATE jobs SET tools = ?::jsonb, skills = ?::jsonb WHERE id = ? RETURNING id',
+            [$tools === null ? null : json_encode($tools, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), json_encode($skills, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $id],
+        )->fetchRow() !== null;
     }
 
     public function setMessageFilter(int $id, string $filter): bool {
@@ -221,6 +255,23 @@ final class PostgresJobRepository implements JobRepository {
         $str = static fn(string $k): string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : throw new UnexpectedValueException('Malformed job row: ' . $k);
         $opt = static fn(string $k): ?string => isset($row[$k]) && is_string($row[$k]) ? $row[$k] : null;
         $next = isset($row['next']) && is_int($row['next']) ? new DateTimeImmutable('@' . $row['next']) : null;
-        return new Job($int('id'), $int('member_id'), $str('messenger'), $str('chat_id'), $str('title'), $str('prompt'), $str('schedule'), $next, $int('runs'), $opt('last_result'), $opt('pending_report'), $str('status'), $opt('hook_secret'), $opt('watch_url'), $opt('watch_hash'), $opt('origin'), ($row['trusted'] ?? false) === true, $str('thread_id'), $str('hook_filter'), $str('model_role'), isset($row['project_id']) && is_int($row['project_id']) ? $row['project_id'] : null, $str('deliver'), $str('deliver_chat'), $str('deliver_thread'), $str('check_command'), $int('token_budget'), $str('message_filter'));
+        return new Job($int('id'), $int('member_id'), $str('messenger'), $str('chat_id'), $str('title'), $str('prompt'), $str('schedule'), $next, $int('runs'), $opt('last_result'), $str('status'), $opt('hook_secret'), $opt('watch_url'), $opt('watch_hash'), $opt('origin'), ($row['trusted'] ?? false) === true, $str('thread_id'), $str('hook_filter'), $str('model_role'), isset($row['project_id']) && is_int($row['project_id']) ? $row['project_id'] : null, $str('deliver'), $str('deliver_chat'), $str('deliver_thread'), $str('check_command'), $int('token_budget'), $str('message_filter'), ($row['no_model'] ?? false) === true, ($row['on_change'] ?? false) === true, $opt('check_hash'), self::names($opt('tools')), self::names($opt('skills')) ?? []);
+    }
+
+    /** @return list<string>|null */
+    private static function names(?string $json): ?array {
+        /** @var mixed $decoded */
+        $decoded = $json === null ? null : json_decode($json, true, 3);
+        if (!is_array($decoded)) {
+            return null;
+        }
+        $names = [];
+        /** @var mixed $name */
+        foreach ($decoded as $name) {
+            if (is_string($name)) {
+                $names[] = $name;
+            }
+        }
+        return $names;
     }
 }

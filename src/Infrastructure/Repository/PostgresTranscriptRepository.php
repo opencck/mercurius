@@ -329,11 +329,16 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         return $this->storedCalls($runId, 'ORDER BY t.started_at NULLS LAST, t.position');
     }
 
+    public function callsOfTree(int $runId): array {
+        return $this->storedCalls($runId, 'OR t.run_id IN (WITH RECURSIVE tree AS (SELECT id FROM runs WHERE parent_run_id = ? UNION SELECT r.id FROM runs r JOIN tree ON r.parent_run_id = tree.id) SELECT id FROM tree) ORDER BY t.started_at NULLS LAST, t.position', [$runId]);
+    }
+
     /**
      * @param literal-string $which
+     * @param list<int> $more values for it
      * @return list<StoredToolCall>
      */
-    private function storedCalls(int $runId, string $which): array {
+    private function storedCalls(int $runId, string $which, array $more = []): array {
         $calls = [];
         foreach ($this->db->execute(
             // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — the row of a call through tool_call keeps the
@@ -343,7 +348,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
                       WHERE m.run_id = t.run_id AND m.role = 'assistant' AND c->>'id' = t.call_id LIMIT 1) AS wire
                FROM tool_calls t
               WHERE t.run_id = ? $which",
-            [$runId],
+            [$runId, ...$more],
         ) as $row) {
             $arguments = self::nullableString($row, 'arguments');
             $wire = self::nullableString($row, 'wire');

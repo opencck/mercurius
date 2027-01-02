@@ -27,9 +27,8 @@ final class JobRun {
     /** the run, its check or its page failed */
     public const FAILED = 'failed';
     public const OUTCOMES = [self::DONE, self::SILENT, self::SKIPPED, self::UNCHANGED, self::WAITS, self::APPROVAL, self::FAILED];
-    /** the outcomes where the model ran */
-    public const BY_MODEL = [self::DONE, self::SILENT, self::APPROVAL, self::FAILED];
     public const RESULT_MAX = 2000;
+    public const ACTIONS_MAX = 2000;
 
     public function __construct(
         public readonly int $id,
@@ -44,5 +43,7 @@ final class JobRun {
         public readonly ?int $runId,
         /** the run read outside data: its result is not to be taken on trust */
         public readonly bool $outside,
+        /** what the run did outside, in words of the application; '' — nothing; spec: brief/scheduler.md#молчание-задания */
+        public readonly string $actions = '',
     ) {}
 }

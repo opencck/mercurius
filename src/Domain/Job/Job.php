@@ -28,7 +28,6 @@ final class Job {
         public readonly ?DateTimeImmutable $nextRunAt,
         public readonly int $runs,
         public readonly ?string $lastResult,
-        public readonly ?string $pendingReport,
         public readonly string $status,
         public readonly ?string $hookSecret = null,
         /** the address the job watches: the model is called only when what it gives changed */
@@ -62,6 +61,22 @@ final class Job {
         public readonly int $tokenBudget = 0,
         /** spec: brief/scheduler.md#задание-по-сообщению — who writes and which words start a job by a message */
         public readonly string $messageFilter = '',
+        /** the output of the check is the report itself: no model; spec: brief/scheduler.md#задание-без-модели */
+        public readonly bool $noModel = false,
+        /** a run only when the output of the check differs from the last one; spec: brief/scheduler.md#сторож-изменений */
+        public readonly bool $onChange = false,
+        /** the fingerprint of the last output of the check */
+        public readonly ?string $checkHash = null,
+        /**
+         * The tools its runs are offered, within the policy of the moment; null — all of the policy, [] — none.
+         *
+         * spec: brief/scheduler.md#инструменты-задания
+         *
+         * @var list<string>|null
+         */
+        public readonly ?array $tools = null,
+        /** @var list<string> skills whose text comes with the first message of a run */
+        public readonly array $skills = [],
     ) {}
 
     public const DELIVER_DEFAULT = '';

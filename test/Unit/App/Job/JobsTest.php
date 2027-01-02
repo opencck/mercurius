@@ -325,13 +325,13 @@ description: Отчёт о диске таблицей
     }
 
     public function testAReportThatDidNotGoOutIsSentAgainWithTheReason(): void {
-        // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a report that did not go out waits in pending_report and names why
+        // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a report that did not go out waits and names why
         $scheduler = $this->scheduler(new ScriptedLlm([ScriptedLlm::text('Готово: три письма.')]));
         $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Почта', 'Проверь почту', 'every:600', $this->now);
         $this->stack->messenger->sendResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::Transient, 'Bad Gateway');
 
         $scheduler->tick(true);
-        $held = (string) $this->jobs->find(1)?->pendingReport;
+        $held = implode(' ', array_map(static fn(\OpenCCK\Domain\Job\HeldReport $h): string => $h->report . $h->note, $this->jobs->held()));
         self::assertStringContainsString('Готово: три письма.', $held, 'the report waits');
         self::assertStringContainsString('Bad Gateway', $held, 'with the reason it did not go');
 
@@ -341,7 +341,7 @@ description: Отчёт о диске таблицей
 ", $this->stack->messenger->texts('send'));
         self::assertStringContainsString('Готово: три письма.', $sent);
         self::assertStringContainsString('Bad Gateway', $sent);
-        self::assertNull($this->jobs->find(1)?->pendingReport);
+        self::assertSame([], $this->jobs->held());
     }
 
     public function testAReportTheChatRefusesIsNotTriedForever(): void {
@@ -351,7 +351,7 @@ description: Отчёт о диске таблицей
 
         $scheduler->tick(true);
 
-        self::assertNull($this->jobs->find(1)?->pendingReport, 'a refusal of the chat is not a reason to try again');
+        self::assertSame([], $this->jobs->held(), 'a refusal of the chat is not a reason to try again');
         self::assertStringContainsString('bot was blocked', (string) $this->jobs->find(1)?->lastResult, 'the reason stays with the job');
     }
 
@@ -367,7 +367,7 @@ description: Отчёт о диске таблицей
         $this->now = new DateTimeImmutable('2026-11-18 02:00:00 UTC');
         $scheduler->tick(true);
         self::assertNotSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'ночной итог')));
-        self::assertSame([], $this->jobs->pendingReports());
+        self::assertSame([], $this->jobs->held());
     }
 
     public function testAJobAtAnHourTheAgentOwnerNamedReportsAtOnceEvenInQuietHours(): void {
@@ -380,7 +380,7 @@ description: Отчёт о диске таблицей
         $scheduler->tick(true);
 
         self::assertNotSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'утренний дайджест')));
-        self::assertSame([], $this->jobs->pendingReports());
+        self::assertSame([], $this->jobs->held());
     }
 
     public function testAJobRunIsNotStoppedByACardWhatItLackedIsOneListAndAGrantOfTheJob(): void {
@@ -568,7 +568,7 @@ description: Отчёт о диске таблицей
 
         self::assertSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'Курс')));
         self::assertSame('[SILENT]', $this->jobs->find(1)?->lastResult);
-        self::assertSame([], $this->jobs->pendingReports());
+        self::assertSame([], $this->jobs->held());
         self::assertStringContainsString('ответь ровно [SILENT]', array_slice($this->stack->llm->requests[0]->messages, -1)[0]->content ?? '');
     }
 
@@ -589,21 +589,30 @@ description: Отчёт о диске таблицей
     }
 
     /** spec: brief/scheduler.md#молчание-задания — after an irreversible action the run tells what it did */
-    public function testAJobReportsAfterAnIrreversibleAction(): void {
+    public function testAJobStaysSilentAfterAnIrreversibleActionAndItsLogNamesIt(): void {
         $scheduler = $this->scheduler(new ScriptedLlm([
             ScriptedLlm::calls(new ToolCall('c1', 'apply', '{"q":"vacancy 7"}')),
             ScriptedLlm::text('[SILENT]'),
-            ScriptedLlm::text('Отправил отклик на вакансию 7.'),
+            ScriptedLlm::text('[SILENT]'),
         ]));
         $this->stack->registry->register(new FakeTool('apply', DangerClass::Irreversible));
         $this->stack->loop->useScopes(new \OpenCCK\App\Job\JobScopes($this->stack->conversations));
+        $log = new \OpenCCK\Test\Support\InMemoryJobRunRepository();
+        $scheduler->useRunLog($log, 90);
         $job = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Отклики', 'Откликнись', 'every:60', $this->now);
         $this->stack->approvals->addGrant($this->agentOwner->id, 'scope:job:' . $job->id, null, false);
 
         $scheduler->tick(true);
 
-        self::assertCount(3, $this->stack->llm->requests, 'the silent answer after the action is asked to report');
-        self::assertNotSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'вакансию 7')));
+        self::assertCount(2, $this->stack->llm->requests, 'the silent answer is not asked again');
+        self::assertSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'Отклики')));
+        self::assertSame(\OpenCCK\Domain\Job\JobRun::SILENT, $log->runs[0]->outcome ?? null);
+        self::assertStringContainsString('vacancy 7', $log->runs[0]->actions ?? '');
+
+        $this->now = $this->now->modify('+61 minutes');
+        $scheduler->tick(true);
+        $first = array_slice($this->stack->llm->requests[2]->messages, -1)[0]->content ?? '';
+        self::assertStringContainsString('Действия прошлого запуска (запись приложения): apply', $first, 'the next run knows what the silent one did');
     }
 
     public function testAJobIsPausedResumedAndRunNow(): void {
@@ -660,7 +669,7 @@ description: Отчёт о диске таблицей
         $scheduler->tick(true);
 
         self::assertNotSame([], array_filter($this->stack->messenger->texts('send'), static fn(string $t): bool => str_contains($t, 'сводка сайтов')));
-        self::assertSame([], $this->jobs->pendingReports());
+        self::assertSame([], $this->jobs->held());
     }
 
     public function testAJobGetsAnEventFilterAndTheCheapModel(): void {

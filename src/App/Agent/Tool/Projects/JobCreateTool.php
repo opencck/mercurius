@@ -51,9 +51,7 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
 
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.job_create.stavit_zadanie_po_raspisaniyu_napominani')
-            . t('tool.job_create.besede_itog_pridet_v_etot')
-            . t('tool.job_create.daily_chch_mm_kazhdyy_den')
-            . t('tool.job_create.komandoy_hook_prompt_chto_sdelat')
+            . t('tool.job_create.where_and_what')
             . ' ' . t('tool.job_create.project_about'), [
             'type' => 'object',
             'properties' => [
@@ -86,6 +84,13 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
     public static function runOptions(): array {
         return [
             'check' => ['type' => 'string', 'maxLength' => self::CHECK_MAX, 'description' => t('tool.job_create.check')],
+            // spec: brief/scheduler.md#задание-без-модели
+            'no_model' => ['type' => 'boolean', 'description' => t('tool.job_create.no_model')],
+            // spec: brief/scheduler.md#сторож-изменений
+            'on_change' => ['type' => 'boolean', 'description' => t('tool.job_create.on_change')],
+            // spec: brief/scheduler.md#инструменты-задания
+            'tools' => ['type' => 'array', 'items' => ['type' => 'string', 'maxLength' => 64], 'maxItems' => self::TOOLS_MAX, 'description' => t('tool.job_create.tools')],
+            'skills' => ['type' => 'array', 'items' => ['type' => 'string', 'maxLength' => 64], 'maxItems' => self::SKILLS_MAX, 'description' => t('tool.job_create.skills')],
             'token_budget' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10_000_000, 'description' => t('tool.job_create.token_budget')],
             'message_from' => ['type' => 'string', 'enum' => [\OpenCCK\App\Job\MessageFilter::FROM_MEMBERS, \OpenCCK\App\Job\MessageFilter::FROM_ANY], 'description' => t('tool.job_create.message_from')],
             'message_words' => ['type' => 'string', 'maxLength' => 1000, 'description' => t('tool.job_create.message_words')],
@@ -95,6 +100,10 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
     }
 
     public const SOURCES_MAX = 5;
+    private const TOOLS_MAX = 40;
+    private const SKILLS_MAX = 5;
+    /** the jobs the application sets itself: their tools are its own */
+    private const BUILT_IN = [\OpenCCK\App\Job\Initiative::TITLE, 'self-review'];
 
     /**
      * The jobs whose last result a job takes: of the same project, not the job itself; [] clears them.
@@ -134,15 +143,29 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
      *
      * @param array<string, mixed> $args
      */
-    public static function applyRunOptions(JobRepository $jobs, \OpenCCK\Domain\Job\Job $job, array $args): ?string {
+    public static function applyRunOptions(JobRepository $jobs, \OpenCCK\Domain\Job\Job $job, array $args, Scheduler $scheduler): ?string {
         $check = Args::string($args, 'check');
         $budget = Args::int($args, 'token_budget');
-        if ($check !== null || $budget !== null) {
+        $noModel = isset($args['no_model']) ? $args['no_model'] === true : $job->noModel;
+        $onChange = isset($args['on_change']) ? $args['on_change'] === true : $job->onChange;
+        if ($check !== null || $budget !== null || $noModel !== $job->noModel || $onChange !== $job->onChange) {
             $check = $check === null ? $job->check : trim($check);
             if (str_contains($check, "\0")) {
                 return t('tool.job_create.check_bad');
             }
-            $jobs->setRunOptions($job->id, $check, $budget ?? $job->tokenBudget);
+            // ref: references/hermes-agent/cron/jobs_invariants.py@e96221fa:L21-L39 (_validate_job_mode_invariants) — without a
+            //      script the mode is not turned on, one check for creating and for editing; both modes together are allowed here
+            if (($noModel || $onChange) && $check === '') {
+                return t('tool.job_create.mode_needs_check');
+            }
+            if (($noModel || $onChange) && ($job->byEvent() || $job->byMessage() || $job->watchUrl !== null)) {
+                return t('tool.job_create.mode_schedule_only');
+            }
+            $jobs->setRunOptions($job->id, $check, $budget ?? $job->tokenBudget, $noModel, $onChange);
+        }
+        $toolset = self::applyToolset($jobs, $job, $args, $scheduler);
+        if ($toolset !== null) {
+            return $toolset;
         }
         $from = Args::string($args, 'message_from');
         $words = Args::string($args, 'message_words');
@@ -157,6 +180,41 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
             }
             $jobs->setMessageFilter($job->id, $filter->toJson());
         }
+        return null;
+    }
+
+    /**
+     * The tools and skills of a job; why not, or null. A name that is not among the tools of its runs now is refused: a
+     * job of the night cannot ask for it.
+     *
+     * spec: brief/scheduler.md#инструменты-задания
+     *
+     * @param array<string, mixed> $args
+     */
+    private static function applyToolset(JobRepository $jobs, \OpenCCK\Domain\Job\Job $job, array $args, Scheduler $scheduler): ?string {
+        if (!array_key_exists('tools', $args) && !array_key_exists('skills', $args)) {
+            return null;
+        }
+        if (in_array($job->title, self::BUILT_IN, true)) {
+            return t('tool.job_create.toolset_built_in');
+        }
+        $tools = $job->tools;
+        if (array_key_exists('tools', $args)) {
+            $tools = array_values(array_unique(Args::strings($args, 'tools')));
+            $tools = $tools === ['*'] ? null : $tools;
+            $unknown = $tools === null ? [] : array_diff($tools, $scheduler->toolsFor($job));
+            if ($unknown !== []) {
+                return sprintf(t('tool.job_create.tools_unknown'), mb_substr(implode(', ', $unknown), 0, 300));
+            }
+        }
+        $skills = array_key_exists('skills', $args) ? array_values(array_unique(Args::strings($args, 'skills'))) : $job->skills;
+        foreach (array_diff($skills, $job->skills) as $skill) {
+            // a skill of a machine is there only while the machine is on the line
+            if (str_contains($skill, '@') || !$scheduler->knowsSkill($job, $skill)) {
+                return sprintf(t('tool.job_create.skills_unknown'), mb_substr($skill, 0, 100));
+            }
+        }
+        $jobs->setToolset($job->id, $tools, $skills);
         return null;
     }
 
@@ -283,7 +341,7 @@ final class JobCreateTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall,
             // spec: brief/scheduler.md#наблюдение-за-страницей — the job watches the address: the model only when it changed
             $this->jobs->setWatch($job->id, $watch);
         }
-        $options = self::applyRunOptions($this->jobs, $job, $args) ?? self::applySources($this->jobs, $this->log, $this->jobs->find($job->id) ?? $job, $args);
+        $options = self::applyRunOptions($this->jobs, $this->jobs->find($job->id) ?? $job, $args, $this->scheduler) ?? self::applySources($this->jobs, $this->log, $this->jobs->find($job->id) ?? $job, $args);
         if ($options !== null) {
             $this->jobs->setStatus($job->id, \OpenCCK\Domain\Job\Job::DONE);
             return ToolResult::error($options);

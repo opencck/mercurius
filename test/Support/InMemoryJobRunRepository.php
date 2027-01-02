@@ -15,8 +15,8 @@ final class InMemoryJobRunRepository implements JobRunRepository {
     private array $sources = [];
     private int $next = 1;
 
-    public function add(int $jobId, int $number, ?int $projectId, DateTimeImmutable $startedAt, string $outcome, int $tokens, string $result, ?int $runId, bool $outside): void {
-        $this->runs[] = new JobRun($this->next++, $jobId, $number, $projectId, $startedAt, new DateTimeImmutable(), $outcome, max(0, $tokens), mb_substr($result, 0, JobRun::RESULT_MAX), $runId, $outside);
+    public function add(int $jobId, int $number, ?int $projectId, DateTimeImmutable $startedAt, string $outcome, int $tokens, string $result, ?int $runId, bool $outside, string $actions = ''): void {
+        $this->runs[] = new JobRun($this->next++, $jobId, $number, $projectId, $startedAt, new DateTimeImmutable(), $outcome, max(0, $tokens), mb_substr($result, 0, JobRun::RESULT_MAX), $runId, $outside, $actions);
     }
 
     public function list(array $jobIds, DateTimeImmutable $from, DateTimeImmutable $to, int $limit): array {
@@ -33,6 +33,28 @@ final class InMemoryJobRunRepository implements JobRunRepository {
             }
         }
         return $found;
+    }
+
+    /** the tokens of every run of the agent, as a test sets them */
+    public int $agentTokens = 0;
+
+    public function last(int $jobId): ?JobRun {
+        return array_values(array_filter(array_reverse($this->runs), static fn(JobRun $r): bool => $r->jobId === $jobId))[0] ?? null;
+    }
+
+    public function day(array $jobIds, DateTimeImmutable $since): array {
+        $found = [];
+        foreach ($this->runs as $r) {
+            if (in_array($r->jobId, $jobIds, true) && $r->startedAt >= $since) {
+                $old = $found[$r->jobId] ?? ['runs' => 0, 'model' => 0, 'tokens' => 0];
+                $found[$r->jobId] = ['runs' => $old['runs'] + 1, 'model' => $old['model'] + ($r->runId === null ? 0 : 1), 'tokens' => $old['tokens'] + $r->tokens];
+            }
+        }
+        return $found;
+    }
+
+    public function agentTokens(DateTimeImmutable $since): int {
+        return $this->agentTokens;
     }
 
     public function prune(DateTimeImmutable $before): int {

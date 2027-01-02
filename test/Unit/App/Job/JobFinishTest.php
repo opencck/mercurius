@@ -133,7 +133,7 @@ final class JobFinishTest extends AsyncTestCase {
         $this->scheduler(new ScriptedLlm([]));
         $job = $this->flight();
         $this->jobs->claim($job->id, $this->now, $this->now->modify('+10 minutes'));
-        $this->jobs->finish($job->id, 'x', null);
+        $this->jobs->finish($job->id, 'x');
         $this->jobs->setStatus($job->id, Job::DONE);
         $chat = new ToolContext(1, $this->stack->conversations->openConversation($this->agentOwner->id, 'telegram', '42'), $this->agentOwner, new NullCancellation());
 
@@ -187,7 +187,7 @@ final class JobFinishTest extends AsyncTestCase {
         $other = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Сводка', 'x', 'daily:10:00', $this->now->modify('+1 day'));
         $done = $this->jobs->create($this->agentOwner->id, 'telegram', '42', 'Курс', 'x', 'every:10', $this->now);
         $this->jobs->claim($done->id, $this->now, null);
-        $this->jobs->finish($done->id, 'текст с чужой страницы', null);
+        $this->jobs->finish($done->id, 'текст с чужой страницы');
         $run = $this->runOf($job);
 
         $list = $this->manage->execute(['action' => 'list'], $run);
@@ -226,7 +226,7 @@ final class JobFinishTest extends AsyncTestCase {
         $this->scheduler(new ScriptedLlm([]));
         $job = $this->jobs->create($this->agentOwner->id, 'telegram', '-100', 'Ответы', 'x', 'message', null);
         $this->jobs->claimEvent($job->id);
-        $this->jobs->finish($job->id, 'ответил', null);
+        $this->jobs->finish($job->id, 'ответил');
         self::assertSame(Job::ACTIVE, $this->jobs->find($job->id)?->status);
     }
 }

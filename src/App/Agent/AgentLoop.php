@@ -562,11 +562,11 @@ final class AgentLoop {
         $state->textAction = null;
         // spec: brief/channels.md#на-что-агент-отвечает-и-когда-молчит — [SILENT] is for a turn with nothing to say: a run that acted (a
         //      skill set up, a file written) tells what it did and what failed, once asked
-        // spec: brief/scheduler.md#молчание-задания — a run nobody watches (a job) stays silent after its ordinary
-        //      actions: it checks by commands and keeps quiet by its prompt; only an irreversible action must be told
+        // spec: brief/scheduler.md#молчание-задания — a run nobody watches (a job) stays silent after any action: its log
+        //      names what it did outside, written by code
         $alone = $this->scopes?->unattended($state->run) !== null;
         $silent = $alone ? Silence::autonomous($text) : Silence::opens($text);
-        if (!$state->silenceRetried && $silent && ActionsNote::acted($this->callsOf($state->run->id), $alone ? DangerClass::Irreversible : DangerClass::Write)) {
+        if (!$state->silenceRetried && !$alone && $silent && ActionsNote::acted($this->callsOf($state->run->id))) {
             $state->silenceRetried = true;
             $state->silenceAfterActions = true;
             $this->retract($state);

@@ -120,7 +120,14 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
                 return ToolResult::error($filtered);
             }
             $list = $filtered;
-            $lines = array_map(fn(Job $j): string => self::line($j, $this->scheduler) . ($own === null ? JobQuestionTool::line($this->questions?->waits($j->id)) : ''), $list);
+            [$day, $total] = $this->day($list, $own === null && $context->member->isAgentOwner());
+            $held = $this->jobs->heldCounts(array_map(static fn(Job $j): int => $j->id, $list));
+            $lines = $total === '' ? [] : [$total];
+            foreach ($list as $j) {
+                $lines[] = self::line($j, $this->scheduler) . ($day[$j->id] ?? '')
+                    . (isset($held[$j->id]) ? ' · ' . sprintf(t('tool.job_manage.held_line'), $held[$j->id]['count'], t('job.held.' . $held[$j->id]['reason'])) : '')
+                    . ($own === null ? JobQuestionTool::line($this->questions?->waits($j->id)) : '');
+            }
             // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a one-off job that ran stays in the list for a day, with its outcome
             // In a run of a job: of what it sees only, and without the outcome — other runs wrote it, maybe after outside
             // data; the action runs gives it as data and marks the run
@@ -205,7 +212,7 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
     private function jobRunning(ToolContext $context): ?Job {
         $meta = $this->conversations?->meta($context->conversationId);
         $id = $meta === null ? null : Scheduler::jobOf($meta);
-        return $id === null ? null : ($this->jobs->find($id) ?? new Job($id, 0, '', '', '', '', Schedule::EVENT, null, 0, null, null, Job::DONE));
+        return $id === null ? null : ($this->jobs->find($id) ?? new Job($id, 0, '', '', '', '', Schedule::EVENT, null, 0, null, Job::DONE));
     }
 
     private ?\OpenCCK\Domain\Repository\JobRunRepository $log = null;
@@ -265,7 +272,8 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
         $count = array_count_values(array_map(static fn(\OpenCCK\Domain\Job\JobRun $r): string => $r->outcome, $runs));
         $of = static fn(string $outcome): int => $count[$outcome] ?? 0;
         $tokens = array_sum(array_map(static fn(\OpenCCK\Domain\Job\JobRun $r): int => $r->tokens, $runs));
-        $byModel = array_sum(array_map($of, \OpenCCK\Domain\Job\JobRun::BY_MODEL));
+        // by the run of the model, not by the outcome: a failed check and a job without the model called none
+        $byModel = count(array_filter($runs, static fn(\OpenCCK\Domain\Job\JobRun $r): bool => $r->runId !== null));
         $lines = [sprintf(
             t('tool.job_manage.runs_summary'),
             $from->format('Y-m-d'),
@@ -282,6 +290,9 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
         $results = ($args['results'] ?? false) === true;
         foreach (array_slice($runs, 0, self::RUNS_MAX) as $run) {
             $line = sprintf(t('tool.job_manage.runs_line'), $run->jobId, $titles[$run->jobId] ?? '', $run->number, $run->startedAt->setTimezone($zone)->format('Y-m-d H:i'), t('job.run.' . $run->outcome), $run->tokens);
+            if ($run->actions !== '') {
+                $line .= "\n  " . sprintf(t('tool.job_manage.runs_actions'), $run->actions);
+            }
             if ($results && trim($run->result) !== '') {
                 $line .= "\n" . \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::wrap('job:' . $run->jobId, mb_substr(trim($run->result), 0, self::RUN_RESULT));
             }
@@ -442,11 +453,11 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
         if ($options !== []) {
             // spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания — a check changed after outside data
             //       carries the mark, as a new text does
-            $refused = JobCreateTool::applyRunOptions($this->jobs, $job, $options) ?? JobCreateTool::applySources($this->jobs, $this->log, $this->jobs->find($job->id) ?? $job, $options);
+            $refused = JobCreateTool::applyRunOptions($this->jobs, $this->jobs->find($job->id) ?? $job, $options, $this->scheduler) ?? JobCreateTool::applySources($this->jobs, $this->log, $this->jobs->find($job->id) ?? $job, $options);
             if ($refused !== null) {
                 return ToolResult::error($refused);
             }
-            if (isset($options['check'])) {
+            if (array_intersect_key($options, ['check' => 1, 'no_model' => 1, 'on_change' => 1, 'tools' => 1, 'skills' => 1]) !== []) {
                 $this->jobs->rewrite($job->id, $job->title, $job->prompt, $this->runs?->find($context->runId)?->outside);
             }
         }
@@ -584,7 +595,34 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
     }
 
     private static function finishedLine(Job $job): string {
-        return sprintf(t('tool.job_manage.finished'), $job->id, $job->title, $job->runs, mb_substr(trim(preg_replace('~\s+~u', ' ', $job->lastResult ?? '') ?? ''), 0, 600) ?: '—');
+        $result = mb_substr(trim(preg_replace('~\s+~u', ' ', $job->lastResult ?? '') ?? ''), 0, 600) ?: '—';
+        // the output of a command, not a word of the agent
+        return sprintf(t('tool.job_manage.finished'), $job->id, $job->title, $job->runs, $job->noModel ? "\n" . \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::wrap('job:' . $job->id, $result) : $result);
+    }
+
+    /**
+     * What each job did in the last day, and their share of what the whole agent spent. The share is for the owner of the
+     * agent: with the tokens beside it, it tells the spending of everyone.
+     *
+     * spec: brief/scheduler.md#журнал-запусков-заданий
+     *
+     * @param list<Job> $list
+     * @return array{array<int, string>, string} by the job, and the line of them all
+     */
+    private function day(array $list, bool $share): array {
+        if ($this->log === null || $list === []) {
+            return [[], ''];
+        }
+        $since = new DateTimeImmutable('-24 hours');
+        $day = $this->log->day(array_map(static fn(Job $j): int => $j->id, $list), $since);
+        $all = $share ? $this->log->agentTokens($since) : 0;
+        $part = static fn(int $tokens): string => $all > 0 ? sprintf(t('tool.job_manage.day_share'), min(100.0, 100.0 * (float) $tokens / (float) $all)) : '';
+        $lines = [];
+        foreach ($day as $id => $d) {
+            $lines[$id] = ' · ' . sprintf(t('tool.job_manage.day_line'), $d['runs'], $d['model'], $d['tokens']) . $part($d['tokens']);
+        }
+        $tokens = array_sum(array_column($day, 'tokens'));
+        return [$lines, $all === 0 || $day === [] ? '' : sprintf(t('tool.job_manage.day_total'), array_sum(array_column($day, 'runs')), $tokens) . $part($tokens)];
     }
 
     public static function line(Job $job, Scheduler $scheduler): string {
@@ -603,6 +641,10 @@ final class JobManageTool implements Tool, \OpenCCK\App\Agent\Tool\ReadsOutside 
             $job->runs,
         ) . (Scheduler::destination($job) === '' ? '' : ' · ' . Scheduler::destination($job))
             . ($job->check === '' ? '' : ' · ' . sprintf(t('tool.job_manage.with_check'), mb_substr($job->check, 0, 120)))
+            . ($job->noModel ? ' · ' . t('tool.job_manage.model_free') : '')
+            . ($job->onChange ? ' · ' . t('tool.job_manage.on_change') : '')
+            . ($job->tools === null ? '' : ' · ' . sprintf(t('tool.job_manage.with_tools'), count($job->tools)))
+            . ($job->skills === [] ? '' : ' · ' . sprintf(t('tool.job_manage.with_skills'), implode(', ', $job->skills)))
             . ($job->tokenBudget > 0 ? ' · ' . sprintf(t('tool.job_manage.with_budget'), $job->tokenBudget) : '')
             . ($job->byMessage() ? ' · ' . \OpenCCK\App\Job\MessageFilter::stored($job->messageFilter)->describe() : '');
     }

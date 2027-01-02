@@ -91,6 +91,37 @@ final class ActionsNote {
     }
 
     /**
+     * What a run did outside or for good, for the log of a job: the run may say nothing about it, the log does.
+     *
+     * spec: brief/scheduler.md#молчание-задания
+     *
+     * @param list<StoredToolCall> $calls
+     * @param \Closure(string): ?Tool $toolOf
+     * @return string '' — nothing of the kind
+     */
+    public static function outward(array $calls, \Closure $toolOf): string {
+        $named = [];
+        $refused = [];
+        foreach ($calls as $call) {
+            $name = self::name($call);
+            $tool = $call->args === null ? null : $toolOf($name);
+            if ($call->danger === DangerClass::Read || $call->args === null || ($call->danger !== DangerClass::Irreversible && (!$tool instanceof GrantKeyed || isset($call->args['command'])))) {
+                continue;
+            }
+            if ($call->started) {
+                $named[] = self::line($name, $call, $tool);
+            } else {
+                $refused[$name] = ($refused[$name] ?? 0) + 1;
+            }
+        }
+        $did = array_slice($named, -self::NAMED);
+        if (count($named) > self::NAMED) {
+            array_unshift($did, sprintf(t('agent.actions_note.earlier'), count($named) - self::NAMED));
+        }
+        return implode('. ', array_filter([implode('; ', $did), $refused === [] ? '' : sprintf(t('agent.actions_note.not_done'), implode('; ', self::counted($refused)))], static fn(string $p): bool => $p !== ''));
+    }
+
+    /**
      * Whether the run did anything of this danger or a greater one: a refused call is no action.
      *
      * @param list<StoredToolCall> $calls

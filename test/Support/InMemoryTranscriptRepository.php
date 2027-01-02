@@ -302,6 +302,16 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         return $calls;
     }
 
+    public function callsOfTree(int $runId): array {
+        $calls = $this->calls($runId);
+        foreach ($this->runs->runs ?? [] as $run) {
+            if ($run->parentRunId === $runId) {
+                array_push($calls, ...$this->callsOfTree($run->id));
+            }
+        }
+        return $calls;
+    }
+
     public function callIds(int $runId): array {
         $ids = [];
         foreach ($this->calls[$runId] ?? [] as $call) {

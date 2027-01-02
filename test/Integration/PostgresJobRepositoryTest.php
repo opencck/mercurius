@@ -42,16 +42,13 @@ final class PostgresJobRepositoryTest extends AsyncTestCase {
         self::assertFalse($this->jobs->claim($every->id, $now, $now->modify('+60 minutes')), 'a claimed job is not due');
         self::assertTrue($this->jobs->claim($once->id, $now, null));
 
-        $this->jobs->finish($every->id, 'занято 41%', null);
-        $this->jobs->finish($once->id, 'Выпейте воды', 'отчёт ночью');
+        $this->jobs->finish($every->id, 'занято 41%');
+        $this->jobs->finish($once->id, 'Выпейте воды');
 
         $after = $this->jobs->find($every->id);
         self::assertSame([1, 'занято 41%', Job::ACTIVE], [$after?->runs, $after?->lastResult, $after?->status]);
         self::assertEquals($now->modify('+60 minutes'), $after?->nextRunAt);
         self::assertSame(Job::DONE, $this->jobs->find($once->id)?->status);
-        self::assertSame([$once->id], array_map(static fn(Job $j): int => $j->id, $this->jobs->pendingReports()));
-        $this->jobs->clearPending($once->id);
-        self::assertSame([], $this->jobs->pendingReports());
     }
 
     public function testAJobByEventTakesEachDeliveryOnceAndStaysActive(): void {
@@ -68,7 +65,7 @@ final class PostgresJobRepositoryTest extends AsyncTestCase {
         self::assertTrue($this->jobs->recordDelivery($job->id, 'd1'));
         self::assertFalse($this->jobs->recordDelivery($job->id, 'd1'));
         self::assertSame(1, $this->jobs->deliveriesSince($job->id, new DateTimeImmutable('-1 hour')));
-        $this->jobs->finish($job->id, 'разобран', null);
+        $this->jobs->finish($job->id, 'разобран');
         self::assertSame([Job::ACTIVE, 1], [$this->jobs->find($job->id)?->status, $this->jobs->find($job->id)?->runs]);
 
         self::assertTrue($this->jobs->claimEvent($job->id));
@@ -83,7 +80,7 @@ final class PostgresJobRepositoryTest extends AsyncTestCase {
         $job = $this->jobs->create($this->memberId, 'telegram', '-100', 'Ответы', 'Ответь', Schedule::MESSAGE, null);
 
         self::assertTrue($this->jobs->claimEvent($job->id));
-        $this->jobs->finish($job->id, 'ответил', null);
+        $this->jobs->finish($job->id, 'ответил');
 
         self::assertSame(Job::ACTIVE, $this->jobs->find($job->id)?->status);
     }
@@ -110,4 +107,55 @@ final class PostgresJobRepositoryTest extends AsyncTestCase {
         self::assertSame(Job::DELIVER_DEFAULT, $this->jobs->find($job->id)?->deliver);
     }
 
+    /** spec: brief/scheduler.md#очередь-итогов */
+    public function testHeldReportsWaitInOrderAndTheOldestGoesAboveTheLimit(): void {
+        $job = $this->jobs->create($this->memberId, 'telegram', '42', 'Сводка', 'Пришли', 'every:60', null);
+        foreach (range(1, 6) as $n) {
+            $this->jobs->hold($job->id, $n, 'итог ' . $n, $n === 6 ? 'cap' : 'quiet', $n === 6 ? 'поздно' : '');
+        }
+
+        $held = array_values(array_filter($this->jobs->held(), static fn(\OpenCCK\Domain\Job\HeldReport $h): bool => $h->jobId === $job->id));
+        self::assertSame([2, 3, 4, 5, 6], array_map(static fn(\OpenCCK\Domain\Job\HeldReport $h): int => $h->number, $held));
+        self::assertSame(['итог 6', 'cap', 'поздно'], [$held[4]->report, $held[4]->reason, $held[4]->note]);
+        self::assertEqualsWithDelta(time(), $held[4]->heldAt->getTimestamp(), 60);
+        self::assertSame([$job->id => ['count' => 5, 'reason' => 'cap']], $this->jobs->heldCounts([$job->id]));
+
+        $this->jobs->dropHeld($job->id, [$held[0]->id, $held[4]->id]);
+        self::assertSame([$job->id => ['count' => 3, 'reason' => 'quiet']], $this->jobs->heldCounts([$job->id]));
+        $this->jobs->finish($job->id, 'молча');
+        self::assertSame(3, $this->jobs->heldCounts([$job->id])[$job->id]['count'] ?? null, 'another run does not touch them');
+    }
+
+    /** spec: brief/scheduler.md#сторож-изменений */
+    public function testTheWayAJobRunsIsKeptAndAnotherCheckStartsFromABaseline(): void {
+        $job = $this->jobs->create($this->memberId, 'telegram', '42', 'Сверка', 'Сверь', 'every:60', null);
+        self::assertSame([false, false, null, null, []], [$job->noModel, $job->onChange, $job->checkHash, $job->tools, $job->skills]);
+
+        $this->jobs->setRunOptions($job->id, 'ls', 0, true, true);
+        $this->jobs->setCheckHash($job->id, 'h1');
+        $this->jobs->setRunOptions($job->id, 'ls', 500, false, true);
+        $kept = $this->jobs->find($job->id);
+        self::assertSame([false, true, 'h1', 500], [$kept?->noModel, $kept?->onChange, $kept?->checkHash, $kept?->tokenBudget]);
+        $this->jobs->setRunOptions($job->id, 'ls -l', 500, false, true);
+        self::assertNull($this->jobs->find($job->id)?->checkHash);
+
+        $this->jobs->setToolset($job->id, [], ['план']);
+        self::assertSame([[], ['план']], [$this->jobs->find($job->id)?->tools, $this->jobs->find($job->id)?->skills]);
+        $this->jobs->setToolset($job->id, null, []);
+        self::assertNull($this->jobs->find($job->id)?->tools);
+    }
+
+    /** spec: brief/scheduler.md#журнал-запусков-заданий */
+    public function testTheLogTellsTheLastRunItsActionsAndTheDay(): void {
+        $log = new \OpenCCK\Infrastructure\Repository\PostgresJobRunRepository($this->db);
+        $job = $this->jobs->create($this->memberId, 'telegram', '42', 'Сверка', 'Сверь', 'every:60', null);
+        self::assertNull($log->last($job->id));
+        $log->add($job->id, 1, null, new DateTimeImmutable('-2 days'), 'done', 900, 'давно', null, false);
+        $log->add($job->id, 2, null, new DateTimeImmutable('-1 hour'), 'done', 100, 'итог', null, false);
+        $log->add($job->id, 3, null, new DateTimeImmutable(), 'failed', 0, 'сбой', null, false, 'send_message «Вера» — done');
+
+        self::assertSame([3, 'send_message «Вера» — done'], [$log->last($job->id)?->number, $log->last($job->id)?->actions]);
+        self::assertSame([$job->id => ['runs' => 2, 'model' => 0, 'tokens' => 100]], $log->day([$job->id], new DateTimeImmutable('-24 hours')));
+        self::assertGreaterThanOrEqual(0, $log->agentTokens(new DateTimeImmutable('-24 hours')));
+    }
 }

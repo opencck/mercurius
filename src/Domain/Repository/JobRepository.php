@@ -31,11 +31,24 @@ interface JobRepository {
     public function setProject(int $id, ?int $projectId): bool;
 
     /**
-     * The check before a run ('' — none) and the job's own ceiling of tokens a run (0 — the ceiling of every job).
+     * The check before a run ('' — none), the job's own ceiling of tokens a run (0 — the ceiling of every job), whether
+     * the output of the check is the report, and whether only a changed output starts a run. Another check, or the watch
+     * turned on, starts from a new baseline.
      *
      * spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания
      */
-    public function setRunOptions(int $id, string $check, int $tokenBudget): bool;
+    public function setRunOptions(int $id, string $check, int $tokenBudget, bool $noModel = false, bool $onChange = false): bool;
+
+    /** The fingerprint of the output of the check, kept before the run it starts. */
+    public function setCheckHash(int $id, string $hash): void;
+
+    /**
+     * spec: brief/scheduler.md#инструменты-задания
+     *
+     * @param list<string>|null $tools null — every tool of the policy
+     * @param list<string> $skills
+     */
+    public function setToolset(int $id, ?array $tools, array $skills): bool;
 
     /** spec: brief/scheduler.md#задание-по-сообщению — who writes and which words start the job */
     public function setMessageFilter(int $id, string $filter): bool;
@@ -82,8 +95,8 @@ interface JobRepository {
      */
     public function claim(int $id, DateTimeImmutable $now, ?DateTimeImmutable $next): bool;
 
-    /** The run ended: its result, a report held for the quiet hours, running no more. */
-    public function finish(int $id, string $result, ?string $pendingReport): void;
+    /** The run ended: its result, running no more. */
+    public function finish(int $id, string $result): void;
 
     /** Sets or clears (null) the address the job watches; its fingerprint starts anew. */
     public function setWatch(int $id, ?string $url): bool;
@@ -91,17 +104,28 @@ interface JobRepository {
     /** Remembers the fingerprint of what the watched address gave. */
     public function setWatchHash(int $id, string $hash): void;
 
-    /** @return list<Job> jobs with a report held back */
-    public function pendingReports(): array;
+    /**
+     * A report waits its turn; above HeldReport::PER_JOB the oldest of the job goes.
+     *
+     * spec: brief/scheduler.md#очередь-итогов
+     */
+    public function hold(int $id, int $number, string $report, string $reason, string $note = ''): void;
 
-    public function clearPending(int $id): void;
+    /** @return list<\OpenCCK\Domain\Job\HeldReport> in the order they were held */
+    public function held(): array;
 
     /**
-     * A report that did not go out waits to be sent again.
+     * These reports of a job wait no more.
      *
-     * spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a failed delivery is retried and names its reason
+     * @param list<int> $ids
      */
-    public function holdReport(int $id, string $report): void;
+    public function dropHeld(int $jobId, array $ids): void;
+
+    /**
+     * @param list<int> $jobIds
+     * @return array<int, array{count: int, reason: string}> job => how many wait and why the last one does
+     */
+    public function heldCounts(array $jobIds): array;
 
     /** The last result of a job gets a line: why its report could not be delivered. */
     public function noteResult(int $id, string $line): void;

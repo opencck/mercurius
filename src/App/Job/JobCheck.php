@@ -50,7 +50,7 @@ final class JobCheck {
     /**
      * @param list<string> $scopes the scopes the run works in: job:<id>, project:<id>
      * @param bool $outside the job is marked by outside data: only a grant given for that applies
-     * @return array{skip: bool, output: string, error: ?string}
+     * @return array{skip: bool, output: string, error: ?string, hash: string} hash — the fingerprint of the output as it was
      */
     public function run(Job $job, Member $runner, MemberPolicy $policy, array $scopes, bool $outside, Cancellation $cancellation): array {
         $tool = $this->registry->get(RunCommandTool::NAME, $policy);
@@ -89,11 +89,11 @@ final class JobCheck {
             return self::failed(sprintf(t('job.check.too_long'), self::OUTPUT_MAX));
         }
         $output = trim($outcome->stdout);
-        return ['skip' => $output === '', 'output' => SecretMasker::mask($output), 'error' => null];
+        return ['skip' => $output === '', 'output' => SecretMasker::maskOutput($output), 'error' => null, 'hash' => hash('sha256', $output)];
     }
 
-    /** @return array{skip: bool, output: string, error: string} */
+    /** @return array{skip: bool, output: string, error: string, hash: string} */
     private static function failed(string $why): array {
-        return ['skip' => false, 'output' => '', 'error' => $why];
+        return ['skip' => false, 'output' => '', 'error' => $why, 'hash' => ''];
     }
 }

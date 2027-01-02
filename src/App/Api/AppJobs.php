@@ -83,8 +83,19 @@ final class AppJobs {
             default => array_values(array_filter($this->jobs->list($m->id), static fn(Job $j): bool => $j->projectId === null)),
         };
         $items = [];
-        foreach (array_slice($list, 0, self::ROWS_MAX) as $job) {
-            $items[] = $this->row($m, $job);
+        $list = array_slice($list, 0, self::ROWS_MAX);
+        $ids = array_map(static fn(Job $j): int => $j->id, $list);
+        $since = new DateTimeImmutable('-24 hours');
+        $day = $this->log === null ? [] : $this->log->day($ids, $since);
+        $all = $this->log !== null && $m->isAgentOwner() && $day !== [] ? $this->log->agentTokens($since) : 0;
+        $held = $this->jobs->heldCounts($ids);
+        foreach ($list as $job) {
+            $d = $day[$job->id] ?? null;
+            $items[] = $this->row($m, $job) + [
+                // spec: brief/client-app.md#задания-и-службы-в-приложении — beside what released clients read
+                'day' => $d === null ? null : $d + ['share' => $all > 0 ? round(100.0 * (float) $d['tokens'] / (float) $all, 1) : null],
+                'held' => $held[$job->id] ?? null,
+            ];
         }
         return ['context' => $context, 'items' => $items];
     }
@@ -132,7 +143,7 @@ final class AppJobs {
      *
      * spec: brief/scheduler.md#журнал-запусков-заданий
      *
-     * @return array{items: list<array{number: int, at: string, outcome: string, tokens: int, result: string}>}
+     * @return array{items: list<array{number: int, at: string, outcome: string, tokens: int, result: string, actions: string}>}
      */
     public function runs(Member $m, int $id): array {
         $job = $this->jobs->find($id);
@@ -146,7 +157,9 @@ final class AppJobs {
                 'at' => $run->startedAt->format(DateTimeImmutable::ATOM),
                 'outcome' => $run->outcome,
                 'tokens' => $run->tokens,
-                'result' => mb_substr(trim($run->result), 0, self::RESULT_MAX),
+                // a released client shows the result only: the actions stand at its end too
+                'result' => mb_substr(trim($run->result), 0, self::RESULT_MAX) . ($run->actions === '' ? '' : "\n" . mb_substr(sprintf(t('tool.job_manage.runs_actions'), $run->actions), 0, 180)),
+                'actions' => $run->actions,
             ];
         }
         return ['items' => $items];
@@ -197,6 +210,8 @@ final class AppJobs {
             'runs' => $job->runs,
             'result' => $job->lastResult === null ? null : mb_substr(trim($job->lastResult), 0, self::RESULT_MAX),
             'place' => Scheduler::destination($job),
+            'mode' => $job->noModel ? 'report' : 'model',
+            'onChange' => $job->onChange,
             'check' => $job->check === '' ? null : mb_substr($job->check, 0, 300),
             'tokens' => $job->tokenBudget > 0 ? $job->tokenBudget : null,
             'filter' => $job->byMessage() ? MessageFilter::stored($job->messageFilter)->describe() : null,

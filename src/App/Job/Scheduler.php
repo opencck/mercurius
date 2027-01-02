@@ -28,6 +28,7 @@ use OpenCCK\Domain\Agent\Run;
 use OpenCCK\Domain\Agent\RunLimits;
 use OpenCCK\Domain\Agent\RunStatus;
 use OpenCCK\Domain\Entity\Member;
+use OpenCCK\Domain\Job\HeldReport;
 use OpenCCK\Domain\Job\Job;
 use OpenCCK\Domain\Job\JobRun;
 use OpenCCK\Domain\Repository\JobRunRepository;
@@ -74,6 +75,9 @@ final class Scheduler implements ChatlessRuns {
     public const MESSENGER = 'job';
     private const BATCH = 5;
     private const REPORT_MAX = 3500;
+    /** characters of one skill and of all the skills of a job in the first message */
+    private const SKILL_MAX = 20_000;
+    private const SKILLS_MAX = 40_000;
 
     /** @var Closure(): DateTimeImmutable */
     private readonly Closure $now;
@@ -160,20 +164,7 @@ final class Scheduler implements ChatlessRuns {
             $this->logger->warning('Job questions were not expired', ['error' => $e::class]);
         }
         $this->prune($now);
-        foreach ($this->jobs->pendingReports() as $job) {
-            if (!$this->quietFor($now, $job)) {
-                if ($this->budget !== null && !$this->budget->take()) {
-                    break;
-                }
-                $failure = $this->deliver($job, (string) $job->pendingReport);
-                if ($failure === null || $failure['permanent']) {
-                    $this->jobs->clearPending($job->id);
-                }
-                if ($failure !== null && $failure['permanent']) {
-                    $this->jobs->noteResult($job->id, sprintf(t('job.job_scheduler.delivery_refused'), $failure['reason']));
-                }
-            }
-        }
+        $this->sendHeld($now);
         $futures = [];
         foreach ($this->jobs->due($now, self::BATCH) as $job) {
             try {
@@ -192,6 +183,62 @@ final class Scheduler implements ChatlessRuns {
                 $future->await();
             }
         }
+    }
+
+    /**
+     * The reports that wait, those of one job in one message: the day's cap counts messages, and a person reads three
+     * results of a job better together. The jobs go by their oldest report.
+     *
+     * spec: brief/scheduler.md#очередь-итогов
+     */
+    private function sendHeld(DateTimeImmutable $now): void {
+        $byJob = [];
+        $old = $now->modify('-' . HeldReport::DAYS . ' days');
+        foreach ($this->jobs->held() as $held) {
+            if ($held->heldAt < $old) {
+                $this->jobs->dropHeld($held->jobId, [$held->id]);
+                $this->logger->notice('A held job report was dropped: too old', ['job' => $held->jobId, 'run' => $held->number]);
+                continue;
+            }
+            $byJob[$held->jobId][] = $held;
+        }
+        foreach ($byJob as $id => $reports) {
+            $job = $this->jobs->find($id);
+            if ($job === null || $this->quietFor($now, $job)) {
+                continue;
+            }
+            if ($this->budget !== null && !$this->budget->take()) {
+                break;
+            }
+            $failure = $this->deliver($job, self::together($reports));
+            if ($failure !== null && !$failure['permanent']) {
+                continue;
+            }
+            $this->jobs->dropHeld($id, array_map(static fn(HeldReport $h): int => $h->id, $reports));
+            if ($failure !== null) {
+                $this->jobs->noteResult($id, sprintf(t('job.job_scheduler.delivery_refused'), $failure['reason']));
+            }
+        }
+    }
+
+    /**
+     * Reports in the order of their runs; when they do not fit one message, the oldest stay in the log of runs.
+     *
+     * @param non-empty-list<HeldReport> $reports
+     */
+    private static function together(array $reports): string {
+        $parts = [];
+        $room = self::REPORT_MAX;
+        foreach (array_reverse($reports) as $held) {
+            $part = $held->report . ($held->note === '' ? '' : "\n\n" . $held->note);
+            $room -= mb_strlen($part);
+            if ($room < 0 && $parts !== []) {
+                break;
+            }
+            array_unshift($parts, $part);
+        }
+        $left = count($reports) - count($parts);
+        return ($left === 0 ? '' : sprintf(t('job.held.more'), $left) . "\n\n") . implode("\n\n", $parts);
     }
 
     /**
@@ -337,7 +384,7 @@ final class Scheduler implements ChatlessRuns {
         // spec: brief/scheduler.md#вопрос-задания — while a person has not answered, the job does not run
         if ($this->questions?->waits($job->id) !== null) {
             $this->logger->info('Job run skipped: its question waits for an answer', ['job' => $job->id]);
-            $this->jobs->finish($job->id, $job->lastResult ?? '', null);
+            $this->jobs->finish($job->id, $job->lastResult ?? '');
             $this->logRun($job, $number, $started, JobRun::WAITS, '');
             return;
         }
@@ -353,7 +400,7 @@ final class Scheduler implements ChatlessRuns {
             }
             $hash = hash('sha256', $page);
             if ($hash === $job->watchHash) {
-                $this->jobs->finish($job->id, $job->lastResult ?? '', null);
+                $this->jobs->finish($job->id, $job->lastResult ?? '');
                 $this->logRun($job, $number, $started, JobRun::UNCHANGED, '');
                 return;
             }
@@ -371,19 +418,48 @@ final class Scheduler implements ChatlessRuns {
                 $checked = $this->check->run($job, $member, $this->policy($member, $job, $project), $scopes, !$job->trusted && $job->origin !== null, new NullCancellation());
             } catch (Throwable $e) {
                 $this->logger->error('Job check failed', ['job' => $job->id, 'error' => $e::class]);
-                $checked = ['skip' => false, 'output' => '', 'error' => t('job.job_scheduler.zapusk_ne_udalsya_vnutrennyaya_oshibka')];
+                $checked = ['skip' => false, 'output' => '', 'error' => t('job.job_scheduler.zapusk_ne_udalsya_vnutrennyaya_oshibka'), 'hash' => ''];
             }
             if ($checked['error'] !== null) {
-                $this->report($job, $number, sprintf(t('job.check.failed'), $checked['error']), false, $started, true);
+                $alarm = sprintf(t('job.check.failed'), $checked['error']);
+                // spec: brief/scheduler.md#сторож-изменений — the same failure again is no news: a job every five minutes
+                //       would fill the night with one sentence
+                $last = $this->log?->last($job->id);
+                if ($last !== null && $last->outcome === JobRun::FAILED && $last->result === mb_substr($alarm, 0, JobRun::RESULT_MAX)) {
+                    $this->jobs->finish($job->id, $job->lastResult ?? '');
+                    $this->logRun($job, $number, $started, JobRun::FAILED, $alarm);
+                    return;
+                }
+                $this->report($job, $number, $alarm, false, $started, true);
                 if ($this->needs !== null) {
                     ($this->needs)($this->jobs->find($job->id) ?? $job);
                 }
                 return;
             }
+            // spec: brief/scheduler.md#сторож-изменений — the same output: neither the model nor a word; a person who
+            //       asked for the run now gets it
+            // ref: references/hermes-agent/cron/monitor.py@e96221fa:L155-L199 (check_monitor) — the exact output by its
+            //      hash, the first look is a change, the state is written when the change is found, a failure leaves it;
+            //      the last output itself is not kept here, and no diff is given
+            if ($job->onChange) {
+                if ($checked['hash'] === $job->checkHash && !isset($this->askedNow[$job->id])) {
+                    $this->jobs->finish($job->id, $job->lastResult ?? '');
+                    $this->logRun($job, $number, $started, JobRun::UNCHANGED, '');
+                    return;
+                }
+                $this->jobs->setCheckHash($job->id, $checked['hash']);
+            }
             if ($checked['skip']) {
                 $this->logger->info('Job run skipped by its check', ['job' => $job->id]);
-                $this->jobs->finish($job->id, $job->lastResult ?? '', null);
+                $this->jobs->finish($job->id, $job->lastResult ?? '');
                 $this->logRun($job, $number, $started, JobRun::SKIPPED, '');
+                return;
+            }
+            // spec: brief/scheduler.md#задание-без-модели — the output is the report
+            // ref: references/hermes-agent/cron/scheduler.py@e96221fa:L1505-L1557 (_run_no_agent_job) — the output goes out
+            //      as it is, an empty one is silence, a failure is told; here masked, bounded and never as markup
+            if ($job->noModel) {
+                $this->report($job, $number, $checked['output'], false, $started, literal: true);
                 return;
             }
             $event = mb_substr($checked['output'], 0, JobCheck::OUTPUT_MAX);
@@ -461,9 +537,26 @@ final class Scheduler implements ChatlessRuns {
             }
         }
         try {
-            $this->log->add($job->id, $number, $job->projectId, $started, $outcome, $tokens, $result, $run?->id, ($run->outside ?? '') !== '');
+            $this->log->add($job->id, $number, $job->projectId, $started, $outcome, $tokens, $result, $run?->id, ($run->outside ?? '') !== '', $this->actionsOf($run));
         } catch (Throwable $e) {
             $this->logger->warning('Job run was not logged', ['job' => $job->id, 'error' => $e::class]);
+        }
+    }
+
+    /**
+     * What the run and its subagents did outside, by the calls the store holds.
+     *
+     * spec: brief/scheduler.md#молчание-задания
+     */
+    private function actionsOf(?Run $run): string {
+        if ($run === null) {
+            return '';
+        }
+        try {
+            return \OpenCCK\App\Agent\ActionsNote::outward($this->transcript->callsOfTree($run->id), fn(string $name): ?\OpenCCK\App\Agent\Tool\Tool => $this->registry->get($name));
+        } catch (Throwable $e) {
+            $this->logger->warning('The actions of a job run were not listed', ['run' => $run->id, 'error' => $e::class]);
+            return '';
         }
     }
 
@@ -540,8 +633,9 @@ final class Scheduler implements ChatlessRuns {
     /**
      * @param string|null $text null — the run waits for the owner's decision
      * @param bool $failed the run, its check or its page failed: the text says how
+     * @param bool $literal the text is the output of a command: shown as it is, nothing in it is markup
      */
-    private function report(Job $job, int $number, ?string $text, bool $byEvent, ?DateTimeImmutable $started = null, bool $failed = false): void {
+    private function report(Job $job, int $number, ?string $text, bool $byEvent, ?DateTimeImmutable $started = null, bool $failed = false, bool $literal = false): void {
         // spec: brief/scheduler.md#завершение-задания-из-запуска — the end is always told, silence does not hide it
         $ending = $text === null ? null : ($this->finishing[$job->id] ?? null);
         if ($text !== null && $ending !== null) {
@@ -558,30 +652,39 @@ final class Scheduler implements ChatlessRuns {
         }, $text ?? '');
         if ($text === null) {
             // The card went to the owner; the run goes on after the decision and reports then.
-            $this->jobs->finish($job->id, t('job.job_scheduler.zhdet_podtverzhdeniya_vladeltsa'), null);
+            $this->jobs->finish($job->id, t('job.job_scheduler.zhdet_podtverzhdeniya_vladeltsa'));
             $this->deliver($job, sprintf(t('job.job_scheduler.zadanie_zhdet_vashego_podtverzhdeniya'), $job->id, $job->title, $byEvent ? t('job.job_scheduler.sobytie') : t('job.job_scheduler.zapusk'), $number));
             return;
         }
         // spec: brief/scheduler.md#молчание-задания — the marker at the start, at the end or alone on a line
         if ($ending === null && \OpenCCK\App\Agent\Silence::autonomous($text)) {
             // ref: references/hermes-agent/cron/scheduler.py@e96221fa:L543-L575 — [SILENT] is not delivered
-            $this->jobs->finish($job->id, mb_substr($text, 0, 2000), null);
+            $this->jobs->finish($job->id, mb_substr($text, 0, 2000));
             return;
         }
-        $report = sprintf(t('job.job_scheduler.report'), $byEvent ? '⚡' : '⏰', $job->id, $job->title, $byEvent ? t('job.job_scheduler.sobytie') : t('job.job_scheduler.zapusk'), $number, $ending === null ? mb_substr($text, 0, self::REPORT_MAX) : $text);
+        $report = sprintf(t('job.job_scheduler.report'), $byEvent ? '⚡' : '⏰', $job->id, $job->title, $byEvent ? t('job.job_scheduler.sobytie') : t('job.job_scheduler.zapusk'), $number, match (true) {
+            $literal => self::literal($text),
+            $ending === null => mb_substr($text, 0, self::REPORT_MAX),
+            default => $text,
+        });
         // spec: brief/scheduler.md#инициатива-агента — quiet hours and the daily cap of initiative messages
         // spec: brief/scheduler.md#как-сделано-задания-и-доставка-итогов — a job at an hour the owner named reports then,
         // quiet hours or not: the owner asked for it at that time
         $asked = isset($this->askedNow[$job->id]);
         unset($this->askedNow[$job->id]);
         $quiet = !$asked && $this->quietFor(($this->now)(), $job) && !$this->namedQuietHour($job);
-        $held = $quiet || ($this->budget !== null && !$this->budget->take());
-        $this->jobs->finish($job->id, mb_substr($text, 0, 2000), $held ? $report : null);
+        $held = match (true) {
+            $quiet => HeldReport::QUIET,
+            $this->budget !== null && !$this->budget->take() => HeldReport::CAP,
+            default => null,
+        };
+        $this->jobs->finish($job->id, mb_substr($text, 0, 2000));
         if ($ending !== null) {
             $this->questions?->withdraw($job->id);
             $this->jobs->setStatus($job->id, Job::DONE);
         }
-        if ($held) {
+        if ($held !== null) {
+            $this->jobs->hold($job->id, $number, $report, $held);
             return;
         }
         $failure = $this->deliver($job, $report);
@@ -592,7 +695,20 @@ final class Scheduler implements ChatlessRuns {
             $this->jobs->noteResult($job->id, sprintf(t('job.job_scheduler.delivery_refused'), $failure['reason']));
             return;
         }
-        $this->jobs->holdReport($job->id, $report . "\n\n" . sprintf(t('job.job_scheduler.delivered_late'), $failure['reason']));
+        $this->jobs->hold($job->id, $number, $report, HeldReport::DELIVERY, sprintf(t('job.job_scheduler.delivered_late'), $failure['reason']));
+    }
+
+    /** The output of a command as a block of code: whole lines, as many as fit, and no markup of its own. */
+    private static function literal(string $output): string {
+        $output = str_replace('```', "\u{2019}\u{2019}\u{2019}", $output);
+        $left = mb_strlen($output) - self::REPORT_MAX;
+        if ($left > 0) {
+            $head = mb_substr($output, 0, self::REPORT_MAX);
+            $line = strrpos($head, "\n");
+            $head = $line === false ? $head : substr($head, 0, $line);
+            return "```\n" . $head . "\n```\n" . sprintf(t('job.report.cut'), mb_strlen($output) - mb_strlen($head));
+        }
+        return "```\n" . $output . "\n```";
     }
 
     private ?\OpenCCK\App\Skill\SkillLibrary $skills = null;
@@ -715,6 +831,12 @@ final class Scheduler implements ChatlessRuns {
         // spec: brief/self-improvement.md#самоулучшение — the self-review has its white list and no connections
         $basePolicy = $job->title === 'self-review' ? $basePolicy->withMcpContext(null) : $basePolicy->withMcpContext($project !== null ? \OpenCCK\Domain\Agent\WorkContext::project($project->id) : \OpenCCK\Domain\Agent\WorkContext::member($member->id), open: true, holder: $project === null ? null : $this->holders?->forProject($project));
         $tools = array_values(array_diff($this->registry->names($basePolicy), self::JOB_TOOLS, self::NOT_ASKED));
+        // spec: brief/scheduler.md#инструменты-задания — the job's own list only narrows: it is met with the policy at every run
+        // ref: references/hermes-agent/cron/scheduler.py@e96221fa:L469-L500 (_resolve_cron_enabled_toolsets) — an empty list is
+        //      «nothing», not «as by default»; names of tools here, not of sets
+        if ($job->tools !== null) {
+            $tools = array_values(array_intersect($tools, $job->tools));
+        }
         if (self::mayFinish($job) && $this->registry->get(self::FINISH) !== null) {
             $tools[] = self::FINISH;
         }
@@ -727,6 +849,61 @@ final class Scheduler implements ChatlessRuns {
         // spec: brief/agent-loop.md#папка-контекста — the folder of the project goes with the rest of the policy: without
         //       it the job worked in the owner's own folder and did not find what the chat of the project left
         return new MemberPolicy($tools, $limits, $basePolicy->sandbox, $basePolicy->mayRequestApproval, false, $basePolicy->irreversible, mcpContext: $basePolicy->mcpContext, mcpOpen: $basePolicy->mcpOpen, holder: $basePolicy->holder);
+    }
+
+    /**
+     * The tools a run of the job may have by the policy now, whatever its own list says.
+     *
+     * @return list<string>
+     */
+    public function toolsFor(Job $job): array {
+        try {
+            $project = $this->projectOf($job);
+            $member = $this->runnerOf($job, $project);
+            $policy = $project !== null && $this->projectPolicy !== null ? $this->projectPolicy->of($project) : $this->policies->forMember($member);
+            $policy = $policy->withMcpContext($project !== null ? \OpenCCK\Domain\Agent\WorkContext::project($project->id) : \OpenCCK\Domain\Agent\WorkContext::member($member->id), open: true);
+        } catch (\RuntimeException) {
+            return [];
+        }
+        return array_values(array_diff($this->registry->names($policy), self::JOB_TOOLS, self::NOT_ASKED));
+    }
+
+    /**
+     * The text of the skills of a job for the first message of its run, and how many were found.
+     *
+     * spec: brief/scheduler.md#инструменты-задания
+     *
+     * @param list<string> $names
+     */
+    public function skillsOf(Job $job, array $names): string {
+        if ($names === [] || $this->skills === null) {
+            return '';
+        }
+        $project = $this->projectOf($job);
+        $member = $this->runnerOf($job, $project);
+        $parts = [];
+        $room = self::SKILLS_MAX;
+        foreach ($names as $name) {
+            $skill = $this->skills->view($member, $project, $name, null, new \Amp\TimeoutCancellation(30));
+            if ($skill === null) {
+                $parts[] = sprintf(t('job.skills.missing'), $name);
+                continue;
+            }
+            $text = mb_substr($skill['text'], 0, min(self::SKILL_MAX, max(0, $room)));
+            $room -= mb_strlen($text);
+            $parts[] = '## ' . $name . "\n" . $text . (mb_strlen($text) < mb_strlen($skill['text']) ? "\n" . sprintf(t('job.skills.cut'), $name) : '');
+        }
+        return "\n\n" . t('job.skills.head') . "\n\n" . implode("\n\n", $parts);
+    }
+
+    /** Whether a skill of this name is found in a run of the job. */
+    public function knowsSkill(Job $job, string $name): bool {
+        try {
+            $project = $this->projectOf($job);
+            return $this->skills?->view($this->runnerOf($job, $project), $project, $name, null, new \Amp\TimeoutCancellation(30), false) !== null;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private function execute(Job $job, int $number, ?string $event, string $source = 'webhook'): ?string {
@@ -747,7 +924,7 @@ final class Scheduler implements ChatlessRuns {
         [$rules, $notes] = $project !== null && $this->placeMemory !== null ? ($this->placeMemory)($member, self::MESSENGER, $chat) : ['', ''];
         $core = $this->core === null ? '' : ($this->core)($member, $job);
         $core = implode("\n\n", array_filter([$core, $notes], static fn(string $p): bool => $p !== ''));
-        $this->conversations->setMeta($conversation, PromptBuilder::system($member, ($this->now)(), $core, project: $block, skills: $this->skills?->index($member, $project) ?? '', rules: $rules), $model);
+        $this->conversations->setMeta($conversation, PromptBuilder::system($member, ($this->now)(), $core, project: $block, skills: $job->skills === [] ? $this->skills?->index($member, $project) ?? '' : '', rules: $rules), $model);
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — an event, a watched page or a job set up after outside data
         //       marks the run: no saved grant applies in it, unless the owner trusts the source of the job
         //       The output of the check is what a command of the run would print: it is data, not a mark
@@ -762,13 +939,18 @@ final class Scheduler implements ChatlessRuns {
         // spec: brief/models.md#усилие-мышления — a job answers in its role, with the effort of its project or of its author
         $scope = $project !== null ? EffortScope::project($project->id) : EffortScope::member($job->memberId);
         $run = $this->runs->start($conversation, $member->id, $model, $policy->run, null, $outside === '' ? null : $outside, $job->modelRole !== '' ? $job->modelRole : ModelRole::MAIN, null, $scope->toString()) ?? throw new \RuntimeException('run did not start');
+        $last = $this->log?->last($job->id);
+        // the result of a run without the model is the output of a command: it comes back as data
+        $before = $job->lastResult !== null && $last !== null && $last->runId === null && $last->outcome === JobRun::DONE ? UntrustedWrapper::wrap('job:' . $job->id, $job->lastResult) : $job->lastResult;
         $this->transcript->appendUser($conversation, $run->id, sprintf(
             t('job.job_scheduler.zadanie_zapusk_zadanie_sdelay_ego'),
             $event === null || !in_array($source, ['webhook', 'message'], true) ? t('job.job_scheduler.po_raspisaniyu') : t('job.job_scheduler.po_sobytiyu'),
             $job->title,
             $number,
             ($this->now)()->setTimezone($this->zoneOf($job))->format('Y-m-d H:i T'),
-            $job->lastResult === null ? '' : t('job.job_scheduler.itog_proshlogo_zapuska') . $job->lastResult,
+            ($before === null ? '' : t('job.job_scheduler.itog_proshlogo_zapuska') . $before)
+                // spec: brief/scheduler.md#молчание-задания — what the last run did is the word of the application, even if it kept silent
+                . (($last->actions ?? '') === '' ? '' : sprintf(t('job.actions.last'), $last->actions ?? '')),
             $job->prompt,
             $event === null ? '' : t(match ($source) {
                 'webhook' => 'job.job_scheduler.sobytie_prishlo_izvne_eto_dannye',
@@ -776,7 +958,7 @@ final class Scheduler implements ChatlessRuns {
                 'message' => 'job.message.said',
                 default => 'job.job_scheduler.watch_changed',
             }) . UntrustedWrapper::wrap($source, $event),
-        ) . $others . "\n\n" . t('job.job_scheduler.lacking') . (in_array(self::FINISH, $policy->tools ?? [], true) ? ' ' . t('job.finish.hint') : ''), null, \OpenCCK\Domain\Agent\MessageView::assignment());
+        ) . $this->skillsOf($job, $job->skills) . $others . "\n\n" . t('job.job_scheduler.lacking') . (in_array(self::FINISH, $policy->tools ?? [], true) ? ' ' . t('job.finish.hint') : ''), null, \OpenCCK\Domain\Agent\MessageView::assignment());
         return $this->complete($job, $number, $this->loop->run($run, $policy, $member, new SilentObserver(), new NullCancellation()));
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenCCK\Test\Support;
 
 use DateTimeImmutable;
+use OpenCCK\Domain\Job\HeldReport;
 use OpenCCK\Domain\Job\Job;
 use OpenCCK\Domain\Repository\JobRepository;
 
@@ -18,7 +19,7 @@ final class InMemoryJobRepository implements JobRepository {
 
     public function create(int $memberId, string $messenger, string $chatId, string $title, string $prompt, string $schedule, ?DateTimeImmutable $nextRunAt, ?string $origin = null, string $threadId = ''): Job {
         $id = count($this->jobs) + 1;
-        return $this->jobs[$id] = new Job($id, $memberId, $messenger, $chatId, $title, $prompt, $schedule, $nextRunAt, 0, null, null, Job::ACTIVE, origin: $origin, threadId: $threadId);
+        return $this->jobs[$id] = new Job($id, $memberId, $messenger, $chatId, $title, $prompt, $schedule, $nextRunAt, 0, null, Job::ACTIVE, origin: $origin, threadId: $threadId);
     }
 
     public function setHookFilter(int $id, string $filter): bool {
@@ -35,16 +36,29 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId, $deliver, $chat, $thread, check: $j->check, tokenBudget: $j->tokenBudget, messageFilter: $j->messageFilter);
+        $this->jobs[$id] = self::with($j, deliver: $deliver, deliverChat: $chat, deliverThread: $thread);
         return true;
     }
 
-    public function setRunOptions(int $id, string $check, int $tokenBudget): bool {
+    public function setCheckHash(int $id, string $hash): void {
+        $this->jobs[$id] = self::with($this->jobs[$id], checkHash: $hash);
+    }
+
+    public function setToolset(int $id, ?array $tools, array $skills): bool {
         $j = $this->jobs[$id] ?? null;
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = self::with($j, check: $check, tokenBudget: max(0, $tokenBudget));
+        $this->jobs[$id] = self::with($j, tools: $tools, skills: $skills);
+        return true;
+    }
+
+    public function setRunOptions(int $id, string $check, int $tokenBudget, bool $noModel = false, bool $onChange = false): bool {
+        $j = $this->jobs[$id] ?? null;
+        if ($j === null) {
+            return false;
+        }
+        $this->jobs[$id] = self::with($j, check: $check, tokenBudget: max(0, $tokenBudget), noModel: $noModel, onChange: $onChange, checkHash: $check === $j->check && $onChange === $j->onChange ? $j->checkHash : null);
         return true;
     }
 
@@ -88,7 +102,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $projectId, $j->deliver, $j->deliverChat, $j->deliverThread, check: $j->check, tokenBudget: $j->tokenBudget, messageFilter: $j->messageFilter);
+        $this->jobs[$id] = self::with($j, projectId: $projectId);
         return true;
     }
 
@@ -119,22 +133,40 @@ final class InMemoryJobRepository implements JobRepository {
         return true;
     }
 
-    public function finish(int $id, string $result, ?string $pendingReport): void {
+    public function finish(int $id, string $result): void {
         $j = $this->jobs[$id];
         $this->running[$id] = false;
-        $this->jobs[$id] = self::with($j, lastResult: $result, pendingReport: $pendingReport, status: $j->nextRunAt === null && !$j->byEvent() && !$j->byMessage() ? Job::DONE : $j->status);
+        $this->jobs[$id] = self::with($j, lastResult: $result, status: $j->nextRunAt === null && !$j->byEvent() && !$j->byMessage() ? Job::DONE : $j->status);
     }
 
-    public function pendingReports(): array {
-        return array_values(array_filter($this->jobs, static fn(Job $j): bool => $j->pendingReport !== null));
+    /** @var list<HeldReport> */
+    public array $waiting = [];
+    private int $nextHeld = 1;
+    /** the moment the reports are held at */
+    public ?DateTimeImmutable $clock = null;
+
+    public function hold(int $id, int $number, string $report, string $reason, string $note = ''): void {
+        $this->waiting[] = new HeldReport($this->nextHeld++, $id, $number, $report, $reason, $note, $this->clock ?? new DateTimeImmutable());
+        $ids = array_map(static fn(HeldReport $h): int => $h->id, array_values(array_filter($this->waiting, static fn(HeldReport $h): bool => $h->jobId === $id)));
+        $this->dropHeld($id, array_slice($ids, 0, max(0, count($ids) - HeldReport::PER_JOB)));
     }
 
-    public function clearPending(int $id): void {
-        $this->jobs[$id] = self::with($this->jobs[$id], pendingReport: null);
+    public function held(): array {
+        return $this->waiting;
     }
 
-    public function holdReport(int $id, string $report): void {
-        $this->jobs[$id] = self::with($this->jobs[$id], pendingReport: $report);
+    public function dropHeld(int $jobId, array $ids): void {
+        $this->waiting = array_values(array_filter($this->waiting, static fn(HeldReport $h): bool => $h->jobId !== $jobId || !in_array($h->id, $ids, true)));
+    }
+
+    public function heldCounts(array $jobIds): array {
+        $counts = [];
+        foreach ($this->waiting as $h) {
+            if (in_array($h->jobId, $jobIds, true)) {
+                $counts[$h->jobId] = ['count' => ($counts[$h->jobId]['count'] ?? 0) + 1, 'reason' => $h->reason];
+            }
+        }
+        return $counts;
     }
 
     public function noteResult(int $id, string $line): void {
@@ -155,7 +187,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $title, $prompt, $j->schedule, $j->nextRunAt, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $origin ?? $j->origin, $origin === null && $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId, $j->deliver, $j->deliverChat, $j->deliverThread, check: $j->check, tokenBudget: $j->tokenBudget, messageFilter: $j->messageFilter);
+        $this->jobs[$id] = self::with($j, title: $title, prompt: $prompt, origin: $origin ?? $j->origin, trusted: $origin === null && $j->trusted);
         return true;
     }
 
@@ -164,7 +196,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null) {
             return false;
         }
-        $this->jobs[$id] = new Job($j->id, $j->memberId, $j->messenger, $j->chatId, $j->title, $j->prompt, $schedule, $next, $j->runs, $j->lastResult, $j->pendingReport, $j->status, $j->hookSecret, $j->watchUrl, $j->watchHash, $j->origin, $j->trusted, $j->threadId, $j->hookFilter, $j->modelRole, $j->projectId, $j->deliver, $j->deliverChat, $j->deliverThread, check: $j->check, tokenBudget: $j->tokenBudget, messageFilter: $j->messageFilter);
+        $this->jobs[$id] = self::with($j, schedule: $schedule, nextRunAt: $next);
         return true;
     }
 
@@ -204,7 +236,7 @@ final class InMemoryJobRepository implements JobRepository {
         if ($j === null || !$j->byEvent()) {
             return false;
         }
-        $this->jobs[$id] = self::with($j, hookSecret: $secret, clearHook: $secret === null);
+        $this->jobs[$id] = self::with($j, hookSecret: $secret);
         return true;
     }
 
@@ -237,53 +269,12 @@ final class InMemoryJobRepository implements JobRepository {
         return count(array_filter($this->deliveries[$jobId] ?? [], static fn(DateTimeImmutable $at): bool => $at >= $since));
     }
 
-    /** false and '' keep a field as it is, so null can be set. */
-    private static function with(
-        Job $j,
-        DateTimeImmutable|false|null $nextRunAt = false,
-        ?int $runs = null,
-        ?string $lastResult = null,
-        ?string $pendingReport = '',
-        ?string $status = null,
-        ?string $hookSecret = null,
-        bool $clearHook = false,
-        string|false|null $watchUrl = false,
-        string|false|null $watchHash = false,
-        ?bool $trusted = null,
-        ?string $hookFilter = null,
-        ?string $modelRole = null,
-        ?string $check = null,
-        ?int $tokenBudget = null,
-        ?string $messageFilter = null,
-    ): Job {
-        return new Job(
-            $j->id,
-            $j->memberId,
-            $j->messenger,
-            $j->chatId,
-            $j->title,
-            $j->prompt,
-            $j->schedule,
-            $nextRunAt === false ? $j->nextRunAt : $nextRunAt,
-            $runs ?? $j->runs,
-            $lastResult ?? $j->lastResult,
-            $pendingReport === '' ? $j->pendingReport : $pendingReport,
-            $status ?? $j->status,
-            $clearHook ? null : ($hookSecret ?? $j->hookSecret),
-            $watchUrl === false ? $j->watchUrl : $watchUrl,
-            $watchHash === false ? $j->watchHash : $watchHash,
-            $j->origin,
-            $trusted ?? $j->trusted,
-            $j->threadId,
-            $hookFilter ?? $j->hookFilter,
-            $modelRole ?? $j->modelRole,
-            $j->projectId,
-            $j->deliver,
-            $j->deliverChat,
-            $j->deliverThread,
-            $check ?? $j->check,
-            $tokenBudget ?? $j->tokenBudget,
-            $messageFilter ?? $j->messageFilter,
-        );
+    /**
+     * The same job with some of its fields changed, by their names.
+     */
+    private static function with(Job $j, mixed ...$changes): Job {
+        /** @var array{id: int, memberId: int, messenger: string, chatId: string, title: string, prompt: string, schedule: string, nextRunAt: ?DateTimeImmutable, runs: int, lastResult: ?string, status: string} $fields */
+        $fields = $changes + get_object_vars($j);
+        return new Job(...$fields);
     }
 }

@@ -74,8 +74,18 @@ final class WatchedJobs implements JobRepository {
         return $done;
     }
 
-    public function setRunOptions(int $id, string $check, int $tokenBudget): bool {
-        $done = $this->inner->setRunOptions($id, $check, $tokenBudget);
+    public function setRunOptions(int $id, string $check, int $tokenBudget, bool $noModel = false, bool $onChange = false): bool {
+        $done = $this->inner->setRunOptions($id, $check, $tokenBudget, $noModel, $onChange);
+        $this->told($id);
+        return $done;
+    }
+
+    public function setCheckHash(int $id, string $hash): void {
+        $this->inner->setCheckHash($id, $hash);
+    }
+
+    public function setToolset(int $id, ?array $tools, array $skills): bool {
+        $done = $this->inner->setToolset($id, $tools, $skills);
         $this->told($id);
         return $done;
     }
@@ -122,8 +132,8 @@ final class WatchedJobs implements JobRepository {
         return $done;
     }
 
-    public function finish(int $id, string $result, ?string $pendingReport): void {
-        $this->inner->finish($id, $result, $pendingReport);
+    public function finish(int $id, string $result): void {
+        $this->inner->finish($id, $result);
         $this->told($id);
     }
 
@@ -137,18 +147,22 @@ final class WatchedJobs implements JobRepository {
         $this->inner->setWatchHash($id, $hash);
     }
 
-    public function pendingReports(): array {
-        return $this->inner->pendingReports();
-    }
-
-    public function clearPending(int $id): void {
-        $this->inner->clearPending($id);
+    public function hold(int $id, int $number, string $report, string $reason, string $note = ''): void {
+        $this->inner->hold($id, $number, $report, $reason, $note);
         $this->told($id);
     }
 
-    public function holdReport(int $id, string $report): void {
-        $this->inner->holdReport($id, $report);
-        $this->told($id);
+    public function held(): array {
+        return $this->inner->held();
+    }
+
+    public function dropHeld(int $jobId, array $ids): void {
+        $this->inner->dropHeld($jobId, $ids);
+        $this->told($jobId);
+    }
+
+    public function heldCounts(array $jobIds): array {
+        return $this->inner->heldCounts($jobIds);
     }
 
     public function noteResult(int $id, string $line): void {

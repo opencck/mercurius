@@ -54,7 +54,7 @@ final class InitiativeTest extends AsyncTestCase {
         $scheduler->tick(true);
 
         self::assertCount(2, $this->stack->messenger->texts('send'), 'two a day');
-        self::assertCount(1, $this->jobs->pendingReports(), 'the third waits');
+        self::assertSame([\OpenCCK\Domain\Job\HeldReport::CAP], array_map(static fn(\OpenCCK\Domain\Job\HeldReport $h): string => $h->reason, $this->jobs->held()), 'the third waits');
 
         $this->now = $this->now->modify('+1 hour');
         $scheduler->tick(true);

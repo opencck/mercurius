@@ -12,14 +12,14 @@ use UnexpectedValueException;
 
 /** spec: brief/scheduler.md#журнал-запусков-заданий */
 final class PostgresJobRunRepository implements JobRunRepository {
-    private const COLUMNS = 'id, job_id, number, project_id, extract(epoch FROM started_at)::bigint AS started, extract(epoch FROM finished_at)::bigint AS finished, outcome, tokens, result, run_id, outside';
+    private const COLUMNS = 'id, job_id, number, project_id, extract(epoch FROM started_at)::bigint AS started, extract(epoch FROM finished_at)::bigint AS finished, outcome, tokens, result, run_id, outside, actions';
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function add(int $jobId, int $number, ?int $projectId, DateTimeImmutable $startedAt, string $outcome, int $tokens, string $result, ?int $runId, bool $outside): void {
+    public function add(int $jobId, int $number, ?int $projectId, DateTimeImmutable $startedAt, string $outcome, int $tokens, string $result, ?int $runId, bool $outside, string $actions = ''): void {
         $this->db->execute(
-            'INSERT INTO job_runs (job_id, number, project_id, started_at, outcome, tokens, result, run_id, outside) VALUES (?, ?, ?, to_timestamp(?), ?, ?, ?, ?, ?)',
-            [$jobId, $number, $projectId, $startedAt->getTimestamp(), $outcome, max(0, $tokens), mb_substr($result, 0, JobRun::RESULT_MAX), $runId, $outside],
+            'INSERT INTO job_runs (job_id, number, project_id, started_at, outcome, tokens, result, run_id, outside, actions) VALUES (?, ?, ?, to_timestamp(?), ?, ?, ?, ?, ?, ?)',
+            [$jobId, $number, $projectId, $startedAt->getTimestamp(), $outcome, max(0, $tokens), mb_substr($result, 0, JobRun::RESULT_MAX), $runId, $outside, mb_substr($actions, 0, JobRun::ACTIONS_MAX)],
         );
     }
 
@@ -41,6 +41,29 @@ final class PostgresJobRunRepository implements JobRunRepository {
     public function latest(int $jobId): ?JobRun {
         $row = $this->db->execute('SELECT ' . self::COLUMNS . " FROM job_runs WHERE job_id = ? AND outcome IN ('done', 'silent') ORDER BY started_at DESC, id DESC LIMIT 1", [$jobId])->fetchRow();
         return $row === null ? null : self::run($row);
+    }
+
+    public function last(int $jobId): ?JobRun {
+        $row = $this->db->execute('SELECT ' . self::COLUMNS . ' FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT 1', [$jobId])->fetchRow();
+        return $row === null ? null : self::run($row);
+    }
+
+    public function day(array $jobIds, DateTimeImmutable $since): array {
+        $found = [];
+        foreach ($this->db->execute(
+            'SELECT job_id, count(*)::int AS runs, count(run_id)::int AS model, coalesce(sum(tokens), 0)::bigint AS tokens FROM job_runs WHERE job_id = ANY(?::bigint[]) AND started_at >= to_timestamp(?) GROUP BY job_id',
+            [$jobIds, $since->getTimestamp()],
+        ) as $row) {
+            if (isset($row['job_id'], $row['runs'], $row['model'], $row['tokens']) && is_int($row['job_id']) && is_int($row['runs']) && is_int($row['model']) && is_int($row['tokens'])) {
+                $found[$row['job_id']] = ['runs' => $row['runs'], 'model' => $row['model'], 'tokens' => $row['tokens']];
+            }
+        }
+        return $found;
+    }
+
+    public function agentTokens(DateTimeImmutable $since): int {
+        $n = $this->db->execute('SELECT coalesce(sum(tokens_used), 0)::bigint AS n FROM runs WHERE created_at >= to_timestamp(?)', [$since->getTimestamp()])->fetchRow()['n'] ?? 0;
+        return is_int($n) ? $n : 0;
     }
 
     public function prune(DateTimeImmutable $before): int {
@@ -84,6 +107,7 @@ final class PostgresJobRunRepository implements JobRunRepository {
             $str('result'),
             isset($row['run_id']) && is_int($row['run_id']) ? $row['run_id'] : null,
             ($row['outside'] ?? false) === true,
+            $str('actions'),
         );
     }
 }

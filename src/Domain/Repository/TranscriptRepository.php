@@ -116,6 +116,9 @@ interface TranscriptRepository {
     /** @return list<StoredToolCall> every call of the run, in the order they began; those that did not begin stand last */
     public function calls(int $runId): array;
 
+    /** @return list<StoredToolCall> the calls of the run and of the subagents under it, in the order they began */
+    public function callsOfTree(int $runId): array;
+
     /** @return list<string> */
     public function callIds(int $runId): array;
 
