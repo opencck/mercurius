@@ -61,11 +61,15 @@ final class ContextCompactor {
     private const MESSAGE_HEAD = 4000;
     private const MESSAGE_TAIL = 1500;
     /**
-     * characters of all messages a summary is written from: with many of them each is shown shorter
+     * characters of all messages a summary is written from: with many of them each is shown shorter. A model with a big
+     * window reads more, up to INPUT_MOST: a conversation compacted at hundreds of thousands of tokens would be told by
+     * a line of each message.
      *
-     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L835-L838 (_SUMMARY_INPUT_MAX_CHARS)
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L835-L838 (_SUMMARY_INPUT_MAX_CHARS) — one number
+     *      there; here it grows with the window of who writes
      */
     private const INPUT_MAX = 160_000;
+    private const INPUT_MOST = 1_200_000;
     /** messages of earlier runs a summary reads at most: all there are after the boundary, not only those of a request */
     private const HISTORY_ALL = 2000;
     /** a message is never shown shorter than this, however many there are: HISTORY_ALL of them make INPUT_MAX */
@@ -115,8 +119,7 @@ final class ContextCompactor {
      * @param (Closure(): DateTimeImmutable)|null $clock
      * @param (Closure(string): int)|null $windowOf window of a model, from the model catalog
      * @param (Closure(): string)|null $cheapModelOf the model of the cheap role as of now
-     * @param (Closure(int): array{?int, ?int})|null $limitsOf the conversation's own limit of tokens and percent of
-     *        compaction (its project's, its member's or the agent's); null in either — the default
+     * @param (Closure(int): PointInForce)|null $pointOf the compaction point a conversation goes by; null — the default
      * @param string|null $instructions instructions of the summary from the built-in skill `context-compact`; null —
      *        the built-in text
      * @param (Closure(): ?string)|null $effortOf the thinking effort of the cheap role as of now: left to the model, a
@@ -139,7 +142,7 @@ final class ContextCompactor {
         private readonly ?Closure $windowOf = null,
         private readonly ?Closure $cheapModelOf = null,
         private readonly RunEvents $events = new NullRunEvents(),
-        private readonly ?Closure $limitsOf = null,
+        private readonly ?Closure $pointOf = null,
         private readonly ?string $instructions = null,
         private readonly float $silenceSeconds = self::SILENCE_SECONDS,
         private readonly float $totalSeconds = self::TOTAL_SECONDS,
@@ -184,9 +187,13 @@ final class ContextCompactor {
      * @param (Closure(string, positive-int): ChatRequest)|null $turn
      */
     private function compact(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force, ?Cancellation $cancellation, ?Closure $began, int $fixed, bool $full, ?Closure $turn, bool $wayBack): ?CacheMissCause {
-        $window = $this->windowOfRun($run, $fixed);
-        $threshold = $this->threshold($run, $fixed);
-        $critical = $fixed + ContextBudget::critical($window);
+        $in = $this->pointOf($run);
+        $real = $this->fullWindowFor(self::modelOf($run));
+        $former = $this->windowFor(self::modelOf($run));
+        $window = ContextBudget::roomOf($in, $real, $former, $fixed);
+        // spec: brief/agent-loop.md#точка-сжатия
+        $threshold = ContextBudget::point($in, $real, $former, $fixed, $run->limits->tokenBudget);
+        $critical = $in->value === null ? $fixed + ContextBudget::critical($window) : ContextBudget::critical($real);
         if (!$force && !$full && $estimate < $threshold) {
             return null;
         }
@@ -452,12 +459,12 @@ final class ContextCompactor {
      */
     private function summarise(Run $run, ?string $previous, array $middle, int $window, ?Cancellation $cancellation): ?string {
         // Masked whole: the earlier summary may carry what a user typed.
-        $text = SecretMasker::mask(($previous === null ? '' : t('context.context_compactor.prezhnee_rezyume_obnovi_ego') . $previous . "\n\n") . t('context.context_compactor.novaya_chast_perepiski') . $this->render($middle));
+        $text = SecretMasker::mask(($previous === null ? '' : t('context.context_compactor.prezhnee_rezyume_obnovi_ego') . $previous . "\n\n") . t('context.context_compactor.novaya_chast_perepiski') . $this->render($middle, $this->inputMax($run)));
         $size = sprintf(t('context.context_compactor.summary_size'), ContextBudget::summaryTokens(ContextBudget::tokens($text), $window));
         // spec: brief/agent-loop.md#шаблон-резюме-сжатия-скилл-context-compact — the template lives in the skill
         //       the rule about framed text is added to either: what a web page asked for is not a request of the person
         $system = ($this->instructions ?? \Mercurius\I18n\t(CompactionSummary::SYSTEM)) . "\n\n" . t('context.summary_prompt.outside_rule') . "\n\n" . $size;
-        $cheap = $this->cheapModelOf !== null ? ($this->cheapModelOf)() : $this->cheapModel;
+        $cheap = $this->cheap();
         $now = ($this->clock)();
         $rests = isset($this->resting[$cheap]) && $now < $this->resting[$cheap];
         foreach ($rests ? [self::modelOf($run)] : array_unique([$cheap, self::modelOf($run)]) as $model) {
@@ -630,10 +637,24 @@ final class ContextCompactor {
         return implode("\n\n", $lines);
     }
 
+    private function cheap(): string {
+        return $this->cheapModelOf !== null ? ($this->cheapModelOf)() : $this->cheapModel;
+    }
+
+    /**
+     * Characters a summary is written from: half of the window of either model that may write it, at two characters a
+     * token of the whole window, and no more than half of what the run has left.
+     */
+    private function inputMax(Run $run): int {
+        $window = min($this->fullWindowFor($this->cheap()), $this->fullWindowFor(self::modelOf($run)));
+        $left = $run->limits->tokenBudget - $run->tokensUsed - $run->tokensReserved;
+        return max(self::INPUT_MAX, min(2 * $window, 2 * $left, self::INPUT_MOST));
+    }
+
     /** @param list<TranscriptEntry> $entries */
-    private function render(array $entries): string {
+    private function render(array $entries, int $room = self::INPUT_MAX): string {
         $lines = [];
-        $max = max(self::MESSAGE_LEAST, min(self::MESSAGE_MAX, intdiv(self::INPUT_MAX, max(1, count($entries)))));
+        $max = max(self::MESSAGE_LEAST, min(self::MESSAGE_MAX, intdiv($room, max(1, count($entries)))));
         foreach ($entries as $entry) {
             $message = $entry->message;
             $line = match ($message->role) {
@@ -680,28 +701,14 @@ final class ContextCompactor {
         }
     }
 
-    /** @return positive-int */
-    /** @return array{?int, ?int} */
-    private function limits(Run $run): array {
-        return $this->limitsOf === null ? [null, null] : ($this->limitsOf)($run->conversationId);
-    }
-
-    /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия */
-    private function windowOfRun(Run $run, int $fixed): int {
-        return ContextBudget::room($this->fullWindowFor(self::modelOf($run)), $this->volume($run), $fixed);
-    }
-
-    private function threshold(Run $run, int $fixed): int {
-        return ContextBudget::compactsAt($this->fullWindowFor(self::modelOf($run)), $this->volume($run), $this->limits($run)[1], $fixed);
+    /** spec: brief/agent-loop.md#уровни-точки-сжатия */
+    private function pointOf(Run $run): PointInForce {
+        return $this->pointOf === null ? new PointInForce(null, PointInForce::BUILT_IN) : ($this->pointOf)($run->conversationId);
     }
 
     /** The model that answers now: after a switch the stand-in, with a window and a count of its own. */
     private static function modelOf(Run $run): string {
         return $run->fallbackModel ?? $run->model;
-    }
-
-    private function volume(Run $run): int {
-        return ContextBudget::window($this->windowFor(self::modelOf($run)), $this->limits($run)[0]);
     }
 
     private function fullWindowFor(?string $model): int {

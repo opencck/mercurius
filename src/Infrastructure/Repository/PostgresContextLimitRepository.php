@@ -18,15 +18,20 @@ final class PostgresContextLimitRepository implements ContextLimitRepository {
         ];
     }
 
-    public function save(string $kind, int $id, ?int $tokens, ?int $percent): void {
-        if ($tokens === null && $percent === null) {
+    public function point(string $kind, int $id): ?string {
+        $row = $this->db->execute('SELECT point FROM context_limits WHERE kind = ? AND ref_id = ?', [$kind, $id])->fetchRow();
+        return isset($row['point']) && is_string($row['point']) ? $row['point'] : null;
+    }
+
+    public function setPoint(string $kind, int $id, ?string $point): void {
+        if ($point === null) {
             $this->db->execute('DELETE FROM context_limits WHERE kind = ? AND ref_id = ?', [$kind, $id]);
             return;
         }
         $this->db->execute(
-            'INSERT INTO context_limits (kind, ref_id, max_tokens, compact_percent) VALUES (?, ?, ?, ?)
-             ON CONFLICT (kind, ref_id) DO UPDATE SET max_tokens = EXCLUDED.max_tokens, compact_percent = EXCLUDED.compact_percent, updated_at = now()',
-            [$kind, $id, $tokens, $percent],
+            'INSERT INTO context_limits (kind, ref_id, point) VALUES (?, ?, ?)
+             ON CONFLICT (kind, ref_id) DO UPDATE SET point = EXCLUDED.point, max_tokens = NULL, compact_percent = NULL, updated_at = now()',
+            [$kind, $id, $point],
         );
     }
 }

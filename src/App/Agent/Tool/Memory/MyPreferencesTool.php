@@ -27,12 +27,10 @@ final class MyPreferencesTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillab
     public function __construct(
         private readonly MemberPrefRepository $prefs,
         private readonly MemberClock $clock,
-        /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the limits of the context in the member's private chats */
-        private readonly ?\OpenCCK\Domain\Repository\ContextLimitRepository $limits = null,
+        /** spec: brief/agent-loop.md#уровни-точки-сжатия — the compaction point of the member's private chats */
+        private readonly ?\OpenCCK\App\Agent\Context\LevelPoints $points = null,
         /** spec: brief/client-app.md#автор-коммитов-участника — whose name stands in the member's commits */
         private readonly ?\OpenCCK\Domain\Repository\GitPersonRepository $people = null,
-        /** @var (\Closure(int, ?int, ?int): string)|null what is in force in a conversation with these tokens and percent */
-        private readonly ?\Closure $describeLimits = null,
     ) {}
 
     public function definition(): ToolDefinition {
@@ -41,10 +39,9 @@ final class MyPreferencesTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillab
             'properties' => [
                 'timezone' => ['type' => 'string', 'maxLength' => 64, 'description' => t('tool.my_preferences.timezone')],
                 'quiet_hours' => ['type' => 'string', 'maxLength' => 16, 'description' => t('tool.my_preferences.quiet')],
-                'context_tokens' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10_000_000, 'description' => t('tool.my_preferences.context_tokens')],
+                'point' => ['type' => 'string', 'maxLength' => 16, 'description' => t('tool.my_preferences.point')],
                 'commit_name' => ['type' => 'string', 'maxLength' => 100, 'description' => t('tool.my_preferences.commit_name')],
                 'commit_mail' => ['type' => 'string', 'maxLength' => 200, 'description' => t('tool.my_preferences.commit_mail')],
-                'compact_percent' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 95, 'description' => t('tool.my_preferences.compact_percent')],
             ],
             'additionalProperties' => false,
         ]);
@@ -110,30 +107,18 @@ final class MyPreferencesTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillab
             $author = $this->people->author($id);
             $commits = "\n" . ($author === null ? t('tool.my_preferences.no_author') : sprintf(t('tool.my_preferences.author'), $author->name, $author->mail));
         }
-        $conversationId = $context->conversationId;
-        $context = '';
-        if ($this->limits !== null) {
-            [$tokens, $percent] = $this->limits->get(\OpenCCK\Domain\Repository\ContextLimitRepository::MEMBER, $id);
-            $askedTokens = isset($args['context_tokens']) && is_int($args['context_tokens']) ? $args['context_tokens'] : null;
-            $askedPercent = isset($args['compact_percent']) && is_int($args['compact_percent']) ? $args['compact_percent'] : null;
-            if ($askedTokens !== null) {
-                [$tokens, $error] = \OpenCCK\App\Agent\Context\ContextLimits::tokens($askedTokens);
-                if ($error !== null) {
-                    return ToolResult::error($error);
+        $point = '';
+        if ($this->points !== null) {
+            $asked = Args::string($args, 'point');
+            if ($asked !== null) {
+                try {
+                    $this->points->set($context->member, \OpenCCK\Domain\Repository\ContextLimitRepository::MEMBER, $id, $asked);
+                } catch (\DomainException $e) {
+                    return ToolResult::error($e->getMessage());
                 }
             }
-            if ($askedPercent !== null) {
-                [$percent, $error] = \OpenCCK\App\Agent\Context\ContextLimits::percent($askedPercent);
-                if ($error !== null) {
-                    return ToolResult::error($error);
-                }
-            }
-            if ($askedTokens !== null || $askedPercent !== null) {
-                $this->limits->save(\OpenCCK\Domain\Repository\ContextLimitRepository::MEMBER, $id, $tokens, $percent);
-            }
-            $context = "\n" . ($this->describeLimits === null
-                ? \OpenCCK\App\Agent\Context\ContextLimits::describe($tokens, $percent)
-                : ($this->describeLimits)($conversationId, $tokens, $percent));
+            $value = $this->points->value(\OpenCCK\Domain\Repository\ContextLimitRepository::MEMBER, $id) ?? t('agent.context_point.unset');
+            $point = "\n" . sprintf(t('tool.my_preferences.point_now'), $value, $this->points->line($context->conversationId));
         }
         $hours = $this->clock->quiet($id);
         return ToolResult::ok(sprintf(
@@ -141,6 +126,6 @@ final class MyPreferencesTool implements Tool, \OpenCCK\App\Agent\Tool\Unspillab
             $this->clock->zone($id)->getName(),
             $hours === null ? t('tool.my_preferences.no_quiet') : sprintf('%d–%d', $hours[0], $hours[1]),
             $zone === null && $quiet === null ? t('tool.my_preferences.defaults') : '',
-        ) . $context . $commits);
+        ) . $point . $commits);
     }
 }

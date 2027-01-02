@@ -85,6 +85,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var OpenCCK\Infrastructure\Repository\PostgresConversationRepository $conversations
  * @var OpenCCK\App\Service\EffortCommands $effortCommands
  * @var OpenCCK\App\Service\ChatChoices $chatChoices
+ * @var OpenCCK\App\Agent\Context\ChatCompactionPoints $chatCompaction
  * @var OpenCCK\App\Service\ConversationContexts $conversationPlaces
  * @var OpenCCK\App\Service\SandboxHolders $sandboxHolders
  * @var Amp\Postgres\PostgresConnectionPool $db
@@ -654,6 +655,7 @@ if ($sandbox !== null) {
 $chat->useEffort($effortCommands, $conversations);
 // spec: brief/models.md#команды-model-и-effort — /model and the effort of the chat
 $chat->useChatChoices($chatChoices);
+$chat->useCompaction($chatCompaction);
 // spec: brief/members.md#обзор-владельца-агента
 $chat->useOverview(new \OpenCCK\App\Service\AgentOwnerOverview($members, $projectRepository, $jobRepository, $policies, $approvalStore, $scheduler, $vault, $mailboxNames, $placeStreams, $projectPolicy));
 $chat->useStreams(new \OpenCCK\App\Peer\StreamCommands($placeStreams, $members, $logger, $projectRepository));

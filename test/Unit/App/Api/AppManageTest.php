@@ -85,6 +85,7 @@ final class AppManageTest extends TestCase {
                 return ['ok' => true, 'text' => 'done'];
             },
         );
+        $manage->useCompaction(static fn(int $project): string => '40%');
         $manage->useSkills(static fn(Member $m, ?Project $p): array => [
             ['name' => 'deploy', 'about' => 'How to deploy', 'source' => $p === null ? 'agent' : 'project', 'enabled' => true],
             ['name' => 'web', 'about' => 'Built in', 'source' => 'builtin', 'enabled' => false],
@@ -193,7 +194,7 @@ final class AppManageTest extends TestCase {
     public function testTheProjectIsReadByItsPeopleAndItsSecretActionIsTheOwners(): void {
         $page = $this->result($this->vera, 'manage.project', ['project' => $this->project->id]);
 
-        self::assertSame(['project', 'name', 'goal', 'about', 'timezone', 'status', 'quiet', 'level', 'edit', 'tools', 'limits', 'people', 'policy', 'members', 'places', 'jobs', 'actions'], array_keys($page));
+        self::assertSame(['project', 'name', 'goal', 'about', 'timezone', 'status', 'quiet', 'level', 'edit', 'tools', 'limits', 'compaction', 'people', 'policy', 'members', 'places', 'jobs', 'actions'], array_keys($page));
         // spec: brief/client-app.md#параметры-проекта-в-управлении — a writer renames and describes, its owner changes the rest
         self::assertSame(['rename', 'brief'], $page['edit']);
         self::assertSame('Write', $page['level']);
@@ -358,6 +359,9 @@ final class AppManageTest extends TestCase {
         self::assertSame(-32004, $this->refusal($this->other, 'project.edit', ['project' => $this->project->id, 'action' => 'brief', 'text' => 'x'])[0]);
         $this->result($this->roman, 'project.edit', ['project' => $this->project->id, 'action' => 'set_limit', 'limit' => 'max_turns', 'value' => 40]);
         self::assertSame(['action' => 'set_limit', 'project' => 'Work', 'limit' => 'max_turns', 'value' => 40], $this->edits->getArrayCopy()[1] ?? null);
+        $this->result($this->roman, 'project.edit', ['project' => $this->project->id, 'action' => 'context', 'point' => '40%']);
+        self::assertSame(['action' => 'context', 'project' => 'Work', 'point' => '40%'], $this->edits->getArrayCopy()[2] ?? null);
+        self::assertContains('context', (array) ($this->result($this->roman, 'manage.project', ['project' => $this->project->id])['edit'] ?? []));
     }
 
     /** spec: brief/client-app.md#раздел-расход — today, a week and a month, a week by models and by days */

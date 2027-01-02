@@ -67,8 +67,7 @@ final class AppProtocolChatViewTest extends TestCase {
     private \OpenCCK\Test\Support\InMemoryChatModelRepository $chatModels;
     private \OpenCCK\Test\Support\InMemoryChatEffortRepository $chatEfforts;
     private \OpenCCK\Test\Support\InMemoryLlmCallRepository $calls;
-    /** @var array{?int, ?int} the tokens and the percent conversations go by */
-    private array $limits = [null, null];
+    private \OpenCCK\App\Agent\Context\ChatCompactionPoints $compaction;
 
     protected function setUp(): void {
         parent::setUp();
@@ -97,6 +96,17 @@ final class AppProtocolChatViewTest extends TestCase {
         $this->markRows = new InMemoryAppChatMarkRepository();
         $this->protocol->useMarks(new AppChatMarks($this->markRows, $messages, new InMemoryPlaceFeedRepository()));
         $this->protocol->useProjects($this->pages = new AppProjects($this->projects, $this->members, new NullLogger()));
+        $points = new \OpenCCK\Test\Support\InMemoryChatCompactionPointRepository();
+        $limits = new \OpenCCK\Test\Support\InMemoryContextLimitRepository();
+        $nowhere = static fn(\OpenCCK\Domain\Agent\ConversationMeta $meta): ?int => null;
+        $this->compaction = new \OpenCCK\App\Agent\Context\ChatCompactionPoints($points, $report = new \OpenCCK\App\Agent\Context\PointReport(
+            new \OpenCCK\App\Agent\Context\ContextPoints(new \OpenCCK\App\Agent\Context\ContextLimits($limits, $conversations, $nowhere, static fn(): array => [null, null]), $limits, $conversations, $nowhere, static fn(): array => [null, 700_000], $points),
+            fn(int $conversation): string => $this->calls->lastPrompt($conversation)['model'] ?? 'big/model',
+            static fn(string $model): int => $model === 'small/model' ? 32_000 : 131_072,
+            static fn(string $model): int => $model === 'small/model' ? 32_000 : 1_000_000,
+            static fn(string $model): bool => true,
+            fn(int $conversation): ?array => $this->calls->lastPrompt($conversation),
+        ), $this->protocol->choiceChanged(...));
         $this->protocol->useInfo(new AppChatInfo(
             $this->chatRows,
             $this->projects,
@@ -108,15 +118,13 @@ final class AppProtocolChatViewTest extends TestCase {
             },
             fn(): string => $this->model,
             static fn(): float => 1.234567,
-            fn(int $conversation): ?array => $this->calls->lastPrompt($conversation),
-            fn(int $conversation): array => $this->limits,
-            static fn(string $model): int => $model === 'small/model' ? 32_000 : 200_000,
+            $this->compaction->now(...),
             $this->chatModel = new \OpenCCK\App\Api\AppChatModel($this->listed = $listed = new \OpenCCK\App\Agent\Model\ChatModels(
                 $this->chatModels = new \OpenCCK\Test\Support\InMemoryChatModelRepository(),
                 new \OpenCCK\App\Agent\Model\ModelLists(['main' => [\OpenCCK\Domain\Agent\ModelRef::parse('openrouter:acme/main')], 'strong' => [\OpenCCK\Domain\Agent\ModelRef::parse('openrouter:acme/strong')]]),
                 $conversations,
                 fn(): string => $this->model,
-            ), new \OpenCCK\App\Service\ChatChoices($listed, $this->chatEfforts = new \OpenCCK\Test\Support\InMemoryChatEffortRepository(), fn(): string => $this->model)),
+            ), new \OpenCCK\App\Service\ChatChoices($listed, $this->chatEfforts = new \OpenCCK\Test\Support\InMemoryChatEffortRepository(), fn(): string => $this->model), $this->compaction, new \OpenCCK\App\Agent\Context\LevelPoints($limits, $report, 131_072)),
         ));
         $this->protocol->useChatModel($this->chatModel);
         foreach ([$this->agentOwner, $this->roman, $this->vera, $this->oleg] as $m) {
@@ -284,7 +292,7 @@ final class AppProtocolChatViewTest extends TestCase {
     }
 
     public function testHelloNamesTheFeaturesOfTheServer(): void {
-        self::assertSame(['marks', 'members', 'bulk', 'newer', 'share', 'project', 'info', 'model', 'mirror'], $this->result($this->vera, 'app.hello')['features'] ?? null);
+        self::assertSame(['marks', 'members', 'bulk', 'newer', 'share', 'project', 'info', 'model', 'compaction', 'mirror'], $this->result($this->vera, 'app.hello')['features'] ?? null);
         $bare = new AppProtocol(
             new AppChats(new InMemoryAppChatRepository(), $this->projects, new InMemoryGroupRepository(), $this->members, new NullLogger()),
             new AppHistory(new InMemoryAppMessageRepository(), 'Mercurius'),
@@ -647,7 +655,7 @@ final class AppProtocolChatViewTest extends TestCase {
             self::assertSame(['effort' => 'low'], $this->result($this->vera, 'chat.effort', ['chat' => $own, 'effort' => 'low']));
             $info = $this->result($this->vera, 'chat.info', ['chat' => $own]);
             self::assertSame(['openrouter:acme/strong', 'low', ['model' => 'openrouter:acme/strong', 'effort' => 'low']], [$info['model'] ?? null, $info['effort'] ?? null, $info['choice'] ?? null]);
-            self::assertSame([null, null], [$info['usage'] ?? null, $info['context'] ?? null], 'the spend and the context stay the agent owner\'s');
+            self::assertNull($info['usage'] ?? null, 'the spend stays the agent owner\'s');
         } finally {
             \OpenCCK\Domain\Entity\Role::define($this->vera->role->value, $this->vera->role->title(), $this->vera->role->position(), $before);
         }
@@ -703,41 +711,62 @@ final class AppProtocolChatViewTest extends TestCase {
         self::assertSame(['ws', 'ws:c5', ''], \OpenCCK\App\Api\AppChatModel::place('ws:c5'));
     }
 
-    /** spec: brief/client-app.md#сведения-для-шапки-чата — how much of the context the conversation took, and its threshold */
-    public function testTheHeaderTellsTheContextOfTheConversationToTheAgentOwner(): void {
+    /** spec: brief/agent-loop.md#точка-сжатия-чата — how full the conversation is and its point: to who may set it */
+    public function testTheHeaderTellsTheContextOfTheConversationToWhoChoosesInTheChat(): void {
         $shared = $this->create($this->vera, 'shared', $this->project->id);
         $context = function (Member $m) use ($shared): mixed {
             $info = $this->result($m, 'chat.info', ['chat' => $shared]);
             self::assertArrayHasKey('context', $info);
             return $info['context'];
         };
-        $calls = count($this->calls->calls);
 
-        // no conversation yet, then a conversation without a recorded call
-        self::assertNull($context($this->agentOwner));
+        self::assertNull($context($this->agentOwner), 'no conversation yet');
         $talk = $this->conversations->openConversation($this->vera->id, 'ws', $shared);
-        self::assertNull($context($this->agentOwner));
+        $empty = ['used' => null, 'limit' => 98_304, 'window' => 1_000_000, 'known' => true, 'value' => null, 'source' => 'default', 'moved' => null, 'held' => null, 'can' => true];
+        $seen = ['can' => false] + $empty;
+        self::assertEquals($seen, $context($this->agentOwner), 'a conversation without a recorded call; the agent owner is not in this chat');
+        self::assertEquals($empty, $context($this->vera), 'she writes here and may choose the model');
 
         $this->calls->record(new LlmCall($talk, 'agent', 'big/model', null, null, 1000, 10, 3000, 5, 0, null, 1));
         $this->calls->record(new LlmCall($talk, 'compaction', 'cheap/model', null, null, 90_000, 10, 0, 5, 0, null, 1));
         $this->calls->record(new LlmCall($talk, 'agent', 'big/model', null, 'timeout', 0, 10, 0, 5, 0, null, 1));
         $count = count($this->calls->calls);
-
-        // the window of the model, 75% of it; the prompt is input, cache read and cache write together
-        self::assertSame(['used' => 4005, 'limit' => 150_000], $context($this->agentOwner));
-        self::assertNull($context($this->vera), 'only to whom the model is shown');
-        self::assertNull($context($this->oleg));
-
-        // the conversation's own limit and percent
-        $this->limits = [100_000, 50];
-        self::assertSame(['used' => 4005, 'limit' => 50_000], $context($this->agentOwner));
-        $this->calls->record(new LlmCall($talk, 'agent', 'small/model', null, null, 2000, 10, 0, 5, 0, null, 1));
-        $count++;
-        self::assertSame(['used' => 2005, 'limit' => 16_000], $context($this->agentOwner), 'the window of the model of the last call');
-
+        // the prompt is input, cache read and cache write together
+        self::assertEquals(['used' => 4005] + $seen, $context($this->agentOwner));
+        self::assertEquals(['used' => 4005] + $empty, $context($this->vera));
+        self::assertNull($context($this->oleg), 'a reader chooses nothing');
+        self::assertNull($this->result($this->vera, 'chat.info', ['chat' => $shared])['usage'], 'the spend stays the agent owner\'s');
         self::assertSame($count, count($this->calls->calls), 'reading the header records nothing');
-        self::assertSame(0, $calls);
         self::assertSame($talk, $this->conversations->openId('ws', $shared));
+    }
+
+    /** spec: brief/agent-loop.md#точка-сжатия-чата */
+    public function testTheCompactionPointOfAChatIsSetFromTheApp(): void {
+        $shared = $this->create($this->vera, 'shared', $this->project->id);
+        $this->conversations->openConversation($this->vera->id, 'ws', $shared);
+        self::assertContains('compaction', (array) ($this->result($this->vera, 'app.hello')['features'] ?? []));
+        $this->told = [];
+
+        $set = $this->result($this->vera, 'chat.compaction', ['chat' => $shared, 'value' => '40%'])['context'] ?? null;
+        self::assertIsArray($set);
+        self::assertSame([400_000, '40%', 'chat'], [$set['limit'] ?? null, $set['value'] ?? null, $set['source'] ?? null]);
+        self::assertContains($this->roman->id, $this->toldChoice(), 'the devices read the header again');
+
+        foreach (['abc', '200%', 40, ['40%'], str_repeat('1', 17)] as $bad) {
+            self::assertSame(-32602, $this->refusal($this->vera, 'chat.compaction', ['chat' => $shared, 'value' => $bad]));
+        }
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.compaction', ['chat' => $shared]), 'no value is no choice');
+        self::assertSame(-32003, $this->refusal($this->oleg, 'chat.compaction', ['chat' => $shared, 'value' => 'auto']));
+        $back = (array) ($this->result($this->vera, 'chat.compaction', ['chat' => $shared, 'value' => null])['context'] ?? null);
+        self::assertSame('default', $back['source'] ?? null);
+
+        // spec: brief/agent-loop.md#уровни-точки-сжатия — one value for all private chats of the member
+        self::assertSame(-32602, $this->refusal($this->vera, 'chat.compaction', ['chat' => $shared, 'value' => '40%', 'mine' => true]), 'a shared chat is nobody\'s own');
+        $own = 'ws:p' . $this->vera->id;
+        $this->conversations->setPrivateChat($this->conversations->openConversation($this->vera->id, 'ws', $own), true);
+        $this->result($this->vera, 'chat.compaction', ['chat' => $own, 'value' => 'auto']);
+        $mine = (array) ($this->result($this->vera, 'chat.compaction', ['chat' => $own, 'value' => '30%', 'mine' => true])['context'] ?? null);
+        self::assertSame(['30%', 'member'], [$mine['value'] ?? null, $mine['source'] ?? null], 'the value of this chat gives way');
     }
 
     /** spec: brief/client-app.md#расход-беседы */

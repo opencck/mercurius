@@ -98,9 +98,17 @@ final class AppManage {
     }
 
     /** what the settings of a project in the client change, by the actions of project_edit */
-    public const PROJECT_EDITS = ['rename', 'goal', 'status', 'brief', 'timezone', 'quiet', 'share', 'unshare', 'grant_tool', 'revoke_tool', 'set_limit'];
+    public const PROJECT_EDITS = ['rename', 'goal', 'status', 'brief', 'timezone', 'quiet', 'share', 'unshare', 'grant_tool', 'revoke_tool', 'set_limit', 'context'];
     /** the changes that wait for the owner when the agent makes them: here only the owner of the project makes them */
     private const OWNERS_EDITS = ['goal', 'status'];
+
+    /** @var (Closure(int): ?string)|null the compaction point set for a project */
+    private ?Closure $compaction = null;
+
+    /** @param Closure(int): ?string $compaction */
+    public function useCompaction(Closure $compaction): void {
+        $this->compaction = $compaction;
+    }
 
     /** @var (Closure(Project): array{granted: list<string>, available: list<string>})|null */
     private ?Closure $projectTools = null;
@@ -158,7 +166,7 @@ final class AppManage {
             throw new RpcError(t('manage.project.same_name'), AppProtocol::INVALID_PARAMS);
         }
         $args = ['action' => $action, 'project' => $project->name];
-        foreach (['name' => 200, 'text' => Project::BRIEF_MAX, 'status' => 20, 'member' => 100, 'access' => 10, 'tool' => 128, 'limit' => 40] as $key => $max) {
+        foreach (['name' => 200, 'text' => Project::BRIEF_MAX, 'status' => 20, 'member' => 100, 'access' => 10, 'tool' => 128, 'limit' => 40, 'point' => 17] as $key => $max) {
             if (isset($p[$key]) && is_string($p[$key])) {
                 $args[$key] = mb_substr($p[$key], 0, $max);
             }
@@ -417,6 +425,8 @@ final class AppManage {
             'edit' => $this->projectEdit === null ? [] : $this->edits($level),
             'tools' => $this->projectTools === null ? null : ($this->projectTools)($project),
             'limits' => $this->limits($project),
+            // spec: brief/agent-loop.md#уровни-точки-сжатия — null: the value of the agent holds
+            ...($this->compaction === null ? [] : ['compaction' => ($this->compaction)($project->id)]),
             // who may be given access: active people not in the project, for who may give it
             'people' => $level->atLeast(ProjectLevel::Full) && $this->projectEdit !== null ? $this->candidates(array_column($people, 'id')) : [],
             'policy' => $policy,
@@ -446,7 +456,7 @@ final class AppManage {
         $by = [
             ProjectLevel::Write->value => ['rename', 'brief'],
             ProjectLevel::Full->value => ['share', 'unshare'],
-            ProjectLevel::Owner->value => ['goal', 'status', 'timezone', 'quiet', 'grant_tool', 'revoke_tool', 'set_limit'],
+            ProjectLevel::Owner->value => ['goal', 'status', 'timezone', 'quiet', 'grant_tool', 'revoke_tool', 'set_limit', ...($this->compaction === null ? [] : ['context'])],
         ];
         $out = [];
         foreach ($by as $needs => $actions) {

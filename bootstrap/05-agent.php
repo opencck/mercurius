@@ -48,6 +48,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
  * @var OpenCCK\App\Service\DailyCleanup $dailyCleanup
  * @var OpenCCK\App\Settings\SettingsService $settingsService
  * @var OpenCCK\App\Agent\Model\ChatModels $chatModels
+ * @var OpenCCK\App\Service\ChatChoices $chatChoices
  * @var OpenCCK\App\Agent\Model\ProviderPauses $providerPauses
  * @var string $claudeUrl
  * @var string|null $claudeToken
@@ -106,6 +107,33 @@ $contextLimits = new \OpenCCK\App\Agent\Context\ContextLimits(
         return [$tokens >= \OpenCCK\App\Agent\Context\ContextLimits::MIN_TOKENS ? $tokens : null, $percent >= \OpenCCK\App\Agent\Context\ContextLimits::MIN_PERCENT && $percent <= \OpenCCK\App\Agent\Context\ContextLimits::MAX_PERCENT ? $percent : null];
     },
 );
+// spec: brief/agent-loop.md#уровни-точки-сжатия — the point of a conversation by its levels: the chat, the project, the member, the agent
+$chatCompactionStore = new \OpenCCK\Infrastructure\Repository\PostgresChatCompactionPointRepository($db);
+$contextPoints = new \OpenCCK\App\Agent\Context\ContextPoints(
+    $contextLimits,
+    $contextLimitRepository,
+    $conversations,
+    static fn(\OpenCCK\Domain\Agent\ConversationMeta $meta): ?int => $contextProjects->active($meta->messenger, $meta->chatId, $meta->threadId)?->id,
+    static function () use ($settingsService): array {
+        $ceiling = (int) ($settingsService->current('CONTEXT_POINT_CEILING') ?? '0');
+        return [\OpenCCK\App\Agent\Context\CompactionPoint::parse($settingsService->current('CONTEXT_POINT') ?? ''), $ceiling > 0 ? $ceiling : null];
+    },
+    $chatCompactionStore,
+);
+$pointReport = new \OpenCCK\App\Agent\Context\PointReport(
+    $contextPoints,
+    static function (int $conversation) use ($conversations, $chatChoices, $llmCalls, $modelRoles): string {
+        $meta = $conversations->meta($conversation);
+        return ($meta === null ? null : $chatChoices->model($meta->messenger, $meta->chatId, $meta->threadId) ?? $meta->model)
+            ?? $llmCalls->lastPrompt($conversation)['model'] ?? (string) $modelRoles->model(\OpenCCK\Domain\Agent\ModelRole::MAIN);
+    },
+    $modelRouter->window(...),
+    $modelRouter->fullWindow(...),
+    $modelRouter->knowsWindow(...),
+    static fn(int $conversation): ?array => $llmCalls->lastPrompt($conversation),
+);
+$chatCompaction = new \OpenCCK\App\Agent\Context\ChatCompactionPoints($chatCompactionStore, $pointReport, $chatModels->told(...), $logger);
+$levelPoints = new \OpenCCK\App\Agent\Context\LevelPoints($contextLimitRepository, $pointReport, $llmSettings->contextWindow);
 $runs = new PostgresRunRepository($db);
 $runMessages = new \OpenCCK\Infrastructure\Repository\PostgresRunMessageRepository($db);
 $deliveryRepository = new \OpenCCK\Infrastructure\Repository\PostgresAnswerDeliveryRepository($db);
@@ -539,7 +567,7 @@ $loop = new AgentLoop(
         windowOf: $modelRouter->window(...),
         cheapModelOf: $modelRouter->cheapModel(...),
         events: $tracer,
-        limitsOf: $contextLimits->of(...),
+        pointOf: $contextPoints->of(...),
         instructions: \OpenCCK\App\Agent\Context\CompactionSummary::fromSkills(PATH_ROOT . '/skills'),
         effortOf: static fn(): ?string => $reasoningEfforts->explain(\OpenCCK\Domain\Agent\ModelRole::CHEAP, null)['effort'],
         fullWindowOf: $modelRouter->fullWindow(...),

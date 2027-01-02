@@ -45,7 +45,7 @@ final class PeerControl {
         'chats.list' => self::READ, 'chats.members' => self::READ, 'chats.rename' => self::WRITE, 'chats.archive' => self::WRITE,
         'chat.info' => self::READ, 'chat.settings' => self::READ, 'chat.history' => self::READ, 'chat.since' => self::READ, 'chat.step' => self::READ,
         'run.steps' => self::READ, 'run.step' => self::READ, 'chat.stop' => self::WRITE, 'chat.press' => self::WRITE,
-        'chat.models' => self::READ, 'chat.model' => self::WRITE, 'chat.effort' => self::WRITE, 'chat.contexts' => self::READ, 'chat.context' => self::WRITE,
+        'chat.models' => self::READ, 'chat.model' => self::WRITE, 'chat.effort' => self::WRITE, 'chat.compaction' => self::WRITE, 'chat.contexts' => self::READ, 'chat.context' => self::WRITE,
         // projects
         'projects.list' => self::READ, 'projects.get' => self::READ, 'projects.files' => self::READ, 'projects.create' => self::WRITE,
         'project.edit' => self::WRITE, 'manage.project' => self::READ,

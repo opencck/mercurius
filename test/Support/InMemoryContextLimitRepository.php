@@ -14,7 +14,22 @@ final class InMemoryContextLimitRepository implements ContextLimitRepository {
         return $this->limits[$kind . ':' . $id] ?? [null, null];
     }
 
-    public function save(string $kind, int $id, ?int $tokens, ?int $percent): void {
+    /** @var array<string, string> */
+    public array $points = [];
+
+    public function point(string $kind, int $id): ?string {
+        return $this->points[$kind . ':' . $id] ?? null;
+    }
+
+    public function setPoint(string $kind, int $id, ?string $point): void {
+        unset($this->limits[$kind . ':' . $id], $this->points[$kind . ':' . $id]);
+        if ($point !== null) {
+            $this->points[$kind . ':' . $id] = $point;
+        }
+    }
+
+    /** a row of before the single value */
+    public function former(string $kind, int $id, ?int $tokens, ?int $percent): void {
         if ($tokens === null && $percent === null) {
             unset($this->limits[$kind . ':' . $id]);
             return;

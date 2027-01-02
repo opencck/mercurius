@@ -33,6 +33,7 @@ final class CommandCatalog {
         'usage' => [false, '[period]'],
         'model' => [false, '[model|auto]'],
         'effort' => [false, '[level|auto]'],
+        'autocompact' => [false, '[40%|400k|auto|reset]'],
         'models' => [true, '[rollback N | lists | add|remove|set|up|down <category> <models>]'],
         'skills' => [false, '[command]'],
         'skill' => [false, '<name> [command]'],

@@ -17,7 +17,9 @@ use Mercurius\Llm\ToolCall;
 use Mercurius\Llm\Usage;
 use OpenCCK\App\Agent\AgentLoop;
 use OpenCCK\App\Agent\Context\ContextCompactor;
+use OpenCCK\App\Agent\Context\CompactionPoint;
 use OpenCCK\App\Agent\Context\CompactionSummary;
+use OpenCCK\App\Agent\Context\PointInForce;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolExecutor;
 use OpenCCK\App\Agent\Tool\ToolRegistry;
@@ -69,10 +71,10 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
 
     /**
      * @param positive-int $window
-     * @param (\Closure(int): array{?int, ?int})|null $limitsOf
+     * @param (\Closure(int): PointInForce)|null $pointOf
      */
-    private function loop(ScriptedLlm $llm, int $window = 4096, ?\Closure $limitsOf = null): AgentLoop {
-        $compactor = new ContextCompactor($llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), $window, 'cheap/model', new NullLogger(), limitsOf: $limitsOf);
+    private function loop(ScriptedLlm $llm, int $window = 4096, ?\Closure $pointOf = null, ?int $full = null): AgentLoop {
+        $compactor = new ContextCompactor($llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), $window, 'cheap/model', new NullLogger(), pointOf: $pointOf, fullWindowOf: $full === null ? null : static fn(string $model): int => $full);
         return new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, new InMemoryLlmCallRepository(), $this->registry, new ToolExecutor(), 100, null, 40, compactor: $compactor);
     }
 
@@ -238,12 +240,51 @@ final class ContextCompactionLoopTest extends AsyncTestCase {
         $this->conversations->openConversation(1, 'test', '1');
         $limited = $script();
         $asked = [];
-        $this->execute($this->loop($limited, 1_000_000, static function (int $conversation) use (&$asked): array {
+        $this->execute($this->loop($limited, 1_000_000, static function (int $conversation) use (&$asked): PointInForce {
             $asked[] = $conversation;
-            return [4096, null];
+            return new PointInForce(null, PointInForce::PROJECT, 4096);
         }), 'исходная задача');
         self::assertStringContainsString(\Mercurius\I18n\t(CompactionSummary::HEADER), self::text(self::lastMain($limited)));
         self::assertNotSame([], $asked);
+    }
+
+    /** spec: brief/agent-loop.md#точка-сжатия — the point goes by the real window, LLM_CONTEXT_WINDOW does not hold it */
+    public function testAShareGoesByTheRealWindowAndDoesNotCompactInACircle(): void {
+        $script = static fn(): ScriptedLlm => new ScriptedLlm([self::call('c1', str_repeat('думаю ', 2500)), self::call('c2'), self::call('c3'), ScriptedLlm::text('резюме'), self::answer('готово'), self::answer('готово')]);
+        $of = static fn(string $value): \Closure => static fn(int $c): PointInForce => new PointInForce(CompactionPoint::parse($value), PointInForce::PROJECT);
+        $wide = $script();
+        $this->execute($this->loop($wide, 4096, $of('40%'), 200_000), 'исходная задача');
+        self::assertStringNotContainsString(\Mercurius\I18n\t(CompactionSummary::HEADER), self::text(self::lastMain($wide)), 'far from 80 000');
+
+        $this->conversations->openConversation(1, 'test', '1');
+        $tight = $script();
+        $tight->byModel['cheap/model'] = array_map(static fn(int $i): ChatResponse => ScriptedLlm::text("резюме {$i}"), range(1, 9));
+        $this->execute($this->loop($tight, 4096, $of('10%'), 8192), 'исходная задача');
+        $summaries = array_filter($tight->requests, static fn(ChatRequest $r): bool => $r->model === 'cheap/model');
+        self::assertLessThanOrEqual(2, count($summaries), 'the lowest point still leaves room after a compaction');
+    }
+
+    /** spec: brief/agent-loop.md#точка-сжатия — a conversation of a big window goes on with a model of a small one */
+    public function testAFallbackWithASmallerWindowCompactsBeforeItAnswers(): void {
+        $stores = new \OpenCCK\Test\Support\InMemoryModelStores();
+        $roles = new \OpenCCK\App\Agent\Model\ModelRoles($stores, $stores);
+        $roles->seed();
+        $small = (string) $roles->model(\OpenCCK\Domain\Agent\ModelRole::MAIN);
+        $llm = new ScriptedLlm([self::call('c1', str_repeat('думаю ', 4000)), self::call('c2', str_repeat('снова ', 4000)), self::call('c3'), new LlmException(ErrorKind::Server, 'down')]);
+        $llm->byModel['cheap/model'] = array_map(static fn(int $i): ChatResponse => ScriptedLlm::text("резюме {$i}"), range(1, 9));
+        $llm->byModel[$small] = [self::answer('ответ запасной')];
+        $window = static fn(string $model): int => $model === $small ? 16_384 : 1_000_000;
+        $compactor = new ContextCompactor($llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), 131_072, 'cheap/model', new NullLogger(), windowOf: $window, fullWindowOf: $window, pointOf: static fn(int $c): PointInForce => new PointInForce(CompactionPoint::auto(), PointInForce::AGENT));
+        $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, new InMemoryLlmCallRepository(), $this->registry, new ToolExecutor(), 100, null, 40, compactor: $compactor, fallback: new \OpenCCK\App\Agent\Model\FallbackModels($roles, $stores, $stores, new NullLogger()));
+        $loop->useResponseLimits(static fn(string $model): ?int => null, $window);
+
+        $run = $this->execute($loop, 'исходная задача');
+
+        self::assertSame(StopReason::Answered, $run->stopReason);
+        $asked = array_values(array_filter($llm->requests, static fn(ChatRequest $r): bool => $r->model === $small));
+        self::assertCount(1, $asked);
+        self::assertStringContainsString(\Mercurius\I18n\t(CompactionSummary::HEADER), self::text($asked[0]));
+        self::assertLessThan(16_384 * 4, mb_strlen(self::text($asked[0])));
     }
 
     public function testThePercentOfTheConversationSetsTheThreshold(): void {

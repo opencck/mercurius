@@ -612,6 +612,7 @@ final class AppProtocol {
                 'chat.models' => $this->chatModels($m, $deviceId, $p),
                 'chat.model' => $this->chatModelSet($m, $deviceId, $p),
                 'chat.effort' => $this->chatEffortSet($m, $deviceId, $p),
+                'chat.compaction' => $this->chatCompactionSet($m, $deviceId, $p),
                 'chat.contexts' => $this->chatContexts($m, $deviceId, $p),
                 'chat.context' => $this->chatContextSet($m, $deviceId, $p),
                 'chat.history' => $this->page($m, $deviceId, $p),
@@ -796,6 +797,8 @@ final class AppProtocol {
                 $this->files !== null ? 'stream' : null,
                 // spec: brief/models.md#команды-model-и-effort — the model and the effort of a chat, for who has the permission
                 $this->chatModel !== null && \OpenCCK\App\Service\ChatChoices::may($m) ? 'model' : null,
+                // spec: brief/agent-loop.md#точка-сжатия-чата
+                $this->chatModel?->setsCompaction() === true && \OpenCCK\App\Service\ChatChoices::may($m) ? 'compaction' : null,
                 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — the context of a private chat
                 $this->chatContext !== null ? 'context' : null,
                 $this->manageReads !== null ? 'manage' : null,
@@ -1273,6 +1276,41 @@ final class AppProtocol {
     }
 
     /**
+     * The compaction point of a chat is set, or with `value: null` left to the levels above; with `mine` in a private chat
+     * it becomes the value of all private chats of the member. The header is read again.
+     *
+     * spec: brief/agent-loop.md#точка-сжатия-чата
+     *
+     * @param array<array-key, mixed> $p
+     * @return array{context: mixed}
+     */
+    private function chatCompactionSet(Member $m, int $deviceId, array $p): array {
+        $models = $this->chatModel ?? throw new MethodNotFound();
+        if (!$models->setsCompaction()) {
+            throw new MethodNotFound();
+        }
+        $this->bound($deviceId, 'writes', self::WRITES_PER_MINUTE);
+        $chat = $this->ownersChat($m, $p, 'compaction');
+        if (!array_key_exists('value', $p)) {
+            throw new RpcError('value: a share, tokens, "auto" or null', self::INVALID_PARAMS);
+        }
+        $value = $p['value'] === null ? null : self::string($p, 'value', 16);
+        try {
+            if (($p['mine'] ?? false) === true) {
+                if ($this->place($chat) !== null || $this->chats->kind($chat) !== \Mercurius\Messenger\ChatType::Private) {
+                    throw new RpcError('mine: a private chat', self::INVALID_PARAMS);
+                }
+                $models->setOwnCompaction($m, $chat, $value);
+            } else {
+                $models->setCompaction($m, $chat, $value);
+            }
+        } catch (\DomainException $e) {
+            throw new RpcError($e->getMessage(), self::INVALID_PARAMS);
+        }
+        return ['context' => $this->info?->of($m, $chat)['context'] ?? null];
+    }
+
+    /**
      * The contexts the member may take in a private chat, and the one it works in now.
      *
      * spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении
@@ -1375,8 +1413,10 @@ final class AppProtocol {
         $chat = $this->readable($m, $p, 'info');
         $told = $info->of($m, $chat);
         // spec: brief/models.md#модель-чата — the choice is shown as a menu only where the member may make it
-        if ($told['choice'] !== null && !$this->chooses($m, $chat)) {
+        if (!$this->chooses($m, $chat)) {
             $told['choice'] = null;
+            // spec: brief/agent-loop.md#точка-сжатия-чата — the same for its compaction point; an owner of the agent still sees it
+            $told['context'] = $told['context'] === null || !$m->isAgentOwner() ? null : array_replace($told['context'], ['can' => false]);
         }
         return $told;
     }

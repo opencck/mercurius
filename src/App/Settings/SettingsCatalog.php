@@ -73,6 +73,8 @@ final class SettingsCatalog {
         'MEMORY_SLEEP_USD' => '0.10',
         'CONTEXT_MAX_TOKENS' => '0',
         'CONTEXT_COMPACT_PERCENT' => '0',
+        'CONTEXT_POINT' => '',
+        'CONTEXT_POINT_CEILING' => '700000',
     ];
 
     /** Keys of the same store the application writes itself: what it saw, not what the owner set. */
@@ -83,7 +85,7 @@ final class SettingsCatalog {
      *
      * spec: brief/operations.md#настройки-агента
      */
-    public const LIVE = ['GEMINI_BILLING', 'STEPS_SUMMARY', 'MEMORY_RULES_NOTICE', 'MEMORY_SLEEP_MODELS', 'MEMORY_SLEEP_TRANSLATE', 'MEMORY_SLEEP_AUTO', 'MEMORY_SLEEP_USD', 'CONTEXT_MAX_TOKENS', 'CONTEXT_COMPACT_PERCENT', 'LLM_CHEAP_MODELS', 'LLM_MAIN_MODELS', 'LLM_STRONG_MODELS', 'LLM_FALLBACK_MODELS', 'LLM_SUGGEST_MODELS', 'WEB_SEARCH_MODELS', 'MEDIA_VISION_MODELS', 'MEDIA_IMAGE_MODELS', 'MEDIA_SPEECH_MODELS', 'MEDIA_SPEECH_STREAM_MODEL', 'MEDIA_SPEAKERS', 'MEDIA_VIDEO_MODELS', 'MEDIA_AUDIO_GEN_MODELS', 'MEDIA_VIDEO_GEN_MODELS', 'CLAUDE_CODE_EXTRA_USAGE', 'CLAUDE_CODE_EXTRA_USAGE_RESERVE_PERCENT', 'LLM_REASONING_EFFORT', 'LLM_CHEAP_REASONING_EFFORT', 'LLM_MAIN_REASONING_EFFORT', 'LLM_STRONG_REASONING_EFFORT'];
+    public const LIVE = ['GEMINI_BILLING', 'STEPS_SUMMARY', 'MEMORY_RULES_NOTICE', 'MEMORY_SLEEP_MODELS', 'MEMORY_SLEEP_TRANSLATE', 'MEMORY_SLEEP_AUTO', 'MEMORY_SLEEP_USD', 'CONTEXT_MAX_TOKENS', 'CONTEXT_COMPACT_PERCENT', 'CONTEXT_POINT', 'CONTEXT_POINT_CEILING', 'LLM_CHEAP_MODELS', 'LLM_MAIN_MODELS', 'LLM_STRONG_MODELS', 'LLM_FALLBACK_MODELS', 'LLM_SUGGEST_MODELS', 'WEB_SEARCH_MODELS', 'MEDIA_VISION_MODELS', 'MEDIA_IMAGE_MODELS', 'MEDIA_SPEECH_MODELS', 'MEDIA_SPEECH_STREAM_MODEL', 'MEDIA_SPEAKERS', 'MEDIA_VIDEO_MODELS', 'MEDIA_AUDIO_GEN_MODELS', 'MEDIA_VIDEO_GEN_MODELS', 'CLAUDE_CODE_EXTRA_USAGE', 'CLAUDE_CODE_EXTRA_USAGE_RESERVE_PERCENT', 'LLM_REASONING_EFFORT', 'LLM_CHEAP_REASONING_EFFORT', 'LLM_MAIN_REASONING_EFFORT', 'LLM_STRONG_REASONING_EFFORT'];
 
     /** @var array<string, array{string, string, string}> key => [group id, kind, catalog key of what it is] (texts — settings.group.*, settings.about.*) */
     public const ALL = [
@@ -229,6 +231,9 @@ final class SettingsCatalog {
         'MEMORY_SLEEP_USD' => ['memory', self::FLOAT, 'settings.about.memory_sleep_usd'],
         'CONTEXT_MAX_TOKENS' => ['agent', self::INT, 'settings.about.context_max_tokens'],
         'CONTEXT_COMPACT_PERCENT' => ['agent', self::INT, 'settings.about.context_compact_percent'],
+        // spec: brief/agent-loop.md#уровни-точки-сжатия
+        'CONTEXT_POINT' => ['agent', self::TEXT, 'settings.about.context_point'],
+        'CONTEXT_POINT_CEILING' => ['agent', self::INT, 'settings.about.context_point_ceiling'],
         'TRACE_RETENTION_DAYS' => ['traces', self::INT, 'settings.about.trace_retention_days'],
         'SSH_CONFIRM_GROUPS' => ['servers', self::TEXT, 'settings.about.ssh_confirm_groups'],
         'BROWSER_CONFIRM' => ['agent', self::INT, 'settings.about.browser_confirm'],
@@ -278,6 +283,8 @@ final class SettingsCatalog {
             $kind === self::INT && !ctype_digit($value) => $key . t('settings.settings_catalog.tseloe_chislo'),
             $kind === self::FLOAT && !is_numeric($value) => $key . t('settings.settings_catalog.chislo'),
             $kind !== self::SECRET && preg_match('~[\x00-\x1F]~', $value) === 1 => t('settings.settings_catalog.znachenie_v_odnu_stroku'),
+            $key === 'CONTEXT_POINT' && $value !== '' && \OpenCCK\App\Agent\Context\CompactionPoint::parse($value) === null => t('agent.context_point.bad'),
+            $key === 'CONTEXT_POINT_CEILING' && !in_array($value, ['', '0'], true) && \OpenCCK\App\Agent\Context\CompactionPoint::parse($value) === null => t('settings.settings_catalog.context_ceiling'),
             $key === 'CLAUDE_CODE_EXTRA_USAGE' && !in_array($value, ['stop', 'notify', 'allow'], true) => t('settings.settings_catalog.claude_extra_usage'),
             $key === 'GEMINI_BILLING' && $value !== '' && !in_array($value, \OpenCCK\App\Agent\Model\GeminiBilling::VALUES, true) => t('settings.settings_catalog.gemini_billing'),
             $key === 'CLAUDE_CODE_EXTRA_USAGE_RESERVE_PERCENT' && $value !== '' && (!is_numeric($value) || (float) $value <= 0 || (float) $value > 100) => t('settings.settings_catalog.claude_reserve'),

@@ -77,6 +77,11 @@ final class ModelRouter {
         return $length !== null && $length > 0 ? $length : $this->defaultWindow;
     }
 
+    /** Whether the catalog gives the window of a model; else LLM_CONTEXT_WINDOW stands for it. */
+    public function knowsWindow(string $model): bool {
+        return ($this->catalog->find(ModelRef::parse($model))->contextLength ?? 0) > 0;
+    }
+
     /**
      * What a model writes at most in one answer, its reasoning included; null — the catalog does not say.
      *

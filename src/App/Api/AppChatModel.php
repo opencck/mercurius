@@ -22,7 +22,35 @@ use OpenCCK\Domain\Entity\Member;
 final class AppChatModel {
     public const TEXT = ChatModels::TEXT;
     /** @param ?ChatChoices $choices the effort of a chat; null — only the model is chosen */
-    public function __construct(private readonly ChatModels $models, private readonly ?ChatChoices $choices = null) {}
+    public function __construct(private readonly ChatModels $models, private readonly ?ChatChoices $choices = null, private readonly ?\OpenCCK\App\Agent\Context\ChatCompactionPoints $compaction = null, private readonly ?\OpenCCK\App\Agent\Context\LevelPoints $levels = null) {}
+
+    public function setsCompaction(): bool {
+        return $this->compaction !== null;
+    }
+
+    /**
+     * spec: brief/agent-loop.md#точка-сжатия-чата
+     *
+     * @throws DomainException not a value
+     */
+    public function setCompaction(Member $by, string $chat, ?string $value): void {
+        $compaction = $this->compaction ?? throw new DomainException('compaction');
+        [$messenger, $chatId, $threadId] = self::place($chat);
+        $compaction->choose($by, $messenger, $chatId, $threadId, $value);
+    }
+
+    /**
+     * The value of all private chats of the member, in place of the value of this one.
+     *
+     * spec: brief/agent-loop.md#уровни-точки-сжатия
+     *
+     * @throws DomainException not a value, or no right to one so high
+     */
+    public function setOwnCompaction(Member $by, string $chat, ?string $value): void {
+        $levels = $this->levels ?? throw new DomainException('compaction');
+        $levels->set($by, \OpenCCK\Domain\Repository\ContextLimitRepository::MEMBER, $by->id, $value ?? '');
+        $this->setCompaction($by, $chat, null);
+    }
 
     /** The effort chosen for the chat; null — by the roles. */
     public function effort(string $chat): ?string {

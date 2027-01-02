@@ -97,6 +97,12 @@ final class ChatService implements MessageHandler {
 
     /** @var (\Closure(string, string, string): void)|null */
     private ?\Closure $renewed = null;
+    private ?\OpenCCK\App\Agent\Context\ChatCompactionPoints $chatCompaction = null;
+
+    /** spec: brief/agent-loop.md#точка-сжатия-чата */
+    public function useCompaction(\OpenCCK\App\Agent\Context\ChatCompactionPoints $compaction): void {
+        $this->chatCompaction = $compaction;
+    }
 
     /**
      * spec: brief/client-app.md#расход-беседы — a new conversation: the header of the chat in the client app is read again
@@ -1125,6 +1131,12 @@ final class ChatService implements MessageHandler {
             }
             return;
         }
+        if ($command === '/autocompact' && $this->chatCompaction !== null && $this->effortConversations !== null) {
+            // spec: brief/agent-loop.md#точка-сжатия-чата — where the conversation of this chat is compacted: shown, set, left to the levels above
+            $meta = $this->effortConversations->meta($this->effortConversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message)));
+            $this->reply($message, $meta === null ? t('effort.no_context') : $this->chatCompaction->command($member, $meta, substr($text, strlen($command))));
+            return;
+        }
         if ($command === '/context' && $this->contexts !== null) {
             $answer = $message->isPrivateChat
                 ? $this->contexts->command($member, $message->messenger, $message->chatId, substr($text, strlen($command)))
@@ -1150,6 +1162,7 @@ final class ChatService implements MessageHandler {
         if ($command === '/new') {
             $this->scheduler->stop($this->conversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message)));
             $this->conversations->close($message->messenger, $message->chatId, MessageMeta::topicKey($message));
+            $this->chatCompaction?->renewed($message->messenger, $message->chatId, MessageMeta::topicKey($message));
             if ($this->renewed !== null) {
                 ($this->renewed)($message->messenger, $message->chatId, MessageMeta::topicKey($message));
             }

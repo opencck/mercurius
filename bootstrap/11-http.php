@@ -135,7 +135,8 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
  * @var OpenCCK\Infrastructure\Repository\PostgresLlmCallRepository $llmCalls
  * @var OpenCCK\App\Service\PolicyService $policies
  * @var OpenCCK\App\Agent\Model\ReasoningEfforts $reasoningEfforts
- * @var OpenCCK\App\Agent\Context\ContextLimits $contextLimits
+ * @var OpenCCK\App\Agent\Context\ChatCompactionPoints $chatCompaction
+ * @var OpenCCK\App\Agent\Context\LevelPoints $levelPoints
  * @var OpenCCK\App\Agent\Model\ModelRouter $modelRouter
  * @var OpenCCK\Infrastructure\Repository\PostgresProjectPrefRepository $projectPrefs
  * @var OpenCCK\App\Service\ProjectPolicy $projectPolicy
@@ -1141,18 +1142,9 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
             return null;
         }
     },
-    // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — the last prompt and the threshold, as the compactor counts them
-    static function (int $conversation) use ($llmCalls, $logger): ?array {
-        try {
-            return $llmCalls->lastPrompt($conversation);
-        } catch (\Throwable $e) {
-            $logger->warning('The last prompt of a conversation is not known', ['error' => $e::class]);
-            return null;
-        }
-    },
-    $contextLimits->of(...),
-    $modelRouter->window(...),
-    $appChatModel = new \OpenCCK\App\Api\AppChatModel($chatModels, $chatChoices),
+    // spec: brief/agent-loop.md#точка-сжатия — how full a conversation is and its point, as the compactor counts them
+    $chatCompaction->now(...),
+    $appChatModel = new \OpenCCK\App\Api\AppChatModel($chatModels, $chatChoices, $chatCompaction, $levelPoints),
     $appChatContext = new \OpenCCK\App\Api\AppChatContext($conversationPlaces, $conversations, $appChatRepository, $projectRepository),
     // spec: brief/client-app.md#токены-хода
     static function (int $conversation) use ($runs, $turnTokens, $runningSteps, $logger): ?array {
@@ -1167,7 +1159,6 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
             return ['tokens' => $run->tokensUsed, 'written' => 0, 'steps' => $runningSteps->count($run->id)];
         }
     },
-    $modelRouter->fullWindow(...),
     spentIn: static function (int $conversation) use ($conversationSpend, $logger): ?array {
         try {
             return $conversationSpend->of($conversation);
@@ -1235,6 +1226,7 @@ $appManage->useProjectEdit(
         return ['ok' => !$result->isError, 'text' => mb_substr($result->content, 0, 2000)];
     },
 );
+$appManage->useCompaction(static fn(int $project): ?string => $levelPoints->value(\OpenCCK\Domain\Repository\ContextLimitRepository::PROJECT, $project));
 $appManage->usePlaceTitles($appChats->titleOf(...));
 $appManage->useSkills(
     static function (\OpenCCK\Domain\Entity\Member $m, ?\OpenCCK\Domain\Project\Project $project) use ($skillLibrary): array {

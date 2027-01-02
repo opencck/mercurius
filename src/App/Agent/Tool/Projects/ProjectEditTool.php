@@ -42,7 +42,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         'timezone' => ProjectLevel::Owner, 'quiet' => ProjectLevel::Owner,
         // spec: brief/memory.md#сон-проекта — any member may ask whether the project sleeps; its owner turns it on or off
         'sleep' => ProjectLevel::Read,
-        // spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия — members see the limits of the context, its owner sets them
+        // spec: brief/agent-loop.md#уровни-точки-сжатия — members see the compaction point of the project, its owner sets it
         'context' => ProjectLevel::Read,
         // spec: brief/members.md#удаление-проекта — only the owner of the project deletes it, with the owner's card
         'delete' => ProjectLevel::Owner,
@@ -68,7 +68,6 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
     private ?\OpenCCK\App\Service\ProjectPolicy $rights = null;
     private ?\OpenCCK\Domain\Repository\ProjectPrefRepository $prefs = null;
     private ?\OpenCCK\Domain\Repository\ProjectSleepRepository $sleep = null;
-    private ?\OpenCCK\Domain\Repository\ContextLimitRepository $limits = null;
     /** @var (\Closure(int): void)|null the jobs of a project count their next runs again by its new clock */
     private ?\Closure $rescheduled = null;
 
@@ -161,58 +160,36 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
         ));
     }
 
-    /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия */
-    public function useLimits(\OpenCCK\Domain\Repository\ContextLimitRepository $limits): void {
-        $this->limits = $limits;
-    }
+    private ?\OpenCCK\App\Agent\Context\LevelPoints $points = null;
 
-    /** @var (\Closure(int, ?int, ?int): string)|null */
-    private ?\Closure $describeLimits = null;
-
-    /** @param \Closure(int, ?int, ?int): string $describe what is in force in a conversation with these tokens and percent */
-    public function useLimitsInForce(\Closure $describe): void {
-        $this->describeLimits = $describe;
-    }
-
-    private function limitsLine(int $conversationId, ?int $tokens, ?int $percent): string {
-        return $this->describeLimits === null
-            ? \OpenCCK\App\Agent\Context\ContextLimits::describe($tokens, $percent)
-            : ($this->describeLimits)($conversationId, $tokens, $percent);
+    /** spec: brief/agent-loop.md#уровни-точки-сжатия */
+    public function usePoints(\OpenCCK\App\Agent\Context\LevelPoints $points): void {
+        $this->points = $points;
     }
 
     /**
-     * The limits of the context in the project's conversations: tokens a conversation holds and the percent of them at
-     * which compaction starts. Without them — what is set; 0 — back to the agent's value.
+     * The compaction point of the project's conversations. Without `point` — what is set and what holds here; "reset" —
+     * back to the agent's value.
      *
      * @param array<string, mixed> $args
      */
-    private function context(Project $project, ProjectLevel $level, array $args, int $conversationId): ToolResult {
-        if ($this->limits === null) {
+    private function context(Project $project, ProjectLevel $level, array $args, \OpenCCK\App\Agent\Tool\ToolContext $context): ToolResult {
+        if ($this->points === null) {
             return ToolResult::error(t('tool.project_edit.neizvestnoe_deystvie') . 'context');
         }
-        [$tokens, $percent] = $this->limits->get(\OpenCCK\Domain\Repository\ContextLimitRepository::PROJECT, $project->id);
-        $askedTokens = isset($args['tokens']) && is_int($args['tokens']) ? $args['tokens'] : null;
-        $askedPercent = isset($args['percent']) && is_int($args['percent']) ? $args['percent'] : null;
-        if ($askedTokens === null && $askedPercent === null) {
-            return ToolResult::ok(sprintf(t('tool.project_edit.context_now'), $project->name, $this->limitsLine($conversationId, $tokens, $percent)));
-        }
-        if (!$level->atLeast(ProjectLevel::Owner)) {
-            return ToolResult::error(sprintf(t('tool.project_edit.no_right'), $project->name, ProjectLevel::Owner->label(), $level->label()));
-        }
-        if ($askedTokens !== null) {
-            [$tokens, $error] = \OpenCCK\App\Agent\Context\ContextLimits::tokens($askedTokens);
-            if ($error !== null) {
-                return ToolResult::error($error);
+        $asked = Args::string($args, 'point');
+        if ($asked !== null) {
+            if (!$level->atLeast(ProjectLevel::Owner)) {
+                return ToolResult::error(sprintf(t('tool.project_edit.no_right'), $project->name, ProjectLevel::Owner->label(), $level->label()));
+            }
+            try {
+                $this->points->set($context->member, \OpenCCK\Domain\Repository\ContextLimitRepository::PROJECT, $project->id, $asked);
+            } catch (\DomainException $e) {
+                return ToolResult::error($e->getMessage());
             }
         }
-        if ($askedPercent !== null) {
-            [$percent, $error] = \OpenCCK\App\Agent\Context\ContextLimits::percent($askedPercent);
-            if ($error !== null) {
-                return ToolResult::error($error);
-            }
-        }
-        $this->limits->save(\OpenCCK\Domain\Repository\ContextLimitRepository::PROJECT, $project->id, $tokens, $percent);
-        return ToolResult::ok(sprintf(t('tool.project_edit.context_set'), $project->name, $this->limitsLine($conversationId, $tokens, $percent)));
+        $value = $this->points->value(\OpenCCK\Domain\Repository\ContextLimitRepository::PROJECT, $project->id) ?? t('agent.context_point.unset');
+        return ToolResult::ok(sprintf(t('tool.project_edit.context_point'), $project->name, $value, $this->points->line($context->conversationId)));
     }
 
     /** spec: brief/memory.md#сон-проекта */
@@ -324,8 +301,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
                 'tool' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 128],
                 'limit' => ['type' => 'string', 'enum' => \OpenCCK\App\Service\ProjectPolicy::LIMITS],
                 'value' => ['type' => 'number', 'minimum' => 0],
-                'tokens' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10_000_000],
-                'percent' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 95],
+                'point' => ['type' => 'string', 'maxLength' => 16, 'description' => t('tool.project_edit.point_arg')],
                 'topics' => ['type' => 'boolean', 'description' => t('tool.project_edit.topics_arg')],
                 'layer' => ['type' => 'string', 'enum' => ['project_owner', 'agent'], 'description' => t('tool.project_edit.layer_arg')],
                 'on' => ['type' => 'boolean'],
@@ -436,7 +412,7 @@ final class ProjectEditTool implements Tool, GrantKeyed, \OpenCCK\App\Agent\Tool
             'rights', 'grant_tool', 'revoke_tool', 'set_limit' => $this->rights($project, $action, $args),
             'timezone', 'quiet' => $this->clock($project, $action, $text),
             'sleep' => $this->sleeps($project, $level, $text),
-            'context' => $this->context($project, $level, $args, $context->conversationId),
+            'context' => $this->context($project, $level, $args, $context),
             'delete' => $this->delete($project, ($args['topics'] ?? false) === true, $context->conversationId),
             'inherit' => $this->inherit($project, $context->member, Args::string($args, 'layer'), array_key_exists('on', $args) ? ($args['on'] ?? false) === true : null),
             default => ToolResult::error(t('tool.project_edit.neizvestnoe_deystvie') . $action),

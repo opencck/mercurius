@@ -72,6 +72,31 @@ final class ChatModelToolTest extends TestCase {
         self::assertSame([null, null], [$this->models->find('telegram', '-10042', '7'), $this->efforts->find('telegram', '-10042', '7')]);
     }
 
+    /** spec: brief/agent-loop.md#сдвиг-точки-агентом */
+    public function testTheCompactionPointIsSetForAPersonAndMovedByTheAgent(): void {
+        $points = new \OpenCCK\Test\Support\InMemoryChatCompactionPointRepository();
+        $limits = new \OpenCCK\Test\Support\InMemoryContextLimitRepository();
+        $nowhere = static fn(\OpenCCK\Domain\Agent\ConversationMeta $m): ?int => null;
+        $report = new \OpenCCK\App\Agent\Context\PointReport(
+            new \OpenCCK\App\Agent\Context\ContextPoints(new \OpenCCK\App\Agent\Context\ContextLimits($limits, $this->conversations, $nowhere, static fn(): array => [null, null]), $limits, $this->conversations, $nowhere, static fn(): array => [null, null], $points),
+            static fn(int $c): string => 'a/big', static fn(string $m): int => 131_072, static fn(string $m): int => 1_000_000, static fn(string $m): bool => true, static fn(int $c): ?array => null,
+        );
+        $main = static fn(): string => self::MAIN;
+        $tool = new ChatModelTool(new ChatChoices(new ChatModels($this->models, new ModelLists([]), $this->conversations, $main), $this->efforts, $main), $this->conversations, new \OpenCCK\App\Agent\Context\ChatCompactionPoints($points, $report));
+        $agentOwner = $this->context(new Member(1, MemberType::Human, Role::admin(), 'Owner'));
+        $move = ['action' => 'adjust', 'percent' => 60, 'reason' => 'большая работа с файлами'];
+        self::assertSame(DangerClass::Write, $tool->danger($move));
+
+        self::assertTrue($tool->execute($move, $agentOwner)->isError, 'auto does not hold');
+        self::assertStringContainsString('400 000', $tool->execute(['action' => 'set', 'compaction' => 'auto'], $agentOwner)->content);
+        self::assertTrue($tool->execute(['reason' => 'так'] + $move, $agentOwner)->isError, 'a reason is a phrase');
+        self::assertStringContainsString('600 000', $tool->execute($move, $agentOwner)->content);
+        self::assertTrue($tool->execute(['percent' => 50] + $move, $agentOwner)->isError, 'once a run');
+        $tool->execute(['action' => 'set', 'compaction' => '40%'], $agentOwner);
+        self::assertTrue($tool->execute($move, $agentOwner)->isError, 'a person set it');
+        self::assertTrue($tool->execute(['action' => 'set', 'compaction' => 'много'], $agentOwner)->isError);
+    }
+
     public function testAModelOutsideTheListsAndASetOfNothingAreErrors(): void {
         $context = $this->context(new Member(1, MemberType::Human, Role::admin(), 'Owner'));
 

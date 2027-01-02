@@ -58,6 +58,79 @@ final class ContextBudget {
         return min($fixed + self::threshold(self::room($full, $volume, $fixed), $percent), self::critical($full));
     }
 
+    /** tokens a compaction leaves beside the protected tail: the summary, what people said, the request in progress */
+    private const LEFT_AFTER = 22_000;
+
+    /**
+     * The tokens of a whole request at which its conversation is compacted, by the value in force. The prompt and the tools
+     * are inside a share and inside a number of tokens; without a value the former count stands.
+     *
+     * spec: brief/agent-loop.md#точка-сжатия
+     *
+     * @param int $full the real window of the model
+     * @param int $former the window the former count goes by (LLM_CONTEXT_WINDOW at most)
+     * @param int $fixed tokens of the system prompt and the tools; 0 — not known
+     * @param int|null $budget the tokens of the run: a point past half of them would end it before the first compaction
+     */
+    public static function point(PointInForce $in, int $full, int $former, int $fixed, ?int $budget = null): int {
+        if ($in->value === null) {
+            return self::compactsAt($full, self::window($former, $in->tokens), $in->percent, $fixed);
+        }
+        $least = self::least($full, $fixed);
+        $point = max(self::asked($in, $full, $fixed), $least);
+        if ($in->ceiling !== null) {
+            $point = min($point, max($least, $in->ceiling));
+        }
+        if ($budget !== null) {
+            $point = min($point, max($least, intdiv($budget, 2)));
+        }
+        return max(1, min($point, self::critical($full)));
+    }
+
+    /** What the value says before the room of the prompt, the ceiling and the window have their word. */
+    private static function asked(PointInForce $in, int $full, int $fixed): int {
+        $value = $in->value;
+        return match (true) {
+            $value === null => 0,
+            $value->kind === CompactionPoint::TOKENS => $value->value,
+            $value->kind === CompactionPoint::SHARE => intdiv($full * $value->value, 100),
+            // a small window: three quarters of what the prompt and the tools leave, as before
+            $full < CompactionPoint::BIG_WINDOW => $fixed + self::threshold(self::room($full, $full, $fixed), 75),
+            default => intdiv($full * min(CompactionPoint::AUTO_MAX, max(CompactionPoint::AUTO_MIN, $in->moved ?? CompactionPoint::AUTO_START)), 100),
+        };
+    }
+
+    /**
+     * The lowest point that still frees something: the prompt with the tools and twice the tail with what a compaction
+     * leaves. Below it each step would begin another compaction.
+     */
+    public static function least(int $full, int $fixed): int {
+        $room = self::room($full, $full, $fixed);
+        return $fixed + min(2 * self::tail($room) + self::LEFT_AFTER, intdiv($room, 2));
+    }
+
+    /**
+     * What keeps the point from being what the value says; null — nothing does.
+     *
+     * @return PointNow::FLOOR|PointNow::CEILING|null
+     */
+    public static function held(PointInForce $in, int $full, int $fixed): ?string {
+        if ($in->value === null) {
+            return null;
+        }
+        $asked = self::asked($in, $full, $fixed);
+        return match (true) {
+            $asked < self::least($full, $fixed) => PointNow::FLOOR,
+            $in->ceiling !== null && $asked > $in->ceiling => PointNow::CEILING,
+            default => null,
+        };
+    }
+
+    /** What a conversation may hold beside the prompt and the tools: the tail is a part of it. */
+    public static function roomOf(PointInForce $in, int $full, int $former, int $fixed): int {
+        return $in->value === null ? self::room($full, self::window($former, $in->tokens), $fixed) : self::room($full, $full, $fixed);
+    }
+
     /** The context is nearly full: no waiting out a pause after failed summaries. */
     public static function critical(int $window): int {
         return intdiv($window * 95, 100);
