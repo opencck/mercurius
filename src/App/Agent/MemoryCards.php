@@ -142,7 +142,7 @@ final class MemoryCards implements CallbackHandler {
             new Button(t('agent.memory_cards.not_keep'), sprintf('%s:%d:r', self::PREFIX, $memoryProposal->id)),
         ]]));
         if ($chatId === null || $result === null || !$result->success || $result->messageId === null) {
-            $this->store->discard($memoryProposal->id);
+            $this->memoryProposals->drop($memoryProposal, false);
             $this->logger->notice('Nobody to ask about a personal memory proposal: dropped', ['proposal' => $memoryProposal->id]);
             return false;
         }
@@ -244,9 +244,13 @@ final class MemoryCards implements CallbackHandler {
         }
         $this->messenger->answerCallback($callback->callbackId, $decision->outcome);
         if ($callback->messageId !== null) {
-            $this->messenger->edit($callback->chatId, $callback->messageId, $decision->memoryProposal->personal()
-                ? $this->answered($decision->memoryProposal, $decision, $approve)
-                : $this->card($decision->memoryProposal) . "\n\n" . $outcome);
+            // a card that shows what it has just had forgotten would keep the text
+            $forgotten = $decision->memoryProposal->kind === MemoryProposal::FORGET && $approve && $decision->applied;
+            $this->messenger->edit($callback->chatId, $callback->messageId, match (true) {
+                $decision->memoryProposal->personal() => $this->answered($decision->memoryProposal, $decision, $approve),
+                $forgotten => sprintf(t('agent.memory_cards.pamyat_fakt_zabyt_vladeltsem'), (int) $decision->memoryProposal->factId) . "\n\n" . $outcome,
+                default => $this->card($decision->memoryProposal) . "\n\n" . $outcome,
+            });
         }
         $this->logger->info('Memory proposal decided', ['proposal' => $decision->memoryProposal->id, 'kind' => $decision->memoryProposal->kind, 'approved' => $approve, 'applied' => $decision->applied]);
     }

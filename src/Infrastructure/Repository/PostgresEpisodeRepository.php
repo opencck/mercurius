@@ -89,7 +89,7 @@ final class PostgresEpisodeRepository implements EpisodeRepository {
      */
     public function here(int $runId, string $needle, int $visibleFrom, int $limit): array {
         $row = $this->db->execute(
-            "SELECT count(*) FILTER (WHERE NOT gone) AS live, (array_agg(id ORDER BY id DESC) FILTER (WHERE gone))[1:?]::text AS ids FROM (
+            "SELECT count(*) FILTER (WHERE NOT gone) AS live, (array_agg(id ORDER BY id DESC) FILTER (WHERE gone))[1 : ?]::text AS ids FROM (
                 SELECT m.id, (m.id < ? OR (m.role = 'tool' AND (m.compact_content IS NOT NULL OR m.run_id <> me.id))
                               OR (m.role = 'assistant' AND m.tool_calls IS NOT NULL AND m.run_id <> me.id)) AS gone
                 FROM runs me JOIN messages m ON m.conversation_id = me.conversation_id

@@ -242,9 +242,9 @@ $memoryProposals->useSensitiveScreen(new \OpenCCK\App\Memory\LlmSensitiveScreen(
 $runIsClean = static fn(int $runId): bool => ($found = $runs->find($runId)) !== null && $found->outside === null;
 $memoryCards->useClean($runIsClean);
 // what waits for a person's own decision is not kept for long; every hour, since a day's timer may never come between restarts
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(3600, static function () use ($memoryStore, $memoryCards, $logger): void {
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(3600, static function () use ($memoryProposals, $memoryCards, $logger): void {
     try {
-        $memoryCards->expired($memoryStore->discardStale(7));
+        $memoryCards->expired($memoryProposals->expire(7));
     } catch (Throwable $e) {
         $logger->warning('Overdue cards of memory were not dropped', ['error' => $e::class]);
     }

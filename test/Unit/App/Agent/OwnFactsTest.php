@@ -154,7 +154,8 @@ final class OwnFactsTest extends AsyncTestCase {
     public function testSensitiveDetailsAreThePersonsToDecideWhereverTheyWereSaid(): void {
         $this->open();
         foreach ([true, false] as $private) {
-            $answer = $this->propose->execute(['kind' => 'add', 'text' => 'У Веры диабет', 'reason' => 'сказала'], $this->context($this->vera, $private));
+            $text = $private ? 'У Веры диабет' : 'Вера лечит астму';
+            $answer = $this->propose->execute(['kind' => 'add', 'text' => $text, 'reason' => 'сказала'], $this->context($this->vera, $private));
             self::assertSame(t('tool.memory_propose.sensitive_card'), $answer->content);
             self::assertSame([], $this->facts());
             self::assertSame('77', array_slice($this->chats(), -1)[0] ?? null, 'to Vera in private, not to the owner and not to the group');
@@ -169,9 +170,9 @@ final class OwnFactsTest extends AsyncTestCase {
             self::assertSame(t('app.proposals.not_kept'), array_slice($this->messenger->texts('edit'), -1)[0] ?? null, 'and leaves the chat');
         }
 
-        $this->propose->execute(['kind' => 'add', 'text' => 'У Веры диабет', 'reason' => 'сказала'], $this->context($this->vera));
+        $this->propose->execute(['kind' => 'add', 'text' => 'У Веры диабет второго типа', 'reason' => 'сказала'], $this->context($this->vera));
         $this->press('77', sprintf('mp:%d:a', $this->store->pending()[0]->id ?? 0));
-        self::assertSame(['У Веры диабет'], $this->facts());
+        self::assertSame(['У Веры диабет второго типа'], $this->facts());
         self::assertNotContains('42', $this->chats());
     }
 
@@ -263,9 +264,22 @@ final class OwnFactsTest extends AsyncTestCase {
         $this->open();
         $this->propose->execute(['kind' => 'add', 'text' => 'У Веры диабет', 'reason' => 'сказала'], $this->context($this->vera));
 
-        $this->cards->expired($this->store->discardStale(0));
+        $this->cards->expired($this->memoryProposals->expire(0));
 
         self::assertSame([t('agent.memory_cards.expired')], $this->messenger->texts('edit'));
         self::assertSame([], $this->store->pending());
+    }
+
+    public function testAnAcceptedCardToForgetDoesNotKeepTheText(): void {
+        $this->open();
+        $fact = $this->store->addFact(Audience::AGENT_OWNER, Fact::KNOWLEDGE, 'Сейф открывается кодом 11', ['сейф'], 0.8, Fact::AGENT, null);
+        $card = $this->memoryProposals->propose('forget', $fact->id, '', 'просит', [Audience::AGENT_OWNER], null, null);
+        $this->cards->show($card);
+
+        $this->press('42', sprintf('mp:%d:a', $card->id));
+
+        $last = array_slice($this->messenger->texts('edit'), -1)[0] ?? '';
+        self::assertStringStartsWith(sprintf(t('agent.memory_cards.pamyat_fakt_zabyt_vladeltsem'), $fact->id), $last);
+        self::assertStringNotContainsString('кодом 11', $last);
     }
 }
