@@ -13,8 +13,12 @@ interface GroupTalkRepository {
     /**
      * @param string $threadId the forum topic; '' — the chat itself
      * @param string $userId who wrote it, as the messenger names them; '' — not known
+     * @param bool $outsider the text is not of who sent it: forwarded, or of a bot
      */
-    public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = ''): void;
+    public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = '', bool $outsider = false): void;
+
+    /** Whether such a line came in the last $seconds. */
+    public function outsiderSince(string $messenger, string $chatId, string $threadId, int $seconds): bool;
 
     /** @return list<string> who wrote in the chat or topic in the last $seconds, as the messenger names them */
     public function senders(string $messenger, string $chatId, string $threadId, int $seconds): array;

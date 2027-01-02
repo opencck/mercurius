@@ -64,6 +64,8 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         private readonly RunEvents $events = new NullRunEvents(),
     ) {}
 
+    /** from this card of one tool in a run on, the card says an exact grant will not help */
+    private const REPEATED = 3;
     private ?string $memberMessenger = null;
     private ?CardPlace $place = null;
     /** @var (Closure(Run): ?array{0: string, 1: string, 2: string})|null the messenger, the chat and the thread of a run */
@@ -111,6 +113,37 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
     /** The runs, to know the conversation a grant "for this conversation" lasts for and whether the run read outside data. */
     public function useRuns(\OpenCCK\Domain\Repository\RunRepository $runs): void {
         $this->runs = $runs;
+    }
+
+    private ?RunScopes $scopes = null;
+    /** @var (Closure(int): string)|null the name of a project */
+    private ?Closure $projectName = null;
+
+    /**
+     * spec: brief/agent-loop.md#все-в-проекте
+     *
+     * @param Closure(int): string $projectName
+     */
+    public function useScopes(RunScopes $scopes, Closure $projectName): void {
+        $this->scopes = $scopes;
+        $this->projectName = $projectName;
+    }
+
+    /**
+     * The project whose whole work the card may allow: the owner of the agent works in it, decides for themselves, the run
+     * read nothing from outside, and the action is one such a grant covers.
+     */
+    private function projectOffered(Run $run, Member $member, ?Member $decider, GrantKeys $keys, string $tool): ?int {
+        if ($this->scopes === null || $decider !== null || !$member->isAgentOwner() || $run->outside !== null) {
+            return null;
+        }
+        $scopes = $this->scopes->of($run);
+        foreach ($scopes as $scope) {
+            if (preg_match('~^project:(\d+)$~', $scope, $m) === 1 && in_array(GrantKeys::SCOPE . $scope, $keys->candidates($tool, $scopes), true)) {
+                return (int) $m[1];
+            }
+        }
+        return null;
     }
 
     /** @param Closure(int): void $resume */
@@ -208,6 +241,18 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             if ($keys->wide !== null) {
                 $rows[] = [new Button(mb_substr(sprintf(t('agent.grants.forever_wide'), $keys->wide[1]), 0, 60), sprintf('ap:%d:w', $approval->id))];
             }
+            $project = $this->projectOffered($run, $member, $decider, $keys, $call->call->name);
+            if ($project !== null) {
+                $this->approvals->setScopeKey($approval->id, GrantKeys::SCOPE . 'project:' . $project);
+                $name = $this->projectName === null ? '#' . $project : ($this->projectName)($project);
+                $rows[] = [new Button(mb_substr(sprintf(t('agent.grants.forever_project'), $name), 0, 60), sprintf('ap:%d:p', $approval->id))];
+                $text .= "\n" . t('agent.grants.card_project');
+            }
+            // the third exact card in a row says that an exact grant spares none of the next
+            $asked = $this->approvals->askedInRun($run->id, $call->call->name);
+            if ($asked >= self::REPEATED) {
+                $text .= "\n" . sprintf(t('agent.grants.card_repeat'), $asked);
+            }
         }
         $rows[] = [new Button(t('agent.approval_service.otkazat'), sprintf('ap:%d:d', $approval->id))];
         // spec: brief/agent-loop.md#запреты — "never" refuses and bans the action, the exact one or the wide one
@@ -280,7 +325,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
      * spec: brief/skills-mcp.md#ящики-участников-и-проектов — the owner of a mailbox confirms what is sent from it
      */
     public function ownPress(IncomingCallback $callback): bool {
-        if (preg_match('/^ap:(\d+):[asgwdnml]$/', $callback->data, $match) !== 1) {
+        if (preg_match('/^ap:(\d+):[asgwdnmlp]$/', $callback->data, $match) !== 1) {
             return false;
         }
         if (!\OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($callback->messenger, $callback->chatId, $callback->userId)) {
@@ -348,7 +393,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $this->decideNeeds($callback, (int) $needs[1], $needs[2]);
             return;
         }
-        if (preg_match('/^ap:(\d+):([asgwdnml])$/', $callback->data, $match) !== 1) {
+        if (preg_match('/^ap:(\d+):([asgwdnmlp])$/', $callback->data, $match) !== 1) {
             $this->messenger->answerCallback($callback->callbackId);
             return;
         }
@@ -357,6 +402,11 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $refused = in_array($match[2], ['d', 'n', 'm'], true);
         $person = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
         $presser = $person?->id;
+        // spec: brief/agent-loop.md#все-в-проекте — for the one who works there and saw it on the card, as the run is now
+        if ($match[2] === 'p' && ($approval === null || $approval->scopeKey === null || $person?->isAgentOwner() !== true || $presser !== $approval->memberId || $this->runs?->find($approval->runId)?->outside !== null)) {
+            $this->messenger->answerCallback($callback->callbackId);
+            return;
+        }
         // the list is the owner's: a press on a button the card did not offer changes nothing
         if ($match[2] === 'l' && ($approval === null || $person?->isAgentOwner() !== true || !str_starts_with($approval->grantKey ?? '', GrantKeys::OFF_LIST) || $this->runs?->find($approval->runId)?->outside !== null)) {
             $this->messenger->answerCallback($callback->callbackId);
@@ -396,6 +446,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $saved = match ($match[2]) {
             'g' => $decided->grantKey,
             'w' => $decided->wideKey ?? $decided->grantKey,
+            'p' => $decided->scopeKey,
             's' => $run === null ? null : $decided->grantKey,
             default => null,
         };
@@ -408,7 +459,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         $this->messenger->answerCallback($callback->callbackId, match ($match[2]) {
             'a', 'l' => t('agent.approval_service.razresheno'),
             's' => t('agent.grants.saved_session_short'),
-            'g', 'w' => t('agent.approval_service.razresheno_i_zapomneno'),
+            'g', 'w', 'p' => t('agent.approval_service.razresheno_i_zapomneno'),
             default => t('agent.approval_service.otkazano'),
         });
         $this->closeCard($decided, match (true) {

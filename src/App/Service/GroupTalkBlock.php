@@ -29,6 +29,8 @@ final readonly class GroupTalkBlock {
         public array $authors,
         /** the last line shown */
         public int $upto,
+        /** a line of somebody who is no member, or whose text is not of its sender, is among those shown */
+        public bool $outsider = false,
     ) {}
 
     /**
@@ -61,7 +63,7 @@ final readonly class GroupTalkBlock {
                 $authors[$memberOf($line->userId)] = true;
             }
         }
-        return new self(UntrustedWrapper::wrap('group-chat', $talk), array_keys($authors), $shown[count($shown) - 1]->id);
+        return new self(UntrustedWrapper::wrap('group-chat', $talk), array_keys($authors), $shown[count($shown) - 1]->id, isset($authors[0]) || in_array(true, array_map(static fn(TalkLine $line): bool => $line->outsider, $shown), true));
     }
 
     public function before(string $message): string {

@@ -41,8 +41,12 @@ final class ProjectMirrorTest extends AsyncTestCase {
             /** @param \ArrayObject<int, array{string, string, string, string}> $observed */
             public function __construct(private readonly \ArrayObject $observed) {}
 
-            public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = ''): void {
-                $this->observed->append([$messenger, $chatId, $threadId, $line]);
+            public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = '', bool $outsider = false): void {
+                $this->observed->append([$messenger, $chatId, $threadId, $outsider ? '(чужое) ' . $line : $line]);
+            }
+
+            public function outsiderSince(string $messenger, string $chatId, string $threadId, int $seconds): bool {
+                return false;
             }
 
             public function senders(string $messenger, string $chatId, string $threadId, int $seconds): array {
@@ -198,6 +202,17 @@ final class ProjectMirrorTest extends AsyncTestCase {
         await($this->mirror->heard($this->said('привет')));
 
         self::assertSame([['telegram', '-100', '6', sprintf(t('mirror.said'), 'Анна', 'Telegram, Тема 5', 'привет')]], $this->observed->getArrayCopy());
+    }
+
+    /** spec: brief/agent-loop.md#чужое-сообщение-в-группе — a copy does not make a forwarded text the member's own */
+    public function testACopyOfAForwardedTextStaysSomebodyElses(): void {
+        $this->project('5', '6');
+        $message = new IncomingMessage('telegram', '-100', '10', null, 'Анна', 'чужой текст', '1', null, false, new DateTimeImmutable(), '1', '5', isForum: true, threadIsConversation: true, topicName: 'Тема 5', forwarded: true);
+        await($this->mirror->heard($message));
+        await($this->mirror->heard($this->said('свой текст')));
+        $seen = json_encode($this->observed->getArrayCopy(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        self::assertSame(1, substr_count($seen, '(чужое) '), 'only the forwarded one');
+        self::assertStringContainsString('свой текст', $seen);
     }
 
     public function testCommandsEditsBotsAndVisitorsStay(): void {

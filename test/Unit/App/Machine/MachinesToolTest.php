@@ -103,4 +103,23 @@ final class MachinesToolTest extends TestCase {
     public function testNoMachinesSaysHowToConnectOne(): void {
         self::assertStringContainsString('machine_connect', $this->listIn('member:' . $this->agentOwner->id));
     }
+
+    /** spec: brief/connections.md#подсказка-о-папке-проекта */
+    public function testAMachineOnTheLineWithoutAFolderOfTheProjectIsNamed(): void {
+        $hub = new MachineHub();
+        $m = $this->add('desk', null);
+        self::assertSame([], \OpenCCK\App\Machine\MachineHints::withoutFolder($this->agentOwner, 5, $this->machines, $hub), 'not on the line');
+        [$server] = \OpenCCK\Test\Support\MemoryDeviceTransport::pair();
+        $hub->attach($m->id, new \Mercurius\Device\Session($server, new \Mercurius\Device\LinkParams(), static fn() => null));
+        self::assertCount(1, \OpenCCK\App\Machine\MachineHints::withoutFolder($this->agentOwner, 5, $this->machines, $hub));
+        self::assertSame([], \OpenCCK\App\Machine\MachineHints::withoutFolder($this->agentOwner, null, $this->machines, $hub), 'outside a project');
+        $guest = new Member(24, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::user(), 'Guest');
+        self::assertSame([], \OpenCCK\App\Machine\MachineHints::withoutFolder($guest, 5, $this->machines, $hub), 'the machine of another member is not told of');
+
+        $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('project:5');
+        $out = (new MachinesTool($this->machines, $hub))->execute([], new ToolContext(1, 1, $this->agentOwner, new NullCancellation(), $policy))->content;
+        self::assertStringContainsString('папка этого проекта на ней не выбрана', $out);
+        $this->machines->seen($m->id, 'c', $m->info, [], null, [5 => 'D:\\game']);
+        self::assertSame([], \OpenCCK\App\Machine\MachineHints::withoutFolder($this->agentOwner, 5, $this->machines, $hub));
+    }
 }

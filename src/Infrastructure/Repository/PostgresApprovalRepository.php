@@ -20,7 +20,7 @@ use UnexpectedValueException;
  *      — "resolve, then draw"; hermes pops in-memory state, we decide by a conditional UPDATE
  */
 final class PostgresApprovalRepository implements ApprovalRepository {
-    private const COLUMNS = 'id, run_id, call_id, member_id, tool, summary, grant_key, status, reason, card_chat_id, card_message_id, extract(epoch FROM created_at)::float8 AS created_epoch, wide_key, status_message_id, choice';
+    private const COLUMNS = 'id, run_id, call_id, member_id, tool, summary, grant_key, status, reason, card_chat_id, card_message_id, extract(epoch FROM created_at)::float8 AS created_epoch, wide_key, status_message_id, choice, scope_key';
     private const GRANT = 'id, member_id, key, conversation_id, outside, uses, label, extract(epoch FROM created_at)::bigint AS created';
 
     public function __construct(private readonly PostgresLink $db) {}
@@ -71,6 +71,15 @@ final class PostgresApprovalRepository implements ApprovalRepository {
 
     public function setStatusMessage(int $id, string $messageId): void {
         $this->db->execute('UPDATE approvals SET status_message_id = ? WHERE id = ?', [$messageId, $id]);
+    }
+
+    public function setScopeKey(int $id, string $key): void {
+        $this->db->execute('UPDATE approvals SET scope_key = ? WHERE id = ?', [$key, $id]);
+    }
+
+    public function askedInRun(int $runId, string $tool): int {
+        $n = $this->db->execute('SELECT count(*)::int AS n FROM approvals WHERE run_id = ? AND tool = ?', [$runId, $tool])->fetchRow()['n'] ?? 0;
+        return is_int($n) ? $n : 0;
     }
 
     public function setChoice(int $id, string $choice): void {
@@ -320,6 +329,7 @@ final class PostgresApprovalRepository implements ApprovalRepository {
             self::nullable($row, 'wide_key'),
             self::nullable($row, 'status_message_id'),
             self::nullable($row, 'choice'),
+            self::nullable($row, 'scope_key'),
         );
     }
 

@@ -77,7 +77,7 @@ final class RunQueueTest extends AsyncTestCase {
         $run = $stack->runs->find(1);
         self::assertNotNull($run);
         self::assertSame([$guest->id], $run->narrowedBy);
-        self::assertSame('group chat', $run->outside, 'the group marks the run, the words of a member add nothing');
+        self::assertSame('group outsider', $run->outside, 'nobody says here who spoke in the group: the doubt marks the run');
         $limits = $stack->scheduler->policyFor($run->conversationId, $stack->members->find($run->memberId) ?? $guest, $run->id);
         self::assertFalse($limits->allowsTool('secret'), 'who narrowed it is read from the store: a delegation after a restart is narrowed too');
         self::assertSame([], $secret->calls, 'the guest has no such tool, so the run has none');
@@ -101,7 +101,7 @@ final class RunQueueTest extends AsyncTestCase {
         self::assertNotNull($next);
         self::assertSame($guest->id, $next->memberId);
         self::assertSame([], $next->narrowedBy);
-        self::assertSame('group chat', $next->outside);
+        self::assertSame('group outsider', $next->outside);
     }
 
     /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными — a note of unknown origin marks the run and gives no rights */

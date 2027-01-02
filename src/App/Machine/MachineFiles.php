@@ -67,6 +67,21 @@ final class MachineFiles {
     }
 
     /**
+     * Whether the machine itself says a file written at $path lands in $root, by its real paths. No answer — it does not.
+     *
+     * spec: brief/connections.md#разрешение-на-папку-машины
+     */
+    public function inside(Machine $machine, string $path, string $root, Cancellation $cancellation): bool {
+        try {
+            /** @var mixed $answer */
+            $answer = $this->ask($this->session($machine, $cancellation), 'file.where', ['path' => $path, 'root' => $root], $cancellation, null, self::LIST_TIMEOUT);
+        } catch (MachineFailure) {
+            return false;
+        }
+        return is_array($answer) && ($answer['inside'] ?? null) === true;
+    }
+
+    /**
      * A file of the machine into $localFile. $accept, given the size the machine names, may refuse it before a byte
      * comes (a string — why).
      *
@@ -149,10 +164,11 @@ final class MachineFiles {
      * $localFile onto the machine at $path: the machine writes it under a temporary name and renames it only when the
      * size and the sum match.
      *
+     * @param string|null $root the folder the file must land in by the real path, as the machine checks it
      * @return int the size written
      * @throws MachineFailure
      */
-    public function send(Machine $machine, string $localFile, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs = false): int {
+    public function send(Machine $machine, string $localFile, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs = false, ?string $root = null): int {
         $size = (int) @filesize($localFile);
         // in parts, so a file of any size does not hold the event loop
         $hash = hash_init('sha256');
@@ -165,15 +181,15 @@ final class MachineFiles {
             $reader->close();
         }
         $sum = hash_final($hash);
-        return $this->again($machine, $cancellation, fn(): int => $this->sendOnce($machine, $localFile, $size, $sum, $path, $overwrite, $cancellation, $dirs));
+        return $this->again($machine, $cancellation, fn(): int => $this->sendOnce($machine, $localFile, $size, $sum, $path, $overwrite, $cancellation, $dirs, $root));
     }
 
     /** @throws MachineFailure */
-    private function sendOnce(Machine $machine, string $localFile, int $size, string $sum, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs): int {
+    private function sendOnce(Machine $machine, string $localFile, int $size, string $sum, string $path, bool $overwrite, Cancellation $cancellation, bool $dirs, ?string $root): int {
         $session = $this->session($machine, $cancellation);
         $stream = $this->open($session);
         // a client older than `skills` refuses a field it does not know: dirs goes only when asked
-        $params = ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite] + ($dirs ? ['dirs' => true] : []);
+        $params = ['path' => $path, 'stream' => $stream->id, 'size' => $size, 'sha256' => $sum, 'overwrite' => $overwrite] + ($dirs ? ['dirs' => true] : []) + ($root === null ? [] : ['root' => $root]);
         $this->ask($session, 'file.write', $params, $cancellation, $stream);
         // once all the bytes went the machine may have put the file in its place: without overwrite the same again would
         // be refused by the file just written

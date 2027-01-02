@@ -115,6 +115,7 @@ final class AgentStack {
     public function useGroups(\OpenCCK\App\Service\GroupGate $groups): void {
         $this->scheduler->useGroupSenders($groups->senders(...));
         $this->scheduler->useGroupTalk($groups->unseen(...));
+        $this->scheduler->useGroupOutsiders($groups->outsiders(...));
         $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->messenger, $this->approvalService, groups: $groups);
     }
 

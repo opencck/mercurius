@@ -56,7 +56,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/tools/file_tools_write_guards.py@e96221fa:L33-L37 — hermes refuses writes into system
  *      folders of its own host; here a write onto a machine always asks, and system and autostart places are "never"
  */
-final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, NeedsMachine, LongRunning, ChangesMachine {
+final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedByMember, ReadsOutside, NeedsMachine, LongRunning, ChangesMachine, \OpenCCK\App\Agent\Tool\WideGrant {
     public const NAME = 'machine_file';
     /** a file of any size: the run's own time is the limit */
     private const TIMEOUT = 6 * 3600;
@@ -112,7 +112,39 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
             $args['sandbox_path'] = $place ?? 'machines/' . self::baseName(Args::string($args, 'path') ?? '');
         }
         $fixed = $this->target->fix($args, Args::string($args, 'machine') ?? '', $member, $policy, $cancellation);
-        return is_string($fixed) ? $fixed : MachineTarget::anchor($fixed, 'path', false);
+        $whole = is_string($fixed) ? $fixed : MachineTarget::anchor($fixed, 'path', false);
+        return is_string($whole) || $action !== 'put' || !$this->inFolder($whole, $cancellation) ? $whole : ['machine_in_folder' => true] + $whole;
+    }
+
+    /**
+     * Whether a file goes into the folder of the project on the member's own machine: by the spelling here, by the real
+     * path there. A "never" place and a place of instructions are not of the folder.
+     *
+     * @param array<string, mixed> $args
+     */
+    private function inFolder(array $args, Cancellation $cancellation): bool {
+        $folder = Args::string($args, 'machine_project_folder');
+        $path = Args::string($args, 'path') ?? '';
+        if ($folder === null || $this->readsOutside($args) || $this->never($args) !== null || MachinePaths::instructions($path) !== null || !MachinePaths::inside($path, $folder)) {
+            return false;
+        }
+        $machine = $this->machines->byId(Args::int($args, 'machine_id') ?? 0);
+        return $machine !== null && $this->files->inside($machine, $path, $folder, $cancellation);
+    }
+
+    /**
+     * Every file of the folder of the project on this machine.
+     *
+     * spec: brief/connections.md#разрешение-на-папку-машины
+     * No counterpart in the references: hermes has no grants for a folder of another machine.
+     */
+    public function wideGrant(array $args): ?array {
+        $folder = Args::string($args, 'machine_project_folder');
+        if (($args['machine_in_folder'] ?? false) !== true || $folder === null) {
+            return null;
+        }
+        $id = Args::int($args, 'machine_id') ?? 0;
+        return [GrantKeys::machineFolder($id, $folder), sprintf(t('agent.grants.wide_machine_folder'), $folder, Args::string($args, 'machine_name') ?? '', $id)];
     }
 
     public function danger(array $args): DangerClass {
@@ -296,7 +328,7 @@ final class MachineFileTool implements Tool, GrantKeyed, PreparesCall, DecidedBy
         //       machine of another member are not read: reading them waits for a card of its own
         $readable = $this->never($args) === null && !MachinePaths::secret($path) && !$this->readsOutside($args);
         $before = $overwrite ? ($readable ? $this->before($machine, $path, $local . '.before', $context->cancellation) : new FileBefore(false)) : new FileBefore(true);
-        $size = $this->files->send($machine, $local, $path, $overwrite, $context->cancellation);
+        $size = $this->files->send($machine, $local, $path, $overwrite, $context->cancellation, root: ($args['machine_in_folder'] ?? false) === true ? Args::string($args, 'machine_project_folder') : null);
         $after = $size <= FileChange::READ_MAX ? file_get_contents($local) : false;
         $step = StepDetail::files('member:' . $machine->memberId, $after === false ? FileChange::of($path, null, '', false) : $before->changed($path, $after));
         return sprintf(t('tool.machine_file.put_done'), $place, $path, number_format($size, 0, '.', ' '));

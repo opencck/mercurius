@@ -228,6 +228,7 @@ $groupGate = new \OpenCCK\App\Service\GroupGate(
 // spec: brief/channels.md#права-запуска-в-группе — a run in a group gets no more rights than the weakest one who spoke there
 $runQueue->useGroupSenders($groupGate->senders(...));
 $runQueue->useGroupTalk($groupGate->unseen(...));
+$runQueue->useGroupOutsiders($groupGate->outsiders(...));
 // spec: brief/channels.md#сообщение-во-время-своего-запуска — who began the turn that goes in the place of a message
 $groupGate->useTurns(static function (\Mercurius\Messenger\IncomingMessage $message) use ($conversations, $runQueue): ?int {
     $open = $conversations->openId($message->messenger, $message->chatId, \OpenCCK\App\Service\MessageMeta::topicKey($message));

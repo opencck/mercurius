@@ -10,8 +10,14 @@ namespace OpenCCK\Domain\Agent;
  * spec: brief/agent-loop.md#происхождение-контекста
  */
 final class ContextOrigins {
-    /** The mark of a group is about its people, and they narrow the rights instead (spec: brief/channels.md#права-запуска-в-группе). */
+    /** The mark every run of a group had before: its people narrow the rights instead. Kept for the runs that carry it. */
     public const GROUP = 'group chat';
+    /**
+     * Somebody who is no active member of the agent wrote here, or a text was forwarded, or a bot answered.
+     *
+     * spec: brief/agent-loop.md#чужое-сообщение-в-группе
+     */
+    public const OUTSIDER = 'group outsider';
     /** a mark names its sources, and a long conversation reads many pages */
     private const SOURCES = 20;
 

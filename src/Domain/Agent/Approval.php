@@ -30,5 +30,7 @@ final class Approval {
         public readonly ?string $statusMessageId = null,
         /** which way of allowing was pressed, when the card offers a choice of its own; null — the ordinary one */
         public readonly ?string $choice = null,
+        /** the grant of the whole project the card offers; null — it offers none */
+        public readonly ?string $scopeKey = null,
     ) {}
 }

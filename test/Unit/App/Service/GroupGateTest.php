@@ -401,7 +401,35 @@ final class GroupGateTest extends AsyncTestCase {
 
         $runs = array_values($this->stack->runs->runs);
         $marks = array_map(static fn(\OpenCCK\Domain\Agent\Run $run): ?string => $run->outside, $runs);
-        self::assertSame('group chat', array_pop($marks), 'other people\'s words are in the context: only a grant given for that applies');
+        self::assertSame('group outsider', array_pop($marks), 'other people\'s words are in the context: only a grant given for that applies');
+    }
+
+    /** spec: brief/agent-loop.md#чужое-сообщение-в-группе — members are not outside data, whoever of them asks */
+    public function testAGroupOfMembersDoesNotMarkTheRun(): void {
+        $this->stack(new ScriptedLlm([ScriptedLlm::text('ок'), ScriptedLlm::text('ок'), ScriptedLlm::text('ок')]));
+        foreach (['77', '78'] as $user) {
+            $visitor = $this->stack->members->createVisitor('telegram', $user, 'User ' . $user);
+            $this->stack->members->decideVisitor($visitor->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active);
+        }
+        $this->say('первое');
+        $this->press('gr:' . self::GROUP . ':f');
+        $this->say('я тут', '78');
+        $this->say('@mrcuribot посчитай', '77');
+        delay(0.3);
+        $runs = array_values($this->stack->runs->runs);
+        $last = end($runs);
+        self::assertNotFalse($last);
+        self::assertNull($last->outside, 'the words of members narrow the rights and do not mark');
+
+        // a forwarded text is somebody else's even when a member sent it
+        $this->say('@mrcuribot вот письмо', '77', ['forward_origin' => ['type' => 'hidden_user', 'sender_user_name' => 'Кто-то', 'date' => 1]]);
+        delay(0.3);
+        $runs = array_values($this->stack->runs->runs);
+        self::assertSame('group outsider', end($runs) === false ? null : end($runs)->outside);
+        $this->say('@mrcuribot а теперь?', '77');
+        delay(0.3);
+        $runs = array_values($this->stack->runs->runs);
+        self::assertSame('group outsider', end($runs) === false ? null : end($runs)->outside, 'the text is still in the conversation');
     }
 
     public function testANewGroupWaitsForTheAgentOwnerAndARefusalLeaves(): void {

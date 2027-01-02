@@ -99,6 +99,21 @@ final class MachinePaths {
         return false;
     }
 
+    /**
+     * Whether a path lies in a folder as the file system reads both names. Only the spelling: a link on the way is seen by
+     * the client alone. What git reads and the skills stay apart: their files make a program run.
+     *
+     * spec: brief/connections.md#разрешение-на-папку-машины
+     */
+    public static function inside(string $path, string $folder): bool {
+        if (self::short($path) || preg_match('~(^|[/\\\\])\.\.([/\\\\]|$)~', $path) === 1) {
+            return false;
+        }
+        $root = rtrim(self::normal($folder), '/') . '/';
+        $p = self::normal($path);
+        return $root !== '/' && str_starts_with($p, $root) && preg_match('~/\.(git|mercurius)(/|$)~', substr($p, strlen($root) - 1)) !== 1;
+    }
+
     /** @return string|null what the place is, when a write there is on the "never" list */
     public static function never(string $path): ?string {
         if (self::short($path)) {

@@ -39,6 +39,12 @@ interface ApprovalRepository {
 
     public function setChoice(int $id, string $choice): void;
 
+    /** spec: brief/agent-loop.md#все-в-проекте */
+    public function setScopeKey(int $id, string $key): void;
+
+    /** How many times a run asked about a tool. */
+    public function askedInRun(int $runId, string $tool): int;
+
     public function setCard(int $id, string $chatId, string $messageId): void;
 
     /**

@@ -344,4 +344,24 @@ final class ApprovalGateLoopTest extends AsyncTestCase {
         self::assertStringContainsString('Не повторяй', $refusal);
         self::assertSame(RunStatus::Done, $run->status);
     }
+
+    /** spec: brief/channels.md#права-запуска-в-группе — who may not ask spends no grant of another person */
+    public function testASavedGrantIsNotUsedWhenTheWeakestAuthorMayNotAsk(): void {
+        $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'push', '{}')), ScriptedLlm::text('ок')]);
+        $this->approvals->addGrant(1, \OpenCCK\App\Agent\GrantKeys::any('push'), null, false);
+        $run = $this->start();
+        $own = new MemberPolicy(null, $run->limits, null, true);
+        $guest = new MemberPolicy(null, $run->limits, null, false);
+        $policy = $own->narrowedBy($guest, agentOwnersRun: true);
+        self::assertTrue($policy->mayRequestApproval, 'the owner still gets a card');
+        self::assertFalse($policy->savedGrants);
+        self::assertFalse($policy->narrowedBy($own, agentOwnersRun: true)->savedGrants, 'a later author gives nothing back');
+        self::assertTrue($own->narrowedBy($own, agentOwnersRun: true)->savedGrants, 'who may ask takes nothing away');
+
+        $run = $this->loop($llm)->run($run, $policy, new Member(1, MemberType::Human, Role::admin(), null), $this->observer, new NullCancellation());
+
+        self::assertSame(RunStatus::WaitingApproval, $run->status);
+        self::assertSame(['c1'], $this->asked);
+        self::assertSame([], $this->push->calls);
+    }
 }

@@ -11,5 +11,7 @@ final class TalkLine {
         public readonly string $line,
         /** who wrote it, as the messenger names them; '' — not known */
         public readonly string $userId = '',
+        /** the text is not of who sent it: forwarded, or of a bot */
+        public readonly bool $outsider = false,
     ) {}
 }

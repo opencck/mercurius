@@ -83,4 +83,15 @@ final class GrantKeysTest extends TestCase {
         self::assertSame('POST на a.example.com', GrantKeys::label('http:POST a.example.com'));
         self::assertSame('git-push:origin', GrantKeys::label('git-push:origin'), 'a key with no words of its own is shown as it is');
     }
+
+    /** spec: brief/agent-loop.md#все-в-проекте — a list of what is covered: any other key stays outside */
+    public function testTheGrantOfAProjectCoversOnlyItsWork(): void {
+        foreach (['cmd:abc', 'exec-outward:git', 'git-push:host/x', 'upload:host', 'http:POST host', 'http-any:host', 'folder:x', 'browser-script:site', 'machine-folder:3:D:\\game'] as $key) {
+            self::assertContains('scope:project:5', GrantKeys::of(new FakeKeyedTool('t', $key), [], 't')->candidates('t', ['project:5']), $key);
+        }
+        foreach (['settings-any', 'settings:set:X', 'member-policy:3', 'member-role:3', 'message:telegram:1', 'ssh-any:prod', 'ssh-key:x', 'sql-write:a:b:c', 'cmd-secret:x', 'http-secret:x', 'git-secret:x', 'addr:10.0.0.1', 'machine-file:3:C:\\x', 'machine-any:3', 'machine-connect:project:5', 'tool-grant:x', 'mail:a:b', 'project:edit:5', 'mcp:a:b', 'daemon:x', 'something-new:x'] as $key) {
+            self::assertNotContains('scope:project:5', GrantKeys::of(new FakeKeyedTool('t', $key), [], 't')->candidates('t', ['project:5']), $key);
+        }
+        self::assertContains('scope:job:7', GrantKeys::of(new FakeKeyedTool('t', 'mcp:a:b'), [], 't')->candidates('t', ['job:7']), 'the grant of a job is as it was');
+    }
 }

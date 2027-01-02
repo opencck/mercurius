@@ -35,7 +35,8 @@ final class MachinesTopic {
         $list = $this->machines->inContext($context->member->id, $projectId);
         // only the cleaned name, the OS and the state: host and user are the machine's own words, and self_info is not
         // read as outside data — they come through the tool machines, which is
-        $lines = $list === [] ? t('tool.machines.none') : implode("\n", array_map(fn($m): string => sprintf(
+        $waiting = \OpenCCK\App\Machine\MachineHints::withoutFolder($context->member, $projectId, $this->machines, $this->hub);
+        $lines = $list === [] && $waiting === [] ? t('tool.machines.none') : implode("\n", array_map(fn($m): string => sprintf(
             '%d. %s — %s/%s; %s, %s',
             $m->id,
             $m->name,
@@ -44,6 +45,7 @@ final class MachinesTopic {
             t('machine.status.' . $m->status),
             $this->hub->online($m->id) ? t('machine.online') : t('machine.offline'),
         ), $list));
+        $lines = trim($lines . "\n" . implode("\n", array_map(static fn($m): string => sprintf(t('tool.machines.no_folder'), $m->id, $m->name), $waiting)));
         $folders = implode("\n", array_map(static fn($m): string => sprintf('#%d: %s', $m->id, MachineRunContext::folders($m, $projectId)), $list));
         return t('self.machines') . "\n\n" . $state . "\n\n" . $lines . ($list === [] ? '' : "\n\n" . UntrustedWrapper::wrap('machines', $folders));
     }

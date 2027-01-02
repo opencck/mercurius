@@ -13,12 +13,19 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
 
     public function __construct(private readonly PostgresLink $db) {}
 
-    public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = ''): void {
-        $this->db->execute('INSERT INTO group_talk (messenger, chat_id, thread_id, line, user_id) VALUES (?, ?, ?, ?, ?)', [$messenger, $chatId, $threadId, $line, $userId]);
+    public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = '', bool $outsider = false): void {
+        $this->db->execute('INSERT INTO group_talk (messenger, chat_id, thread_id, line, user_id, outsider) VALUES (?, ?, ?, ?, ?, ?)', [$messenger, $chatId, $threadId, $line, $userId, $outsider]);
         $this->db->execute(
             "DELETE FROM group_talk WHERE messenger = ? AND chat_id = ? AND created_at < now() - make_interval(days => ?)",
             [$messenger, $chatId, self::KEEP_DAYS],
         );
+    }
+
+    public function outsiderSince(string $messenger, string $chatId, string $threadId, int $seconds): bool {
+        return $this->db->execute(
+            'SELECT 1 AS one FROM group_talk WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND outsider AND created_at >= now() - make_interval(secs => ?) LIMIT 1',
+            [$messenger, $chatId, $threadId, $seconds],
+        )->fetchRow() !== null;
     }
 
     public function senders(string $messenger, string $chatId, string $threadId, int $seconds): array {
@@ -50,7 +57,7 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
         $all = 0;
         foreach ($this->db->execute(
             'SELECT * FROM (
-                SELECT id, line, user_id, count(*) OVER () AS total FROM group_talk
+                SELECT id, line, user_id, outsider, count(*) OVER () AS total FROM group_talk
                 WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND id > ? AND created_at >= now() - make_interval(secs => ?)
                   AND turn_thread IS DISTINCT FROM ?
                 ORDER BY id DESC LIMIT ?
@@ -59,7 +66,7 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
         ) as $row) {
             [$id, $line, $user, $total] = [$row['id'] ?? null, $row['line'] ?? null, $row['user_id'] ?? null, $row['total'] ?? null];
             if (is_int($id) && is_string($line)) {
-                $lines[] = new \OpenCCK\Domain\Group\TalkLine($id, $line, is_string($user) ? $user : '');
+                $lines[] = new \OpenCCK\Domain\Group\TalkLine($id, $line, is_string($user) ? $user : '', ($row['outsider'] ?? false) === true);
                 $all = is_int($total) ? $total : $all;
             }
         }

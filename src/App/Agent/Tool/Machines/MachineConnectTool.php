@@ -38,7 +38,7 @@ use function Mercurius\I18n\t;
  * ref: references/hermes-agent/gateway/pairing.py@e96221fa:L29-L37 — a one-time code binds a newcomer to the agent;
  *      hermes shows the code to the person in the chat, here it is part of a command and never passes the model
  */
-final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
+final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall, \OpenCCK\App\Agent\Tool\ChecksBeforeApproval {
     public const NAME = 'machine_connect';
 
     public function __construct(
@@ -52,7 +52,28 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
         /** the fingerprint of the server's key; null — no vault to keep the key in, the entrance is off */
         private readonly ?string $instanceKey,
         private readonly ConnectRelease $release,
+        /** @var (\Closure(Member, ?int): list<\OpenCCK\Domain\Machine\Machine>)|null the member's machines on the line without a folder of the project */
+        private readonly ?\Closure $waiting = null,
     ) {}
+
+    /**
+     * A person whose computer is on the line already is not sent a code for it: in the project it lacks a folder, and that is
+     * chosen in the client.
+     *
+     * spec: brief/connections.md#подсказка-о-папке-проекта
+     */
+    public function refuseEarly(array $args, ToolContext $context): ?ToolResult {
+        $place = Args::string($args, 'context') ?? '';
+        $waiting = $this->waiting;
+        if ($waiting === null) {
+            return null;
+        }
+        if (($args['another'] ?? false) === true || !str_starts_with($place, 'project:')) {
+            return null;
+        }
+        $machine = $waiting($context->member, (int) substr($place, 8))[0] ?? null;
+        return $machine === null ? null : ToolResult::error(sprintf(t('tool.machine_connect.has_machine'), $machine->id, $machine->name));
+    }
 
     public function definition(): ToolDefinition {
         return new ToolDefinition(self::NAME, t('tool.machine_connect.about'), [
@@ -63,6 +84,7 @@ final class MachineConnectTool implements Tool, GrantKeyed, PreparesCall {
                 'screen' => ['type' => 'boolean', 'description' => t('tool.machine_connect.screen')],
                 'audio' => ['type' => 'boolean', 'description' => t('tool.machine_connect.audio')],
                 'admin' => ['type' => 'boolean', 'description' => t('tool.machine_connect.admin')],
+                'another' => ['type' => 'boolean', 'description' => t('tool.machine_connect.another')],
             ],
             'required' => ['os'],
             'additionalProperties' => false,

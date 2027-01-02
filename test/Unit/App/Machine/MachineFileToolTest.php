@@ -48,6 +48,10 @@ final class MachineFileToolTest extends AsyncTestCase {
     private Member $roman;
     /** @var array<string, string> the files of the fake machine */
     private array $disk = [];
+    /** what the fake machine answers to file.where; null — it does not know the method */
+    private ?bool $inside = true;
+    /** @var list<?string> the root of every write */
+    private array $roots = [];
 
     protected function setUp(): void {
         parent::setUp();
@@ -79,6 +83,14 @@ final class MachineFileToolTest extends AsyncTestCase {
             return ['entries' => [['name' => 'a.txt', 'type' => 'f', 'size' => 3, 'mtime' => 1], ['name' => 'docs', 'type' => 'd', 'size' => 0, 'mtime' => 1]], 'cut' => false];
         }
         self::assertIsString($params['path']);
+        if ($method === 'file.where') {
+            return $this->inside === null ? throw new RpcError('unknown method', -32601) : ['inside' => $this->inside];
+        }
+        if ($method === 'file.write') {
+            /** @var mixed $root */
+            $root = $params['root'] ?? null;
+            $this->roots[] = is_string($root) ? $root : null;
+        }
         self::assertIsInt($params['stream']);
         $path = $params['path'];
         $stream = $s->openStream($params['stream']);
@@ -304,5 +316,70 @@ final class MachineFileToolTest extends AsyncTestCase {
         self::assertTrue($result->isError);
         self::assertStringContainsString('no such file', $result->content);
         self::assertSame(['start', 'refused'], array_column($this->audit->records, 'event'));
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function inProject(array $args, ?Member $sender = null): array {
+        $sender ??= $this->agentOwner;
+        $prepared = $this->tool->prepare($args + ['machine' => 'desk'], $sender, $this->policy($sender)->withMcpContext('project:5'), new NullCancellation());
+        self::assertIsArray($prepared, is_string($prepared) ? $prepared : '');
+        return $prepared;
+    }
+
+    /** spec: brief/connections.md#разрешение-на-папку-машины */
+    public function testAWriteIntoTheFolderOfTheProjectOffersItsGrant(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->machines->seen($m->id, 'c', $m->info, ['files', 'files.root'], '/home/u', [5 => '/home/u/game']);
+        $this->sandbox->files[$this->agentOwner->id]['a.html'] = 'x';
+        $args = $this->inProject(['action' => 'put', 'path' => 'src/a.html', 'sandbox_path' => 'a.html']);
+
+        self::assertSame('/home/u/game/src/a.html', $args['path']);
+        $wide = $this->tool->wideGrant($args);
+        self::assertNotNull($wide);
+        self::assertSame('machine-folder:' . $m->id . ':/home/u/game', $wide[0]);
+        self::assertStringContainsString('/home/u/game', $wide[1]);
+        self::assertStringContainsString('/home/u/game', GrantKeys::label($wide[0]));
+        self::assertContains('scope:project:5', GrantKeys::of($this->tool, $args, 'machine_file')->candidates('machine_file', ['project:5']));
+        self::assertFalse($this->call($args, approved: true)->isError);
+        self::assertSame(['/home/u/game'], $this->roots, 'the machine checks the folder once more at the write');
+    }
+
+    /** @param array<string, mixed> $more */
+    private function noFolderGrant(string $path, string $why, string $action = 'put', array $more = []): void {
+        $args = $this->inProject(['action' => $action, 'path' => $path, 'sandbox_path' => 'a'] + $more);
+        self::assertNull($this->tool->wideGrant($args), $why);
+        self::assertNotContains('scope:project:5', GrantKeys::of($this->tool, $args, 'machine_file')->candidates('machine_file', ['project:5']), $why);
+    }
+
+    /** spec: brief/connections.md#разрешение-на-папку-машины — any doubt leaves the exact grant alone */
+    public function testNoFolderGrantInDoubt(): void {
+        $m = $this->machine($this->agentOwner);
+        $this->sandbox->files[$this->agentOwner->id]['a'] = 'x';
+        $this->machines->seen($m->id, 'c', $m->info, ['files', 'files.root'], '/home/u', [5 => '/home/u/game']);
+        $this->noFolderGrant('/home/u/other/a', 'outside the folder');
+        $this->noFolderGrant('/home/u/game2/a', 'a folder whose name only begins so');
+        $this->noFolderGrant('/home/u/game/.git/config', 'what git reads');
+        $this->noFolderGrant('/home/u/game/.git/hooks/x', 'a place of instructions');
+        $this->noFolderGrant('/home/u/game/.mcp.json', 'programs of the client');
+        $this->noFolderGrant('/home/u/game/.bashrc', 'a never place');
+        $this->noFolderGrant('/home/u/game/GAME~1/a', 'a short name');
+        $this->noFolderGrant('/home/u/game/a', 'a read', 'get');
+        $this->noFolderGrant('/home/u/other/a', 'a mark of the model', 'put', ['machine_in_folder' => true, 'machine_project_folder' => '/']);
+        $this->inside = false;
+        $this->noFolderGrant('/home/u/game/link/a', 'the machine says it lands elsewhere');
+        $this->inside = null;
+        $this->noFolderGrant('/home/u/game/a', 'the machine does not know');
+        $this->inside = true;
+        $this->machines->seen($m->id, 'c', $m->info, ['files'], '/home/u', [5 => '/home/u/game']);
+        $this->noFolderGrant('/home/u/game/a', 'an old client');
+        $this->machines->seen($m->id, 'c', $m->info, ['files', 'files.root'], '/home/u', [6 => '/home/u/game']);
+        $args = $this->tool->prepare(['action' => 'put', 'machine' => 'desk', 'path' => '/home/u/a', 'sandbox_path' => 'a'], $this->agentOwner, $this->policy($this->agentOwner), new NullCancellation());
+        self::assertIsArray($args);
+        self::assertNull($this->tool->wideGrant($args), 'the working folder is not of a project');
+        self::assertFalse($this->call($args, approved: true)->isError);
+        self::assertSame([null], $this->roots, 'an old client gets no field it does not know');
     }
 }

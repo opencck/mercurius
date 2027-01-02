@@ -188,7 +188,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         // ref: references/hermes-agent/plugins/platforms/slack/adapter.py@e96221fa:L4392-L4455 (_hydrate_thread_context) —
         //      hermes brings in the history of a thread only; the main line of the channel is ours
         $thread = $message->threadId === $message->messageId ? '' : MessageMeta::topicKey($message);
-        $this->remember($message->messenger, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $sender, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', ($message->forwarded ? '[' . t('service.group_gate.forwarded') . ($message->forwardedFrom === null ? '' : sprintf(t('service.message_meta.forwarded_from'), MessageMeta::inline($message->forwardedFrom, 64))) . '] ' : '') . mb_substr(MessageMeta::content($message), 0, 500)));
+        $this->remember($message->messenger, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $sender, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', ($message->forwarded ? '[' . t('service.group_gate.forwarded') . ($message->forwardedFrom === null ? '' : sprintf(t('service.message_meta.forwarded_from'), MessageMeta::inline($message->forwardedFrom, 64))) . '] ' : '') . mb_substr(MessageMeta::content($message), 0, 500)), $message->forwarded || $message->fromBot);
         if ($group->status !== Group::APPROVED) {
             return null;
         }
@@ -502,8 +502,17 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         return trim(preg_replace('~(^|\s)@' . preg_quote($this->botUsername, '~') . '\b[,:]?~iu', '$1', $text) ?? $text);
     }
 
-    private function remember(string $messenger, string $chatId, string $thread, string $userId, string $line): void {
-        $this->talk->add($messenger, $chatId, $thread, SecretMasker::mask($line), $userId);
+    private function remember(string $messenger, string $chatId, string $thread, string $userId, string $line, bool $outsider): void {
+        $this->talk->add($messenger, $chatId, $thread, SecretMasker::mask($line), $userId, $outsider);
+    }
+
+    /**
+     * Whether a text not of its sender — forwarded, or of a bot — came to a place in the last day.
+     *
+     * spec: brief/agent-loop.md#чужое-сообщение-в-группе
+     */
+    public function outsiders(string $messenger, string $chatId, string $threadId): bool {
+        return $this->talk->outsiderSince($messenger, $chatId, $threadId, self::ACTIVE_SECONDS);
     }
 
     /**

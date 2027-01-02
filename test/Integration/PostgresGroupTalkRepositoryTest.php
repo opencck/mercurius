@@ -31,6 +31,21 @@ final class PostgresGroupTalkRepositoryTest extends AsyncTestCase {
         $db->close();
     }
 
+    /** spec: brief/agent-loop.md#чужое-сообщение-в-группе */
+    public function testALineOfSomebodyElsesTextIsKnown(): void {
+        $db = TestDatabase::connect();
+        $talk = new PostgresGroupTalkRepository($db);
+        $talk->forget('telegram', '-102');
+        $talk->add('telegram', '-102', '3', 'Анна: своё', '10');
+        self::assertFalse($talk->outsiderSince('telegram', '-102', '3', 3600));
+        $talk->add('telegram', '-102', '3', 'Анна: пересланное', '10', true);
+        self::assertTrue($talk->outsiderSince('telegram', '-102', '3', 3600));
+        self::assertFalse($talk->outsiderSince('telegram', '-102', '4', 3600), 'another topic');
+        self::assertSame([false, true], array_map(static fn(\OpenCCK\Domain\Group\TalkLine $line): bool => $line->outsider, $talk->unseen('telegram', '-102', '3', '', 0, 3600, 10)[0]));
+        $talk->forget('telegram', '-102');
+        $db->close();
+    }
+
     public function testUnseenLeavesOutTheTurnsOfTheConversation(): void {
         $db = TestDatabase::connect();
         $talk = new PostgresGroupTalkRepository($db);

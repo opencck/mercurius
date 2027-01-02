@@ -23,9 +23,9 @@ final class InMemoryGroupTalkRepository implements GroupTalkRepository {
         $this->clock = $clock ?? static fn(): int => time();
     }
 
-    public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = ''): void {
+    public function add(string $messenger, string $chatId, string $threadId, string $line, string $userId = '', bool $outsider = false): void {
         $key = (string) new \OpenCCK\Domain\Messenger\Place($messenger, $chatId, $threadId);
-        $this->talk[$key][] = [($this->clock)(), new TalkLine(++$this->lastId, $line, $userId), null];
+        $this->talk[$key][] = [($this->clock)(), new TalkLine(++$this->lastId, $line, $userId, $outsider), null];
         $this->talk[$key] = array_slice($this->talk[$key], -self::KEEP);
     }
 
@@ -54,6 +54,16 @@ final class InMemoryGroupTalkRepository implements GroupTalkRepository {
             }
         }
         return [array_slice($lines, -$limit), count($lines)];
+    }
+
+    public function outsiderSince(string $messenger, string $chatId, string $threadId, int $seconds): bool {
+        $since = ($this->clock)() - $seconds;
+        foreach ($this->talk[(string) new \OpenCCK\Domain\Messenger\Place($messenger, $chatId, $threadId)] ?? [] as [$at, $line]) {
+            if ($at >= $since && $line->outsider) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function senders(string $messenger, string $chatId, string $threadId, int $seconds): array {

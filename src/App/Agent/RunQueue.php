@@ -224,25 +224,41 @@ final class RunQueue {
      * spoke there in the last day. Someone the channel knows but who is not an active member, and a visitor,
      * count as a visitor.
      */
+    /** @var (\Closure(string, string, string): bool)|null */
+    private ?\Closure $outsiders = null;
+
     /**
-     * Whether a group's words may be someone else's: any group, unless the owner writes and nobody but the owner spoke
-     * there in the last day — the owner's own words are not outside data, in a group as in the private chat.
+     * spec: brief/agent-loop.md#чужое-сообщение-в-группе
      *
-     * spec: brief/agent-loop.md#запуск-начатый-внешними-данными
+     * @param \Closure(string, string, string): bool $outsiders whether a forwarded text or an answer of a bot came to a place
+     *        in the last day: its messenger, chat and thread
      */
-    private function othersSpoke(\OpenCCK\Domain\Agent\ConversationMeta $meta, Member $member): bool {
+    public function useGroupOutsiders(\Closure $outsiders): void {
+        $this->outsiders = $outsiders;
+    }
+
+    /**
+     * Whether the words of somebody who is no active member may be in the context of a run of a shared chat: an author of the
+     * last day or of what is shown with the message, a forwarded text, an answer of a bot, or the history of the
+     * conversation. Members are not outside data, whoever of them began the run: they narrow its rights.
+     *
+     * spec: brief/agent-loop.md#чужое-сообщение-в-группе
+     */
+    private function outsidersSpoke(ConversationMeta $meta, ?\OpenCCK\App\Service\GroupTalkBlock $observed, int $conversationId): bool {
         if (!\OpenCCK\App\Service\PlaceKind::shared($meta->chatId)) {
             return false;
         }
-        if (!$member->isAgentOwner() || $this->senders === null) {
+        $senders = $this->senders;
+        if ($senders === null || $observed?->outsider === true || ($this->outsiders !== null && ($this->outsiders)($meta->messenger, $meta->chatId, $meta->threadId))) {
             return true;
         }
-        foreach (($this->senders)($meta->messenger, $meta->chatId, $meta->threadId) as $userId) {
-            if ($this->members->findByMessengerAccount($meta->messenger, $userId)?->id !== $member->id) {
+        foreach ($senders($meta->messenger, $meta->chatId, $meta->threadId) as $userId) {
+            if ($this->members->findByMessengerAccount($meta->messenger, $userId)?->status !== \OpenCCK\Domain\Entity\MemberStatus::Active) {
                 return true;
             }
         }
-        return false;
+        // the mark holds until /new: the words stay in the history longer than a day
+        return in_array(\OpenCCK\Domain\Agent\ContextOrigins::OUTSIDER, $this->transcript->contextOrigins($conversationId, 0)->outside, true);
     }
 
     private ?\OpenCCK\App\Service\ProjectPolicy $projectPolicy = null;
@@ -1502,7 +1518,7 @@ final class RunQueue {
         $narrowedBy = array_values(array_unique([...$narrowedBy, ...array_diff($others, $this->authors($meta, $member, []))]));
         // spec: brief/agent-loop.md#разрешения-навсегда — in a group other people's words are in the context: saved grants do not apply
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the mark is set at the start, before the model reads anything
-        $sources = array_values(array_unique([...($others !== [] || $this->othersSpoke($meta, $member) ? [\OpenCCK\Domain\Agent\ContextOrigins::GROUP] : []), ...$outside, ...($this->origins($conversationId)->outside ?? [])]));
+        $sources = array_values(array_unique([...($this->outsidersSpoke($meta, $observed, $conversationId) ? [\OpenCCK\Domain\Agent\ContextOrigins::OUTSIDER] : []), ...$outside, ...($this->origins($conversationId)->outside ?? [])]));
         // spec: brief/models.md#усилие-мышления — the run keeps its role and the context of its effort, read at every request
         $role = $this->roleOf === null ? null : ($this->roleOf)($conversationId);
         $scope = $this->places?->effortScope($meta, $member)?->toString();

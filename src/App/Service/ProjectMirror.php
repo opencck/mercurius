@@ -100,7 +100,7 @@ final class ProjectMirror {
                 return [];
             }
             $name = MessageMeta::inline($sender->displayName ?? $message->displayName ?? ('#' . $sender->id), 80);
-            return $this->spread($message->messenger, $message->chatId, $thread, null, static fn(): string => sprintf(t('mirror.said'), $name, $label, $body), $message->attachments);
+            return $this->spread($message->messenger, $message->chatId, $thread, null, static fn(): string => sprintf(t('mirror.said'), $name, $label, $body), $message->attachments, outsider: $message->forwarded);
         } catch (Throwable $e) {
             $this->logger->warning('Words were not copied to the places of the project', ['channel' => $message->messenger, 'error' => $e->getMessage()]);
             return [];
@@ -184,9 +184,10 @@ final class ProjectMirror {
      * @param \Closure(): string $text the copy, made once for every place
      * @param list<\Mercurius\Messenger\Attachment> $attachments files of the person: taken once and sent after the line
      * @param ParseMode $mode Markdown only for what the model wrote: the words of people go as they are
+     * @param bool $outsider a forwarded text stays somebody else's where it is copied (spec: brief/agent-loop.md#чужое-сообщение-в-группе)
      * @return list<Future<void>>
      */
-    private function spread(string $messenger, string $chatId, string $threadId, ?int $projectId, \Closure $text, array $attachments = [], ParseMode $mode = ParseMode::Plain): array {
+    private function spread(string $messenger, string $chatId, string $threadId, ?int $projectId, \Closure $text, array $attachments = [], ParseMode $mode = ParseMode::Plain, bool $outsider = false): array {
         // spec: brief/channels.md#поток-проекта-в-нескольких-местах — a private chat with an active project is not a place
         if (!PlaceKind::shared($chatId, $threadId)) {
             return [];
@@ -213,7 +214,7 @@ final class ProjectMirror {
         $files = $this->take($chatId, $attachments);
         $deliveries = [];
         foreach ($others as $place) {
-            $deliveries[] = async(function () use ($place, $copy, $project, $files, $mode): void {
+            $deliveries[] = async(function () use ($place, $copy, $project, $files, $mode, $outsider): void {
                 try {
                     $max = MessengerLimits::of($this->messenger, $place['chatId'])->maxMessageLength;
                     $line = mb_strlen($copy) > $max ? mb_substr($copy, 0, max(1, $max - 1)) . '…' : $copy;
@@ -222,7 +223,7 @@ final class ProjectMirror {
                         $this->logger->warning('A place of the project did not take the copy', ['project' => $project->id, 'channel' => $place['messenger'], 'error' => $result->errorKind?->value]);
                         return;
                     }
-                    $this->talk?->add($place['messenger'], $place['chatId'], $place['threadId'], $line);
+                    $this->talk?->add($place['messenger'], $place['chatId'], $place['threadId'], $line, outsider: $outsider);
                     foreach ($files as [$name, $bytes]) {
                         if (strlen($bytes) > MessengerLimits::of($this->messenger, $place['chatId'])->uploadLimitBytes) {
                             continue;

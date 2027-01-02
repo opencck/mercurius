@@ -253,6 +253,8 @@ if ($connectRelease !== null) {
         $config->appUrl,
         $machineServerKey?->fingerprint(),
         $connectRelease,
+        // spec: brief/connections.md#подсказка-о-папке-проекта
+        static fn(\OpenCCK\Domain\Entity\Member $member, ?int $project): array => \OpenCCK\App\Machine\MachineHints::withoutFolder($member, $project, $machineRepository, $machineHub),
     ));
 }
 $machinesTool = new \OpenCCK\App\Agent\Tool\Machines\MachinesTool($machineRepository, $machineHub);

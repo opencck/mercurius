@@ -49,6 +49,13 @@ final class MemberPolicy {
          * spec: brief/agent-loop.md#папка-контекста
          */
         public readonly ?int $holder = null,
+        /**
+         * Saved grants let calls run. Not once somebody who may not ask for an approval wrote in the run: their words would
+         * spend what the owner allowed to another person.
+         *
+         * spec: brief/channels.md#права-запуска-в-группе
+         */
+        public readonly bool $savedGrants = true,
     ) {}
 
     /**
@@ -61,7 +68,7 @@ final class MemberPolicy {
             $context !== null && preg_match('/^member:(\d+)$/', $context, $m) === 1 => (int) $m[1],
             default => null,
         };
-        return new self($this->tools, $this->run, $this->sandbox, $this->mayRequestApproval, $this->readOnly, $this->irreversible, $this->dailySpendUsd, $context, $context !== null && $open, $holder);
+        return new self($this->tools, $this->run, $this->sandbox, $this->mayRequestApproval, $this->readOnly, $this->irreversible, $this->dailySpendUsd, $context, $context !== null && $open, $holder, $this->savedGrants);
     }
 
     /** The same policy with one more tool; every tool already — the same. */
@@ -70,19 +77,19 @@ final class MemberPolicy {
         if ($this->tools === null || array_intersect($this->tools, $names) === []) {
             return $this;
         }
-        return new self(array_values(array_diff($this->tools, $names)), $this->run, $this->sandbox, $this->mayRequestApproval, $this->readOnly, $this->irreversible, $this->dailySpendUsd, $this->mcpContext, $this->mcpOpen, $this->holder);
+        return new self(array_values(array_diff($this->tools, $names)), $this->run, $this->sandbox, $this->mayRequestApproval, $this->readOnly, $this->irreversible, $this->dailySpendUsd, $this->mcpContext, $this->mcpOpen, $this->holder, $this->savedGrants);
     }
 
     public function withTool(string $name): self {
         if ($this->tools === null || in_array($name, $this->tools, true) || $name === '') {
             return $this;
         }
-        return new self([...$this->tools, $name], $this->run, $this->sandbox, $this->mayRequestApproval, $this->readOnly, $this->irreversible, $this->dailySpendUsd, $this->mcpContext, $this->mcpOpen, $this->holder);
+        return new self([...$this->tools, $name], $this->run, $this->sandbox, $this->mayRequestApproval, $this->readOnly, $this->irreversible, $this->dailySpendUsd, $this->mcpContext, $this->mcpOpen, $this->holder, $this->savedGrants);
     }
 
     /** The same policy where only calls that read run. */
     public function readOnlyCopy(): self {
-        return new self($this->tools, $this->run, $this->sandbox, $this->mayRequestApproval, true, $this->irreversible, $this->dailySpendUsd, $this->mcpContext, $this->mcpOpen, $this->holder);
+        return new self($this->tools, $this->run, $this->sandbox, $this->mayRequestApproval, true, $this->irreversible, $this->dailySpendUsd, $this->mcpContext, $this->mcpOpen, $this->holder, $this->savedGrants);
     }
 
     public function allowsTool(string $name): bool {
@@ -113,6 +120,7 @@ final class MemberPolicy {
             mcpContext: $this->mcpContext,
             mcpOpen: false,
             holder: $this->holder,
+            savedGrants: $this->savedGrants && $ceiling->savedGrants,
         );
     }
 
@@ -125,11 +133,10 @@ final class MemberPolicy {
      */
     public function narrowedBy(self $other, bool $agentOwnersRun = false): self {
         $narrowed = $this->capTo($other);
-        if (!$agentOwnersRun) {
-            return $narrowed;
-        }
-        $approval = $narrowed->mayRequestApproval || $this->mayRequestApproval;
-        return new self($narrowed->tools, $this->run, $narrowed->sandbox, $approval, $narrowed->readOnly, $narrowed->irreversible, $narrowed->dailySpendUsd, $narrowed->mcpContext, holder: $narrowed->holder);
+        $grants = $narrowed->savedGrants && $other->mayRequestApproval;
+        $run = $agentOwnersRun ? $this->run : $narrowed->run;
+        $approval = $narrowed->mayRequestApproval || ($agentOwnersRun && $this->mayRequestApproval);
+        return new self($narrowed->tools, $run, $narrowed->sandbox, $approval, $narrowed->readOnly, $narrowed->irreversible, $narrowed->dailySpendUsd, $narrowed->mcpContext, holder: $narrowed->holder, savedGrants: $grants);
     }
 
     /**

@@ -1149,6 +1149,10 @@ final class ChatService implements MessageHandler {
         }
         $conversationId = $this->conversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message));
         $outside = $reminder['outside'] ?? null;
+        if (!$message->isPrivateChat && ($original->forwarded || $original->fromBot)) {
+            // spec: brief/agent-loop.md#чужое-сообщение-в-группе — it marks the run that takes it, a run under way too
+            $outside = \OpenCCK\Domain\Agent\ContextOrigins::OUTSIDER;
+        }
         if (($original->attachments !== [] || $original->repliedAttachments !== []) && $intake !== null && $policies !== null) {
             // the spend of the media models is counted on the conversation
             $taken = $intake->intake($member, $this->inContext($member, $policies->forMember($member), $message), $original, new \Amp\TimeoutCancellation(180), $conversationId);

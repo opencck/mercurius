@@ -35,6 +35,31 @@ final class GrantKeys {
     /** a write into a place of the hardline list */
     public const FILE_WRITE_HARDLINE = 'file-write-hardline:';
 
+    /** writing into the folder of the project on a machine (spec: brief/connections.md#разрешение-на-папку-машины) */
+    public const MACHINE_FOLDER = 'machine-folder:';
+
+    public static function machineFolder(int $machineId, string $folder): string {
+        return self::MACHINE_FOLDER . $machineId . ':' . $folder;
+    }
+
+    /**
+     * What the grant of a whole project covers: commands in its folder, its repository, the addresses it calls, its folder on
+     * a machine. A list of what is covered, not of what is not: a key nobody thought of stays outside. People, roles,
+     * settings, servers, secrets, databases, inner addresses, messages and the rest of a machine are never here.
+     *
+     * spec: brief/agent-loop.md#все-в-проекте
+     */
+    private const PROJECT_WORK = ['cmd:', 'exec-outward:', 'git-push:', 'upload:', 'http:', 'http-any:', 'folder:', 'browser-script:', self::MACHINE_FOLDER];
+
+    public static function projectWork(string $key): bool {
+        foreach (self::PROJECT_WORK as $prefix) {
+            if (str_starts_with($key, $prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Keys of what stays apart: a wider grant or a grant of a scope never covers them. The old prefixes stay here
      * until the old forms of the keys are removed, so a key in an old form never becomes a wide one.
@@ -168,7 +193,9 @@ final class GrantKeys {
         }
         $keys[] = self::any($tool);
         foreach ($scopes as $scope) {
-            $keys[] = self::SCOPE . $scope;
+            if (!str_starts_with($scope, 'project:') || self::projectWork($this->exact) || ($this->wide !== null && str_starts_with($this->wide[0], self::MACHINE_FOLDER))) {
+                $keys[] = self::SCOPE . $scope;
+            }
             $keys[] = $scope . '|' . $this->exact;
             if ($this->wide !== null) {
                 $keys[] = $scope . '|' . $this->wide[0];
@@ -184,6 +211,12 @@ final class GrantKeys {
         }
         if (str_starts_with($key, 'tool:')) {
             return sprintf(t('agent.grants.any_call'), substr($key, 5));
+        }
+        if (preg_match('~^' . self::MACHINE_FOLDER . '(\d+):(.+)$~su', $key, $m) === 1) {
+            return sprintf(t('agent.grants.l_machine_folder'), $m[1], $m[2]);
+        }
+        if (preg_match('~^scope:project:(\d+)$~', $key, $m) === 1) {
+            return sprintf(t('agent.grants.scope_project'), $m[1]);
         }
         if (str_starts_with($key, self::SCOPE)) {
             return sprintf(t('agent.grants.scope'), substr($key, strlen(self::SCOPE)));

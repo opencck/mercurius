@@ -178,7 +178,10 @@ $audience->useJobs(static function (int $jobId) use ($jobRepository): array {
 });
 $runQueue->useJobQuestions(static fn(Member $member, string $chat, string $thread): string => $jobQuestions->block($member, $chat, $thread));
 // spec: brief/scheduler.md#разрешения-задания — a job run is not asked by a card: what it lacked is one list after the run
-$loop->useScopes(new \OpenCCK\App\Job\JobScopes($conversations, $projectRepository));
+$runScopes = new \OpenCCK\App\Job\JobScopes($conversations, $projectRepository);
+$loop->useScopes($runScopes);
+// spec: brief/agent-loop.md#все-в-проекте
+$approvals->useScopes($runScopes, static fn(int $id): string => $projectRepository->find($id)->name ?? '#' . $id);
 // spec: brief/scheduler.md#проверка-перед-запуском-и-лимит-задания — a check in the sandbox before the model
 if ($sandbox !== null) {
     $scheduler->useCheck(new \OpenCCK\App\Job\JobCheck($sandbox, $tools, $approvalStore));

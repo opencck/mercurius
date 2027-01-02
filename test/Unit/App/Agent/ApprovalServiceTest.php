@@ -60,7 +60,7 @@ final class ApprovalServiceTest extends AsyncTestCase {
         $buttons = array_values(array_filter($this->stack->messenger->buttons, static fn(array $rows) => $rows !== []));
         // spec: brief/agent-loop.md#разрешения-навсегда — three terms and a refusal
         self::assertSame(['ap:1:a', 'ap:1:s', 'ap:1:g', 'ap:1:d', 'ap:1:n'], array_map(static fn($b) => $b->data, array_merge(...$buttons[0])));
-        self::assertSame(['Только в этот раз', 'На эту беседу', 'Разрешить навсегда', 'Отказать', '⛔ Никогда'], array_map(static fn($b) => $b->text, array_merge(...$buttons[0])));
+        self::assertSame(['Только в этот раз', 'На эту беседу', 'Навсегда: только это действие', 'Отказать', '⛔ Никогда'], array_map(static fn($b) => $b->text, array_merge(...$buttons[0])));
         self::assertStringContainsString('Разрешение: git-push:origin', $card, 'the card names what "for good" allows');
         self::assertContains('Жду подтверждения владельца агента…', $this->stack->messenger->texts('edit'));
     }
@@ -808,6 +808,70 @@ final class ApprovalServiceTest extends AsyncTestCase {
             $stack->press('ap:1:l');
             $stack->scheduler->awaitIdle();
             self::assertSame($outside ? 'not run' : 'list', $tool->choice, 'a button the card did not offer changes nothing');
+        }
+    }
+
+    private function inProject(AgentStack $stack): void {
+        $scopes = new class implements \OpenCCK\App\Agent\RunScopes {
+            public function of(\OpenCCK\Domain\Agent\Run $run): array {
+                return ['project:5'];
+            }
+
+            public function unattended(\OpenCCK\Domain\Agent\Run $run): ?string {
+                return null;
+            }
+        };
+        $stack->loop->useScopes($scopes);
+        $stack->approvalService->useScopes($scopes, static fn(int $id): string => 'Игра');
+    }
+
+    /** spec: brief/agent-loop.md#все-в-проекте */
+    public function testTheCardOffersAllTheWorkOfTheProject(): void {
+        $this->inProject($this->stack);
+        $this->waitingRun();
+        $buttons = array_values(array_filter($this->stack->messenger->buttons, static fn(array $rows) => $rows !== []));
+        $labels = [];
+        foreach (array_merge(...$buttons[0]) as $button) {
+            $labels[$button->data] = $button->text;
+        }
+        self::assertSame('Навсегда: всё в проекте «Игра»', $labels['ap:1:p'] ?? null);
+        self::assertStringContainsString('не покрывает', $this->card());
+
+        $this->stack->press('ap:1:p');
+        $this->stack->scheduler->awaitIdle();
+
+        self::assertTrue($this->stack->approvals->hasGrant(1, 'scope:project:5'));
+        $this->stack->say('и ещё раз');
+        $this->stack->scheduler->awaitIdle();
+        self::assertSame(2, $this->push->runs, 'the next work of the project does not ask');
+    }
+
+    /** spec: brief/agent-loop.md#все-в-проекте — a forged press of a button the card did not carry changes nothing */
+    public function testAPressOfAButtonTheCardDidNotOfferChangesNothing(): void {
+        $this->waitingRun();
+        $this->stack->press('ap:1:p');
+        $this->stack->scheduler->awaitIdle();
+        self::assertSame(RunStatus::WaitingApproval, $this->stack->runs->find(1)?->status);
+        self::assertSame(0, $this->push->runs);
+    }
+
+    /** spec: brief/agent-loop.md#все-в-проекте — what is not the work of a project is not offered */
+    public function testTheButtonIsNotOfferedForWhatStaysOutsideOrAfterOutsideData(): void {
+        foreach (['member-role:3' => null, 'git-push:origin' => 'web'] as $key => $reads) {
+            $calls = [ScriptedLlm::calls(new ToolCall('c1', 'push', '{}'))];
+            if ($reads !== null) {
+                array_unshift($calls, ScriptedLlm::calls(new ToolCall('c0', $reads, '{}')));
+            }
+            $stack = new AgentStack(new ScriptedLlm($calls));
+            $stack->registry->register(new FakeKeyedTool('push', $key));
+            $stack->registry->register(new \OpenCCK\Test\Support\FakeOutsideTool('web'));
+            $this->inProject($stack);
+            $stack->say('сделай');
+            $stack->scheduler->awaitIdle();
+            self::assertSame(RunStatus::WaitingApproval, $stack->runs->find(1)?->status, $key);
+            self::assertNull($stack->approvals->find(1)?->scopeKey, $key);
+            $stack->press('ap:1:p');
+            self::assertFalse($stack->approvals->hasGrant(1, 'scope:project:5'), $key);
         }
     }
 }

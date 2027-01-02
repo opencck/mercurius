@@ -131,16 +131,22 @@ final class MachinesTool implements Tool {
         $projectId = str_starts_with($place, 'project:') ? (int) substr($place, 8) : null;
         $list = $this->machines->inContext($context->member->id, $projectId);
         $shared = $this->shared($context, $projectId);
+        $waiting = \OpenCCK\App\Machine\MachineHints::withoutFolder($context->member, $projectId, $this->machines, $this->hub);
         $out = $list === []
-            ? ($shared === [] ? t('tool.machines.none') : '')
+            ? ($shared === [] && $waiting === [] ? t('tool.machines.none') : '')
             : implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id), $this->hub->losses($m->id)) . "\n   " . MachineRunContext::folders($m, $projectId) . $this->skillsLine($context->member, $m, $projectId) . $this->mcpLine($context->member, $m, $projectId), $list));
         $out = trim($out . "\n" . implode("\n", array_map(fn($m): string => sprintf(t('machine.context.line_shared'), $m->name, $m->id, preg_replace('/[^a-z0-9]/', '', strtolower($m->info['os'])) ?? '', $this->holderOf === null ? '' : ($this->holderOf)($m->memberId)) . ' — ' . ($this->hub->online($m->id) ? t('machine.online') : t('machine.offline')), $shared)));
+        $out = trim($out . "\n" . implode("\n", array_map(static fn($m): string => sprintf(t('tool.machines.no_folder'), $m->id, $m->name), $waiting)));
         $holder = $this->holder;
         if ($holder !== null && $context->member->isAgentOwner()) {
-            $here = array_map(static fn($m): int => $m->id, [...$list, ...$shared]);
+            $here = array_map(static fn($m): int => $m->id, [...$list, ...$shared, ...$waiting]);
             $rest = array_filter($this->machines->live(), static fn($m): bool => !in_array($m->id, $here, true));
-            if ($rest !== []) {
-                $out .= "\n\n" . t('tool.machines.rest') . "\n" . implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . ' — ' . $holder($m->memberId), $rest));
+            // a desktop client is no machine: no tool works on it, and a mixed list sent the agent to one
+            $clients = array_filter($rest, static fn($m): bool => $m->type !== \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE);
+            foreach (['tool.machines.rest' => array_diff_key($rest, $clients), 'tool.machines.rest_clients' => $clients] as $title => $some) {
+                if ($some !== []) {
+                    $out .= "\n\n" . t($title) . "\n" . implode("\n", array_map(fn($m): string => MachineCards::line($m, $this->hub->online($m->id)) . ' — ' . $holder($m->memberId), $some));
+                }
             }
         }
         return ToolResult::ok($out);

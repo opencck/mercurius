@@ -355,6 +355,11 @@ final class ToolRound {
         if ($this->approvals === null) {
             return false;
         }
+        if (!$state->policy->savedGrants) {
+            // spec: brief/channels.md#права-запуска-в-группе — who wrote in this run may not even ask for an approval
+            $this->logger->info('Saved grants are not used: the weakest author may not ask', ['run' => $state->run->id, 'tool' => $name]);
+            return false;
+        }
         $run = $this->runs->find($state->run->id) ?? $state->run;
         // spec: brief/agent-loop.md#разрешения-навсегда — the call's own key, a wider key of the tool, the grant of a scope
         //       the run works in; after outside data only a grant the owner gave for that
