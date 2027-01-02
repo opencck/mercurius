@@ -15,7 +15,7 @@ final class HistoryMessage {
     public function __construct(
         public readonly int $id,
         public readonly int $conversationId,
-        /** user or assistant */
+        /** user, assistant or — in the reader's own conversation — tool */
         public readonly string $role,
         public readonly string $content,
         public readonly DateTimeImmutable $createdAt,
@@ -23,5 +23,7 @@ final class HistoryMessage {
         public readonly string $chatId,
         /** it belongs to a run that read outside data: its words may repeat them */
         public readonly bool $outside = false,
+        /** the tool whose result it is */
+        public readonly ?string $toolName = null,
     ) {}
 }

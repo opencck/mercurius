@@ -169,6 +169,7 @@ use Mercurius\Memory\App\MemoryProposals;
  * @var OpenCCK\Infrastructure\Llm\Claude\ClaudeSubscription|null $claudeSubscription
  * @var OpenCCK\Infrastructure\Llm\Antigravity\AntigravitySubscription|null $antigravitySubscription
  * @var OpenCCK\App\Agent\Model\ProviderPauses $providerPauses
+ * @var OpenCCK\App\Agent\AgentLoop $loop
  * @var non-empty-string $version
  */
 
@@ -181,7 +182,7 @@ if ($contextMemory !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Memory\MemoryFileTool($contextMemory, $conversations, $audience));
 }
 $tools->register(new MemoryProposeTool($memoryProposals, $memoryCards, $audience));
-$tools->register(new HistorySearchTool(new PostgresEpisodeRepository($db), $audience));
+$tools->register(new HistorySearchTool(new PostgresEpisodeRepository($db), $audience, $loop->visibleFrom(...)));
 $tools->register(new ExperienceSearchTool($experience, $audience));
 $background->useScheduler($runQueue);
 $approvals->onDecision($runQueue->resumeRun(...));

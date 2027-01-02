@@ -162,10 +162,11 @@ final class ContextCompactor {
      *        but no more often than a failed one may be tried again (spec: brief/agent-loop.md#начало-истории)
      * @param (Closure(string, positive-int): ChatRequest)|null $turn the request of the turn with an instruction as its last
      *        message and a limit of the answer (spec: brief/agent-loop.md#резюме-поверх-запроса-хода)
+     * @param bool $wayBack the run can read what leaves the context: the summary and a cut result say how
      */
-    public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null, ?Closure $began = null, int $fixed = 0, bool $full = false, ?Closure $turn = null): bool {
+    public function ensure(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force = false, ?Cancellation $cancellation = null, ?Closure $began = null, int $fixed = 0, bool $full = false, ?Closure $turn = null, bool $wayBack = false): bool {
         // no other run can come between this line and the caller: the change is read right after the answer
-        $this->change = $this->compact($run, $systemPrompt, $historyLimit, $estimate, $force, $cancellation, $began, $fixed, $full, $turn);
+        $this->change = $this->compact($run, $systemPrompt, $historyLimit, $estimate, $force, $cancellation, $began, $fixed, $full, $turn, $wayBack);
         return $this->change !== null;
     }
 
@@ -184,7 +185,7 @@ final class ContextCompactor {
      * @param (Closure(): void)|null $began
      * @param (Closure(string, positive-int): ChatRequest)|null $turn
      */
-    private function compact(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force, ?Cancellation $cancellation, ?Closure $began, int $fixed, bool $full, ?Closure $turn): ?CacheMissCause {
+    private function compact(Run $run, string $systemPrompt, int $historyLimit, int $estimate, bool $force, ?Cancellation $cancellation, ?Closure $began, int $fixed, bool $full, ?Closure $turn, bool $wayBack): ?CacheMissCause {
         $window = $this->windowOfRun($run, $fixed);
         $threshold = $this->threshold($run, $fixed);
         $critical = $fixed + ContextBudget::critical($window);
@@ -209,14 +210,14 @@ final class ContextCompactor {
         // The cut comes first only where it is enough: made before the summary, it writes the prompt cache anew for a
         // request that lives until the next line.
         if ($turn !== null && !$force && !$cooling && $compaction->failures < count(self::BACKOFF) && $middle !== []
-            && ($full || (self::sizes($middle) >= intdiv(ContextBudget::tail($window), self::WORTH) && $estimate - $this->prune($middle, $need, dry: true) >= $threshold - intdiv($window, self::ROOM)))) {
+            && ($full || (self::sizes($middle) >= intdiv(ContextBudget::tail($window), self::WORTH) && $estimate - $this->prune($middle, $need, $wayBack ? $run->conversationId : null, dry: true) >= $threshold - intdiv($window, self::ROOM)))) {
             $read = $this->unsummarised($run, $compaction->uptoId, $middle[count($middle) - 1]->id);
             $body = $this->overTheTurn($run, $compaction->summary, $middle, $read, count($entries) - $tailStart, $estimate, $turn, $began, $cancellation);
             if ($body !== null) {
-                return $this->keep($run, $compaction, $body, $middle[count($middle) - 1]->id, count($read), false);
+                return $this->keep($run, $compaction, $body, $middle[count($middle) - 1]->id, count($read), false, $wayBack);
             }
         }
-        $pruned = $this->prune($middle, $need) > 0;
+        $pruned = $this->prune($middle, $need, $wayBack ? $run->conversationId : null) > 0;
         if ($pruned) {
             $this->logger->info('Old tool results pruned', ['run' => $run->id]);
             // The anchor counted the old texts: from now on the estimate goes by characters until the next call.
@@ -272,14 +273,14 @@ final class ContextCompactor {
             }
         }
         $stubbed = $body === null;
-        return $this->keep($run, $compaction, $body ?? $this->stub($compaction->summary, $read), $uptoId, count($read), $stubbed);
+        return $this->keep($run, $compaction, $body ?? $this->stub($compaction->summary, $read), $uptoId, count($read), $stubbed, $wayBack);
     }
 
     /** Saves the summary with the message the model gets instead of everything up to $uptoId. */
-    private function keep(Run $run, Compaction $compaction, string $body, int $uptoId, int $messages, bool $stubbed): CacheMissCause {
+    private function keep(Run $run, Compaction $compaction, string $body, int $uptoId, int $messages, bool $stubbed, bool $wayBack): CacheMissCause {
         $todo = $this->plan?->snapshot($run->conversationId);
         $body = $this->clean(trim($body));
-        $message = $this->clean($this->compose($run->conversationId, $body, max($uptoId, $compaction->uptoId), $todo));
+        $message = $this->clean($this->compose($run->conversationId, $body, max($uptoId, $compaction->uptoId), $todo, $wayBack));
         $this->conversations->saveSummary($run->conversationId, $body, $uptoId, $message);
         if ($this->clean($message) !== $message || $this->clean($body) !== $body) {
             // a fact forgotten while the summary was being saved: the store was cleaned before it got there
@@ -338,12 +339,15 @@ final class ContextCompactor {
      * ref: references/hermes-agent/agent/conversation_compression.py@e96221fa:L2974-L3000 (_fold_todo_snapshot) — the
      *      list is folded into the summary at the boundary of a compaction; here it says that it is of that moment,
      *      since the live list goes with the last message
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L997-L1003 — the way back to what was compacted is
+     *      written by the code, not by the model
      */
-    private function compose(int $conversationId, string $summary, int $uptoId, ?string $todo): string {
+    private function compose(int $conversationId, string $summary, int $uptoId, ?string $todo, bool $wayBack = false): string {
         $room = min(self::SAID_MAX, intdiv($this->windowFor($this->conversations->meta($conversationId)?->model) * 4, 8));
         $said = self::said(array_values(array_filter(array_map(self::wordsOf(...), $this->transcript->userMessages($conversationId, 0, $uptoId)), static fn(string $words): bool => $words !== '')), $room);
         return \Mercurius\I18n\t(CompactionSummary::HEADER) . "\n\n" . $summary
-            . ($said === '' ? '' : "\n\n" . \Mercurius\I18n\t(CompactionSummary::USERS) . "\n" . $said) . ($todo === null ? '' : "\n\n" . $todo);
+            . ($said === '' ? '' : "\n\n" . \Mercurius\I18n\t(CompactionSummary::USERS) . "\n" . $said) . ($todo === null ? '' : "\n\n" . $todo)
+            . ($wayBack ? "\n\n" . sprintf(\Mercurius\I18n\t('context.summary_prompt.way_back'), $conversationId, $uptoId) : '');
     }
 
     /**
@@ -833,11 +837,11 @@ final class ContextCompactor {
 
     /**
      * Cuts the results of tools, the oldest first, until $need tokens are freed; null — all of them. Returns how many
-     * tokens that frees; $dry — only counts.
+     * tokens that frees; $dry — only counts. $wayBack — the conversation where the run can read the whole of a cut result.
      *
      * @param list<TranscriptEntry> $entries
      */
-    private function prune(array $entries, ?int $need, bool $dry = false): int {
+    private function prune(array $entries, ?int $need, ?int $wayBack, bool $dry = false): int {
         $freed = 0;
         foreach ($entries as $entry) {
             if ($need !== null && $freed >= $need) {
@@ -852,7 +856,7 @@ final class ContextCompactor {
                 t('context.context_compactor.staryy_rezultat_instrumenta_ubran_iz'),
                 \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::rewrap($content, mb_substr($content, 0, self::PRUNE_ABOVE)),
                 mb_strlen($content),
-                $path,
+                $path . ($wayBack === null ? '' : sprintf(t('context.context_compactor.cut_way_back'), $wayBack, $entry->id)),
             );
             if (!$dry) {
                 $this->transcript->compactContent($entry->id, $short);

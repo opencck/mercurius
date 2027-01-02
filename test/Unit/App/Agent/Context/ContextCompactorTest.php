@@ -257,6 +257,38 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(str_repeat('x', 500), $this->contents()[2]);
     }
 
+    /** spec: brief/memory.md#ушедшее-из-контекста */
+    public function testACutResultNamesItsMessage(): void {
+        $this->user('задача');
+        $this->tool(str_repeat('x', 500));
+        $this->tool(str_repeat('z', 4400));
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 4000, wayBack: true));
+
+        self::assertStringEndsWith(' Целиком — history_search: conversation_id=1, message_id=3.]', $this->contents()[2]);
+    }
+
+    /** spec: brief/memory.md#ушедшее-из-контекста — written by the code: a model left it out */
+    public function testTheSummaryPointsToTheWayBack(): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Сделано: подумал.')]);
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 4000, wayBack: true));
+
+        $message = (string) $this->compactor()->summaryMessage(1);
+        self::assertStringEndsWith('history_search с where=here.]', $message);
+        self::assertStringContainsString('[Сжатые сообщения беседы #1 (по №', $message);
+    }
+
+    public function testWithoutTheToolTheSummaryNamesNoWayBack(): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Сделано: подумал.')]);
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 4000));
+
+        self::assertStringNotContainsString('history_search', (string) $this->compactor()->summaryMessage(1));
+    }
+
     public function testOldToolResultsArePrunedFirst(): void {
         $this->user('задача');
         $this->tool(str_repeat('x', 500));

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace OpenCCK\App\Agent\Tool\Memory;
 
+use Closure;
 use DateTimeZone;
 use Mercurius\Llm\ToolDefinition;
 use OpenCCK\App\Agent\ConversationAudience;
 use OpenCCK\App\Agent\Tool\Args;
 use OpenCCK\App\Agent\Tool\Guard\SecretMasker;
+use OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper;
 use OpenCCK\App\Agent\Tool\Tool;
 use OpenCCK\App\Agent\Tool\ToolContext;
 use OpenCCK\App\Agent\Tool\ToolResult;
@@ -21,7 +23,8 @@ use function Mercurius\I18n\t;
 
 /**
  * Searches past conversations and reads around a found message, within what this conversation's audience may see.
- * The messages come back as they were, without a model in between.
+ * The messages come back as they were, without a model in between. In its own conversation it finds what left the
+ * context: compacted messages and cut results.
  *
  * spec: brief/memory.md#как-сделано-история-бесед-и-поиск — layer 6, only by a search tool, never automatically
  * ref: references/hermes-agent/tools/session_search_tool.py@e96221fa:L816-L832 (SESSION_SEARCH_SCHEMA) — search and
@@ -33,12 +36,16 @@ final class HistorySearchTool implements Tool {
     public const PER_CONVERSATION = 2;
     public const WINDOW = 4;
     public const EXCERPT = 400;
-    public const READ_CHARS = 1500;
+    /** of the message that is read, and of those around it */
+    public const READ_CHARS = 4000;
+    public const NEIGHBOUR_CHARS = 1000;
     private const MEMORY_BLOCK = "\n\n<untrusted-data source=\"memory\">";
 
     public function __construct(
         private readonly EpisodeRepository $episodes,
         private readonly ConversationAudience $audience,
+        /** @var Closure(int, int): int the first message of the history the request of a run shows, by conversation and run */
+        private readonly Closure $visibleFrom,
     ) {}
 
     public function definition(): ToolDefinition {
@@ -52,6 +59,8 @@ final class HistorySearchTool implements Tool {
                 'query' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 300],
                 'conversation_id' => ['type' => 'integer', 'minimum' => 1],
                 'message_id' => ['type' => 'integer', 'minimum' => 1],
+                'where' => ['type' => 'string', 'enum' => ['here']],
+                'offset' => ['type' => 'integer', 'minimum' => 0],
             ],
             'additionalProperties' => false,
         ]);
@@ -76,19 +85,24 @@ final class HistorySearchTool implements Tool {
         }
         $conversation = Args::int($args, 'conversation_id');
         $message = Args::int($args, 'message_id');
+        $here = Args::string($args, 'where') === 'here';
+        if ($here && $conversation !== null && $conversation !== $context->conversationId) {
+            return ToolResult::error(sprintf(t('tool.history_search.soobschenie_besedy_ne_naydeno_ili'), $message ?? 0, $conversation));
+        }
+        $conversation = $here ? $context->conversationId : $conversation;
         if ($conversation !== null && $message !== null) {
-            $window = $this->episodes->around($conversation, $message, $scope, self::WINDOW);
+            $window = $this->episodes->around($conversation, $message, $scope, self::WINDOW, $conversation === $context->conversationId ? $context->runId : null);
             if ($window === []) {
                 return ToolResult::error(sprintf(t('tool.history_search.soobschenie_besedy_ne_naydeno_ili'), $message, $conversation));
             }
-            return self::result($window, implode("\n\n", array_map(
-                static fn(HistoryMessage $m): string => self::head($m, $scope->isAll()) . "\n" . self::cut(self::clean($m->content), [], self::READ_CHARS),
-                $window,
-            )));
+            return self::read($window, $message, max(0, Args::int($args, 'offset') ?? 0), $scope->isAll());
         }
         $query = Args::string($args, 'query') ?? '';
         if (trim($query) === '') {
             return ToolResult::error(t('tool.history_search.nuzhen_query_ili_conversation_id'));
+        }
+        if ($here) {
+            return $this->here(trim($query), $context);
         }
         $found = $this->episodes->search([$query], $scope, self::LIMIT, self::PER_CONVERSATION, $context->conversationId);
         if ($found === []) {
@@ -99,6 +113,51 @@ final class HistorySearchTool implements Tool {
             static fn(HistoryMessage $m): string => self::head($m, $scope->isAll()) . "\n" . self::cut(self::clean($m->content), $words, self::EXCERPT),
             $found,
         )));
+    }
+
+    /**
+     * What this conversation holds and the request no longer shows.
+     *
+     * spec: brief/memory.md#ушедшее-из-контекста
+     */
+    private function here(string $needle, ToolContext $context): ToolResult {
+        [$found, $live] = $this->episodes->here($context->runId, $needle, ($this->visibleFrom)($context->conversationId, $context->runId), self::LIMIT);
+        $more = $live === 0 ? '' : sprintf(t('tool.history_search.live'), $live);
+        if ($found === []) {
+            return ToolResult::ok(rtrim(t('tool.history_search.here_none') . ' ' . $more));
+        }
+        $parts = array_map(static function (HistoryMessage $m) use ($needle): string {
+            $text = self::clean($m->content);
+            $at = mb_stripos($text, $needle);
+            return self::head($m, false) . "\n" . self::piece($text, $at === false ? 0 : $at, self::EXCERPT);
+        }, $found);
+        return self::result($found, implode("\n\n", $more === '' ? $parts : [...$parts, $more]));
+    }
+
+    /**
+     * A message with those around it; with $offset — only that message, from there on.
+     *
+     * @param list<HistoryMessage> $window
+     */
+    private static function read(array $window, int $id, int $offset, bool $withChat): ToolResult {
+        $shown = [];
+        $parts = [];
+        foreach ($window as $m) {
+            if ($offset > 0 && $m->id !== $id) {
+                continue;
+            }
+            $text = self::clean($m->content);
+            $length = mb_strlen($text);
+            $max = $m->id === $id ? self::READ_CHARS : self::NEIGHBOUR_CHARS;
+            if ($offset > 0 && $offset >= $length) {
+                return ToolResult::error(sprintf(t('tool.history_search.past_the_end'), $length));
+            }
+            $left = $length - $offset - $max;
+            $shown[] = $m;
+            $parts[] = self::head($m, $withChat) . "\n" . UntrustedWrapper::slice($text, $offset, $max)
+                . ($left <= 0 ? '' : ($m->id === $id ? "\n" . sprintf(t('tool.history_search.more'), $left, $offset + $max) : '…'));
+        }
+        return self::result($shown, implode("\n\n", $parts));
     }
 
     /**
@@ -120,6 +179,9 @@ final class HistorySearchTool implements Tool {
 
     private static function head(HistoryMessage $m, bool $withChat): string {
         $at = $m->createdAt->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i');
+        if ($m->role === 'tool') {
+            return sprintf(t('tool.history_search.result_head'), $m->conversationId, $m->id, $at, $m->toolName ?? '?');
+        }
         return sprintf(
             t('tool.history_search.beseda_soobschenie'),
             $m->conversationId,
@@ -142,10 +204,6 @@ final class HistorySearchTool implements Tool {
      * @param list<string> $words
      */
     public static function cut(string $text, array $words, int $max): string {
-        $length = mb_strlen($text);
-        if ($length <= $max) {
-            return $text;
-        }
         $at = null;
         foreach ($words as $word) {
             if (mb_strlen($word) < 2) {
@@ -156,7 +214,13 @@ final class HistorySearchTool implements Tool {
                 $at = $found;
             }
         }
-        $start = $at === null ? 0 : max(0, min($at - intdiv($max, 3), $length - $max));
-        return ($start > 0 ? '…' : '') . mb_substr($text, $start, $max) . ($start + $max < $length ? '…' : '');
+        return self::piece($text, $at ?? 0, $max);
+    }
+
+    /** Up to $max characters with the place $at in them. */
+    private static function piece(string $text, int $at, int $max): string {
+        $length = mb_strlen($text);
+        $start = max(0, min($at - intdiv($max, 3), $length - $max));
+        return ($start > 0 ? '…' : '') . UntrustedWrapper::slice($text, $start, $max) . ($start + $max < $length ? '…' : '');
     }
 }

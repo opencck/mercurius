@@ -52,6 +52,25 @@ final class UntrustedWrapper {
         return $inside ? $result . "\n</untrusted-data>" : $result;
     }
 
+    /**
+     * Up to $max characters of a text from $from on, every frame closed — and opened anew when the piece begins inside
+     * one: from the middle of a page it has no marker of its own to tell.
+     */
+    public static function slice(string $text, int $from, int $max): string {
+        $piece = mb_substr($text, $from, $max);
+        $at = strlen(mb_substr($text, 0, $from));
+        $open = '';
+        if (preg_match_all('~<untrusted-data source="[^"<>]*">|</untrusted-data>~', $text, $marks, PREG_OFFSET_CAPTURE) > 0) {
+            foreach ($marks[0] as [$mark, $offset]) {
+                if ($offset >= $at) {
+                    break;
+                }
+                $open = str_starts_with($mark, '</') ? '' : $mark . "\n";
+            }
+        }
+        return self::rewrap($text, $open . $piece);
+    }
+
     public static function wrap(string $source, string $content): string {
         $safe = preg_replace('/untrusted-data/i', 'untrusted data', $content) ?? '';
         return sprintf(

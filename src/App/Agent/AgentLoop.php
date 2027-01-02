@@ -442,7 +442,7 @@ final class AgentLoop {
         }
         $state->anchored = self::anchored($state->run);
         $state->predicted = $this->estimate($state);
-        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $state->predicted, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state), full: $state->historyFull, turn: fn(string $instruction, int $limit): ChatRequest => $this->request($state, $this->offered($state), max(1, $limit), $instruction)) === true) {
+        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $state->predicted, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state), full: $state->historyFull, wayBack: $this->registry->allows($state->policy, self::WAY_BACK), turn: fn(string $instruction, int $limit): ChatRequest => $this->request($state, $this->offered($state), max(1, $limit), $instruction)) === true) {
             $this->announceCompaction($state);
             $this->loadContext($state);
             // what was expected is compared with the request that goes out, not with the one before the compaction
@@ -506,7 +506,7 @@ final class AgentLoop {
 
     private function compactForced(RunState $state): PhaseVerdict {
         $state->overflowRetried = true;
-        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state)) === true) {
+        if ($this->compactor?->ensure($state->run, $state->systemPrompt, $this->historyLimit, $this->estimate($state), force: true, cancellation: $state->cancellation, began: $this->tellsOfCompaction($state), fixed: $this->fixed($state), wayBack: $this->registry->allows($state->policy, self::WAY_BACK)) === true) {
             $this->announceCompaction($state);
         }
         $this->loadContext($state);
@@ -908,6 +908,19 @@ final class AgentLoop {
             $state->observer->busy($state->run, t('agent.agent_loop.compacting'));
         };
     }
+
+    /**
+     * The first message of the history a request of the run shows: what is before it left the context.
+     *
+     * spec: brief/memory.md#ушедшее-из-контекста
+     */
+    public function visibleFrom(int $conversationId, int $runId): int {
+        $compaction = $this->conversations->compaction($conversationId);
+        $history = $this->transcript->historyEntries($conversationId, $runId, $compaction->limit($this->historyLimit), $compaction->after());
+        return $history === [] ? $compaction->after() + 1 : $history[0]->id;
+    }
+
+    private const WAY_BACK = 'history_search';
 
     /** Summary and history as of now: after a compaction they change. */
     private function loadContext(RunState $state): void {
