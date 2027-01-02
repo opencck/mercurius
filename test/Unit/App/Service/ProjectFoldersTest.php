@@ -58,6 +58,10 @@ final class ProjectFoldersTest extends TestCase {
 
             public function write(int $memberId, SandboxLimits $limits, string $path, string $content, Cancellation $cancellation): void {}
 
+            public function edit(int $memberId, SandboxLimits $limits, string $path, array $edits, Cancellation $cancellation): array {
+                throw new \LogicException('not used');
+            }
+
             public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new, Cancellation $cancellation): void {}
 
             public function list(int $memberId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {

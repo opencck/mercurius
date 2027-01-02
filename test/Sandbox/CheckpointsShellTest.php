@@ -109,6 +109,10 @@ final class CheckpointsShellTest extends SandboxTestCase {
                 throw new \LogicException('not used');
             }
 
+            public function edit(int $memberId, SandboxLimits $limits, string $path, array $edits, Cancellation $cancellation): array {
+                throw new \LogicException('not used');
+            }
+
             public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new, Cancellation $cancellation): void {
                 throw new \LogicException('not used');
             }

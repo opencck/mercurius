@@ -68,6 +68,10 @@ final class ExecutorServerTest extends AsyncTestCase {
 
             public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new): void {}
 
+            public function edit(int $memberId, SandboxLimits $limits, string $path, array $edits): array {
+                return ['spots' => [['line' => count($edits), 'count' => 1, 'how' => $edits[0]->old . '>' . $edits[0]->new]], 'changed' => true];
+            }
+
             public function list(int $memberId, SandboxLimits $limits, string $path, int $depth): array {
                 return [];
             }
@@ -104,6 +108,14 @@ final class ExecutorServerTest extends AsyncTestCase {
         $decoded = json_decode(buffer($response->getBody()), true, 16, JSON_THROW_ON_ERROR);
         self::assertIsArray($decoded);
         return array_combine(array_map('strval', array_keys($decoded)), array_values($decoded));
+    }
+
+    /** spec: brief/agent-loop.md#точечная-правка-файла-песочницы */
+    public function testAnEditGoesToTheFiles(): void {
+        $body = ['member_id' => 7, 'limits' => self::LIMITS, 'path' => 'x', 'edits' => [['old' => 'a', 'new' => 'b', 'all' => false], ['old' => 'c', 'new' => 'd']]];
+        $answer = $this->server()->handleRequest($this->request('/v1/edit', $body));
+        self::assertSame(['spots' => [['line' => 2, 'count' => 1, 'how' => 'a>b']], 'changed' => true], array_intersect_key(self::json($answer), ['spots' => 1, 'changed' => 1]));
+        self::assertSame(400, $this->server()->handleRequest($this->request('/v1/edit', ['edits' => 'x'] + $body))->getStatus());
     }
 
     public function testTheWorkspacesGoOutAsAnArchiveAndComeBack(): void {

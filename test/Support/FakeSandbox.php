@@ -168,6 +168,17 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
         $this->files[$memberId][$path] = str_replace($old, $new, $this->files[$memberId][$path] ?? '');
     }
 
+    public function edit(int $memberId, SandboxLimits $limits, string $path, array $edits, Cancellation $cancellation): array {
+        $this->record(sprintf('edit %d %s', $memberId, $path));
+        try {
+            $done = \OpenCCK\TextEdit\TextEdit::apply($this->files[$memberId][$path] ?? throw new SandboxFailure('no file'), $edits);
+        } catch (\OpenCCK\TextEdit\EditFailure $e) {
+            throw new SandboxFailure(\OpenCCK\TextEdit\EditWords::failure($e, $path));
+        }
+        $this->files[$memberId][$path] = $done->text;
+        return ['spots' => $done->spots, 'changed' => $done->changed];
+    }
+
     public function list(int $memberId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {
         $this->record(sprintf('list %d %s %d', $memberId, $path, $depth));
         // as the executor: a depth out of its range is refused (src/Sandbox/ExecutorServer.php, operation list)

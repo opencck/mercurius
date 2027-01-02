@@ -104,6 +104,29 @@ final class Files implements FileStore {
         if ($old === '') {
             throw new SandboxError(t('sandbox.files.fragment_dlya_zameny_pust'));
         }
+        $text = $this->whole($memberId, $limits, $path);
+        $count = substr_count($text, $old);
+        if ($count !== 1) {
+            throw new SandboxError(sprintf(t('sandbox.files.fragment_vstrechaetsya_v_raz_nuzhno'), $path, $count), 409);
+        }
+        $this->write($memberId, $limits, $path, str_replace($old, $new, $text));
+    }
+
+    /** spec: brief/agent-loop.md#точечная-правка-файла-песочницы */
+    public function edit(int $memberId, SandboxLimits $limits, string $path, array $edits): array {
+        try {
+            $done = \OpenCCK\TextEdit\TextEdit::apply($this->whole($memberId, $limits, $path), $edits);
+        } catch (\OpenCCK\TextEdit\EditFailure $e) {
+            throw new SandboxError(\OpenCCK\TextEdit\EditWords::failure($e, $path), 409);
+        }
+        if ($done->changed) {
+            $this->write($memberId, $limits, $path, $done->text);
+        }
+        return ['spots' => $done->spots, 'changed' => $done->changed];
+    }
+
+    /** A text file to be changed, never a part of it. */
+    private function whole(int $memberId, SandboxLimits $limits, string $path): string {
         $file = $this->workspace->resolve($memberId, $path);
         // The output window keeps at most REPLACE_MAX bytes whole; a bigger file would come back cut and be saved so.
         $result = $this->asUser($memberId, $limits, sprintf(
@@ -117,11 +140,7 @@ final class Files implements FileStore {
         if ($result->exitCode !== 0) {
             throw new SandboxError(sprintf(t('sandbox.files.ne_udalos_prochitat'), $path, self::reason($result)), 404);
         }
-        $count = substr_count($result->stdout, $old);
-        if ($count !== 1) {
-            throw new SandboxError(sprintf(t('sandbox.files.fragment_vstrechaetsya_v_raz_nuzhno'), $path, $count), 409);
-        }
-        $this->write($memberId, $limits, $path, str_replace($old, $new, $result->stdout));
+        return $result->stdout;
     }
 
     public function list(int $memberId, SandboxLimits $limits, string $path, int $depth): array {

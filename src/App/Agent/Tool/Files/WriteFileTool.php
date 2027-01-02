@@ -64,6 +64,8 @@ final class WriteFileTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
                 'content' => ['type' => 'string'],
                 'old' => ['type' => 'string'],
                 'new' => ['type' => 'string'],
+                'all' => ['type' => 'boolean', 'description' => t('edit.about_all')],
+                'edits' => ['type' => 'array', 'maxItems' => \OpenCCK\TextEdit\Edit::COUNT_MAX, 'description' => t('edit.about_edits'), 'items' => self::editSchema()],
             ],
             'required' => ['path'],
             'additionalProperties' => false,
@@ -80,7 +82,8 @@ final class WriteFileTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
         $content = Args::string($args, 'content');
         $old = Args::string($args, 'old');
         $new = Args::string($args, 'new');
-        if ($content !== null && $old === null && $new === null) {
+        $listed = array_key_exists('edits', $args);
+        if ($content !== null && $old === null && $new === null && !$listed) {
             // spec: brief/skills-mcp.md#как-сделано-каталог-замок-и-проверка-скиллов — a SKILL.md stays a skill: a file that
             //       is not one would vanish from the index, so it is refused here and skill_save is named
             if (preg_match('~(?:^|/)\.mercurius/skills/([^/]+)/SKILL\.md$~', str_replace('\\', '/', $path), $m) === 1) {
@@ -111,19 +114,48 @@ final class WriteFileTool extends SandboxTool implements \OpenCCK\App\Agent\Tool
             }
             return ToolResult::ok(sprintf(t('tool.write_file.fayl_zapisan_bayt'), $path, strlen($content)), $this->step($args, $context, $before->changed($path, $content)));
         }
-        if ($content === null && $old !== null && $new !== null) {
+        if ($content === null && ($listed ? $old === null && $new === null : $old !== null && $new !== null)) {
+            // spec: brief/agent-loop.md#точечная-правка-файла-песочницы
+            $edits = $listed ? \OpenCCK\TextEdit\Edit::listFrom($args['edits']) : [new \OpenCCK\TextEdit\Edit((string) $old, (string) $new, ($args['all'] ?? false) === true)];
+            if (is_string($edits)) {
+                return ToolResult::error(t($edits));
+            }
             $before = FileBefore::inSandbox($this->sandbox, $this->holder($args, $context), $limits, $path, $context->cancellation);
-            $this->sandbox->replace($this->holder($args, $context), $limits, $path, $old, $new, $context->cancellation);
+            $done = $this->sandbox->edit($this->holder($args, $context), $limits, $path, $edits, $context->cancellation);
+            $words = \OpenCCK\TextEdit\EditWords::done($done['spots'], $done['changed'], $path);
+            if (!$done['changed']) {
+                return ToolResult::ok($words);
+            }
             // a piece replaced is checked when the file is read: an entry that cannot run becomes an error there
             if (self::isMcpFile($path) && $this->mcpChanged !== null) {
                 ($this->mcpChanged)($this->holder($args, $context), $path);
             }
-            return ToolResult::ok(sprintf(t('tool.write_file.fayl_izmenen'), $path), $this->step($args, $context, $before->content === null
-                // a file too large to read whole: the piece alone is known, not where it stands
-                ? FileChange::of($path, null, $new, false)
-                : $before->changed($path, str_replace($old, $new, $before->content))));
+            return ToolResult::ok($words, $this->step($args, $context, self::change($before, $path, $edits)));
         }
         return ToolResult::error(t('tool.write_file.ukazhi_content_ili_paru_old'));
+    }
+
+    /** @return array<string, mixed> one edit of the list, for the schema of a tool */
+    public static function editSchema(): array {
+        return [
+            'type' => 'object',
+            'properties' => ['old' => ['type' => 'string'], 'new' => ['type' => 'string'], 'all' => ['type' => 'boolean']],
+            'required' => ['old', 'new'],
+            'additionalProperties' => false,
+        ];
+    }
+
+    /** @param list<\OpenCCK\TextEdit\Edit> $edits */
+    private static function change(FileBefore $before, string $path, array $edits): FileChange {
+        try {
+            if ($before->content !== null) {
+                return $before->changed($path, \OpenCCK\TextEdit\TextEdit::apply($before->content, $edits)->text);
+            }
+        } catch (\OpenCCK\TextEdit\EditFailure) {
+            // the file changed between the reading and the edit: the pieces are still known
+        }
+        // a file too large to read whole: the pieces alone are known, not where they stand
+        return FileChange::of($path, null, implode("\n", array_map(static fn(\OpenCCK\TextEdit\Edit $e): string => $e->new, $edits)), false);
     }
 
     /** @param array<string, mixed> $args */

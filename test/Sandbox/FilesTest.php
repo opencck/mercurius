@@ -88,6 +88,24 @@ final class FilesTest extends SandboxTestCase {
         self::assertSame('a B a', $this->files->read(7, self::limits(), 'r.txt', 1, 10)['text']);
     }
 
+    /** spec: brief/agent-loop.md#точечная-правка-файла-песочницы */
+    public function testAFileIsEditedAllAtOnceAndKeepsItsMode(): void {
+        $this->sh(7, "printf 'one\\r\\ntwo\\r\\ntwo\\r\\n' > e.sh; chmod 750 e.sh");
+        $edit = static fn(string $old, string $new, bool $all = false): \OpenCCK\TextEdit\Edit => new \OpenCCK\TextEdit\Edit($old, $new, $all);
+
+        $done = $this->files->edit(7, self::limits(), 'e.sh', [$edit('one', '1'), $edit('two', '2', true)]);
+        self::assertSame([true, [1, 2]], [$done['changed'], array_column($done['spots'], 'count')]);
+        self::assertSame("1\r\n2\r\n2\r\n", $this->files->fetch(7, self::limits(), 'e.sh', 100));
+        self::assertSame('750', trim($this->sh(7, 'stat -c %a e.sh')->stdout));
+        try {
+            $this->files->edit(7, self::limits(), 'e.sh', [$edit('1', 'x'), $edit('none', 'y')]);
+            self::fail('No error');
+        } catch (SandboxError $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertStringStartsWith('1', $this->files->fetch(7, self::limits(), 'e.sh', 100), 'none of a failed call is made');
+    }
+
     public function testListIsCapped(): void {
         $this->sh(7, 'mkdir many && cd many && for i in $(seq 600); do : > f$i; done');
         $entries = $this->files->list(7, self::limits(), 'many', 1);

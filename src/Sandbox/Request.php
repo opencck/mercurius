@@ -15,7 +15,7 @@ use function Mercurius\I18n\t;
  * the core is trusted (it holds the token), so limits come from the request.
  */
 final class Request {
-    public const OPERATIONS = ['exec', 'read', 'write', 'replace', 'list', 'look', 'usage', 'cancel', 'spawn', 'send', 'receive', 'close', 'close_all', 'fetch', 'forward_open', 'forward_close', 'forward_list', 'daemon_start', 'daemon_stop', 'daemon_list', 'daemon_log', 'daemon_calls', 'daemon_answer', 'command_state', 'command_ended', 'command_stop', 'command_forget'];
+    public const OPERATIONS = ['exec', 'read', 'write', 'replace', 'edit', 'list', 'look', 'usage', 'cancel', 'spawn', 'send', 'receive', 'close', 'close_all', 'fetch', 'forward_open', 'forward_close', 'forward_list', 'daemon_start', 'daemon_stop', 'daemon_list', 'daemon_log', 'daemon_calls', 'daemon_answer', 'command_state', 'command_ended', 'command_stop', 'command_forget'];
 
     /** @param array<string, mixed> $body */
     private function __construct(
@@ -52,6 +52,15 @@ final class Request {
             throw new SandboxError(sprintf(t('sandbox.request.ne_ukazano_pole'), $key));
         }
         return $value;
+    }
+
+    /**
+     * @return list<\OpenCCK\TextEdit\Edit>
+     * @throws SandboxError
+     */
+    public function edits(): array {
+        $edits = \OpenCCK\TextEdit\Edit::listFrom($this->body['edits'] ?? null);
+        return is_string($edits) ? throw new SandboxError(t($edits)) : $edits;
     }
 
     /**

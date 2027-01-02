@@ -225,6 +225,7 @@ final class ExecutorServer implements RequestHandler {
             'read' => $this->files->read($id, $limits, $request->string('path'), $request->int('start_line', 1, -1_000_000_000, PHP_INT_MAX), $request->int('max_lines', 500, 1, 2000)),
             'write' => $this->write($request),
             'replace' => $this->replace($request),
+            'edit' => $this->files->edit($id, $limits, $request->string('path'), $request->edits()),
             'list' => ['entries' => $this->files->list($id, $limits, $request->string('path', '.'), $request->int('depth', 1, 1, Files::DEPTH_MAX))],
             'look' => $this->look($request),
             'usage' => ['bytes' => $this->files->usage($id)],

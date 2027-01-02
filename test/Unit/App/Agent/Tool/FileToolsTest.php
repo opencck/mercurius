@@ -195,7 +195,28 @@ description: Дайджест
         $result = (new WriteFileTool($this->sandbox))->execute(['path' => 'x'], self::context());
 
         self::assertTrue($result->isError);
-        self::assertSame('Укажи content или пару old/new.', $result->content);
+        self::assertSame(\Mercurius\I18n\t('tool.write_file.ukazhi_content_ili_paru_old'), $result->content);
+        $edits = [['old' => 'a', 'new' => 'b']];
+        foreach ([['content' => 'x', 'edits' => $edits], ['old' => 'a', 'new' => 'b', 'edits' => $edits], ['old' => 'a'], ['edits' => []]] as $args) {
+            self::assertTrue((new WriteFileTool($this->sandbox))->execute(['path' => 'x'] + $args, self::context())->isError);
+        }
+        self::assertSame([], $this->sandbox->files);
+    }
+
+    /** spec: brief/agent-loop.md#точечная-правка-файла-песочницы */
+    public function testSeveralEditsGoInOneCallAndAMissNamesTheClosestLines(): void {
+        $tool = new WriteFileTool($this->sandbox);
+        $this->sandbox->files[7]['x'] = "one\ntwo\ntwo\n";
+
+        $done = $tool->execute(['path' => 'x', 'edits' => [['old' => 'one', 'new' => '1'], ['old' => 'two', 'new' => '2', 'all' => true]]], self::context());
+        self::assertFalse($done->isError, $done->content);
+        self::assertSame("1\n2\n2\n", $this->sandbox->fetch(7, new \OpenCCK\Domain\Agent\SandboxLimits(1 << 30, 64, 60, 1 << 28, 2), 'x', 100, new \Amp\NullCancellation()));
+        self::assertSame('+3 −3', $done->step?->note());
+        self::assertFalse($tool->execute(['path' => 'x', 'old' => '2', 'new' => 'two', 'all' => true], self::context())->isError);
+        $miss = $tool->execute(['path' => 'x', 'old' => 'twoo', 'new' => 'three'], self::context());
+        self::assertTrue($miss->isError);
+        self::assertStringContainsString('2| two', $miss->content);
+        self::assertNull($miss->step);
     }
 
     public function testWriteAndReplaceCallSandbox(): void {
@@ -204,9 +225,9 @@ description: Дайджест
         $result = $tool->execute(['path' => 'x', 'old' => 'b', 'new' => 'c'], self::context());
 
         self::assertSame('a c', $this->sandbox->files[7]['x']);
-        self::assertSame(['write 7 x', 'replace 7 x'], array_values(array_filter($this->sandbox->calls, static fn(string $c): bool => str_contains($c, 'write') || str_contains($c, 'replace'))));
+        self::assertSame(['write 7 x', 'edit 7 x'], array_values(array_filter($this->sandbox->calls, static fn(string $c): bool => str_contains($c, 'write') || str_contains($c, 'edit'))));
         self::assertSame(DangerClass::Write, $tool->danger([]));
-        self::assertSame('Файл x изменён.', $result->content);
+        self::assertSame(sprintf(\Mercurius\I18n\t('edit.done'), 'x', 1, 1), $result->content);
     }
 
     /** spec: brief/client-app.md#подробности-шага — what a write changed is kept for who watches the run */

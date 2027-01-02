@@ -23,6 +23,15 @@ interface FileStore {
     public function replace(int $memberId, SandboxLimits $limits, string $path, string $old, string $new): void;
 
     /**
+     * Several replacements in one file, all of them or none.
+     *
+     * @param list<\OpenCCK\TextEdit\Edit> $edits
+     * @return array{spots: list<array{line: int, count: int, how: string}>, changed: bool}
+     * @throws SandboxError
+     */
+    public function edit(int $memberId, SandboxLimits $limits, string $path, array $edits): array;
+
+    /**
      * @return list<array{path: string, type: string, size: int, modified?: int}> modified — seconds since the epoch
      * @throws SandboxError
      */

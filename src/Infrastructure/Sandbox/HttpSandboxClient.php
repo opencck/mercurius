@@ -152,6 +152,28 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         $this->call('replace', $memberId, $limits, ['path' => $path, 'old' => $old, 'new' => $new], self::FILE_TIMEOUT, $cancellation);
     }
 
+    public function edit(int $memberId, SandboxLimits $limits, string $path, array $edits, Cancellation $cancellation): array {
+        $body = $this->call('edit', $memberId, $limits, ['path' => $path, 'edits' => array_map(static fn(\OpenCCK\TextEdit\Edit $e): array => $e->toArray(), $edits)], self::FILE_TIMEOUT, $cancellation);
+        $spots = [];
+        /** @var mixed $told */
+        $told = $body['spots'] ?? null;
+        /** @var mixed $spot */
+        foreach (is_array($told) ? $told : [] as $spot) {
+            if (is_array($spot)) {
+                /** @var mixed $line */
+                $line = $spot['line'] ?? null;
+                /** @var mixed $count */
+                $count = $spot['count'] ?? null;
+                /** @var mixed $how */
+                $how = $spot['how'] ?? null;
+                if (is_int($line) && is_int($count) && is_string($how)) {
+                    $spots[] = ['line' => $line, 'count' => $count, 'how' => $how];
+                }
+            }
+        }
+        return ['spots' => $spots, 'changed' => ($body['changed'] ?? null) === true];
+    }
+
     public function look(int $holder, SandboxLimits $limits, string $command, string $cwd, int $timeoutSeconds, int $maxBytes, Cancellation $cancellation): array {
         $body = $this->call('look', $holder, $limits, ['command' => $command, 'cwd' => $cwd, 'timeout' => $timeoutSeconds, 'max_bytes' => $maxBytes], $timeoutSeconds + self::EXTRA_SECONDS, $cancellation);
         $out = base64_decode(self::string($body, 'out'), true);
