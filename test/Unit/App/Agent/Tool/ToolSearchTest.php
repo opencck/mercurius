@@ -202,12 +202,14 @@ final class ToolSearchTest extends TestCase {
             new ToolCall('c2', ToolSearch::CALL, '{"name":"mcp_github_create_issue","arguments":{}}'),
             new ToolCall('c3', ToolSearch::CALL, '{"name":"tool_call","arguments":{"name":"read_file","arguments":{}}}'),
             new ToolCall('c4', ToolSearch::CALL, '{"arguments":{}}'),
+            new ToolCall('c5', ToolSearch::CALL, '{"name":"tool_search","arguments":{"queries":["x"]}}'),
         ], self::policy())->calls;
 
         self::assertNotNull($calls[0]->error, 'a tool the member may not use');
         self::assertNotNull($calls[1]->error, 'the schema of the tool');
-        self::assertNotNull($calls[2]->error, 'a bridge does not call a bridge');
+        self::assertSame([null, 'read_file'], [$calls[2]->error, $calls[2]->call->name], 'a call wrapped once more is the same call');
         self::assertNotNull($calls[3]->error, 'no name');
+        self::assertNotNull($calls[4]->error, 'the rest of the bridge is called itself');
         self::assertSame(ToolSearch::CALL, $calls[3]->call->name);
     }
 

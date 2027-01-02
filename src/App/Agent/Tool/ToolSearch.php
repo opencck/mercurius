@@ -178,10 +178,13 @@ final class ToolSearch {
     /**
      * The tool and the arguments a `tool_call` names, or why it names none.
      *
+     * A call wrapped once more is the same call: told to call the tool itself, a model took that for the tool inside, which
+     * it cannot call so, and went in circles.
+     *
      * @param array<array-key, mixed> $args
      * @return array{name: string, arguments: array<string, mixed>}|string
      */
-    public static function unwrap(array $args): array|string {
+    public static function unwrap(array $args, int $depth = 0): array|string {
         $name = $args['name'] ?? null;
         /** @var mixed $arguments */
         $arguments = $args['arguments'] ?? [];
@@ -191,6 +194,9 @@ final class ToolSearch {
         }
         if (!is_string($name) || $name === '' || !is_array($arguments) || ($arguments !== [] && array_is_list($arguments))) {
             return t('tool.tool_call.bad');
+        }
+        if ($name === self::CALL && $depth < 2) {
+            return self::unwrap($arguments, $depth + 1);
         }
         if (in_array($name, self::BRIDGE, true)) {
             return sprintf(t('tool.tool_call.nested'), $name);
