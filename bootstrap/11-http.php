@@ -23,6 +23,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\Infrastructure\I18n\ScopedTranslator $languages
  * @var OpenCCK\App\Service\DailyCleanup $dailyCleanup
  * @var OpenCCK\App\Agent\Delegation\WatchedDelegations $delegationRepository
  * @var OpenCCK\App\Agent\Delegation\SubagentRunner $subagents
@@ -1123,6 +1124,8 @@ $appProjects->useDeleting(static function (\OpenCCK\Domain\Project\Project $proj
 });
 $projectRepository->watch($appProtocol->projectsChanged(...));
 // spec: brief/client-app.md#сведения-для-шапки-чата — the model and the effort of the main role, the spend of today
+$conversationSpend = new \OpenCCK\App\Service\ConversationSpend($llmCalls);
+$llmCalls->watch($conversationSpend->forget(...));
 $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
     $appChatRepository,
     $projectRepository,
@@ -1165,6 +1168,14 @@ $appProtocol->useInfo(new \OpenCCK\App\Api\AppChatInfo(
         }
     },
     $modelRouter->fullWindow(...),
+    spentIn: static function (int $conversation) use ($conversationSpend, $logger): ?array {
+        try {
+            return $conversationSpend->of($conversation);
+        } catch (\Throwable $e) {
+            $logger->warning('The spend of a conversation is not known', ['error' => $e::class]);
+            return null;
+        }
+    },
 ));
 // spec: brief/client-app.md#файл-настроек — the settings files of the context of a chat
 $levelSettings = new \OpenCCK\App\Service\LevelSettings(
@@ -1208,9 +1219,13 @@ $appProtocol->useChatModel($appChatModel);
 $chatModels->onChange($appProtocol->choiceChanged(...));
 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении — a context switched is read again everywhere
 $conversationPlaces->onSwitch(static fn(string $messenger, string $chatId) => $appProtocol->choiceChanged($messenger, $chatId, ''));
+// spec: brief/client-app.md#расход-беседы — after /new the sum and the meter of the context begin anew
+$chat->useRenewed($appProtocol->choiceChanged(...));
+$appProtocol->useLanguages($languages);
 // spec: brief/client-app.md#чтения-разделов-управления — the sections of management: the same stores the
 //      commands read, every action a command into the member's personal chat
 $appManage = new \OpenCCK\App\Api\AppManage($projectRepository, $members, $logger);
+$appManage->usePeerKeys($peerRepository->keys(...));
 $appManage->useProjects($projectPrefs, $projectPolicy->entries(...), $jobRepository);
 // spec: brief/client-app.md#параметры-проекта-в-управлении — the settings of a project changed in place, by project_edit
 $appManage->useProjectEdit(

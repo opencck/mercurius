@@ -433,4 +433,38 @@ final class AppManageTest extends TestCase {
             }
         }
     }
+
+    /** spec: brief/client-app.md#чтения-разделов-управления — in the language of the interface; a released client names none */
+    public function testSectionsComeInTheLanguageTheClientNames(): void {
+        $catalogs = \Mercurius\I18n\Catalogs::bundled();
+        $languages = new \OpenCCK\Infrastructure\I18n\ScopedTranslator(new \Mercurius\I18n\CatalogTranslator('ru', $catalogs), $catalogs);
+        $before = \Mercurius\I18n\Lang::current();
+        \Mercurius\I18n\Lang::use($languages);
+        $this->protocol->useLanguages($languages);
+        try {
+            $read = fn(array $with): string => json_encode([
+                $this->protocol->call($this->agentOwner, 1, 'manage.agent', ['section' => 'members'] + $with),
+                $this->protocol->call($this->agentOwner, 1, 'commands.list', $with),
+            ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $russian = $read([]);
+            self::assertStringContainsString($catalogs['ru']['manage.section.members'], $russian);
+            $english = $read(['lang' => 'en']);
+            self::assertStringContainsString($catalogs['en']['manage.section.members'], $english);
+            self::assertStringNotContainsString($catalogs['ru']['manage.section.members'], $english);
+            self::assertSame($russian, $read(['lang' => 'de']), 'a language nobody has is the language of the agent');
+            self::assertSame($russian, $read(['lang' => ['en']]));
+        } finally {
+            \Mercurius\I18n\Lang::use($before);
+        }
+    }
+
+    /** An agent of the network whose every key is revoked is named so; its state in the list stays. */
+    public function testAMemberWhoseEveryKeyIsRevokedIsMarked(): void {
+        $manage = new AppManage($this->projects, $this->members, new NullLogger());
+        $key = static fn(Member $m, bool $revoked): array => ['name' => 'a', 'fingerprint' => 'f', 'member' => $m->id, 'revoked' => $revoked];
+        $manage->usePeerKeys(fn(): array => [$key($this->roman, true), $key($this->vera, true), $key($this->vera, false)]);
+        $text = json_encode($manage->agent($this->agentOwner, 'members'), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        self::assertSame(1, substr_count($text, t('manage.members.key_revoked')));
+        self::assertMatchesRegularExpression('/Roman[^}]*' . t('manage.members.key_revoked') . '/u', $text);
+    }
 }

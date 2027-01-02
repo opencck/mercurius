@@ -166,10 +166,17 @@ final class ChatServiceTest extends AsyncTestCase {
 
     public function testNewCommandStartsAFreshConversation(): void {
         $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('один'), ScriptedLlm::text('два')]));
+        // spec: brief/client-app.md#расход-беседы — the header of the chat is told to be read again
+        $renewed = new \ArrayObject();
+        $stack->chat->useRenewed(static function (string ...$where) use ($renewed): void {
+            $renewed->append($where);
+        });
         $stack->say('первый');
         $stack->scheduler->awaitIdle();
+        self::assertCount(0, $renewed);
         $stack->say('/new');
         $stack->say('второй');
+        self::assertSame([['telegram', '42', '']], $renewed->getArrayCopy());
         $stack->scheduler->awaitIdle();
 
         self::assertContains(\Mercurius\I18n\t(ChatService::NEW_CONVERSATION), $stack->messenger->texts('send'));

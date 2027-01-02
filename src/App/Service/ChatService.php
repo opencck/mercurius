@@ -82,6 +82,18 @@ final class ChatService implements MessageHandler {
         private readonly ?PromptCommands $prompt = null,
     ) {}
 
+    /** @var (\Closure(string, string, string): void)|null */
+    private ?\Closure $renewed = null;
+
+    /**
+     * spec: brief/client-app.md#расход-беседы — a new conversation: the header of the chat in the client app is read again
+     *
+     * @param \Closure(string, string, string): void $renewed the messenger, the chat and the thread
+     */
+    public function useRenewed(\Closure $renewed): void {
+        $this->renewed = $renewed;
+    }
+
     /** proposals of improvements: /proposals shows the undecided ones again */
     private ?\OpenCCK\App\Improve\Improvements $improvements = null;
 
@@ -1125,6 +1137,9 @@ final class ChatService implements MessageHandler {
         if ($command === '/new') {
             $this->scheduler->stop($this->conversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message)));
             $this->conversations->close($message->messenger, $message->chatId, MessageMeta::topicKey($message));
+            if ($this->renewed !== null) {
+                ($this->renewed)($message->messenger, $message->chatId, MessageMeta::topicKey($message));
+            }
             $this->reply($message, t(self::NEW_CONVERSATION));
             return;
         }

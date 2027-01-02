@@ -78,6 +78,11 @@ final class InMemoryLlmCallRepository implements LlmCallRepository, \OpenCCK\Dom
     /** @var array<int, float> what each member spent today, set by a test */
     public array $spentBy = [];
 
+    public function spentIn(int $conversationId): array {
+        $own = array_filter($this->calls, static fn(LlmCall $c): bool => $c->conversationId === $conversationId);
+        return ['usd' => array_sum(array_map(static fn(LlmCall $c): float => $c->costUsd ?? 0.0, $own)), 'unknown' => count(array_filter($own, static fn(LlmCall $c): bool => $c->costUsd === null))];
+    }
+
     public function spentBy(int $memberId, \DateTimeImmutable $since): float {
         return $this->spentBy[$memberId] ?? 0.0;
     }

@@ -23,7 +23,22 @@ final class PostgresLlmCallRepository implements LlmCallRepository, SpendReposit
 
     public function __construct(private readonly PostgresLink $db, private readonly \Psr\Log\LoggerInterface $logger = new \Psr\Log\NullLogger()) {}
 
+    /** @var (\Closure(): void)|null */
+    private ?\Closure $recorded = null;
+
+    /** @param \Closure(): void $recorded told of every call written */
+    public function watch(\Closure $recorded): void {
+        $this->recorded = $recorded;
+    }
+
     public function record(LlmCall $call): void {
+        $this->write($call);
+        if ($this->recorded !== null) {
+            ($this->recorded)();
+        }
+    }
+
+    private function write(LlmCall $call): void {
         $seen = $call->observation;
         if ($seen !== null) {
             try {
@@ -163,6 +178,22 @@ final class PostgresLlmCallRepository implements LlmCallRepository, SpendReposit
         )->fetchRow();
         $spent = $row['spent'] ?? 0.0;
         return is_float($spent) ? $spent : 0.0;
+    }
+
+    public function spentIn(int $conversationId): array {
+        $row = $this->db->execute(
+            "WITH RECURSIVE tree AS (
+                 SELECT id FROM runs WHERE conversation_id = ?
+                 UNION SELECT r.id FROM runs r JOIN tree t ON r.parent_run_id = t.id
+             ), calls AS (
+                 SELECT c.cost_usd, c.cost_status FROM llm_calls c JOIN tree t ON c.run_id = t.id
+                 UNION ALL SELECT cost_usd, cost_status FROM llm_calls WHERE conversation_id = ? AND run_id IS NULL
+             )
+             SELECT coalesce(sum(cost_usd), 0)::float8 AS usd, count(*) FILTER (WHERE cost_status = 'unknown')::bigint AS unknown FROM calls",
+            [$conversationId, $conversationId],
+        )->fetchRow();
+        [$usd, $unknown] = [$row['usd'] ?? null, $row['unknown'] ?? null];
+        return ['usd' => is_float($usd) ? $usd : 0.0, 'unknown' => is_int($unknown) ? $unknown : 0];
     }
 
     public function spentSince(DateTimeImmutable $since): float {

@@ -210,6 +210,14 @@ final class AppManage {
         $this->online = $online;
     }
 
+    /** @var (Closure(): list<array{name: string, fingerprint: string, member: int, revoked: bool}>)|null */
+    private ?Closure $peerKeys = null;
+
+    /** @param Closure(): list<array{name: string, fingerprint: string, member: int, revoked: bool}> $keys the keys of agents of the network */
+    public function usePeerKeys(Closure $keys): void {
+        $this->peerKeys = $keys;
+    }
+
     public function useRoles(RoleRepository $roles): void {
         $this->roles = $roles;
     }
@@ -671,6 +679,11 @@ final class AppManage {
     /** @return list<array<string, mixed>> */
     private function peopleBlocks(): array {
         $rows = [];
+        // an agent of the network that lost its last key stays a member and looked as if it still came in
+        $live = [];
+        foreach ($this->peerKeys === null ? [] : ($this->peerKeys)() as $key) {
+            $live[$key['member']] = ($live[$key['member']] ?? false) || !$key['revoked'];
+        }
         foreach ($this->members->all() as $p) {
             if (count($rows) >= self::ROWS_MAX) {
                 break;
@@ -679,7 +692,7 @@ final class AppManage {
                 continue;
             }
             // a member's role is changed by the agent at the owner's word (a card), not by a command
-            $rows[] = self::row(self::name($p), \OpenCCK\App\Service\RoleCatalog::label($p->role), $p->status->value);
+            $rows[] = self::row(self::name($p), \OpenCCK\App\Service\RoleCatalog::label($p->role) . (($live[$p->id] ?? true) ? '' : ' · ' . t('manage.members.key_revoked')), $p->status->value);
         }
         $blocks = [self::block('members', $rows)];
         if ($this->roles !== null) {

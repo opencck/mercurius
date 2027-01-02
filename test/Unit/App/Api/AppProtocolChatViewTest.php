@@ -739,4 +739,24 @@ final class AppProtocolChatViewTest extends TestCase {
         self::assertSame(0, $calls);
         self::assertSame($talk, $this->conversations->openId('ws', $shared));
     }
+
+    /** spec: brief/client-app.md#расход-беседы */
+    public function testTheSpendOfTheConversationGoesToTheAgentOwnerWhoReadsTheChat(): void {
+        $conversations = new \OpenCCK\Test\Support\InMemoryConversationRepository();
+        $this->protocol->useInfo(new AppChatInfo($this->chatRows, $this->projects, $conversations, new ConversationContexts($conversations, $this->projects),
+            static fn(?EffortScope $scope): string => 'high', static fn(): string => 'a/m', static fn(): float => 1.0,
+            spentIn: static fn(int $conversation): array => ['usd' => 0.038512, 'unknown' => 2]));
+        $own = 'ws:p' . $this->agentOwner->id;
+        $info = $this->result($this->agentOwner, 'chat.info', ['chat' => $own]);
+        self::assertNull($info['spend'], 'no conversation yet');
+        self::assertSame(['day' => 1.0], $info['usage'], 'what a released client reads stays');
+        $conversations->openConversation($this->agentOwner->id, 'ws', $own);
+        $info = $this->result($this->agentOwner, 'chat.info', ['chat' => $own]);
+        self::assertSame(['usd' => 0.0385, 'unknown' => 2], $info['spend']);
+
+        $mine = 'ws:p' . $this->roman->id;
+        $conversations->openConversation($this->roman->id, 'ws', $mine);
+        $info = $this->result($this->roman, 'chat.info', ['chat' => $mine]);
+        self::assertNull($info['spend'], 'the spend is the agent owner\'s to see');
+    }
 }

@@ -147,7 +147,8 @@ if ($settingsProblem === null) {
 // spec: brief/operations.md#язык-агента — the language of everything the agent writes itself; Russian by default
 /** @var mixed $agentLanguage */
 $agentLanguage = $_ENV['AGENT_LANGUAGE'] ?? 'ru';
-\Mercurius\I18n\Lang::use(new \Mercurius\I18n\CatalogTranslator(is_string($agentLanguage) ? $agentLanguage : 'ru', \Mercurius\I18n\Catalogs::bundled()));
+$languages = new \OpenCCK\Infrastructure\I18n\ScopedTranslator(new \Mercurius\I18n\CatalogTranslator(is_string($agentLanguage) ? $agentLanguage : 'ru', \Mercurius\I18n\Catalogs::bundled()), \Mercurius\I18n\Catalogs::bundled());
+\Mercurius\I18n\Lang::use($languages);
 $logger->info('Agent language', ['language' => \Mercurius\I18n\Lang::current()->language()]);
 try {
     $llmSettings = LlmSettings::fromEnv($_ENV);

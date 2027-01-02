@@ -143,7 +143,7 @@ final class AppJobs {
      *
      * spec: brief/scheduler.md#журнал-запусков-заданий
      *
-     * @return array{items: list<array{number: int, at: string, outcome: string, tokens: int, result: string, actions: string}>}
+     * @return array{items: list<array{number: int, at: string, outcome: string, tokens: int, result: string, actions: string, report: string}>}
      */
     public function runs(Member $m, int $id): array {
         $job = $this->jobs->find($id);
@@ -160,6 +160,8 @@ final class AppJobs {
                 // a released client shows the result only: the actions stand at its end too
                 'result' => mb_substr(trim($run->result), 0, self::RESULT_MAX) . ($run->actions === '' ? '' : "\n" . mb_substr(sprintf(t('tool.job_manage.runs_actions'), $run->actions), 0, 180)),
                 'actions' => $run->actions,
+                // the result alone: a client that shows the actions in a line of their own
+                'report' => mb_substr(trim($run->result), 0, self::RESULT_MAX),
             ];
         }
         return ['items' => $items];

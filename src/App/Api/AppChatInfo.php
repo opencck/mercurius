@@ -57,15 +57,17 @@ final class AppChatInfo {
         /** @var (Closure(int): ?array{tokens: int, written: int, steps: int})|null the turn that goes on in a conversation: the tokens it took, those the models wrote, its steps; null — no turn */
         private readonly ?Closure $runTokens = null,
         private readonly ?Closure $fullWindowOf = null,
+        /** @var (Closure(int): ?array{usd: float, unknown: int})|null what a conversation has spent; null — not known */
+        private readonly ?Closure $spentIn = null,
     ) {}
 
     /**
      * `conversationContext` — where the conversation of a private chat works (null — the chat has no context of its own).
      *
-     * @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}, conversationContext?: ?array{id: string, kind: string, project: ?int, title: string}, turn?: ?array{tokens: int, written: int, steps: int}}
+     * @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}, spend?: ?array{usd: float, unknown: int}, conversationContext?: ?array{id: string, kind: string, project: ?int, title: string}, turn?: ?array{tokens: int, written: int, steps: int}}
      */
     public function of(Member $m, string $chat): array {
-        return $this->told($m, $chat) + ($this->chatContext === null ? [] : ['conversationContext' => $this->chatContext->current($m, $chat)]) + $this->turn($m, $chat);
+        return $this->told($m, $chat) + ($this->chatContext === null ? [] : ['conversationContext' => $this->chatContext->current($m, $chat)]) + $this->turn($m, $chat) + $this->spend($m, $chat);
     }
 
     /**
@@ -97,9 +99,30 @@ final class AppChatInfo {
         if ($this->runTokens === null || !$m->isAgentOwner()) {
             return [];
         }
-        $place = AppPlaces::parse($chat);
-        $conversation = $place === null ? $this->conversations->openId(WebsocketMessenger::NAME, $chat) : $this->conversations->openId($place->messenger, $place->chatId, $place->threadId);
+        $conversation = $this->openIn($chat);
         return ['turn' => $conversation === null ? null : ($this->runTokens)($conversation)];
+    }
+
+    /** The open conversation of a chat or a place of a messenger; null — none. */
+    private function openIn(string $chat): ?int {
+        $place = AppPlaces::parse($chat);
+        return $place === null ? $this->conversations->openId(WebsocketMessenger::NAME, $chat) : $this->conversations->openId($place->messenger, $place->chatId, $place->threadId);
+    }
+
+    /**
+     * What the open conversation of the chat has spent until now: to an owner of the agent only, as the spend of the day.
+     *
+     * spec: brief/client-app.md#расход-беседы
+     *
+     * @return array{spend?: ?array{usd: float, unknown: int}}
+     */
+    private function spend(Member $m, string $chat): array {
+        if ($this->spentIn === null) {
+            return [];
+        }
+        $conversation = $m->isAgentOwner() ? $this->openIn($chat) : null;
+        $spent = $conversation === null ? null : ($this->spentIn)($conversation);
+        return ['spend' => $spent === null ? null : ['usd' => round($spent['usd'], 4), 'unknown' => $spent['unknown']]];
     }
 
     /** @return array{project: ?int, model: ?string, effort: ?string, usage: ?array{day: float}, context: ?array{used: int, limit: int}, choice: ?array{model: ?string, effort: ?string}} */

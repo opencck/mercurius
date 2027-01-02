@@ -544,6 +544,28 @@ final class AppProtocol {
         if ($group !== null && !$this->has($group)) {
             throw new RpcError(sprintf(t('app.no_service'), t('app.group.' . $group)), self::NO_SERVICE);
         }
+        // spec: brief/client-app.md#чтения-разделов-управления — reads only, in the language the client names
+        if ($this->languages !== null && in_array($method, self::WORDED, true)) {
+            return $this->languages->within($this->languages->allowed($p['lang'] ?? null), fn(): mixed => $this->answer($m, $deviceId, $method, $p));
+        }
+        return $this->answer($m, $deviceId, $method, $p);
+    }
+
+    /** Reads whose words are for the eyes of the person at the client. */
+    private const WORDED = ['commands.list', 'manage.settings', 'manage.project', 'manage.skills', 'manage.skill', 'manage.mcp', 'manage.agent', 'manage.catalog', 'manage.models'];
+
+    private ?\OpenCCK\Infrastructure\I18n\ScopedTranslator $languages = null;
+
+    public function useLanguages(\OpenCCK\Infrastructure\I18n\ScopedTranslator $languages): void {
+        $this->languages = $languages;
+    }
+
+    /**
+     * @param array<array-key, mixed> $p
+     * @throws MethodNotFound
+     * @throws RpcError
+     */
+    private function answer(Member $m, int $deviceId, string $method, array $p): mixed {
         try {
             return match ($method) {
                 'app.hello' => $this->hello($m),

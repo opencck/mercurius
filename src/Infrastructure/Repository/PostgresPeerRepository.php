@@ -43,6 +43,7 @@ final class PostgresPeerRepository implements PeerRepository {
         return isset($row['member_id']) && is_int($row['member_id']) ? $row['member_id'] : null;
     }
 
+    /** @return list<array{name: string, fingerprint: string, member: int, revoked: bool}> */
     public function keys(): array {
         $found = [];
         foreach ($this->db->query('SELECT name, fingerprint, member_id, revoked_at IS NOT NULL AS revoked FROM paired_peer_keys ORDER BY name') as $row) {
