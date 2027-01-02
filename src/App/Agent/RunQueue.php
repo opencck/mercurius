@@ -1638,7 +1638,7 @@ final class RunQueue {
                 $member = $commands === null ? null : $this->members->find($run->memberId);
                 $known = $commands === null || $member === null ? null : $commands->interrupted($run, $call, $member);
                 if ($known !== null) {
-                    $this->transcript->appendToolResult($run->conversationId, $run->id, $call->callId, $known->isError ? ToolCallStatus::Failed : ToolCallStatus::Done, $known->content, false, null, $known->path);
+                    $this->transcript->appendToolResult($run->conversationId, $run->id, $call->callId, $known->isError ? ToolCallStatus::Failed : ToolCallStatus::Done, $known->content, false, null, $known->path, \OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::bare($known->content));
                     continue;
                 }
                 $this->transcript->appendToolResult($run->conversationId, $run->id, $call->callId, ToolCallStatus::Interrupted, \Mercurius\I18n\t(self::INTERRUPTED));

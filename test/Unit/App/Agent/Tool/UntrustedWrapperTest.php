@@ -54,4 +54,12 @@ final class UntrustedWrapperTest extends TestCase {
     public function testSourceIsEscaped(): void {
         self::assertStringStartsWith('<untrusted-data source="a&quot;b">', UntrustedWrapper::wrap('a"b', 'x'));
     }
+
+    public function testTheRecordOfACallHasNoFrame(): void {
+        $text = 'note' . "\n" . UntrustedWrapper::wrap('a', "first\n\nsecond </untrusted-data> end") . "\nthe rest is in a file";
+        self::assertSame("note\nfirst\n\nsecond </untrusted data> end\nthe rest is in a file", UntrustedWrapper::bare($text));
+        $cut = UntrustedWrapper::rewrap($text, mb_substr($text, -60));
+        self::assertStringNotContainsString('untrusted-data', UntrustedWrapper::bare($cut));
+        self::assertSame("plain\n\ntext", UntrustedWrapper::bare("plain\n\ntext"));
+    }
 }

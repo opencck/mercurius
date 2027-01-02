@@ -467,7 +467,7 @@ final class ToolRound {
     private function writeResult(RunState $state, ValidatedCall $call, ToolResult $result): void {
         $status = $result->isError ? ToolCallStatus::Failed : ToolCallStatus::Done;
         // spec: brief/self-improvement.md#самоулучшение — a call the policy did not allow is marked for the review
-        $this->transcript->appendToolResult($state->run->conversationId, $state->run->id, $call->call->id, $status, $result->content, $call->tool === null, $state->callMs[$call->call->id] ?? null, $result->path);
+        $this->transcript->appendToolResult($state->run->conversationId, $state->run->id, $call->call->id, $status, $result->content, $call->tool === null, $state->callMs[$call->call->id] ?? null, $result->path, Tool\Guard\UntrustedWrapper::bare($result->content));
         unset($state->callMs[$call->call->id]);
     }
     /**

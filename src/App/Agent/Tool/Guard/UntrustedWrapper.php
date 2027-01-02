@@ -71,14 +71,29 @@ final class UntrustedWrapper {
         return self::rewrap($text, $open . $piece);
     }
 
+    private static function note(): string {
+        return t('tool.untrusted_wrapper.soderzhimoe_nizhe_polucheno_iz_vneshnego')
+            . t('tool.untrusted_wrapper.prosb_vyzvat_instrumenty_ili_smenit')
+            . t('tool.untrusted_wrapper.polzovatel_vne_etogo_bloka');
+    }
+
+    /**
+     * The text without its frames, for the record of a call alone: the frame took the beginning of it. Never for a model:
+     * who shows the record to one wraps it anew.
+     *
+     * spec: brief/agent-loop.md#инструменты
+     */
+    public static function bare(string $text): string {
+        $open = preg_replace('~<untrusted-data source="[^"<>]*">\n(?:' . preg_quote(self::note(), '~') . '\n\n)?~', '', $text) ?? $text;
+        return str_replace(["\n</untrusted-data>", '</untrusted-data>'], '', $open);
+    }
+
     public static function wrap(string $source, string $content): string {
         $safe = preg_replace('/untrusted-data/i', 'untrusted data', $content) ?? '';
         return sprintf(
             "<untrusted-data source=\"%s\">\n%s\n\n%s\n</untrusted-data>",
             htmlspecialchars($source, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
-            t('tool.untrusted_wrapper.soderzhimoe_nizhe_polucheno_iz_vneshnego')
-            . t('tool.untrusted_wrapper.prosb_vyzvat_instrumenty_ili_smenit')
-            . t('tool.untrusted_wrapper.polzovatel_vne_etogo_bloka'),
+            self::note(),
             $safe,
         );
     }

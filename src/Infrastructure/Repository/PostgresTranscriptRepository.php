@@ -95,7 +95,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
         $this->db->execute('UPDATE tool_calls SET status = ? WHERE run_id = ? AND call_id = ?', [$status->value, $runId, $callId]);
     }
 
-    public function appendToolResult(int $conversationId, int $runId, string $callId, ToolCallStatus $status, string $content, bool $refused = false, ?int $durationMs = null, ?string $resultPath = null): void {
+    public function appendToolResult(int $conversationId, int $runId, string $callId, ToolCallStatus $status, string $content, bool $refused = false, ?int $durationMs = null, ?string $resultPath = null, ?string $preview = null): void {
         $transaction = $this->db->beginTransaction();
         try {
             $transaction->execute(
@@ -104,7 +104,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
             );
             $transaction->execute(
                 'UPDATE tool_calls SET status = ?, result_preview = ?, finished_at = now(), refused = ?, duration_ms = ?, result_path = ? WHERE run_id = ? AND call_id = ?',
-                [$status->value, mb_substr($content, 0, self::PREVIEW_CHARS), $refused, $durationMs, $resultPath, $runId, $callId],
+                [$status->value, mb_substr($preview ?? $content, 0, self::PREVIEW_CHARS), $refused, $durationMs, $resultPath, $runId, $callId],
             );
             $transaction->commit();
         } catch (Throwable $e) {
