@@ -94,8 +94,8 @@ final class McpInstaller {
     }
 
     /** @param list<string> $missing */
-    private function missing(array $missing, string $context, ?Member $who): string {
-        return $this->hints !== null ? ($this->hints)($missing, $context, $who) : sprintf(t('mcp.install.secrets_missing'), implode(', ', $missing), $context);
+    private function missing(array $missing, string $context, ?Member $sender): string {
+        return $this->hints !== null ? ($this->hints)($missing, $context, $sender) : sprintf(t('mcp.install.secrets_missing'), implode(', ', $missing), $context);
     }
 
     /**

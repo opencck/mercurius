@@ -338,19 +338,19 @@ final class AppManage {
         if ($m->status !== MemberStatus::Active) {
             return [];
         }
-        $owner = $m->isAgentOwner();
+        $agentOwner = $m->isAgentOwner();
         $on = [
-            'skills' => $owner && $this->skills !== null,
+            'skills' => $agentOwner && $this->skills !== null,
             'mcp' => $m->role->may(Permission::Mcp) && $this->mcp !== null,
-            'settings' => $owner && $settings,
-            'members' => $owner,
+            'settings' => $agentOwner && $settings,
+            'members' => $agentOwner,
             'machines' => $m->role->may(Permission::Machines) && $this->machines !== null,
-            'jobs' => $owner && $this->jobs !== null,
-            'models' => $owner && $this->models !== null,
-            'spend' => $owner && $this->spend !== null,
-            'modules' => $owner && $this->modules !== null,
-            'keys' => ($owner && $this->apiKeys !== null) || ($m->role->may(Permission::Secrets) && $this->secrets !== null),
-            'version' => $owner && $this->version !== null,
+            'jobs' => $agentOwner && $this->jobs !== null,
+            'models' => $agentOwner && $this->models !== null,
+            'spend' => $agentOwner && $this->spend !== null,
+            'modules' => $agentOwner && $this->modules !== null,
+            'keys' => ($agentOwner && $this->apiKeys !== null) || ($m->role->may(Permission::Secrets) && $this->secrets !== null),
+            'version' => $agentOwner && $this->version !== null,
         ];
         return array_keys(array_filter($on));
     }

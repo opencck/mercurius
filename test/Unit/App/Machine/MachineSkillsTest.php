@@ -47,8 +47,8 @@ final class MachineSkillsTest extends AsyncTestCase {
         $this->hub = new MachineHub();
         $this->machines = new InMemoryMachineRepository();
         $this->repo = new InMemoryMachineSkillRepository();
-        $owner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
-        $m = $this->machines->add($owner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
+        $m = $this->machines->add($agentOwner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $this->machines->seen($m->id, 'mercurius-connect/v0.6.0', $m->info, ['files', 'skills'], '/home/u/work', [7 => '/home/u/game']);
         $machine = $this->machines->byId($m->id);
         self::assertNotNull($machine);

@@ -30,18 +30,18 @@ final class PostgresMachineWatcherRepositoryTest extends AsyncTestCase {
 
     public function testADecisionIsKeptChangedTakenBackAndGoesWithTheMachine(): void {
         [$holder] = TestDatabase::conversation($this->db, 'a');
-        [$who] = TestDatabase::conversation($this->db, 'b');
+        [$viewer] = TestDatabase::conversation($this->db, 'b');
         $machines = new PostgresMachineRepository($this->db);
         $watchers = new PostgresMachineWatcherRepository($this->db);
         $m = $machines->add($holder, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'linux', 'arch' => 'amd64', 'host' => 'h', 'user' => 'u'], Machine::ACTIVE, '1', null);
-        self::assertNull($watchers->decision($m->id, $who, 'screen'));
-        $watchers->decide($m->id, $who, 'screen', 'always');
-        $watchers->decide($m->id, $who, 'screen', 'never');
-        $watchers->decide($m->id, $who, 'audio', 'always');
-        self::assertSame(['never', 'always'], [$watchers->decision($m->id, $who, 'screen'), $watchers->decision($m->id, $who, 'audio')]);
+        self::assertNull($watchers->decision($m->id, $viewer, 'screen'));
+        $watchers->decide($m->id, $viewer, 'screen', 'always');
+        $watchers->decide($m->id, $viewer, 'screen', 'never');
+        $watchers->decide($m->id, $viewer, 'audio', 'always');
+        self::assertSame(['never', 'always'], [$watchers->decision($m->id, $viewer, 'screen'), $watchers->decision($m->id, $viewer, 'audio')]);
         self::assertCount(2, $watchers->of($m->id));
-        self::assertTrue($watchers->forget($m->id, $who, 'screen'));
-        self::assertFalse($watchers->forget($m->id, $who, 'screen'));
+        self::assertTrue($watchers->forget($m->id, $viewer, 'screen'));
+        self::assertFalse($watchers->forget($m->id, $viewer, 'screen'));
         $machines->setStatus($m->id, Machine::REVOKED);
         self::assertTrue($machines->delete($m->id));
         self::assertSame([], $watchers->of($m->id));

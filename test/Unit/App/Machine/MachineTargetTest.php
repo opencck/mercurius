@@ -41,8 +41,8 @@ final class MachineTargetTest extends TestCase {
 
     public function testTheProjectFolderComesBeforeTheWorkingFolder(): void {
         $repo = new InMemoryMachineRepository();
-        $owner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
-        $m = $repo->add($owner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
+        $m = $repo->add($agentOwner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $repo->seen($m->id, 'c', $m->info, [], 'C:\\Users\\u', [5 => 'D:\\game']);
         $hub = new MachineHub();
         [$server] = MemoryDeviceTransport::pair();
@@ -50,48 +50,48 @@ final class MachineTargetTest extends TestCase {
         $target = new MachineTarget($repo, $hub);
         $policy = static fn(string $context): MemberPolicy => (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext($context);
 
-        $inProject = $target->fix([], 'desk', $owner, $policy('project:5'));
+        $inProject = $target->fix([], 'desk', $agentOwner, $policy('project:5'));
         self::assertIsArray($inProject, 'a private machine with a folder of the project serves its holder there');
         self::assertSame('D:\\game', $inProject['machine_folder']);
-        $own = $target->fix([], 'desk', $owner, $policy('member:' . $owner->id));
+        $own = $target->fix([], 'desk', $agentOwner, $policy('member:' . $agentOwner->id));
         self::assertIsArray($own);
         self::assertSame('C:\\Users\\u', $own['machine_folder']);
-        self::assertIsString($target->fix([], 'desk', $owner, $policy('project:6')), 'no folder for that project — not there');
+        self::assertIsString($target->fix([], 'desk', $agentOwner, $policy('project:6')), 'no folder for that project — not there');
     }
 
     /** a computer joined again keeps its name: of the machines of one name, the only one on the line is meant */
     public function testOfMachinesOfOneNameTheOneOnTheLineIsTaken(): void {
         $repo = new InMemoryMachineRepository();
-        $owner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
-        $add = static fn(): Machine => $repo->add($owner->id, null, 'DESK', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'DESK', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
+        $add = static fn(): Machine => $repo->add($agentOwner->id, null, 'DESK', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'DESK', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $old = $add();
         $now = $add();
         $hub = new MachineHub();
         [$server] = MemoryDeviceTransport::pair();
         $hub->attach($now->id, new \Mercurius\Device\Session($server, new \Mercurius\Device\LinkParams(), static fn() => null));
-        $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $owner->id);
+        $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $agentOwner->id);
         $target = new MachineTarget($repo, $hub);
 
-        $fixed = $target->fix([], 'desk', $owner, $policy);
+        $fixed = $target->fix([], 'desk', $agentOwner, $policy);
         self::assertIsArray($fixed);
         self::assertSame($now->id, $fixed['machine_id']);
 
         [$second] = MemoryDeviceTransport::pair();
         $hub->attach($old->id, new \Mercurius\Device\Session($second, new \Mercurius\Device\LinkParams(), static fn() => null));
-        self::assertIsString($target->fix([], 'desk', $owner, $policy), 'two on the line: the number is asked');
+        self::assertIsString($target->fix([], 'desk', $agentOwner, $policy), 'two on the line: the number is asked');
     }
 
     /** the lists and the answers of the tools write a machine as "#28": the model hands the number back in that form */
     public function testANumberIsTakenWithItsSign(): void {
         $repo = new InMemoryMachineRepository();
-        $owner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
-        $m = $repo->add($owner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
+        $agentOwner = (new InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner');
+        $m = $repo->add($agentOwner->id, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . bin2hex(random_bytes(32)), 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'u'], Machine::ACTIVE, '42', null);
         $hub = new MachineHub();
         [$server] = MemoryDeviceTransport::pair();
         $hub->attach($m->id, new \Mercurius\Device\Session($server, new \Mercurius\Device\LinkParams(), static fn() => null));
-        $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $owner->id);
+        $policy = (new MemberPolicy(null, new RunLimits(10, 1000, 60, 30), null, true))->withMcpContext('member:' . $agentOwner->id);
 
-        $fixed = (new MachineTarget($repo, $hub))->fix([], ' #' . $m->id, $owner, $policy);
+        $fixed = (new MachineTarget($repo, $hub))->fix([], ' #' . $m->id, $agentOwner, $policy);
         self::assertIsArray($fixed);
         self::assertSame($m->id, $fixed['machine_id']);
     }

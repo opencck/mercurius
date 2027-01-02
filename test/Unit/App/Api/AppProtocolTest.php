@@ -1243,11 +1243,11 @@ final class AppProtocolTest extends TestCase {
     /** spec: brief/client-app.md#изменение-командой — the hint of the input and the form of settings */
     public function testCommandsAreListedByTheRightsOfTheMember(): void {
         $member = array_column(self::items($this->result($this->vera, 'commands.list')), 'name');
-        $owner = array_column(self::items($this->result($this->agentOwner, 'commands.list')), 'name');
+        $agentOwner = array_column(self::items($this->result($this->agentOwner, 'commands.list')), 'name');
 
         self::assertContains('/new', $member);
         self::assertNotContains('/set', $member);
-        self::assertContains('/set', $owner);
+        self::assertContains('/set', $agentOwner);
     }
 
     public function testSettingsGoOnlyToTheAgentOwnerAndNeverWithASecret(): void {

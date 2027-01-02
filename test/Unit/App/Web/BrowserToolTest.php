@@ -303,8 +303,8 @@ final class BrowserToolTest extends AsyncTestCase {
         self::assertTrue($tool->execute(['action' => 'close', 'id' => 'aa11bb'], $context)->isError, 'not their tab');
         self::assertFalse($tool->execute(['action' => 'close', 'id' => 'cc22dd'], $context)->isError);
         self::assertStringContainsString('"op":"close","id":"cc22dd"', implode("\n", $http->bodies));
-        $owner = new ToolContext(1, 1, (new \OpenCCK\Test\Support\InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner'), new NullCancellation());
-        self::assertFalse($tool->execute(['action' => 'close', 'id' => 'aa11bb'], $owner)->isError, 'the owner of the agent closes any');
+        $agentOwner = new ToolContext(1, 1, (new \OpenCCK\Test\Support\InMemoryMemberRepository())->ensureAgentOwner('telegram', '42', 'Owner'), new NullCancellation());
+        self::assertFalse($tool->execute(['action' => 'close', 'id' => 'aa11bb'], $agentOwner)->isError, 'the owner of the agent closes any');
         self::assertSame(DangerClass::Read, $tool->danger(['action' => 'tabs']));
         self::assertSame(DangerClass::Write, $tool->danger(['action' => 'release']));
     }

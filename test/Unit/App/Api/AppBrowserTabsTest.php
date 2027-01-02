@@ -93,9 +93,9 @@ final class AppBrowserTabsTest extends AsyncTestCase {
         self::assertSame(['profile' => 'p7/projects/3/shop', 'id' => 'a1b2c3', 'width' => 480], json_decode($http->bodies[2] ?? '', true));
         $panel->act($anya, 'project:3', 'a1b2c3', 'close');
         self::assertStringContainsString('p7\/projects\/3\/shop', $http->bodies[4] ?? '', 'closed in its own profile');
-        foreach ([[$boris, 'shop'], [$anya, '../main'], [$anya, "shop\n"]] as [$who, $profile]) {
+        foreach ([[$boris, 'shop'], [$anya, '../main'], [$anya, "shop\n"]] as [$viewer, $profile]) {
             try {
-                $panel->shot($who, 'project:3', $profile, 'a1b2c3', false);
+                $panel->shot($viewer, 'project:3', $profile, 'a1b2c3', false);
                 self::fail('not theirs to watch, or no name of a profile');
             } catch (AppChatError) {
             }

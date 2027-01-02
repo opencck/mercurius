@@ -1,16 +1,16 @@
 {
-    "commit": "23b17a15a0282b0d73a7f044b146774b5cd087ed",
-    "version": "v0.24.1",
-    "connect": "v0.14.0",
+    "commit": "0ddd67bc50f3187ba3c096f688ec4e7f92cc49f1",
+    "version": "v0.26.0",
+    "connect": "v0.15.0",
     "sha256": {
-        "mercurius-desktop-0.24.1-linux-amd64.deb": "76acf2ffb78496841167a848600ac258a42aea1a1d5cbca3bffeaa2871036b36",
-        "mercurius-desktop-0.24.1-linux-arm64.AppImage": "6860d9d1b3457ddca2d059db255e62416f9cbaebca28a5df1a5a5688d7223632",
-        "mercurius-desktop-0.24.1-linux-arm64.deb": "6b166468c100793b25a89f5c123bccf4093cf19464b45480520cd32fa23b1f07",
-        "mercurius-desktop-0.24.1-linux-x86_64.AppImage": "24d42e0fe27099191b258176177f230636b887b10642fd43c5777e2c49ac80fd",
-        "mercurius-desktop-0.24.1-win-arm64.exe": "553a38dabf104885539bc301e64eaa3dbe4800a0dd01e3cdf7c0f3eb7413d42d",
-        "mercurius-desktop-0.24.1-win-x64.exe": "29d2b8a7407ab48e2ba3fb3e64f69762302c8e85292950db31471a19841898a6",
-        "mercurius-desktop-0.24.1-win.exe": "442de396eeeac71af9e70db59a18147f0f50b9ad8b4b4f6537b64babb269b5ec",
-        "mercurius-desktop-0.24.1-mac-arm64.dmg": "b7c31d8b97ad107b4dbdd8d6d9d190658d94c93cc91e10b918c5fc3570545653",
-        "mercurius-desktop-0.24.1-mac-x64.dmg": "6be128e4171be9762d968eb3673ee48b2c0bd56e5bb1ab5a7ad4b63ed606437f"
+        "mercurius-desktop-0.26.0-linux-amd64.deb": "3b1478618fef690f9743a13a4f37e624c94a641cf7039e386437793dcb35e1fe",
+        "mercurius-desktop-0.26.0-linux-arm64.AppImage": "bba2cf234224653724c661bf0669082edb5ac86afd649aa2ae9d6aa3430bb4e9",
+        "mercurius-desktop-0.26.0-linux-arm64.deb": "67ab12f57199d7a8bd5c78aee8085dba109a10e8bd947df1c69e953c47391d90",
+        "mercurius-desktop-0.26.0-linux-x86_64.AppImage": "c8f53d6eadd4165ad73ed179871a5f86a1f84de9a6dbaf0666b1c754abd9323e",
+        "mercurius-desktop-0.26.0-mac-arm64.dmg": "677b07c45c6c32b4a910bb2f2d036681f29f4cce41a0b8ba56fb944d1777f700",
+        "mercurius-desktop-0.26.0-mac-x64.dmg": "faf8674d1cecbd8703f4b76ee6b13d00718897de575e27c9b4242dfe9e0ace0c",
+        "mercurius-desktop-0.26.0-win-arm64.exe": "2016ea6c37ef47de8e4ba6736c5325bc136f9e52308d3bc8f05ad66a2fe6fe9f",
+        "mercurius-desktop-0.26.0-win-x64.exe": "9935243214196dbe6b130a2c18931f26231d3b25b55f805281c97b89c91648a0",
+        "mercurius-desktop-0.26.0-win.exe": "18cfa78be6b464f6e2584140149e965073346c51e730431940daced534bad6d1"
     }
 }

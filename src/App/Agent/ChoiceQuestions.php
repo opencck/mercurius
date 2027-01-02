@@ -21,7 +21,7 @@ use function Mercurius\I18n\t;
 /**
  * A question with options the agent asks the member of its run at a fork: the options in the text of the message,
  * buttons with their numbers (a phone cuts long labels; a button carries 64 bytes), several chosen by toggles and
- * "Done". The answer is a press of the asker on that very message, or a text of the asker while the question waits —
+ * "Done". The answer is a press of the sender on that very message, or a text of the sender while the question waits —
  * a number of an option, several numbers, or their own words. The run waits inside the call, briefly: silence past the
  * time takes the recommended option for them and says so, or leaves the question unanswered; a stopped run takes it
  * away. Nothing outlives the process: a restart ends the run's call as interrupted, as any call.
@@ -139,10 +139,10 @@ final class ChoiceQuestions implements CallbackHandler {
         $id = (int) $m[1];
         $w = $this->waiting[$id];
         // the client app presses as `p<member>`: the server sets it by the session, the client cannot choose it
-        $asker = $callback->messenger === \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME
+        $bySender = $callback->messenger === \Mercurius\Messenger\Websocket\WebsocketMessenger::NAME
             ? $callback->userId === 'p' . $w['member']
             : $this->members->findByMessengerAccount($callback->messenger, $callback->userId)?->id === $w['member'];
-        if (!$asker || $callback->chatId !== $w['chat'] || $callback->messageId !== $w['message']) {
+        if (!$bySender || $callback->chatId !== $w['chat'] || $callback->messageId !== $w['message']) {
             $this->messenger->answerCallback($callback->callbackId, t('agent.question.not_yours'));
             return;
         }

@@ -176,7 +176,7 @@ final class MachineConnectToolTest extends TestCase {
     /** spec: brief/connections.md#подсказка-о-папке-проекта — no code for a computer that is on the line already */
     public function testAMachineOnTheLineIsNotConnectedAgain(): void {
         $m = $this->machines->add($this->agentOwner->id, null, 'desk', \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE, self::KEY, 'k', ['os' => 'windows', 'arch' => 'amd64', 'host' => 'h', 'user' => 'u'], \OpenCCK\Domain\Machine\Machine::ACTIVE, '42', null);
-        $tool = new MachineConnectTool(new EnrollCode($this->machines), $this->conversations, $this->members, $this->messenger, 'telegram', 'https://agent.example', self::KEY, new ConnectRelease('84e5892', null, []), static fn(Member $who, ?int $project): array => $project === 5 ? [$m] : []);
+        $tool = new MachineConnectTool(new EnrollCode($this->machines), $this->conversations, $this->members, $this->messenger, 'telegram', 'https://agent.example', self::KEY, new ConnectRelease('84e5892', null, []), static fn(Member $sender, ?int $project): array => $project === 5 ? [$m] : []);
         $context = $this->context($this->agentOwner, 1);
         $refused = $tool->refuseEarly(['os' => 'windows', 'context' => 'project:5'], $context);
         self::assertNotNull($refused);

@@ -223,7 +223,7 @@ final class PostgresRunRepository implements RunRepository {
     }
 
     /**
-     * A value that cannot be read narrows to the rights of a stranger instead of giving full rights.
+     * A value that cannot be read narrows to the rights of somebody unknown instead of giving full rights.
      *
      * @return list<int>
      */

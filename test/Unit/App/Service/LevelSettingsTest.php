@@ -31,7 +31,7 @@ final class LevelSettingsTest extends AsyncTestCase {
     private MachineHub $hub;
     private InMemoryMachineRepository $machines;
     private InMemoryMemberRepository $members;
-    private Member $owner;
+    private Member $agentOwner;
     private Project $project;
     private bool $member = true;
     private float $now = 100.0;
@@ -46,15 +46,15 @@ final class LevelSettingsTest extends AsyncTestCase {
         $this->hub = new MachineHub();
         $this->machines = new InMemoryMachineRepository();
         $this->members = new InMemoryMemberRepository();
-        $this->owner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
-        $this->project = (new InMemoryProjectRepository())->create('Work', 'goal', $this->owner->id);
+        $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $this->project = (new InMemoryProjectRepository())->create('Work', 'goal', $this->agentOwner->id);
     }
 
     private function settings(): LevelSettings {
         return new LevelSettings(
             $this->sandbox,
             static fn(int $id): SandboxLimits => new SandboxLimits(1, 1, 60, 1, 1),
-            fn(): int => $this->owner->id,
+            fn(): int => $this->agentOwner->id,
             fn(Member $m, ?Project $p): array => array_values(array_filter($this->machines->live(), static fn(Machine $x): bool => true)),
             $this->hub,
             fn(Project $p, Member $m): bool => $this->member,
@@ -92,19 +92,19 @@ final class LevelSettingsTest extends AsyncTestCase {
 
     public function testTheFiveLevelsAddUpFromTheFarthest(): void {
         $this->sandbox->files[0][self::FILE] = $this->word('Global');
-        $this->sandbox->files[$this->owner->id][self::FILE] = $this->word('Mine');
-        $this->sandbox->files[$this->owner->id]['projects/' . $this->project->id . '/' . self::FILE] = $this->word('Project');
+        $this->sandbox->files[$this->agentOwner->id][self::FILE] = $this->word('Mine');
+        $this->sandbox->files[$this->agentOwner->id]['projects/' . $this->project->id . '/' . self::FILE] = $this->word('Project');
         $this->told = [
             '~' => ['spinnerVerbs' => ['mode' => 'append', 'verbs' => ['Machine']], 'prefersReducedMotion' => true],
             '/game' => ['spinnerVerbs' => ['mode' => 'append', 'verbs' => ['Folder']], 'prefersReducedMotion' => false, 'secret' => 'x'],
         ];
-        $this->machine($this->owner->id);
+        $this->machine($this->agentOwner->id);
         self::assertSame(
             ['spinnerVerbs' => ['mode' => 'append', 'verbs' => ['Global', 'Mine', 'Project', 'Machine', 'Folder']], 'prefersReducedMotion' => false],
-            array_replace(['spinnerVerbs' => null], $this->settings()->of($this->owner, $this->project)),
+            array_replace(['spinnerVerbs' => null], $this->settings()->of($this->agentOwner, $this->project)),
         );
         $this->asked = [];
-        self::assertSame(['Global', 'Mine', 'Machine'], $this->settings()->of($this->owner, null)['spinnerVerbs']['verbs'] ?? null, 'the working folder refused: passed over');
+        self::assertSame(['Global', 'Mine', 'Machine'], $this->settings()->of($this->agentOwner, null)['spinnerVerbs']['verbs'] ?? null, 'the working folder refused: passed over');
         self::assertEqualsCanonicalizing(['~', '/work'], $this->asked);
     }
 
@@ -112,25 +112,25 @@ final class LevelSettingsTest extends AsyncTestCase {
         $other = $this->members->createVisitor('telegram', '77', 'Roman');
         $this->told = ['~' => ['prefersReducedMotion' => true]];
         $this->machine($other->id);
-        $this->machine($this->owner->id, ['skills']);
-        self::assertSame([], $this->settings()->of($this->owner, $this->project));
+        $this->machine($this->agentOwner->id, ['skills']);
+        self::assertSame([], $this->settings()->of($this->agentOwner, $this->project));
         self::assertSame([], $this->asked);
     }
 
     public function testAProjectWithoutALevelGivesNothing(): void {
-        $this->sandbox->files[$this->owner->id]['projects/' . $this->project->id . '/' . self::FILE] = $this->word('Project');
+        $this->sandbox->files[$this->agentOwner->id]['projects/' . $this->project->id . '/' . self::FILE] = $this->word('Project');
         $this->member = false;
-        self::assertSame([], $this->settings()->of($this->owner, $this->project));
+        self::assertSame([], $this->settings()->of($this->agentOwner, $this->project));
     }
 
     public function testABrokenLevelIsPassedOverAndAFileIsKeptForAWhile(): void {
         $this->sandbox->files[0][self::FILE] = '{broken';
-        $this->sandbox->files[$this->owner->id][self::FILE] = $this->word('Mine', 'replace');
+        $this->sandbox->files[$this->agentOwner->id][self::FILE] = $this->word('Mine', 'replace');
         $settings = $this->settings();
-        self::assertSame(['mode' => 'replace', 'verbs' => ['Mine']], $settings->of($this->owner, null)['spinnerVerbs'] ?? null);
-        $this->sandbox->files[$this->owner->id][self::FILE] = '{"prefersReducedMotion":true}';
-        self::assertArrayNotHasKey('prefersReducedMotion', $settings->of($this->owner, null));
+        self::assertSame(['mode' => 'replace', 'verbs' => ['Mine']], $settings->of($this->agentOwner, null)['spinnerVerbs'] ?? null);
+        $this->sandbox->files[$this->agentOwner->id][self::FILE] = '{"prefersReducedMotion":true}';
+        self::assertArrayNotHasKey('prefersReducedMotion', $settings->of($this->agentOwner, null));
         $this->now += 16.0;
-        self::assertSame(['prefersReducedMotion' => true], $settings->of($this->owner, null));
+        self::assertSame(['prefersReducedMotion' => true], $settings->of($this->agentOwner, null));
     }
 }

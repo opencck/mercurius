@@ -65,9 +65,9 @@ final class AppSpeechStreamsTest extends AsyncTestCase {
         $streams = $this->streams();
         $vera = self::member(5);
         $id = $streams->open($vera, 1);
-        foreach ([[self::member(6), 1], [$vera, 2]] as [$who, $device]) {
+        foreach ([[self::member(6), 1], [$vera, 2]] as [$sender, $device]) {
             try {
-                $streams->audio($who, $device, $id, 'xx');
+                $streams->audio($sender, $device, $id, 'xx');
                 self::fail('another device fed the stream');
             } catch (AppChatError $e) {
                 self::assertSame(AppChatError::NOT_FOUND, $e->reason);

@@ -143,8 +143,8 @@ final class OutwardActionClassifier {
             }
             $plain = preg_replace('~\d*>&\d*-?|&>>?~', ' ', $masked) ?? $masked;
             $at = (int) strpos($plain, '<<');
-            $owner = preg_split('~&&|\|\||;|\||&~', substr($plain, 0, $at)) ?: [''];
-            $kind = preg_match(self::BODY_READERS, end($owner), $reader) === 1 ? $reader[1] : null;
+            $reading = preg_split('~&&|\|\||;|\||&~', substr($plain, 0, $at)) ?: [''];
+            $kind = preg_match(self::BODY_READERS, end($reading), $reader) === 1 ? $reader[1] : null;
             $inert = $quoted
                 && preg_match('~[(){}`]|\$\(~', $line) !== 1
                 && preg_match('~[;&|]~', substr($plain, $at)) !== 1

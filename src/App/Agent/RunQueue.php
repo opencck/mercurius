@@ -133,7 +133,7 @@ final class RunQueue {
 
     private ?ChoiceQuestions $questions = null;
 
-    /** spec: brief/agent-loop.md#вопрос-с-вариантами — a text of the asker while a question of the run waits is its answer */
+    /** spec: brief/agent-loop.md#вопрос-с-вариантами — a text of the sender while a question of the run waits is its answer */
     public function useQuestions(ChoiceQuestions $questions): void {
         $this->questions = $questions;
     }
@@ -645,7 +645,7 @@ final class RunQueue {
         if ($run !== null && !$silenceAllowed) {
             ($this->active[$conversationId]['observer'] ?? null)?->expectAnswer();
         }
-        // spec: brief/agent-loop.md#вопрос-с-вариантами — the asker answers a question of the run in text: the run takes
+        // spec: brief/agent-loop.md#вопрос-с-вариантами — the sender answers a question of the run in text: the run takes
         //      the answer from the waiting call, the text is no steering note
         if ($run !== null && $this->questions?->heard($conversationId, $member, $text) === true) {
             return;

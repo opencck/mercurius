@@ -219,23 +219,23 @@ final class SkillLibrary {
      *
      * @return string|null the folder of the copy, from the folder of the run
      */
-    public function copyFor(string $name, ?string $dir, ?int $owner, int $holder, SandboxLimits $limits, Cancellation $cancellation): ?string {
+    public function copyFor(string $name, ?string $dir, ?int $keeper, int $holder, SandboxLimits $limits, Cancellation $cancellation): ?string {
         if ($this->sandbox === null) {
             return null;
         }
         $sandbox = $this->sandbox;
         try {
-            $builtin = $dir === null || $owner === null ? ($this->builtin[$name] ?? null) : null;
-            $from = $owner === null ? null : ($this->limitsOf)($owner);
+            $builtin = $dir === null || $keeper === null ? ($this->builtin[$name] ?? null) : null;
+            $from = $keeper === null ? null : ($this->limitsOf)($keeper);
             $entries = [];
             if ($builtin !== null) {
                 $entries['SKILL.md'] = hash('sha256', $builtin->skillMd());
                 foreach ($builtin->all() as $path => $bytes) {
                     $entries[$path] = hash('sha256', $bytes);
                 }
-            } elseif ($dir !== null && $owner !== null && $from !== null) {
+            } elseif ($dir !== null && $keeper !== null && $from !== null) {
                 $size = 0;
-                foreach ($sandbox->list($owner, $from, $dir, \OpenCCK\Sandbox\Files::DEPTH_MAX, $cancellation) as $entry) {
+                foreach ($sandbox->list($keeper, $from, $dir, \OpenCCK\Sandbox\Files::DEPTH_MAX, $cancellation) as $entry) {
                     if ($entry['type'] === 'file' && self::ships($entry['path'])) {
                         $entries[$entry['path']] = $entry['size'] . ':' . ($entry['modified'] ?? 0);
                         $size += $entry['size'];
@@ -249,7 +249,7 @@ final class SkillLibrary {
                 return null;
             }
             ksort($entries);
-            $print = substr(hash('sha256', serialize([$dir, $owner, $entries])), 0, 12);
+            $print = substr(hash('sha256', serialize([$dir, $keeper, $entries])), 0, 12);
             $copy = self::COPIES . '/' . $name . '-' . $print;
             try {
                 if (trim($sandbox->fetch($holder, $limits, $copy . '/.print', 100, $cancellation)) === $print) {
@@ -260,9 +260,9 @@ final class SkillLibrary {
             }
             /** @var \ArrayObject<string, string> $got */
             $got = new \ArrayObject();
-            if ($builtin === null && $dir !== null && $owner !== null && $from !== null) {
-                $read = static function (string $path) use ($sandbox, $owner, $from, $dir, $cancellation, $got): void {
-                    $got[$path] = $sandbox->fetch($owner, $from, $dir . '/' . $path, self::COPY_BYTES, $cancellation);
+            if ($builtin === null && $dir !== null && $keeper !== null && $from !== null) {
+                $read = static function (string $path) use ($sandbox, $keeper, $from, $dir, $cancellation, $got): void {
+                    $got[$path] = $sandbox->fetch($keeper, $from, $dir . '/' . $path, self::COPY_BYTES, $cancellation);
                 };
                 foreach (array_chunk(array_keys($entries), 4) as $some) {
                     await(array_map(static fn(string $path): \Amp\Future => async($read, $path), $some));

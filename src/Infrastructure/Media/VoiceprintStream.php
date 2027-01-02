@@ -16,7 +16,7 @@ use function Amp\async;
  *
  * spec: brief/client-app.md#живой-разговор — голоса
  * spec: services/voiceprint/BRIEF.md#как-устроено — `GET /v1/stream`: start with the known voices, sound, end; events
- *       `segment` and `speaker`
+ *       `segment` and 'speaker'
  */
 final class VoiceprintStream {
     /** the most stretches kept: two hours of people talking is far less */

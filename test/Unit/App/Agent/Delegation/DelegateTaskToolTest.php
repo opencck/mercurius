@@ -1003,10 +1003,10 @@ final class DelegateTaskToolTest extends AsyncTestCase {
 
     /** @param list<string>|null $tools what the run has now; null — everything */
     private static function now(AgentStack $stack, ?array $tools = null, ?string $outside = null, ?\OpenCCK\Domain\Entity\Member $member = null, int $conversation = 0): \OpenCCK\App\Agent\Tool\ToolContext {
-        $owner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
-        $conversation = $conversation ?: $stack->conversations->openConversation($owner->id, 'telegram', '42');
-        $run = $stack->runs->start($conversation, $owner->id, 'a/agent', new RunLimits(30, 1_000_000, 900, 120), outside: $outside) ?? throw new \LogicException('no run');
-        return new \OpenCCK\App\Agent\Tool\ToolContext($run->id, $conversation, $member ?? $owner, new \Amp\NullCancellation(), new \OpenCCK\Domain\Agent\MemberPolicy($tools, $run->limits, null, true), 'call-9');
+        $agentOwner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $conversation = $conversation ?: $stack->conversations->openConversation($agentOwner->id, 'telegram', '42');
+        $run = $stack->runs->start($conversation, $agentOwner->id, 'a/agent', new RunLimits(30, 1_000_000, 900, 120), outside: $outside) ?? throw new \LogicException('no run');
+        return new \OpenCCK\App\Agent\Tool\ToolContext($run->id, $conversation, $member ?? $agentOwner, new \Amp\NullCancellation(), new \OpenCCK\Domain\Agent\MemberPolicy($tools, $run->limits, null, true), 'call-9');
     }
 
     private static function limited(string ...$tools): ScriptedLlm {
@@ -1047,13 +1047,13 @@ final class DelegateTaskToolTest extends AsyncTestCase {
         $stack = $this->stack(self::limited('read'), readDelay: 0.0);
         $part = $this->stopped($stack);
         $context = self::now($stack);
-        $stranger = new \OpenCCK\Domain\Entity\Member(77, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::of('user'), 'Other');
+        $otherMember = new \OpenCCK\Domain\Entity\Member(77, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::of('user'), 'Other');
         $elsewhere = new \OpenCCK\App\Agent\Tool\ToolContext($context->runId, 999, $context->member, $context->cancellation, $context->policy, 'c');
-        $another = new \OpenCCK\App\Agent\Tool\ToolContext($context->runId, $context->conversationId, $stranger, $context->cancellation, $context->policy, 'c');
+        $another = new \OpenCCK\App\Agent\Tool\ToolContext($context->runId, $context->conversationId, $otherMember, $context->cancellation, $context->policy, 'c');
         $runs = count($stack->runs->runs);
-        foreach ([[$context, 1], [$context, 404], [$elsewhere, 2], [$another, 2]] as [$who, $run]) {
+        foreach ([[$context, 1], [$context, 404], [$elsewhere, 2], [$another, 2]] as [$context1, $run]) {
             try {
-                $this->runner->continuePart($who, $run, 'x');
+                $this->runner->continuePart($context1, $run, 'x');
                 self::fail('refused');
             } catch (\DomainException $e) {
                 self::assertSame('Продолжать нечего: запуск #' . $run . ' — не часть этой беседы, остановленная по лимиту.', $e->getMessage());

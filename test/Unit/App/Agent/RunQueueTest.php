@@ -491,14 +491,14 @@ final class RunQueueTest extends AsyncTestCase {
         self::assertNotNull($run);
         self::assertSame(RunStatus::WaitingApproval, $run->status);
         self::assertSame($run->memberId, $stack->scheduler->beginnerOf($run->conversationId));
-        $owner = $stack->members->agentOwner();
-        self::assertNotNull($owner);
+        $agentOwner = $stack->members->agentOwner();
+        self::assertNotNull($agentOwner);
 
-        $stack->scheduler->submit($owner, $stack->message('обедать идём?', '42', false), $run->conversationId, silenceAllowed: true, explicit: false);
+        $stack->scheduler->submit($agentOwner, $stack->message('обедать идём?', '42', false), $run->conversationId, silenceAllowed: true, explicit: false);
         self::assertSame(RunStatus::WaitingApproval, $stack->runs->find(1)?->status);
         self::assertNotSame([], $stack->transcript->waitingNotes(1));
 
-        $stack->scheduler->submit($owner, $stack->message('нет, не надо', '42', false), $run->conversationId);
+        $stack->scheduler->submit($agentOwner, $stack->message('нет, не надо', '42', false), $run->conversationId);
         $stack->scheduler->awaitIdle();
         self::assertSame(RunStatus::Done, $stack->runs->runs[1]->status);
         self::assertNull($stack->scheduler->beginnerOf($run->conversationId));

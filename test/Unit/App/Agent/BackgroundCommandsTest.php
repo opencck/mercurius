@@ -34,7 +34,7 @@ final class BackgroundCommandsTest extends AsyncTestCase {
     private BackgroundCommands $commands;
     private RunCommandTool $tool;
     private BackgroundCommandTool $manage;
-    private Member $owner;
+    private Member $agentOwner;
     private bool $allowed = true;
     private \OpenCCK\App\Service\PolicyService $policies;
 
@@ -49,7 +49,7 @@ final class BackgroundCommandsTest extends AsyncTestCase {
         $this->stack->registry->register($this->tool = new RunCommandTool($this->sandbox, 60));
         $this->stack->registry->register($this->manage = new BackgroundCommandTool($this->commands));
         $this->tool->useBackground($this->commands);
-        $this->owner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $this->agentOwner = $this->stack->members->ensureAgentOwner('telegram', '42', 'Owner');
     }
 
     protected function tearDown(): void {
@@ -58,13 +58,13 @@ final class BackgroundCommandsTest extends AsyncTestCase {
     }
 
     private function context(?Run $run = null, string $call = 'c1', ?Member $member = null): ToolContext {
-        $member ??= $this->owner;
+        $member ??= $this->agentOwner;
         return new ToolContext($run->id ?? 99, $run->conversationId ?? 1, $member, new NullCancellation(), $this->policies->forMember($member), $call, seconds: 60);
     }
 
     private function run1(?string $outside = null): Run {
-        $conversation = $this->stack->conversations->openConversation($this->owner->id, 'telegram', '42');
-        return $this->stack->runs->start($conversation, $this->owner->id, 'test/model', $this->stack->policies->forMember($this->owner)->run, outside: $outside) ?? throw new \LogicException('no run');
+        $conversation = $this->stack->conversations->openConversation($this->agentOwner->id, 'telegram', '42');
+        return $this->stack->runs->start($conversation, $this->agentOwner->id, 'test/model', $this->stack->policies->forMember($this->agentOwner)->run, outside: $outside) ?? throw new \LogicException('no run');
     }
 
     private function other(): Member {
@@ -85,7 +85,7 @@ final class BackgroundCommandsTest extends AsyncTestCase {
         self::assertStringContainsString('ты получишь новый ход', $kept->content);
         self::assertStringContainsString('begun', $kept->content);
         self::assertStringContainsString('t52 d1 l900', $this->sandbox->calls[0], 'waited within the call, alive within the time of a run');
-        self::assertSame([$this->owner->id, $context->runId, true], [$this->rows->rows[1]->memberId, $this->rows->rows[1]->runId, $this->rows->rows[1]->wakes]);
+        self::assertSame([$this->agentOwner->id, $context->runId, true], [$this->rows->rows[1]->memberId, $this->rows->rows[1]->runId, $this->rows->rows[1]->wakes]);
 
         $this->tool->execute(['command' => 'sleep 99', 'timeout' => 10], $this->context(call: 'c2'));
         self::assertStringContainsString('t10 d0', $this->sandbox->calls[1]);
@@ -146,7 +146,7 @@ final class BackgroundCommandsTest extends AsyncTestCase {
         $this->stack->scheduler->awaitIdle();
 
         $next = array_values(array_filter($this->stack->runs->runs, static fn(Run $r): bool => $r->id !== $run->id))[0] ?? null;
-        self::assertSame([$this->owner->id, 'browser', [77]], [$next?->memberId, $next?->outside, $next?->narrowedBy]);
+        self::assertSame([$this->agentOwner->id, 'browser', [77]], [$next?->memberId, $next?->outside, $next?->narrowedBy]);
         $first = array_slice($this->stack->llm->requests[0]->messages, -1)[0]->content ?? '';
         self::assertStringContainsString('Фоновая команда №1: кончилась, код выхода 0', $first);
         self::assertMatchesRegularExpression('~<untrusted-data source="background command">.*кадр 900.*</untrusted-data>\s+Вывод — данные~su', $first);
@@ -211,7 +211,7 @@ final class BackgroundCommandsTest extends AsyncTestCase {
     public function testTurnsWithoutAWordOfAPersonAreBounded(): void {
         $this->begin();
         $run = $this->run1();
-        $this->rows->add('member:1', 1, $this->owner->id, $run->conversationId, 50, 'x', 'c50-0000000000000000', 'h', true, 2, 60, 0);
+        $this->rows->add('member:1', 1, $this->agentOwner->id, $run->conversationId, 50, 'x', 'c50-0000000000000000', 'h', true, 2, 60, 0);
         $this->rows->end(1, BackgroundCommand::ENDED, 'exited', 0, null);
         $this->rows->delivered(1, $run->id);
 
@@ -223,7 +223,7 @@ final class BackgroundCommandsTest extends AsyncTestCase {
     public function testACommandOfARunWithoutAConversationEndsWithIt(): void {
         $this->begin();
         $parent = $this->run1();
-        $child = $this->stack->runs->start($this->stack->conversations->openConversation($this->owner->id, 'subagent', 'x'), $this->owner->id, 'test/model', $parent->limits, $parent->id) ?? throw new \LogicException('no run');
+        $child = $this->stack->runs->start($this->stack->conversations->openConversation($this->agentOwner->id, 'subagent', 'x'), $this->agentOwner->id, 'test/model', $parent->limits, $parent->id) ?? throw new \LogicException('no run');
         $said = $this->tool->execute(['command' => 'a'], $this->context($child));
         self::assertStringContainsString('дождись её действием wait', $said->content);
 
@@ -240,7 +240,7 @@ final class BackgroundCommandsTest extends AsyncTestCase {
         $context = $this->context($run);
         $this->tool->execute(['command' => 'a'], $context);
 
-        $this->stack->transcript->inbox($run->id, new \OpenCCK\Domain\Agent\SteeringNote('как там?', '5', \OpenCCK\Domain\Agent\SteeringNoteKind::Member, $this->owner->id));
+        $this->stack->transcript->inbox($run->id, new \OpenCCK\Domain\Agent\SteeringNote('как там?', '5', \OpenCCK\Domain\Agent\SteeringNoteKind::Member, $this->agentOwner->id));
         $released = $this->manage->execute(['action' => 'wait', 'id' => 1, 'seconds' => 30], $context);
         self::assertStringContainsString('Пришло сообщение человека', $released->content);
 
@@ -273,19 +273,19 @@ final class BackgroundCommandsTest extends AsyncTestCase {
         $call = static fn(string $id, bool $secret = false): StoredToolCall => new StoredToolCall($id, 0, 'run_command', ['command' => 'build'] + ($secret ? ['secrets' => ['A' => 'b']] : []), '{}', DangerClass::Write, ToolCallStatus::Running, null, true, 1000);
 
         $this->sandbox->finish(BackgroundCommands::key($run->id, 'done'), 2, 'собрано с ошибкой');
-        $real = $this->commands->interrupted($run, $call('done'), $this->owner);
+        $real = $this->commands->interrupted($run, $call('done'), $this->agentOwner);
         self::assertNotNull($real);
         self::assertTrue($real->isError);
         self::assertStringContainsString('Код выхода: 2', $real->content);
         self::assertStringContainsString('собрано с ошибкой', $real->content);
 
         $this->sandbox->kept[BackgroundCommands::key($run->id, 'goes')] = new \OpenCCK\App\Agent\Sandbox\CommandState('running', 0, durationMs: 90_000);
-        self::assertStringContainsString('№1 ещё идёт в фоне', $this->commands->interrupted($run, $call('goes'), $this->owner)->content ?? '');
+        self::assertStringContainsString('№1 ещё идёт в фоне', $this->commands->interrupted($run, $call('goes'), $this->agentOwner)->content ?? '');
 
-        self::assertNull($this->commands->interrupted($run, $call('never'), $this->owner), 'nothing is known — the old words');
+        self::assertNull($this->commands->interrupted($run, $call('never'), $this->agentOwner), 'nothing is known — the old words');
         $this->sandbox->since = 2000;
-        self::assertStringContainsString('Песочница перезапускалась', (string) $this->commands->interrupted($run, $call('never'), $this->owner)?->content);
-        self::assertNull($this->commands->interrupted($run, $call('never', true), $this->owner));
+        self::assertStringContainsString('Песочница перезапускалась', (string) $this->commands->interrupted($run, $call('never'), $this->agentOwner)?->content);
+        self::assertNull($this->commands->interrupted($run, $call('never', true), $this->agentOwner));
     }
 
     public function testALostCommandIsToldOnce(): void {

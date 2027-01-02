@@ -142,7 +142,7 @@ final class HistoryToolsTest extends AsyncTestCase {
         self::assertStringNotContainsString('ббб', $first);
         self::assertStringContainsString('Ещё 500 знаков', $first);
         self::assertStringContainsString('offset=4000', $first);
-        self::assertLessThanOrEqual(1001, mb_substr_count($first, 'в' ) , 'a neighbour is shown by its beginning');
+        self::assertLessThanOrEqual(1001, mb_substr_count($first, 'в' ) , 'a message beside is shown by its beginning');
 
         $rest = $this->here($run, $chat, ['where' => 'here', 'message_id' => $id, 'offset' => 4000])->content;
         self::assertStringContainsString(str_repeat('б', 500), $rest);

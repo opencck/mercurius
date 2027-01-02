@@ -11,12 +11,12 @@ use PHPUnit\Framework\TestCase;
 final class CommandCatalogTest extends TestCase {
     public function testAMemberSeesTheCommandsOfEveryoneAndTheAgentOwnerAll(): void {
         $member = array_column(CommandCatalog::for(false), 'name');
-        $owner = array_column(CommandCatalog::for(true), 'name');
+        $agentOwner = array_column(CommandCatalog::for(true), 'name');
 
         self::assertContains('/new', $member);
         self::assertNotContains('/set', $member);
-        self::assertContains('/set', $owner);
-        self::assertSame(count(CommandCatalog::COMMANDS), count($owner));
+        self::assertContains('/set', $agentOwner);
+        self::assertSame(count(CommandCatalog::COMMANDS), count($agentOwner));
     }
 
     public function testEachCommandHasArgumentsAndADescription(): void {

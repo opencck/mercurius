@@ -39,7 +39,7 @@ final class MachineWatchTest extends AsyncTestCase {
     private Member $agentOwner;
     private Member $holder;
     private Member $writer;
-    private Member $stranger;
+    private Member $other;
     private float $now = 1000.0;
     /** @var array<int, true> who writes in the project 30 */
     private array $writers = [5 => true, 7 => true];
@@ -62,8 +62,8 @@ final class MachineWatchTest extends AsyncTestCase {
         $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $this->holder = new Member(5, MemberType::Human, Role::user(), 'Roman');
         $this->writer = new Member(7, MemberType::Human, Role::user(), 'Vera');
-        $this->stranger = new Member(9, MemberType::Human, Role::user(), 'Else');
-        $people = [1 => $this->agentOwner, 5 => $this->holder, 7 => $this->writer, 9 => $this->stranger];
+        $this->other = new Member(9, MemberType::Human, Role::user(), 'Else');
+        $people = [1 => $this->agentOwner, 5 => $this->holder, 7 => $this->writer, 9 => $this->other];
         $desk = $this->machines->add(5, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', self::INFO, Machine::ACTIVE, '5', null);
         $this->machines->seen($desk->id, 'c', self::INFO, ['watch', 'listen:mic', 'listen:system', 'listen:both'], 'C:\\work', [30 => 'D:\\game']);
         $this->desk = $this->machines->byId($desk->id) ?? self::fail();
@@ -72,11 +72,11 @@ final class MachineWatchTest extends AsyncTestCase {
             fn(int $m, int $p): bool => $p === 30 && isset($this->writers[$m]),
             static fn(int $id): ?Member => $people[$id] ?? null,
             fn(): float => $this->now);
-        $this->watch->useHolder(function (Machine $m, Member $who, string $kind, ?int $project): bool {
-            $this->cards[] = $who->id . ':' . $kind . ':' . (string) $project;
+        $this->watch->useHolder(function (Machine $m, Member $viewer, string $kind, ?int $project): bool {
+            $this->cards[] = $viewer->id . ':' . $kind . ':' . (string) $project;
             return true;
-        }, function (Machine $m, Member $who, string $kind): void {
-            $this->told[] = $who->id . ':' . $kind;
+        }, function (Machine $m, Member $viewer, string $kind): void {
+            $this->told[] = $viewer->id . ':' . $kind;
         });
         [$server, $device] = MemoryDeviceTransport::pair();
         $session = new Session($server, new LinkParams(), $this->watch->handler($this->desk, static fn(string $method, mixed $params, Session $s): mixed => null));
@@ -184,7 +184,7 @@ final class MachineWatchTest extends AsyncTestCase {
 
     public function testNobodyElseLooks(): void {
         $this->refused(fn() => $this->watch->open($this->writer, 200, $this->desk->id, null, MachineWatch::SCREEN, '1'));
-        $this->refused(fn() => $this->watch->open($this->stranger, 200, $this->desk->id, 30, MachineWatch::SCREEN, '1'));
+        $this->refused(fn() => $this->watch->open($this->other, 200, $this->desk->id, 30, MachineWatch::SCREEN, '1'));
         unset($this->writers[5]);
         $this->refused(fn() => $this->watch->open($this->writer, 200, $this->desk->id, 30, MachineWatch::SCREEN, '1'));
         $this->refused(fn() => $this->watch->open($this->holder, 100, $this->desk->id, null, MachineWatch::AUDIO, 'phone'));

@@ -79,13 +79,13 @@ final class HistoryStartTest extends AsyncTestCase {
             $stack->scheduler->useGroupSenders(static fn(string $messenger, string $chat, string $thread): array => []);
             $stack->sayInGroup('first');
             self::settle();
-            $owner = $stack->members->findByMessengerAccount('telegram', '42');
-            self::assertNotNull($owner);
+            $agentOwner = $stack->members->findByMessengerAccount('telegram', '42');
+            self::assertNotNull($agentOwner);
             $conversation = $stack->runs->find(1)->conversationId ?? 0;
-            $whole = $stack->scheduler->policyFor($conversation, $owner);
+            $whole = $stack->scheduler->policyFor($conversation, $agentOwner);
 
             $stack->transcript->views[0] = new MessageView(MessageView::MEMBER, [], [0]);
-            $now = $stack->scheduler->policyFor($conversation, $owner);
+            $now = $stack->scheduler->policyFor($conversation, $agentOwner);
 
             self::assertSame($pinned, $now->tools !== $whole->tools || $now->readOnly !== $whole->readOnly, $pinned ? 'pinned' : 'window');
         }

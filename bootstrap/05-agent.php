@@ -479,9 +479,9 @@ if ($sandbox !== null) {
     //      category has one
     // spec: brief/models.md#модель-вне-списка — the press on the card is the word of the owner of the agent
     $listModel = static function (string $category, string $model) use ($modelListEditor, $members): void {
-        $owner = $members->agentOwner();
-        if ($owner !== null) {
-            $modelListEditor->change($owner, $category, 'add', [$model]);
+        $agentOwner = $members->agentOwner();
+        if ($agentOwner !== null) {
+            $modelListEditor->change($agentOwner, $category, 'add', [$model]);
         }
     };
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaMakeTool($sandbox, $mediaModels, $mediaSettings, 'voice', $listModel));

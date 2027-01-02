@@ -41,17 +41,17 @@ final class MachineWatchCards implements CallbackHandler, TakesOwnPresses {
     ) {}
 
     /** Asks the holder; false — the card did not reach them. */
-    public function ask(Machine $machine, Member $who, string $kind, ?int $project): bool {
-        $button = static fn(string $text, string $d): Button => new Button(t($text), sprintf('%s:%d:%d:%s:%s', self::PREFIX, $machine->id, $who->id, $kind === MachineWatch::SCREEN ? 's' : 'a', $d));
-        return $this->send($machine, sprintf(t('machine.watch.card.' . $kind), $who->displayName ?? '#' . $who->id, $who->id, $machine->name, $machine->id, (int) $project), [
+    public function ask(Machine $machine, Member $viewer, string $kind, ?int $project): bool {
+        $button = static fn(string $text, string $d): Button => new Button(t($text), sprintf('%s:%d:%d:%s:%s', self::PREFIX, $machine->id, $viewer->id, $kind === MachineWatch::SCREEN ? 's' : 'a', $d));
+        return $this->send($machine, sprintf(t('machine.watch.card.' . $kind), $viewer->displayName ?? '#' . $viewer->id, $viewer->id, $machine->name, $machine->id, (int) $project), [
             [$button('machine.watch.once', 'o'), $button('machine.watch.always', 'f')],
             [$button('machine.watch.no', 'd'), $button('machine.watch.never', 'n')],
         ]);
     }
 
     /** Tells the holder that a person sees the screen or hears the sound now. */
-    public function tell(Machine $machine, Member $who, string $kind): void {
-        $this->send($machine, sprintf(t('machine.watch.now.' . $kind), $who->displayName ?? '#' . $who->id, $who->id, $machine->name, $machine->id), []);
+    public function tell(Machine $machine, Member $viewer, string $kind): void {
+        $this->send($machine, sprintf(t('machine.watch.now.' . $kind), $viewer->displayName ?? '#' . $viewer->id, $viewer->id, $machine->name, $machine->id), []);
     }
 
     public function ownPress(IncomingCallback $callback): bool {

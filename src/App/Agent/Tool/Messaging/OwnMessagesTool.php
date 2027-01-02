@@ -193,7 +193,7 @@ final class OwnMessagesTool implements Tool, GrantKeyed, PreparesInConversation,
      * @return array{string, string, string}|string the chat, the thread and the name of the place, or why there is none
      */
     private function place(array $args, Member $member, int $conversationId): array|string {
-        // a neighbour allowed to ask in a place may have no right to read it
+        // a peer allowed to ask in a place may have no right to read it
         if ($member->isAgent()) {
             return t('tool.own_messages.not_for_agents');
         }

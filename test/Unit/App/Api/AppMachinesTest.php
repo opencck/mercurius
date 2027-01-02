@@ -23,7 +23,7 @@ final class AppMachinesTest extends AsyncTestCase {
     private InMemoryMachineRepository $machines;
     private InMemoryMachineSkillRepository $skills;
     private AppMachines $panel;
-    private Member $owner;
+    private Member $agentOwner;
     private Member $roman;
     private Machine $desk;
 
@@ -31,7 +31,7 @@ final class AppMachinesTest extends AsyncTestCase {
         parent::setUp();
         $this->machines = new InMemoryMachineRepository();
         $this->skills = new InMemoryMachineSkillRepository();
-        $this->owner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
+        $this->agentOwner = new Member(1, MemberType::Human, Role::admin(), 'Owner');
         $this->roman = new Member(5, MemberType::Human, Role::user(), 'Roman');
         $info = ['os' => 'windows', 'arch' => 'amd64', 'host' => 'desk', 'user' => 'r'];
         $desk = $this->machines->add(5, null, 'desk', Machine::TYPE_MACHINE, 'SHA256:' . str_repeat('a', 64), 'k', $info, Machine::ACTIVE, '5', null);
@@ -87,7 +87,7 @@ final class AppMachinesTest extends AsyncTestCase {
     }
 
     public function testTheGlobalContextListsTheMachinesOutsideProjects(): void {
-        $rows = $this->panel->list($this->owner, 'global');
+        $rows = $this->panel->list($this->agentOwner, 'global');
         self::assertSame(['desk'], array_column($rows, 'name'));
         self::assertSame('', $rows[0]['folder'] ?? null, 'the owner of the agent does not see the path of a member either');
     }

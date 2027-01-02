@@ -40,14 +40,14 @@ final class PostgresLlmCallLastPromptTest extends AsyncTestCase {
         $top = $runs->start($conversation, $member, 'a/one', $limits);
         self::assertNotNull($top);
         $child = $runs->start($inner, $member, 'a/one', $limits, $top->id);
-        $stranger = $runs->start($other, $member, 'a/one', $limits);
+        $otherRun = $runs->start($other, $member, 'a/one', $limits);
         self::assertNotNull($child);
-        self::assertNotNull($stranger);
+        self::assertNotNull($otherRun);
         $calls = new PostgresLlmCallRepository($db);
         self::assertSame(0, $calls->tokensUnder($top->id));
         $calls->record(new LlmCall($conversation, 'agent', 'a/one', null, null, 100, 10, 905, 50, 0, null, 5, $top->id));
         $calls->record(new LlmCall($inner, 'agent', 'a/one', null, null, 1000, 20, 0, 0, 0, null, 5, $child->id));
-        $calls->record(new LlmCall($other, 'agent', 'a/one', null, null, 7000, 20, 0, 0, 0, null, 5, $stranger->id));
+        $calls->record(new LlmCall($other, 'agent', 'a/one', null, null, 7000, 20, 0, 0, 0, null, 5, $otherRun->id));
         self::assertSame(100 + 10 + 2 * 50 + 91 + 1020, $calls->tokensUnder($top->id));
         self::assertSame(30, $calls->writtenUnder($top->id));
         $db->close();

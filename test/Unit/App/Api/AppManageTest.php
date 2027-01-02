@@ -48,7 +48,7 @@ final class AppManageTest extends TestCase {
     private Member $agentOwner;
     private Member $roman;
     private Member $vera;
-    private Member $stranger;
+    private Member $other;
     private Member $operator;
     private Project $project;
 
@@ -59,7 +59,7 @@ final class AppManageTest extends TestCase {
         $this->agentOwner = $this->members->ensureAgentOwner('telegram', '42', 'Owner');
         $this->roman = $this->person('77', 'Roman', Role::user());
         $this->vera = $this->person('78', 'Vera', Role::user());
-        $this->stranger = $this->person('79', 'Stranger', Role::reader());
+        $this->other = $this->person('79', 'Other', Role::reader());
         $this->operator = $this->person('80', 'Operator', Role::of('operator'));
         $this->projects = new InMemoryProjectRepository();
         $this->project = $this->projects->create('Work', 'ship it', $this->roman->id);
@@ -180,13 +180,13 @@ final class AppManageTest extends TestCase {
     }
 
     public function testHelloNamesTheSectionsByTheRightsOfTheCommands(): void {
-        $owner = $this->result($this->agentOwner, 'app.hello');
-        self::assertSame(['skills', 'mcp', 'settings', 'members', 'machines', 'jobs', 'models', 'spend', 'modules', 'keys', 'version'], $owner['manage'] ?? null);
-        self::assertContains('manage', (array) ($owner['features'] ?? []));
-        self::assertContains('manage.models', (array) ($owner['features'] ?? []));
+        $offered = $this->result($this->agentOwner, 'app.hello');
+        self::assertSame(['skills', 'mcp', 'settings', 'members', 'machines', 'jobs', 'models', 'spend', 'modules', 'keys', 'version'], $offered['manage'] ?? null);
+        self::assertContains('manage', (array) ($offered['features'] ?? []));
+        self::assertContains('manage.models', (array) ($offered['features'] ?? []));
         self::assertNotContains('manage.models', (array) ($this->result($this->vera, 'app.hello')['features'] ?? []));
         self::assertSame(['keys'], $this->result($this->vera, 'app.hello')['manage'] ?? null, 'a user keeps secrets, nothing else');
-        self::assertSame([], $this->result($this->stranger, 'app.hello')['manage'] ?? null);
+        self::assertSame([], $this->result($this->other, 'app.hello')['manage'] ?? null);
         self::assertSame(['mcp', 'machines'], $this->result($this->operator, 'app.hello')['manage'] ?? null);
     }
 
@@ -208,13 +208,13 @@ final class AppManageTest extends TestCase {
         self::assertSame([], $page['people'], 'a writer does not give access');
         $own = $this->result($this->roman, 'manage.project', ['project' => $this->project->id]);
         $people = array_column(self::rows($own['people'] ?? null), 'id');
-        self::assertContains($this->stranger->id, $people, 'who may be given access');
+        self::assertContains($this->other->id, $people, 'who may be given access');
         self::assertNotContains($this->vera->id, $people, 'who has it already');
         $secret = array_values(array_filter(self::rows($own['actions']), static fn(array $a): bool => ($a['id'] ?? null) === 'project_secret'))[0] ?? [];
         self::assertSame('/secret Work: {value}', $secret['command'] ?? null);
         self::assertSame(['label' => 'Имя, значение и сайт', 'kind' => 'secret', 'placeholder' => 'db-password s3cr3t example.com'], $secret['input'] ?? null);
 
-        self::assertSame(-32004, $this->refusal($this->stranger, 'manage.project', ['project' => $this->project->id])[0]);
+        self::assertSame(-32004, $this->refusal($this->other, 'manage.project', ['project' => $this->project->id])[0]);
     }
 
     public function testSkillsAreTheAgentOwnersAsTheCommand(): void {
@@ -283,7 +283,7 @@ final class AppManageTest extends TestCase {
 
     public function testSectionsOfTheAgentGoToWhoMayAndRefuseTheRest(): void {
         self::assertSame(-32003, $this->refusal($this->vera, 'manage.agent', ['section' => 'members'])[0]);
-        self::assertSame(-32003, $this->refusal($this->stranger, 'manage.agent', ['section' => 'keys'])[0]);
+        self::assertSame(-32003, $this->refusal($this->other, 'manage.agent', ['section' => 'keys'])[0]);
         self::assertSame(-32602, $this->refusal($this->agentOwner, 'manage.agent', ['section' => 'nope'])[0]);
 
         $machines = $this->result($this->operator, 'manage.agent', ['section' => 'machines']);
@@ -355,7 +355,7 @@ final class AppManageTest extends TestCase {
         self::assertSame([['action' => 'brief', 'project' => 'Work', 'text' => 'Site']], $this->edits->getArrayCopy());
         self::assertSame(-32003, $this->refusal($this->vera, 'project.edit', ['project' => $this->project->id, 'action' => 'goal', 'text' => 'x'])[0], 'the goal is its owner\'s');
         self::assertSame(-32602, $this->refusal($this->roman, 'project.edit', ['project' => $this->project->id, 'action' => 'delete'])[0], 'no deleting from here');
-        self::assertSame(-32004, $this->refusal($this->stranger, 'project.edit', ['project' => $this->project->id, 'action' => 'brief', 'text' => 'x'])[0]);
+        self::assertSame(-32004, $this->refusal($this->other, 'project.edit', ['project' => $this->project->id, 'action' => 'brief', 'text' => 'x'])[0]);
         $this->result($this->roman, 'project.edit', ['project' => $this->project->id, 'action' => 'set_limit', 'limit' => 'max_turns', 'value' => 40]);
         self::assertSame(['action' => 'set_limit', 'project' => 'Work', 'limit' => 'max_turns', 'value' => 40], $this->edits->getArrayCopy()[1] ?? null);
     }

@@ -83,8 +83,8 @@ final class MachineMcpCards implements CallbackHandler, TakesOwnPresses {
             return;
         }
         $machine = $this->machines->byId((int) $m[1]);
-        $who = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
-        if ($machine === null || $who === null || $who->id !== $machine->memberId) {
+        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
+        if ($machine === null || $presser === null || $presser->id !== $machine->memberId) {
             $this->messenger->answerCallback($callback->callbackId, t('machine.mcp.not_holder'), true);
             return;
         }

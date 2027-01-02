@@ -27,9 +27,9 @@ final class PostgresConversationSpendTest extends AsyncTestCase {
         $top = $runs->start($conversation, $member, 'a/one', $limits);
         self::assertNotNull($top);
         $child = $runs->start($inner, $member, 'a/one', $limits, $top->id);
-        $stranger = $runs->start($other, $member, 'a/one', $limits);
+        $otherRun = $runs->start($other, $member, 'a/one', $limits);
         self::assertNotNull($child);
-        self::assertNotNull($stranger);
+        self::assertNotNull($otherRun);
         $calls = new PostgresLlmCallRepository($db);
         self::assertSame(['usd' => 0.0, 'unknown' => 0], $calls->spentIn($conversation));
         $told = new \ArrayObject();
@@ -40,7 +40,7 @@ final class PostgresConversationSpendTest extends AsyncTestCase {
         $calls->record($call($conversation, 0.5, $top->id));
         $calls->record($call($inner, 0.25, $child->id));
         $calls->record($call($conversation, 0.125, null));
-        $calls->record($call($other, 7.0, $stranger->id));
+        $calls->record($call($other, 7.0, $otherRun->id));
         self::assertSame(0.875, $calls->spentIn($conversation)['usd']);
         self::assertSame(7.0, $calls->spentIn($other)['usd']);
         self::assertCount(4, $told, 'every call is told of');

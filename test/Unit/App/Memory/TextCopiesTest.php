@@ -74,11 +74,11 @@ final class TextCopiesTest extends TestCase {
         }
         foreach ($files as $file) {
             $sql = preg_replace('~--.*$~m', '', (string) file_get_contents($file)) ?? '';
-            preg_match_all('~(?:CREATE TABLE|ALTER TABLE)(?: IF (?:NOT )?EXISTS)?\s+(conversations|messages|steering_notes|run_inbox|change_notices|tool_calls|memory_core|memory_rule_snapshots|memory_rule_changes|memory_forgetting)\b(.*?);~is', $sql, $tables, PREG_SET_ORDER);
+            preg_match_all('~(?:CREATE TABLE|ALTER TABLE)(?: IF (?:NOT )?EXISTS)?\s+(conversations|messages|steering_notes|run_inbox|change_notices|tool_calls|memory_core|memory_rule_snapshots|memory_rule_changes|memory_forgetting)\b(.*?);~is', $sql, $tables, PREG_SET_ORDER); // glossary: old name
             foreach ($tables as $table) {
                 preg_match_all('~(?:^|,|\(|COLUMN(?: IF NOT EXISTS)?)\s*(\w+)\s+(?:text|jsonb|varchar)\b~im', $table[2], $found);
                 foreach ($found[1] as $column) {
-                    $columns[] = ($table[1] === 'run_inbox' ? 'steering_notes' : $table[1]) . '.' . $column;
+                    $columns[] = ($table[1] === 'run_inbox' ? 'steering_notes' : $table[1]) . '.' . $column; // glossary: old name
                 }
             }
         }

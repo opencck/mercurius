@@ -191,8 +191,8 @@ final class RunCommandTool extends SandboxTool implements GrantKeyed, \OpenCCK\A
         $asked = Args::int($args, 'timeout');
         $timeout = self::commandSeconds($asked, $this->defaultTimeout, $context);
         // an environment has a bound of its own: what the call asked for goes first
-        $who = $this->identity?->env($context->member, $command) ?? [];
-        $all = count($env) + count($who) > \OpenCCK\Sandbox\CommandRunner::ENV_MAX ? $env : $env + $who;
+        $author = $this->identity?->env($context->member, $command) ?? [];
+        $all = count($env) + count($author) > \OpenCCK\Sandbox\CommandRunner::ENV_MAX ? $env : $env + $author;
         $holder = $this->holder($args, $context);
         // spec: brief/agent-loop.md#фоновые-команды — a command with secrets never outlives its call: what it prints later could
         //       not be masked by the values

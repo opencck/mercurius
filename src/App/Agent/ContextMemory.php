@@ -71,25 +71,25 @@ final class ContextMemory {
      * spec: brief/memory.md#забывание
      */
     public function ofScope(string $scope): ?MemoryFileHolder {
-        $owner = ($this->ownerId)();
+        $agentOwner = ($this->ownerId)();
         $parts = explode(':', $scope, 3);
         $kind = $parts[0];
         $name = $parts[1] ?? '';
         $number = ctype_digit($name) && count($parts) === 2 ? (int) $name : null;
         if ($kind === Audience::AGENT_OWNER) {
-            return $owner === null ? null : new MemoryFileHolder($owner, self::FILE, MemoryFileHolder::PERSON);
+            return $agentOwner === null ? null : new MemoryFileHolder($agentOwner, self::FILE, MemoryFileHolder::PERSON);
         }
         if ($kind === 'member' && $number !== null) {
             return new MemoryFileHolder($number, self::FILE, MemoryFileHolder::PERSON);
         }
         if ($kind === 'project' && $number !== null) {
-            $holder = $this->projects->find($number)->ownerId ?? $owner;
+            $holder = $this->projects->find($number)->ownerId ?? $agentOwner;
             return $holder === null ? null : new MemoryFileHolder($holder, 'projects/' . $number . '/' . self::FILE, MemoryFileHolder::PROJECT, $number);
         }
         $chatId = $parts[2] ?? '';
-        return $kind !== 'chat' || $owner === null || $name === '' || $chatId === ''
+        return $kind !== 'chat' || $agentOwner === null || $name === '' || $chatId === ''
             ? null
-            : new MemoryFileHolder($owner, 'places/' . self::key($name, $chatId, '') . '/' . self::FILE, MemoryFileHolder::PLACE);
+            : new MemoryFileHolder($agentOwner, 'places/' . self::key($name, $chatId, '') . '/' . self::FILE, MemoryFileHolder::PLACE);
     }
 
     /**

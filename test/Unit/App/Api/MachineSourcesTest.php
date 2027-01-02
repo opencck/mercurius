@@ -222,18 +222,18 @@ final class MachineSourcesTest extends AsyncTestCase {
         $no = new NullCancellation();
         $this->machines->seen($this->id, 'c', ['os' => '', 'arch' => '', 'host' => '', 'user' => ''], ['explore', 'git', 'git.act', 'explore.edit'], '/home/u', []);
         $this->share([1, 2]);
-        $owner = new Member(1, MemberType::Human, Role::of('admin'), null);
+        $agentOwner = new Member(1, MemberType::Human, Role::of('admin'), null);
         $source = $this->source('global');
-        self::assertSame([['id' => $source, 'kind' => 'machine', 'online' => true, 'name' => 'desk', 'holder' => 'Ann']], $this->explorer->sources($owner, 'global'));
+        self::assertSame([['id' => $source, 'kind' => 'machine', 'online' => true, 'name' => 'desk', 'holder' => 'Ann']], $this->explorer->sources($agentOwner, 'global'));
         $this->bytes = 'one';
         $this->answers['explore.read'] = ['size' => 3, 'sha256' => hash('sha256', 'one')];
-        self::assertNotNull($this->explorer->open($owner, $source, 'a.txt', $no));
-        self::assertNull($this->explorer->open($owner, $source, '.env', $no));
+        self::assertNotNull($this->explorer->open($agentOwner, $source, 'a.txt', $no));
+        self::assertNull($this->explorer->open($agentOwner, $source, '.env', $no));
 
         $edits = new SourceEdits($this->explorer, new FakeSandbox(), static fn(): bool => true, static fn() => null, new NullLogger());
-        self::assertFalse($edits->may($owner, $source, 'global'));
-        self::assertSame('forbidden', $this->refusal(fn() => $edits->write($owner, $source, 'a.txt', 'x', '', false, $no)));
-        self::assertSame('forbidden', $this->refusal(fn() => $this->explorer->edit($owner, $source, 'write', ['path' => 'a.txt'], 1.0, $no)));
+        self::assertFalse($edits->may($agentOwner, $source, 'global'));
+        self::assertSame('forbidden', $this->refusal(fn() => $edits->write($agentOwner, $source, 'a.txt', 'x', '', false, $no)));
+        self::assertSame('forbidden', $this->refusal(fn() => $this->explorer->edit($agentOwner, $source, 'write', ['path' => 'a.txt'], 1.0, $no)));
         // not the agent owner, whatever sees the context
         self::assertSame([], $this->explorer->sources(self::member(1), 'global'));
     }

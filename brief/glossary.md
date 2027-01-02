@@ -448,23 +448,23 @@
 | G-03 | `principal` | code | `[Pp]rincipal` | |
 | G-04 | `participant` | code, en | `[Pp]articipant(?!s\.md)` | |
 | G-05 | `owner` без уточнения в идентификаторах | code | `\$owners?\b\|\bisOwner\b\|\bensureOwner\b\|\bOwner(?:Directory\|Accounts\|Overview\|RoleUpgrade\|CardRepository\|sChannel\|shipTransfer)\b` | |
-| G-06 | собеседник под чужими именами | code | `\$who\b\|\b[Aa]sker\b\|\b[Ss]peaker\b` | `'speaker'` (поле `speaker` в API сервиса `voiceprint` — номер голоса) |
+| G-06 | собеседник под чужими именами | code | `\$who\b\|\b[Aa]sker\b\|\b[Ss]peaker\b` | `['"]speaker['"]\|\bspeaker(?:\?\.\|\.volume\| = null\| \?\?=\|: ReturnType)` |
 | G-07 | `stranger` | code, en | `[Ss]tranger` | |
 | G-08 | «незнакомец» | spec, journal, ru | `[Нн]езнаком(?:ец\|ц[а-яё]+)` | `«[Нн]езнаком[а-яё]*»` |
 | G-09 | «Меркурий» | spec, journal, ru | `Меркури(?:й\|я\|ю\|ем\|и)(?![а-яё])` | `Меркуриус[а-яё]* \(Меркури[а-яё]+[,)]\|«Меркурий»` |
 | G-10 | `MemberKind` | code | `\bMemberKind\b` | |
 | G-11 | «воркер», `Worker*` | spec, journal, ru, code | `[Вв]оркер\|\bWorker(?:Runner\|Task\|Reports?\|ReportTool)\b` | |
 | G-12 | «визитка» | spec, journal, ru | `[Вв]изитк` | |
-| G-13 | старые имена мессенджера, места и паблика | code | `\b(?:ChatKinds?\|ConversationPlaces?\|ProjectChannels\|AgentPlaces?\|AgentPosts\|StreamingChannel\|HomeChannel\|OffChannel\|FakeChannel\|ChannelRegistry\|ChannelLimits\|ChannelRunObserver\|TelegramChannel\|SlackChannel)\b\|HOME_CHANNEL` | |
+| G-13 | старые имена мессенджера, места и паблика | code | `\b(?:ChatKinds?\|ConversationPlaces?\|ProjectChannels\|AgentPlaces?\|AgentPosts\|StreamingChannel\|HomeChannel\|OffChannel\|FakeChannel\|ChannelRegistry\|ChannelLimits\|ChannelRunObserver\|TelegramChannel\|SlackChannel)\b\|HOME_CHANNEL` | `type ChatKind\b\|kind: ChatKind\b` |
 | G-14 | «карточка проекта» — описание проекта | spec, journal, ru | `[Кк]арточк[а-яё]* (?:активного )?проекта?(?![а-яё])` | |
 | G-15 | старые имена кода проектов и контекстов | code | `\bGlobalContext\b\|\bApi(?:Gateway\|Session\|Lists\|SocketHandler)\b\|\bCARD_MAX\b\|project->card\b` | |
 | G-16 | старые имена кода работы и делегирования | code | `\b(?:WorkerRunner\|WorkerTask\|WorkerReports?\|DelegationTask\|JobScheduler\|RunScheduler\|JobRuns\|OutgoingTask\|TaskProfile\|ConversationPlan)\b\|\brun_inbox\b\|\bdelegation_tasks\b` | |
 | G-17 | «агент сети», `neighbour` и старые имена кода сети агентов | spec, ru, en, code | `[Nn]eighbou?r\|[Аа]гент[а-яё]* сети(?![а-яё])\|\b(?:AgentRequests?\|AgentListeners\|ModelShares\|PostgresPeerModelShareRepository)\b` | `'neighbours'\|neighbours:\|from_neighbours` |
 | G-18 | старые префиксы ключей и имена кода разрешений | code | `\b(?:Permission::Admit\|ProjectPolicies\|RunAreas\|JobAreas)\b\|CommandPolicy\\Classification\|['"](?:area\|owners-area\|ssh-never\|machine-never\|file-write-never):` | |
-| G-19 | «правила команд», `/permissions` | spec, ru, en | `[Пп]равил[а-яё]* команд\|/permissions\b` | |
+| G-19 | «правила команд», `/permissions` | spec, ru, en | `[Пп]равил[а-яё]* команд\|/permissions\b` | `electron/permissions\.ts` |
 | G-20 | старые имена секретов, ключей и точек входа | spec, ru, en, code | `\b(?:MailEntries\|MailEntryTool\|ServerKey\|ApiKeys\|EnrollCodes\|MachineDoorKey\|WiderSecrets\|DeviceEntrance\|MiniAppEntrance\|SECRETS_KEY)\b` | |
 | G-21 | старые имена кода мест исполнения | code | `\b(?:SshTarget\|ProxyDoor\|ROLE_MACHINE\|ROLE_CHAT)\b\|Device\\Policy\b` | |
-| G-22 | старые имена кода модулей и расширений | code | `\b(?:ModuleReport\|SkillBundle\|McpBundle\|McpServer)\b` | |
+| G-22 | старые имена кода модулей и расширений | code | `\b(?:ModuleReport\|SkillBundle\|McpBundle\|McpServer)\b` | `\(SkillBundle\.files\)` |
 | G-23 | старые имена кода моделей и провайдеров | code | `\b(?:CodexAccount\|CopilotAccount\|GrokAccount\|KiloAccount\|MiniMaxAccount\|AccountQuotas\|LlmCallRecord)\b\|Llm\\Role\b` | |
 | G-24 | старые имена кода памяти | code | `\b(?:EpisodeMessage\|MemoryPlace\|SummaryPrompt\|MemoryAliasTool\|PostgresAliasStore\|InMemoryAliasStore)\b\|memory_aliases\b` | |
 | G-25 | старые имена кода наблюдаемости | code | `\b(?:TraceSpan\|AgentEvents\|NullEvents\|TraceReports\|SELF_REVIEW_SCHEDULE\|trace_spans)\b\|\bSystemPrompt::` | |
@@ -589,9 +589,9 @@
 | Р-28 | поток диктовки | speech stream (`SpeechStream`, `AppSpeechStreams`, `speech.stream.*`) | Диктовка, которую модель распознаёт, пока человек говорит: звук кусками, промежуточный текст, весь текст в конце | [Потоковая диктовка](client-app.md#потоковая-диктовка) | live STT (hermes) |
 | Р-29 | признак модели речи | speech trait (`SpeechTraits`: `file`, `stream`, `speakers`) | Что умеет модель распознавания речи: запись целиком, по ходу речи, различать голоса | [Модели речи и их признаки](internet.md#модели-речи-и-их-признаки) | capability |
 | Р-30 | живой разговор | live conversation (`conversation.*`) | Режим чата и консоли клиентского приложения: люди говорят, агент слушает по ходу и отвечает; реплики и ответы — сообщения беседы этого чата | [Живой разговор](client-app.md#живой-разговор) | voice chat, voice mode (hermes) |
-| Р-31 | разметка голосов | speaker diarization (`SpeakerDiarization`) | Кто говорит когда: отрезки речи с номером голоса, без имён | [Сервис voiceprint без настройки](internet.md#сервис-voiceprint-без-настройки) | diarization |
-| Р-32 | голосовой отпечаток | voiceprint (`Voiceprint`) | Вектор, по которому голос сравнивается с другими; биометрические данные | [Известные голоса](internet.md#известные-голоса) | speaker embedding |
-| Р-33 | известный голос | known voice (`KnownVoice`) | Голосовой отпечаток человека с именем, которое назвал участник; узнаётся в записях и живом разговоре, прав не даёт | [Известные голоса](internet.md#известные-голоса) | enrolled speaker |
+| Р-31 | разметка голосов | speaker diarization | Кто говорит когда: отрезки речи с номером голоса, без имён | [Сервис voiceprint без настройки](internet.md#сервис-voiceprint-без-настройки) | diarization |
+| Р-32 | голосовой отпечаток | voiceprint (`VoiceprintService`) | Вектор, по которому голос сравнивается с другими; биометрические данные | [Известные голоса](internet.md#известные-голоса) | speaker embedding |
+| Р-33 | известный голос | known voice (`KnownVoices`) | Голосовой отпечаток человека с именем, которое назвал участник; узнаётся в записях и живом разговоре, прав не даёт | [Известные голоса](internet.md#известные-голоса) | enrolled speaker |
 | Р-34 | модель диктовки | dictation model | Модель, которой клиентское приложение распознаёт диктовку на этом устройстве: серверная (поток или одна запись) или локальная | [Выбор модели диктовки](client-app.md#выбор-модели-диктовки) | STT model |
 | Р-35 | локальная диктовка | local dictation | Диктовка, которую распознаёт сам компьютер пользователя, без сервера | [Локальная диктовка](client-app.md#локальная-диктовка) | on-device ASR |
 | Р-36 | спутник диктовки | dictation companion (`mercurius-tinyasr`) | Программа рядом с клиентом для рабочего стола, которая ведёт локальную диктовку | [Локальная диктовка](client-app.md#локальная-диктовка) | sidecar |
@@ -730,7 +730,7 @@
 | О-27 | рабочий каталог машины | machine working folder | Каталог, из которого запущен клиент машины или заданный `--dir`; там работают команды без каталога | [Рабочий каталог машины](connections.md#рабочий-каталог-машины) |  |
 | О-28 | каталог проекта на машине | project folder on a machine | Каталог на машине участника, выбранный для проекта; в проекте агент работает в нём | [Рабочий каталог машины](connections.md#рабочий-каталог-машины) |  |
 | О-29 | раскрытые узлы списка | sidebar nodes | Какие проекты и архивы участник раскрыл в списке слева вида «чат»; одни на все его устройства | [Вид «чат»](client-app.md#вид-чат) | `AppSidebarNodes`, `app_sidebar_nodes` |
-| О-30 | панель просмотра | viewer panel (`ViewerPanel`) | Где целиком открывается то, что лента только называет: шаги хода, diff, код, файл | [Панель просмотра](client-app.md#панель-просмотра) | |
+| О-30 | панель просмотра | viewer panel | Где целиком открывается то, что лента только называет: шаги хода, diff, код, файл | [Панель просмотра](client-app.md#панель-просмотра) | |
 | О-31 | палитра консоли | console palette | Цвета консоли, кода и diff: чёрная, тёмная, светлая или по теме | [Язык, тема и вид](client-app.md#язык-тема-и-вид) | |
 | О-32 | служба | daemon | Долгоживущий процесс контекста в песочнице, который поднимает и перезапускает приложение | [Службы песочницы](agent-loop.md#службы-песочницы) | `Daemon`, `DaemonSupervisor`, `daemons`, `daemon`, `/daemons` |
 | О-33 | точка входа служб | daemon endpoint | Вход приложения для служб: браузер, сообщение, вопрос, вызов модели — токеном службы | [Точка входа служб](agent-loop.md#точка-входа-служб) | |

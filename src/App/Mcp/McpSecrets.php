@@ -74,7 +74,7 @@ final class McpSecrets {
      *
      * @param list<string> $missing
      */
-    public function hint(array $missing, string $context, ?Member $who): string {
+    public function hint(array $missing, string $context, ?Member $sender): string {
         $first = $missing[0] ?? '';
         $lines = [sprintf(t('mcp.secrets.missing'), implode(', ', $missing), $context)];
         $lines[] = match (true) {
@@ -82,13 +82,13 @@ final class McpSecrets {
             preg_match('~^project:(\d+)$~', $context, $m) === 1 => sprintf(t('mcp.secrets.set_project'), $m[1]),
             default => sprintf(t('mcp.secrets.set_member'), $first),
         };
-        if ($who === null) {
+        if ($sender === null) {
             return implode(' ', $lines);
         }
         foreach ($missing as $name) {
-            if ($this->adoptable($name, $context, $who)) {
+            if ($this->adoptable($name, $context, $sender)) {
                 $lines[] = sprintf(t('mcp.secrets.elsewhere_personal'), $name);
-            } elseif ($context !== WorkContext::GLOBAL && $who->isAgentOwner() && $this->vault->agentHas($name)) {
+            } elseif ($context !== WorkContext::GLOBAL && $sender->isAgentOwner() && $this->vault->agentHas($name)) {
                 $lines[] = sprintf(t('mcp.secrets.elsewhere_agent'), $name);
             }
         }
@@ -99,15 +99,15 @@ final class McpSecrets {
      * Whether the person may give their own secret of this name to the context: the secret is theirs, and the layer
      * of the context is theirs to fill — the agent's for an owner of the agent, a project's for its owner.
      */
-    public function adoptable(string $name, string $context, Member $who): bool {
-        if ($this->vault->authorOf($name) !== $who->id) {
+    public function adoptable(string $name, string $context, Member $sender): bool {
+        if ($this->vault->authorOf($name) !== $sender->id) {
             return false;
         }
         if ($context === WorkContext::GLOBAL) {
-            return $who->isAgentOwner();
+            return $sender->isAgentOwner();
         }
         return preg_match('~^project:(\d+)$~', $context, $m) === 1
-            && (($this->projectOwner)((int) $m[1]) === $who->id || ($who->isAgentOwner() && ($this->projectOwner)((int) $m[1]) !== null));
+            && (($this->projectOwner)((int) $m[1]) === $sender->id || ($sender->isAgentOwner() && ($this->projectOwner)((int) $m[1]) !== null));
     }
 
     /**
@@ -118,19 +118,19 @@ final class McpSecrets {
      *
      * @return bool false — not theirs to give, or not this context's to take
      */
-    public function adopt(string $name, string $context, Member $who): bool {
-        if (!$this->adoptable($name, $context, $who)) {
+    public function adopt(string $name, string $context, Member $sender): bool {
+        if (!$this->adoptable($name, $context, $sender)) {
             return false;
         }
-        $value = $this->vault->reveal($name, $who);
+        $value = $this->vault->reveal($name, $sender);
         if ($value === null) {
             return false;
         }
         try {
             if ($context === WorkContext::GLOBAL) {
-                $this->vault->putAgent($name, $value, $who);
+                $this->vault->putAgent($name, $value, $sender);
             } else {
-                $this->vault->putProject((int) substr($context, strlen('project:')), $name, '', $value, $who);
+                $this->vault->putProject((int) substr($context, strlen('project:')), $name, '', $value, $sender);
             }
         } catch (DomainException) {
             return false;

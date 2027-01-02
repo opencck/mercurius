@@ -122,7 +122,7 @@ final class McpInstallerTest extends AsyncTestCase {
     /** spec: brief/skills-mcp.md#недостающий-секрет-и-кнопка-карточки — the refusal says which layer to fill and how */
     public function testAMissingSecretIsAnsweredWithTheHintOfItsContext(): void {
         $installer = $this->installer();
-        $installer->useHints(static fn(array $missing, string $context, ?Member $who): string => sprintf('hint %s %s %d', implode(',', $missing), $context, $who === null ? 0 : $who->id));
+        $installer->useHints(static fn(array $missing, string $context, ?Member $sender): string => sprintf('hint %s %s %d', implode(',', $missing), $context, $sender === null ? 0 : $sender->id));
         $this->fetched($installer);
         $this->missing = ['SSH_PASSWORD'];
 

@@ -76,7 +76,7 @@ final class ChoiceQuestionsTest extends AsyncTestCase {
         $q = $this->questions();
         $number = async(fn() => $q->ask(7, '-5', null, $this->vera, 'Формат?', ['PDF', 'Таблица'], null, false));
         delay(0.01);
-        self::assertFalse($q->heard(7, $this->oleg, '1'), 'not the asker');
+        self::assertFalse($q->heard(7, $this->oleg, '1'), 'not the sender');
         self::assertFalse($q->heard(8, $this->vera, '1'), 'another conversation');
         self::assertTrue($q->heard(7, $this->vera, ' 1 '));
         self::assertSame('PDF', self::decoded($number->await())['choice'] ?? null);

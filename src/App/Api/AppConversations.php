@@ -321,18 +321,18 @@ final class AppConversations {
         if ($voices === null) {
             return true;
         }
-        $who = $voices->who($from, $to);
-        if ($who === null) {
+        $heard = $voices->who($from, $to);
+        if ($heard === null) {
             return false;
         }
         if ($c->own !== null) {
-            return $who['id'] === $c->own;
+            return $heard['id'] === $c->own;
         }
-        if ($who['id'] !== null) {
+        if ($heard['id'] !== null) {
             return false;
         }
-        $this->firsts[$id] ??= $who['voice'];
-        return $this->firsts[$id] === $who['voice'];
+        $this->firsts[$id] ??= $heard['voice'];
+        return $this->firsts[$id] === $heard['voice'];
     }
 
     /**
@@ -357,10 +357,10 @@ final class AppConversations {
      * @return array{string, string} what the chat shows, the line the agent gets
      */
     private function framed(AppConversationState $c, string $text, float $from, float $to): array {
-        $who = $c->voices?->who($from, $to);
-        $name = $who === null
+        $heard = $c->voices?->who($from, $to);
+        $name = $heard === null
             ? t('conversation.voice_unknown')
-            : ($who['id'] !== null && isset($c->names[$who['id']]) ? $c->names[$who['id']] : sprintf(t('conversation.voice_n'), $who['voice'] + 1));
+            : ($heard['id'] !== null && isset($c->names[$heard['id']]) ? $c->names[$heard['id']] : sprintf(t('conversation.voice_n'), $heard['voice'] + 1));
         $line = sprintf(t('conversation.voice_shown'), $name, mb_substr($text, 0, self::OVERHEARD_CHARS));
         return [sprintf(t('conversation.voice_shown'), $name, $text), $line];
     }
