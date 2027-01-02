@@ -385,7 +385,7 @@ final class ServiceSettingsTest extends TestCase {
         self::assertSame(225, $settings->toolTimeout);
         self::assertSame(1800, $settings->approvalTimeout);
         self::assertSame(375, $settings->subagentMaxTurns);
-        self::assertSame(500_000, $settings->subagentTokenBudget);
+        self::assertSame(1_500_000, $settings->subagentTokenBudget);
     }
 
     public function testApprovalTimeoutIsAtMostADay(): void {

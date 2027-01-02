@@ -26,7 +26,7 @@ final class LoopGuard {
     public const MAX_PERIOD = 4;
     private const HISTORY = 64;
     private const POLLS = [
-        'run_command', 'ssh_run', 'sql_query', 'git', 'http_request', 'tcp_probe', 'browser', 'web_read', 'web_search',
+        'run_command', 'background_command', 'ssh_run', 'sql_query', 'git', 'http_request', 'tcp_probe', 'browser', 'web_read', 'web_search',
         'peer_call', 'peer_delegate', 'peer_orchestrate', 'peer_links', 'checkpoint',
     ];
 

@@ -66,7 +66,7 @@ final class InMemoryLlmCallRepository implements LlmCallRepository, \OpenCCK\Dom
     public function tokensUnder(int $runId): int {
         $sum = 0;
         foreach ($this->calls as $c) {
-            $sum += $c->runId === $runId ? $c->inputTokens + $c->cacheWriteTokens + $c->outputTokens + intdiv($c->cacheReadTokens + 9, 10) : 0;
+            $sum += $c->runId === $runId ? $c->inputTokens + 2 * $c->cacheWriteTokens + $c->outputTokens + intdiv($c->cacheReadTokens + 9, 10) : 0;
         }
         return $sum;
     }

@@ -80,8 +80,10 @@ final class ToolExecutor {
     /**
      * @param positive-int $timeoutSeconds
      * @param positive-int|null $maxChars the ceiling of this result in the context (by the window of the model); null — the default
+     * @param int $waitSeconds what the call may wait for a place in the sandbox besides its own time: the tool is not told of it,
+     *        so a command keeps the whole of its term
      */
-    public function run(ValidatedCall $call, ToolContext $context, int $timeoutSeconds, ?int $maxChars = null): ToolResult {
+    public function run(ValidatedCall $call, ToolContext $context, int $timeoutSeconds, ?int $maxChars = null, int $waitSeconds = 0): ToolResult {
         if ($call->error !== null || $call->tool === null || $call->args === null) {
             return ToolResult::error($call->error ?? t('tool.tool_executor.vyzov_ne_proshel_proverku'));
         }
@@ -97,7 +99,7 @@ final class ToolExecutor {
         }
 
         // the snapshot above has a bound of its own: the seconds of the call begin with the call
-        $timeout = new TimeoutCancellation($timeoutSeconds);
+        $timeout = new TimeoutCancellation($timeoutSeconds + $waitSeconds);
         try {
             $result = $tool->execute($call->args, $context->withSeconds($timeoutSeconds, $maxChars ?? $this->maxResultChars)->withCancellation(new CompositeCancellation($context->cancellation, $timeout)));
         } catch (CancelledException $e) {

@@ -20,7 +20,7 @@ use UnexpectedValueException;
  */
 final class PostgresRunRepository implements RunRepository {
     private const COLUMNS = 'id, conversation_id, member_id, parent_run_id, model, status, stop_reason, max_turns, token_budget,
-        run_timeout, tool_timeout, turns, tokens_used, tokens_reserved, active_ms, prompt_anchor, warned, outside, fallback_model, loop_history, role, reasoning_effort, effort_scope, narrowed_by, anchor_messages, response_limit';
+        run_timeout, tool_timeout, turns, tokens_used, tokens_reserved, active_ms, prompt_anchor, warned, outside, fallback_model, loop_history, role, reasoning_effort, effort_scope, narrowed_by, anchor_messages, response_limit, part_rights';
 
     public function __construct(private readonly PostgresLink $db) {}
 
@@ -44,6 +44,15 @@ final class PostgresRunRepository implements RunRepository {
     public function find(int $id): ?Run {
         $row = $this->db->execute('SELECT ' . self::COLUMNS . ' FROM runs WHERE id = ?', [$id])->fetchRow();
         return $row === null ? null : self::run($row);
+    }
+
+    public function setPartRights(int $runId, array $tools, string $mode, string $memory): void {
+        $this->db->execute('UPDATE runs SET part_rights = ?::jsonb WHERE id = ?', [json_encode(['tools' => $tools, 'mode' => $mode, 'memory' => $memory], JSON_THROW_ON_ERROR), $runId]);
+    }
+
+    public function runsIn(int $conversationId): int {
+        $n = $this->db->execute('SELECT count(*)::int AS n FROM runs WHERE conversation_id = ?', [$conversationId])->fetchRow()['n'] ?? 0;
+        return is_int($n) ? $n : 0;
     }
 
     public function active(int $conversationId): ?Run {
@@ -199,7 +208,18 @@ final class PostgresRunRepository implements RunRepository {
             narrowedBy: self::members($row['narrowed_by'] ?? null),
             anchorMessages: isset($row['anchor_messages']) ? self::int($row, 'anchor_messages') : null,
             responseLimit: isset($row['response_limit']) ? max(1, self::int($row, 'response_limit')) : null,
+            partRights: self::rights($row['part_rights'] ?? null),
         );
+    }
+
+    /** @return array{tools: list<string>, mode: string, memory: string}|null */
+    private static function rights(mixed $json): ?array {
+        /** @var mixed $rights */
+        $rights = is_string($json) ? json_decode($json, true, 4) : $json;
+        if (!is_array($rights) || !isset($rights['tools'], $rights['mode'], $rights['memory']) || !is_string($rights['mode']) || !is_string($rights['memory'])) {
+            return null;
+        }
+        return ['tools' => self::strings($rights['tools']), 'mode' => $rights['mode'], 'memory' => $rights['memory']];
     }
 
     /**

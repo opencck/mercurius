@@ -294,7 +294,7 @@ $tools->register(new \OpenCCK\App\Agent\Tool\Self\ModelListTool($modelListEditor
 }), new \OpenCCK\App\Agent\Model\ModelChainCheck($modelLists, $modelRoles->providers(...), $modelCatalog, $clients, $providerPauses)));
 // Sandbox: commands and files of the agent; off without SANDBOX_TOKEN.
 $sandboxToken = $sandboxSettings->token();
-$sandbox = $sandboxToken === null ? null : new HttpSandboxClient(HttpClients::create(), $sandboxSettings->url, $sandboxToken);
+$sandbox = $sandboxToken === null ? null : new HttpSandboxClient(HttpClients::create(), $sandboxSettings->url, $sandboxToken, new \OpenCCK\Infrastructure\Sandbox\CommandSlots());
 /** @var \OpenCCK\App\Peer\A2aServer|null $a2aServer set below: the client asks it who answers a peer, send_file answers a task */
 $a2aServer = null;
 $checkpoints = $sandbox === null ? null : new \OpenCCK\App\Agent\Sandbox\Checkpoints($sandbox, $logger);

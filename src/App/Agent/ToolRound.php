@@ -73,6 +73,13 @@ final class ToolRound {
         $this->cardWhere = $where;
     }
 
+    private ?TodoReminders $todo = null;
+
+    /** spec: brief/agent-loop.md#напоминание-о-списке-дел */
+    public function useTodoReminders(TodoReminders $todo): void {
+        $this->todo = $todo;
+    }
+
     public function useScopes(RunScopes $scopes): void {
         $this->scopes = $scopes;
     }
@@ -427,7 +434,9 @@ final class ToolRound {
             : max(1, min($call->tool->timeout(), $state->run->limits->toolTimeout, $remaining));
         $context = $this->contextOf($state, $call, $approved);
         $started = ($this->clock)();
-        $result = $this->executor->run($call, $context, $timeout, $this->budget->perResult);
+        // spec: brief/agent-loop.md#очередь-команд — waiting for a place does not take the time of the command
+        $wait = $call->tool instanceof Tool\Sandbox\SandboxTool ? min(Tool\Sandbox\SandboxTool::QUEUE_SECONDS, $remaining - $timeout) : 0;
+        $result = $this->executor->run($call, $context, $timeout, $this->budget->perResult, $wait);
         if ($result->outside !== null) {
             $this->runs->markOutside($state->run->id, $result->outside);
         }
@@ -467,7 +476,11 @@ final class ToolRound {
             $this->runs->markWarned($state->run->id);
             $state->run = $this->runs->find($state->run->id) ?? $state->run;
         }
-        return $notes === [] ? $result : new ToolResult($result->content . "\n\n[" . implode(' ', $notes) . ']', $result->isError);
+        $reminder = $this->todo?->note($state);
+        if ($reminder !== null) {
+            $notes[] = $reminder;
+        }
+        return $notes === [] ? $result : $result->withContent($result->content . "\n\n[" . implode(' ', $notes) . ']');
     }
     private function nearLimit(RunState $state): ?string {
         $run = $state->run;

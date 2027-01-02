@@ -133,7 +133,7 @@ final class PostgresLlmCallRepository implements LlmCallRepository, SpendReposit
     }
 
     public function tokensUnder(int $runId): int {
-        return $this->sumUnder($runId, 'c.input_tokens + c.cache_write_tokens + c.output_tokens + (c.cache_read_tokens + 9) / 10');
+        return $this->sumUnder($runId, 'c.input_tokens + 2 * c.cache_write_tokens + c.output_tokens + (c.cache_read_tokens + 9) / 10');
     }
 
     public function writtenUnder(int $runId): int {

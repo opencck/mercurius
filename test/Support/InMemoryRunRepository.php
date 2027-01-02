@@ -27,6 +27,14 @@ final class InMemoryRunRepository implements RunRepository {
         return $this->runs[$id] ?? null;
     }
 
+    public function setPartRights(int $runId, array $tools, string $mode, string $memory): void {
+        $this->runs[$runId] = $this->with($this->runs[$runId], partRights: ['tools' => $tools, 'mode' => $mode, 'memory' => $memory]);
+    }
+
+    public function runsIn(int $conversationId): int {
+        return count(array_filter($this->runs, static fn(Run $r): bool => $r->conversationId === $conversationId));
+    }
+
     public function active(int $conversationId): ?Run {
         foreach ($this->runs as $run) {
             if ($run->conversationId === $conversationId && $run->status->isActive()) {
@@ -143,6 +151,7 @@ final class InMemoryRunRepository implements RunRepository {
      * @param list<string>|null $loopHistory
      * @param list<int>|null $narrowedBy
      * @param array{int, ?int}|null $anchor
+     * @param array{tools: list<string>, mode: string, memory: string}|null $partRights
      */
     private function with(
         Run $run,
@@ -159,6 +168,7 @@ final class InMemoryRunRepository implements RunRepository {
         ?array $loopHistory = null,
         ?array $narrowedBy = null,
         ?int $responseLimit = null,
+        ?array $partRights = null,
     ): Run {
         return new Run(
             $run->id,
@@ -184,6 +194,7 @@ final class InMemoryRunRepository implements RunRepository {
             $narrowedBy ?? $run->narrowedBy,
             $anchor === null ? $run->anchorMessages : $anchor[1],
             $responseLimit === null ? $run->responseLimit : max(1, $responseLimit),
+            $partRights ?? $run->partRights,
         );
     }
 }

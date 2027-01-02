@@ -84,6 +84,9 @@ final class SubagentRunner {
     private const CORRECTION = 4;
     /** Seconds a retry needs at least to be worth starting. */
     private const RETRY_MIN_SECONDS = 60;
+    /** how many times one part may be continued, and the runs its conversation has before that: the first and a correction */
+    private const CONTINUATIONS = 3;
+    private const FIRST_RUNS = 2;
 
     /** A verdict that could not be given. */
     public const UNCHECKED = 'не проверено';
@@ -836,8 +839,12 @@ final class SubagentRunner {
      * One run of a subagent: a new one, or the one a restart interrupted. A finished run only gives its report.
      *
      * @param (\Closure(int): void)|null $onStarted gets the run id as soon as a new run exists
+     * @param list<string>|null $only the tools the part may have at most; null — those of the part
      */
-    private function attempt(ToolContext $parent, Run $orchestrator, int $index, DelegationPart $part, int $budget, string $model, string $chat, int $seconds, ?int $existing = null, ?\Closure $onStarted = null, string $prompt = '', bool $readOnly = false, ?int $conversation = null, ?string $message = null): SubagentReport {
+    private function attempt(ToolContext $parent, Run $orchestrator, int $index, DelegationPart $part, int $budget, string $model, string $chat, int $seconds, ?int $existing = null, ?\Closure $onStarted = null, string $prompt = '', bool $readOnly = false, ?int $conversation = null, ?string $message = null, ?array $only = null): SubagentReport {
+        // spec: brief/orchestration.md#продолжение-части — a continued part has what it had, as far as the run has it now
+        $tools = $this->tools($parent, $part);
+        $tools = $only === null ? $tools : array_values(array_intersect($tools, $only));
         // '' — the subagent's prompt in the agent's language
         $prompt = $prompt === '' ? \Mercurius\I18n\t(self::PROMPT) : $prompt;
         $started = microtime(true);
@@ -879,13 +886,16 @@ final class SubagentRunner {
                 if ($run === null) {
                     return new SubagentReport($index, null, 'failed', $model, 0, 0, '', t('delegation.subagent_runner.ne_udalos_nachat_zapusk_vorkera'), StopReason::InternalError);
                 }
+                if (!$readOnly) {
+                    $this->runs->setPartRights($run->id, $tools, $part->mode, $part->memory);
+                }
                 if ($onStarted !== null) {
                     $onStarted($run->id);
                 }
                 $this->transcript->appendUser($conversation, $run->id, $message ?? $this->brief($parent, $part), null, \OpenCCK\Domain\Agent\MessageView::assignment());
             }
             // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a subagent is in its parent's context
-            $policy = (new MemberPolicy($this->tools($parent, $part), $limits, $parent->policy?->sandbox, false, $readOnly || $part->mode === 'read', false))->withMcpContext($parent->policy?->mcpContext, holder: $parent->policy?->holder);
+            $policy = (new MemberPolicy($tools, $limits, $parent->policy?->sandbox, false, $readOnly || $part->mode === 'read', false))->withMcpContext($parent->policy?->mcpContext, holder: $parent->policy?->holder);
             $observer = $this->steps?->observer($run->id, $parent->conversationId) ?? new SilentObserver();
             $final = $this->loop->run($run, $policy, $parent->member, $observer, $parent->cancellation);
         } catch (Throwable $e) {
@@ -924,6 +934,56 @@ final class SubagentRunner {
             $run->stopReason,
             startModel: $start,
         );
+    }
+
+    /**
+     * A part stopped by a limit goes on: a new run in its own conversation, with the budget of the run that asks. It has the
+     * tools it had, as far as the run has them now, its mode and its memory, and the mark of outside data of both. The rights
+     * of who narrowed the run before are in those tools already: they were cut by them when the part began.
+     *
+     * spec: brief/orchestration.md#продолжение-части
+     * ref: references/hermes-agent/tools/delegate_tool_continue.py@e96221fa:L1-L11, L31-L50, L78-L95, L151-L214 (_claim_resume,
+     *      _refusal, _start) — a finished child goes on in its own conversation, the owner is checked, a second continue at the
+     *      same time is impossible; here only a part a limit stopped, three times at most, and the new run sees the task and
+     *      the closing summary, not every round of the last one
+     *
+     * @throws DomainException with why not
+     */
+    public function continuePart(ToolContext $parent, int $runId, string $text): SubagentReport {
+        $previous = $this->runs->find($runId);
+        $began = $previous?->parentRunId;
+        $by = $began === null ? null : $this->runs->find($began);
+        // one refusal for all: whose run it is and how it ended is not told
+        if ($previous === null || $by === null || $previous->partRights === null || $previous->memberId !== $parent->member->id || $by->conversationId !== $parent->conversationId
+            || $previous->status->isActive() || self::status($previous->stopReason) !== 'limit') {
+            throw new DomainException(sprintf(t('delegation.delegate_task_tool.no_such_part'), $runId));
+        }
+        if ($this->runs->runsIn($previous->conversationId) >= self::FIRST_RUNS + self::CONTINUATIONS) {
+            throw new DomainException(sprintf(t('delegation.delegate_task_tool.continue_limit'), self::CONTINUATIONS));
+        }
+        $rights = $previous->partRights;
+        [$mode, $memory] = DelegationPart::rights(['mode' => $rights['mode'], 'memory' => $rights['memory']]);
+        $part = (new DelegationPart(sprintf(t('delegation.subagent_runner.continued_goal'), $runId), '', '', $rights['tools'], $previous->role ?? 'main', mode: $mode, memory: $memory, reasoningEffort: $previous->reasoningEffort))->withOutside($previous->outside);
+        [$orchestrator, $reserved, $share] = $this->reserve($parent, 1);
+        $spent = 0;
+        $this->steps?->begin($orchestrator->id, $parent->callId, $parent->conversationId, [1 => $part->goal]);
+        try {
+            $open = null;
+            try {
+                $open = $this->plans?->load(\OpenCCK\App\Agent\Tool\Todo\TodoListTool::place($previous->conversationId))->render(t('delegation.subagent_runner.continued_open'));
+            } catch (Throwable $e) {
+                $this->logger->notice('The list of a part was not read', ['run' => $runId, 'error' => $e::class]);
+            }
+            $message = implode("\n\n", array_filter([sprintf(t('delegation.subagent_runner.continue'), $previous->stopReason?->label() ?? ''), trim($text), $open ?? ''], static fn(string $s): bool => $s !== ''));
+            $report = $this->attempt($parent, $orchestrator, 1, $part, $share, self::answered($previous)[0], '', min(self::RUN_TIMEOUT, $this->secondsLeft($orchestrator, 0)), onStarted: fn(int $id) => $this->steps?->part($orchestrator->id, $parent->callId, 1, 'running', $id), conversation: $previous->conversationId, message: $message, only: $rights['tools']);
+            $spent = $report->tokens;
+            $this->steps?->part($orchestrator->id, $parent->callId, 1, $report->status);
+            $this->logger->info('A part was continued', ['run' => $report->runId, 'after' => $runId, 'status' => $report->status]);
+            return $report;
+        } finally {
+            $this->steps?->over($orchestrator->id, $parent->callId, $parent->conversationId);
+            $this->settle($orchestrator->id, $reserved, $spent);
+        }
     }
 
     /**

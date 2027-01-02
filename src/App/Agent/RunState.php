@@ -53,6 +53,9 @@ final class RunState {
     /** a [SILENT] answer after actions: the model is asked once to report them instead */
     public bool $silenceAfterActions = false;
     public bool $silenceRetried = false;
+    /** spec: brief/agent-loop.md#напоминание-о-списке-дел — when the list of the run was last recalled, and the rounds so far */
+    public ?\Mercurius\Todo\Reminder $todo = null;
+    public int $todoTurn = 0;
     /** an answer that denied an ability without self_info, shown back once with a reminder to look */
     public ?string $selfCheck = null;
     public bool $selfCheckRetried = false;

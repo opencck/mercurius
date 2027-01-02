@@ -1120,13 +1120,13 @@ final class AgentLoopTest extends AsyncTestCase {
     }
 
     public function testTokensReadFromCacheCountAtATenthOfTheBudget(): void {
-        // 1000 uncached + 9000 from the cache + 500 written to it + 100 out: 1000 + 900 + 500 + 100.
+        // 1000 uncached + 9000 from the cache + 500 written to it + 100 out: 1000 + 900 + 2 * 500 + 100.
         $answer = new \Mercurius\Llm\ChatResponse('Готово.', [], \Mercurius\Llm\FinishReason::Stop, new \Mercurius\Llm\Usage(1000, 100, 9000, 500), 'test/model', 'gen');
 
         $run = $this->execute(new ScriptedLlm([$answer]), $this->start());
 
         // spec: brief/agent-loop.md#лимиты — the history read from the cache again each turn weighs a tenth
-        self::assertSame(2500, $run->tokensUsed);
+        self::assertSame(3000, $run->tokensUsed);
         self::assertSame(1001, AgentLoop::budgetTokens(new \Mercurius\Llm\Usage(0, 1, 10_000)));
         self::assertSame(1, AgentLoop::budgetTokens(new \Mercurius\Llm\Usage(0, 0, 1)), 'a part of a token counts as one');
     }
@@ -1615,5 +1615,29 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertStringContainsString('тот же длинный текст', $tools[0]->content);
         self::assertStringNotContainsString('тот же длинный текст', $tools[1]->content);
         self::assertStringContainsString('r1', $tools[1]->content, 'the reference names the first call');
+    }
+
+    /** spec: brief/agent-loop.md#напоминание-о-списке-дел */
+    public function testAStaleListIsRecalledOnTheLastResultOfARound(): void {
+        $this->registry->register(new FakeTool('t'));
+        $store = new \Mercurius\Todo\Infrastructure\InMemoryTodoStore();
+        $list = (new \Mercurius\Todo\TodoList())->write([['id' => '1', 'content' => 'собрать данные [важно]', 'status' => 'in_progress'], ['id' => '2', 'content' => 'написать', 'status' => 'pending']]);
+        $store->save(\OpenCCK\App\Agent\Tool\Todo\TodoListTool::place($this->conversationId), $list, 0);
+        $calls = array_map(static fn(int $i): \Mercurius\Llm\ChatResponse => ScriptedLlm::calls(new ToolCall('c' . $i, 't', '{"n":' . $i . '}')), range(1, 11));
+        $llm = new ScriptedLlm([...$calls, ScriptedLlm::text('Готово.')]);
+        $loop = $this->loop($llm);
+        $loop->useTodoReminders(new \OpenCCK\App\Agent\TodoReminders($store, new \Psr\Log\NullLogger()));
+
+        $loop->run($this->start(), new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->agentOwner, $this->observer, new NullCancellation());
+
+        $results = array_values(array_filter($llm->requests[11]->messages, static fn($m): bool => $m->role === \Mercurius\Llm\MessageRole::Tool));
+        $recalled = array_keys(array_filter($results, static fn($m): bool => str_contains($m->content, 'Список дел не менялся 10 ходов (сделано 0 из 2). В работе: «собрать данные (важно)».')));
+        self::assertSame([9], $recalled, 'on the tenth round only');
+
+        $llm = new ScriptedLlm([...$calls, ScriptedLlm::text('Готово.')]);
+        $loop = $this->loop($llm);
+        $loop->useTodoReminders(new \OpenCCK\App\Agent\TodoReminders($store, new \Psr\Log\NullLogger()));
+        $loop->run($this->start(), new MemberPolicy(['t'], new RunLimits(30, 100_000, 900, 120), null, true), $this->agentOwner, $this->observer, new NullCancellation());
+        self::assertStringNotContainsString('Список дел', implode('', array_map(static fn($m): string => $m->content, $llm->requests[11]->messages)), 'who has no list tool is not told');
     }
 }

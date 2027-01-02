@@ -30,6 +30,16 @@ interface RunRepository {
 
     public function find(int $id): ?Run;
 
+    /**
+     * spec: brief/orchestration.md#продолжение-части
+     *
+     * @param list<string> $tools
+     */
+    public function setPartRights(int $runId, array $tools, string $mode, string $memory): void;
+
+    /** How many runs a conversation has had. */
+    public function runsIn(int $conversationId): int;
+
     public function active(int $conversationId): ?Run;
 
     /** When the active run of a conversation began; null — nothing runs. */

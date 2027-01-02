@@ -49,6 +49,20 @@ final class HttpSandboxClientTest extends AsyncTestCase {
         self::assertSame(['member_id' => 7, 'call_id' => 'c1', 'limits' => ['disk_bytes' => 100, 'processes' => 10, 'cpu_seconds' => 5, 'memory_bytes' => 1000, 'concurrent_commands' => 1], 'command' => 'ls', 'cwd' => 'src', 'timeout' => 30], $body);
     }
 
+    /** spec: brief/agent-loop.md#очередь-команд */
+    public function testCommandsAboveTheNumberWaitInsteadOfBeingRefused(): void {
+        $this->client(static fn(string $path): array => [200, '{"ok":true,"exit_code":0,"stdout":"","stderr":"","duration_ms":1}']);
+        $slots = new \OpenCCK\Infrastructure\Sandbox\CommandSlots(0.05);
+        $client = new HttpSandboxClient($this->http, 'http://sandbox:9000', 'tok-0123456789abcdef', $slots);
+        $slots->acquire(7, 1, new NullCancellation());
+        $waits = async(fn(): int => $client->exec(7, self::limits(), 'c1', 'ls', '.', 30, new NullCancellation())->exitCode);
+        delay(0.01);
+        self::assertSame([], $this->http->sent, 'the executor is not asked while there is no place');
+        $slots->release(7);
+        self::assertSame(0, $waits->await());
+        self::assertSame(0.0, $slots->acquire(7, 1, new NullCancellation()), 'the place came back with the answer');
+    }
+
     /** spec: brief/agent-loop.md#устойчивость — a restart of the application leaves the command running, a stop does not */
     public function testAKeptCommandIsCancelledByAStopAndNotByAShutdown(): void {
         foreach ([[new \OpenCCK\App\Agent\ShutdownException(), ['/v1/exec']], [null, ['/v1/exec', '/v1/cancel']]] as [$why, $paths]) {

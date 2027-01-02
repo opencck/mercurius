@@ -52,7 +52,7 @@ final class AgentSettings {
             toolTimeout: Env::positiveInt($env, 'AGENT_TOOL_TIMEOUT', 225, 600),
             approvalTimeout: Env::positiveInt($env, 'AGENT_APPROVAL_TIMEOUT', 1800, 86_400),
             subagentMaxTurns: Env::positiveInt($env, 'AGENT_SUBAGENT_MAX_TURNS', 375, 5_000),
-            subagentTokenBudget: Env::positiveInt($env, 'AGENT_SUBAGENT_TOKEN_BUDGET', 500_000, 10_000_000),
+            subagentTokenBudget: Env::positiveInt($env, 'AGENT_SUBAGENT_TOKEN_BUDGET', 1_500_000, 10_000_000),
             maxSubagentsPerRun: Env::positiveInt($env, 'AGENT_MAX_SUBAGENTS_PER_RUN', 13, 100),
             dailySpendCap: self::usd($env, 'AGENT_DAILY_SPEND_CAP'),
             monthlySpendCap: self::usd($env, 'AGENT_MONTHLY_SPEND_CAP'),

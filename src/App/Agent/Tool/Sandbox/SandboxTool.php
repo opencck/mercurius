@@ -62,6 +62,8 @@ abstract class SandboxTool implements Tool, \OpenCCK\App\Agent\Tool\PreparesCall
 
     /** seconds a command is stopped before the limit of its call: the executor ends it, reads what it printed and answers */
     private const COMMAND_MARGIN = 8;
+    /** seconds a command may wait for a place among those of its folder (CommandSlots) */
+    public const QUEUE_SECONDS = \OpenCCK\Infrastructure\Sandbox\CommandSlots::WAIT;
 
     /**
      * Seconds a command of this call may run: what was asked or the default, kept under the limit of the call. Cut off

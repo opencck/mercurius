@@ -193,6 +193,8 @@ $runQueue->usePlan($conversationPlan);
 $loop->usePlan($conversationPlan);
 // spec: brief/orchestration.md#этапы-и-план — a part named after a plan item moves it
 $subagents->usePlans($todoStore);
+// spec: brief/agent-loop.md#напоминание-о-списке-дел
+$loop->useTodoReminders(new \OpenCCK\App\Agent\TodoReminders($todoStore, $logger));
 // spec: brief/memory.md#файл-памяти-места — MEMORY.md at the root of the folder of the context: the member's own in their
 // private chat, the project's or the place's for everyone there; no sandbox — no file
 $contextMemory = null;

@@ -212,6 +212,11 @@ final class AgentLoop {
         $this->turnComes = $comes;
     }
 
+    /** spec: brief/agent-loop.md#напоминание-о-списке-дел */
+    public function useTodoReminders(TodoReminders $todo): void {
+        $this->round->useTodoReminders($todo);
+    }
+
     /** spec: brief/agent-loop.md#разрешения-навсегда — grants of a scope and runs with nobody to ask */
     public function useScopes(RunScopes $scopes): void {
         $this->round->useScopes($scopes);
@@ -1259,8 +1264,13 @@ final class AgentLoop {
         $state->run = $this->runs->find($state->run->id) ?? $state->run;
     }
 
+    private const CACHE_WRITE_WEIGHT = 2;
+
     /**
-     * What a call takes from the token budget of a run: input read from the cache weighs a tenth, the rest in full.
+     * What a call takes from the token budget of a run: input read from the cache weighs a tenth, input written to it twice
+     * (providers charge a write above ordinary input, and a run that writes its history anew each turn is the one that must
+     * stop), the rest in full. The references count no weight of a write.
+     *
      * Each turn sends the whole history again; served from the cache it costs providers about a tenth, so counting it
      * in full would end a long run long before its turns.
      *
@@ -1268,7 +1278,7 @@ final class AgentLoop {
      */
     public static function budgetTokens(Usage $usage): int {
         $cached = max(0, $usage->cacheReadTokens);
-        return max(0, $usage->inputTokens) + max(0, $usage->cacheWriteTokens) + max(0, $usage->outputTokens) + intdiv($cached + 9, 10);
+        return max(0, $usage->inputTokens) + self::CACHE_WRITE_WEIGHT * max(0, $usage->cacheWriteTokens) + max(0, $usage->outputTokens) + intdiv($cached + 9, 10);
     }
 
     /** The run waits for the owner: saved as waiting, no final message — the decision resumes it. */

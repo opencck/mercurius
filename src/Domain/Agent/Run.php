@@ -43,5 +43,13 @@ final class Run {
         public readonly ?int $anchorMessages = null,
         /** @var positive-int|null the response limit a cut answer raised for the rest of the run; null — never raised */
         public readonly ?int $responseLimit = null,
+        /**
+         * What the run of a subagent was allowed; null — no subagent, a reviewer, or of before it was kept.
+         *
+         * spec: brief/orchestration.md#продолжение-части
+         *
+         * @var array{tools: list<string>, mode: string, memory: string}|null
+         */
+        public readonly ?array $partRights = null,
     ) {}
 }

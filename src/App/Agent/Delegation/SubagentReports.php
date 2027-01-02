@@ -53,6 +53,9 @@ final class SubagentReports {
                 $lines[] = sprintf(t('delegation.subagent_reports.proverka'), $report->verdict, $report->verdictNote === null || $report->verdictNote === '' ? '' : ' — ' . $report->verdictNote);
             }
             $lines[] = $summary;
+            if ($report->status === 'limit' && $report->runId !== null) {
+                $lines[] = sprintf(t('delegation.subagent_reports.can_continue'), $report->runId);
+            }
         }
         return implode("\n", $lines);
     }

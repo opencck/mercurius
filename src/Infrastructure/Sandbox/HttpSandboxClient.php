@@ -41,6 +41,8 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         private readonly DelegateHttpClient $http,
         private readonly string $url,
         #[SensitiveParameter] private readonly string $token,
+        /** the queue of commands above the number one folder may run at once; null — the executor refuses them */
+        private readonly ?CommandSlots $slots = null,
     ) {}
 
     public function exec(int $memberId, SandboxLimits $limits, string $callId, string $command, string $cwd, int $timeoutSeconds, Cancellation $cancellation): CommandOutcome {
@@ -91,6 +93,19 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
      * @throws SandboxFailure
      */
     private function commanded(int $memberId, SandboxLimits $limits, string $callId, int $timeoutSeconds, #[SensitiveParameter] array $fields, Cancellation $cancellation): CommandOutcome {
+        $this->slots?->acquire($memberId, $limits->concurrentCommands, $cancellation);
+        try {
+            return $this->inPlace($memberId, $limits, $callId, $timeoutSeconds, $fields, $cancellation);
+        } finally {
+            $this->slots?->release($memberId);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     * @throws SandboxFailure
+     */
+    private function inPlace(int $memberId, SandboxLimits $limits, string $callId, int $timeoutSeconds, #[SensitiveParameter] array $fields, Cancellation $cancellation): CommandOutcome {
         try {
             $body = $this->call('exec', $memberId, $limits, $fields, $timeoutSeconds + self::EXTRA_SECONDS, $cancellation, $callId);
         } catch (CancelledException $e) {

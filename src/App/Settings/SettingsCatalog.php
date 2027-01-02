@@ -37,7 +37,7 @@ final class SettingsCatalog {
         'AGENT_TOOL_TIMEOUT' => '225',
         'AGENT_APPROVAL_TIMEOUT' => '1800',
         'AGENT_SUBAGENT_MAX_TURNS' => '375',
-        'AGENT_SUBAGENT_TOKEN_BUDGET' => '500000',
+        'AGENT_SUBAGENT_TOKEN_BUDGET' => '1500000',
         'AGENT_SUBAGENT_TOOLS' => 'read_file,list_files,search_files,write_file,run_command,git,checkpoint,http_request,web_search,web_read,browser,documents,media,skill_view,self_info,servers,ssh_run,sql_query,file_write,tcp_probe',
         'AGENT_MAX_SUBAGENTS_PER_RUN' => '13',
         'AGENT_DAILY_SPEND_CAP' => '0',

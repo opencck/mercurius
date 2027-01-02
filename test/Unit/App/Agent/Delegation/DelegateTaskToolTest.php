@@ -991,4 +991,81 @@ final class DelegateTaskToolTest extends AsyncTestCase {
 
         self::assertNull($stack->runs->find(3));
     }
+
+    /** A part of the first delegation stops by its turns; the run that began it is over, another one goes on. */
+    private function stopped(AgentStack $stack): \OpenCCK\Domain\Agent\Run {
+        $stack->say('разбери');
+        $stack->scheduler->awaitIdle();
+        $part = $stack->runs->find(2);
+        self::assertNotNull($part);
+        return $part;
+    }
+
+    /** @param list<string>|null $tools what the run has now; null — everything */
+    private static function now(AgentStack $stack, ?array $tools = null, ?string $outside = null, ?\OpenCCK\Domain\Entity\Member $member = null, int $conversation = 0): \OpenCCK\App\Agent\Tool\ToolContext {
+        $owner = $stack->members->ensureAgentOwner('telegram', '42', 'Owner');
+        $conversation = $conversation ?: $stack->conversations->openConversation($owner->id, 'telegram', '42');
+        $run = $stack->runs->start($conversation, $owner->id, 'a/agent', new RunLimits(30, 1_000_000, 900, 120), outside: $outside) ?? throw new \LogicException('no run');
+        return new \OpenCCK\App\Agent\Tool\ToolContext($run->id, $conversation, $member ?? $owner, new \Amp\NullCancellation(), new \OpenCCK\Domain\Agent\MemberPolicy($tools, $run->limits, null, true), 'call-9');
+    }
+
+    private static function limited(string ...$tools): ScriptedLlm {
+        $calls = array_map(static fn(int $i): \Mercurius\Llm\ChatResponse => ScriptedLlm::calls(new ToolCall('r' . $i, 'read', '{"n":' . $i . '}')), range(1, 15));
+        return new ScriptedLlm([self::delegate([['goal' => 'Прочитай всё', 'tools' => array_values($tools)]]), ...$calls, ScriptedLlm::text('Прочитал 15 из 40.'), ScriptedLlm::text('Сводка.'), ScriptedLlm::text('Дочитал остальное.')]);
+    }
+
+    /** spec: brief/orchestration.md#продолжение-части */
+    public function testAPartStoppedByALimitGoesOnInItsOwnConversationWithNoMoreRights(): void {
+        $stack = $this->stack($llm = self::limited('read', 'note'), readDelay: 0.0);
+        $part = $this->stopped($stack);
+        self::assertSame(\OpenCCK\Domain\Agent\StopReason::TurnLimit, $part->stopReason);
+        self::assertSame(['read', 'note'], $part->partRights['tools'] ?? null);
+        self::assertStringContainsString('"action":"continue","run":2', self::report($llm));
+        $stack->runs->markOutside($part->id, 'browser');
+
+        // the run has lost `note` and has `push`, which the part never had
+        $context = self::now($stack, ['read', 'push']);
+        $report = $this->runner->continuePart($context, 2, 'Осталось 25 файлов');
+
+        self::assertSame('done', $report->status);
+        self::assertSame('Дочитал остальное.', $report->summary);
+        $next = $stack->runs->find($report->runId ?? 0);
+        self::assertSame([$part->conversationId, $context->runId, 'browser', ['read']], [$next?->conversationId, $next?->parentRunId, $next?->outside, $next?->partRights['tools'] ?? null]);
+        $request = end($llm->requests);
+        self::assertNotFalse($request);
+        self::assertSame(['read'], array_map(static fn(\Mercurius\Llm\ToolDefinition $t): string => $t->name, $request->tools));
+        $said = implode("\n", array_map(static fn(\Mercurius\Llm\Message $m): string => $m->content, $request->messages));
+        self::assertStringContainsString('Прочитай всё', $said);
+        self::assertStringContainsString('Прочитал 15 из 40.', $said);
+        self::assertStringContainsString('Осталось 25 файлов', $said);
+        self::assertSame($report->tokens, $stack->runs->find($context->runId)?->tokensUsed, 'paid by the run that asked');
+        self::assertSame(0, $stack->runs->runs[$context->runId]->tokensReserved);
+    }
+
+    /** spec: brief/orchestration.md#продолжение-части — one refusal for all, and no run begins */
+    public function testOnlyAnOwnPartStoppedByALimitIsContinued(): void {
+        $stack = $this->stack(self::limited('read'), readDelay: 0.0);
+        $part = $this->stopped($stack);
+        $context = self::now($stack);
+        $stranger = new \OpenCCK\Domain\Entity\Member(77, \OpenCCK\Domain\Entity\MemberType::Human, \OpenCCK\Domain\Entity\Role::of('user'), 'Other');
+        $elsewhere = new \OpenCCK\App\Agent\Tool\ToolContext($context->runId, 999, $context->member, $context->cancellation, $context->policy, 'c');
+        $another = new \OpenCCK\App\Agent\Tool\ToolContext($context->runId, $context->conversationId, $stranger, $context->cancellation, $context->policy, 'c');
+        $runs = count($stack->runs->runs);
+        foreach ([[$context, 1], [$context, 404], [$elsewhere, 2], [$another, 2]] as [$who, $run]) {
+            try {
+                $this->runner->continuePart($who, $run, 'x');
+                self::fail('refused');
+            } catch (\DomainException $e) {
+                self::assertSame('Продолжать нечего: запуск #' . $run . ' — не часть этой беседы, остановленная по лимиту.', $e->getMessage());
+            }
+        }
+        self::assertCount($runs, $stack->runs->runs);
+
+        for ($i = 0; $i < 4; $i++) {
+            $made = $stack->runs->start($part->conversationId, $part->memberId, 'm', $part->limits, 1);
+            $stack->runs->finish($made->id ?? 0, \OpenCCK\Domain\Agent\StopReason::TurnLimit->status(), \OpenCCK\Domain\Agent\StopReason::TurnLimit);
+        }
+        $this->expectExceptionMessage('уже продолжали 3 раза');
+        $this->runner->continuePart($context, 2, 'x');
+    }
 }

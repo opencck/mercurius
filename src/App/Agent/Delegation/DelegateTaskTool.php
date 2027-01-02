@@ -93,9 +93,11 @@ final class DelegateTaskTool implements Tool, LongRunning {
                 ],
                 'background' => ['type' => 'boolean', 'description' => t('delegation.delegate_task_tool.vypolnit_v_fone_otvet_pridet')],
                 // spec: brief/orchestration.md#этапы-и-план — the orchestrator sees, steers and stops its background parts, as in hermes
-                'action' => ['type' => 'string', 'enum' => ['run', 'list', 'steer', 'stop'], 'description' => t('delegation.delegate_task_tool.action')],
+                'action' => ['type' => 'string', 'enum' => ['run', 'list', 'steer', 'stop', 'continue'], 'description' => t('delegation.delegate_task_tool.action')],
                 'delegation' => ['type' => 'integer', 'description' => t('delegation.delegate_task_tool.delegation')],
                 'part' => ['type' => 'integer', 'minimum' => 1, 'description' => t('delegation.delegate_task_tool.part')],
+                // spec: brief/orchestration.md#продолжение-части
+                'run' => ['type' => 'integer', 'minimum' => 1, 'description' => t('delegation.delegate_task_tool.run')],
                 'text' => ['type' => 'string', 'description' => t('delegation.delegate_task_tool.text')],
             ],
             'additionalProperties' => false,
@@ -117,6 +119,14 @@ final class DelegateTaskTool implements Tool, LongRunning {
 
     public function execute(array $args, ToolContext $context): ToolResult {
         $action = isset($args['action']) && is_string($args['action']) ? $args['action'] : 'run';
+        if ($action === 'continue') {
+            try {
+                $report = $this->subagents->continuePart($context, isset($args['run']) && is_int($args['run']) ? $args['run'] : 0, mb_substr(trim(self::field($args, 'text') ?? ''), 0, 2000));
+            } catch (DomainException $e) {
+                return ToolResult::error($e->getMessage());
+            }
+            return ToolResult::outside(SubagentReports::text([$report], $this->subagents->reportRoom($context)), self::NAME);
+        }
         if ($action !== 'run') {
             return $this->manage($action, $args, $context);
         }
@@ -200,7 +210,7 @@ final class DelegateTaskTool implements Tool, LongRunning {
      * spec: brief/orchestration.md#этапы-и-план — list, steer or stop the background parts of this conversation
      * ref: references/hermes-agent/tools/delegate_tool.py@e96221fa:L621-L628, L903-L919 — list/steer/stop of running
      *      children: steer reaches the child's next step without stopping it, stop ends one child; here a part is named
-     *      by its delegation and position, and continue of a finished child is not taken
+     *      by its delegation and position; continue is above, of a part a limit stopped only
      *
      * @param array<array-key, mixed> $args
      */
