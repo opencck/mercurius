@@ -57,6 +57,24 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
         return $this->files[$entryId . ':' . $fileNo] ?? null;
     }
 
+    public function bulky(int $over, int $afterEntry, int $afterNo, int $limit): array {
+        $found = [];
+        foreach ($this->files as $key => $bytes) {
+            [$entry, $no] = array_map(intval(...), explode(':', $key));
+            if (strlen($bytes) > $over && [$entry, $no] > [$afterEntry, $afterNo] && isset($this->entries[$entry])) {
+                $found[] = ['entry' => $entry, 'no' => $no, 'size' => strlen($bytes), 'at' => $this->entries[$entry]->at->getTimestamp(), 'name' => $this->entries[$entry]->files[$no]['name'] ?? 'file'];
+            }
+        }
+        usort($found, static fn(array $a, array $b): int => [$a['entry'], $a['no']] <=> [$b['entry'], $b['no']]);
+        return array_slice($found, 0, $limit);
+    }
+
+    public function weight(int $over): array {
+        $sizes = array_map(strlen(...), array_values($this->files));
+        $big = array_filter($sizes, static fn(int $size): bool => $size > $over);
+        return ['files' => count($sizes), 'bytes' => array_sum($sizes), 'over' => count($big), 'overBytes' => array_sum($big)];
+    }
+
     public function find(int $id): ?PlaceFeedEntry {
         return $this->entries[$id] ?? null;
     }

@@ -40,12 +40,4 @@ final class SentTexts {
             $this->logger->warning('A sent text was not kept', ['error' => $e::class]);
         }
     }
-
-    public function prune(): void {
-        try {
-            $this->texts->prune(self::DAYS);
-        } catch (\Throwable $e) {
-            $this->logger->warning('Sent texts were not pruned', ['error' => $e::class]);
-        }
-    }
 }

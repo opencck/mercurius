@@ -45,6 +45,7 @@ use OpenCCK\Infrastructure\Sandbox\HttpSandboxClient;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\App\Service\DailyCleanup $dailyCleanup
  * @var OpenCCK\App\Settings\SettingsService $settingsService
  * @var OpenCCK\App\Agent\Model\ChatModels $chatModels
  * @var OpenCCK\App\Agent\Model\ProviderPauses $providerPauses
@@ -492,12 +493,9 @@ if ($sandbox !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\DocumentsTool($sandbox, $docsService));
     // files that came in are kept MEDIA_INBOX_DAYS: once a day the older days' folders of inbox/ go
     $inboxCleaner = new \OpenCCK\App\Agent\Media\InboxCleaner($members, $policies, $sandbox, $mediaSettings, $logger);
-    \Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(600, static function () use ($inboxCleaner): void {
+    $dailyCleanup->add('inbox', static function () use ($inboxCleaner): void {
         $inboxCleaner->run();
-        \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function (string $id) use ($inboxCleaner): void {
-            $inboxCleaner->run();
-        }));
-    }));
+    });
 }
 // spec: brief/models.md#усилие-мышления — the effort of a request by its run: the settings are read live, kept five seconds
 $reasoningEffortStore = new \OpenCCK\Infrastructure\Repository\PostgresReasoningEffortRepository($db);

@@ -40,6 +40,8 @@ use Mercurius\Memory\App\MemoryProposals;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\Infrastructure\Repository\PostgresCleanupMarkRepository $cleanupMarks
+ * @var OpenCCK\App\Service\DailyCleanup $dailyCleanup
  * @var OpenCCK\App\Api\FileShelf $fileShelf
  * @var OpenCCK\App\Machine\MachineCards $machineCards
  * @var OpenCCK\App\Machine\MachineSkillCards $machineSkillCards
@@ -318,7 +320,7 @@ $chat = new ChatService(
     $mcpCommands = new McpCommands($mcpManager, $mcpServers, $mcpFiles, static fn(int $project): ?int => $skillProjects->find($project)?->ownerId),
     new JobCommands($jobRepository, $scheduler, $vault, $config->appUrl),
     // spec: brief/operations.md#как-сделано-поставка — /doctor checks the installation
-    new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...), static fn(): array => ['off' => $machinesOff, 'online' => count($machineHub->onlineMachineIds()), 'live' => count(array_filter($machineRepository->live(), static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->type === \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE))], $daemonRepository === null ? null : static fn(): array => $daemonRepository->list(null)),
+    new \OpenCCK\App\Service\Doctor($_ENV, $db, PATH_ROOT . '/migrations', PATH_ROOT . '/storage', HttpClients::create(), $commandAudit, $settingsService->unknown(...), $mcpServers->all(...), $slackGateway === null ? null : $slackGateway->identify(...), static fn(): array => ['off' => $machinesOff, 'online' => count($machineHub->onlineMachineIds()), 'live' => count(array_filter($machineRepository->live(), static fn(\OpenCCK\Domain\Machine\Machine $m): bool => $m->type === \OpenCCK\Domain\Machine\Machine::TYPE_MACHINE))], $daemonRepository === null ? null : static fn(): array => $daemonRepository->list(null), $cleanupMarks->all(...)),
     new \OpenCCK\App\Service\SettingsCommands($settingsService, $restarter),
     new \OpenCCK\App\Service\PeerCommands($peerNetwork, $peerRepository, $peerModelAdmin),
     $groupGate,
@@ -338,15 +340,7 @@ $repliedLookup = new \OpenCCK\App\Service\RepliedLookup($sentTextRepository, new
 $chat->useReplied($repliedLookup);
 // spec: brief/channels.md#напоминание-о-переданном — as long as the texts of the messages are kept
 $chat->useReminders(new \OpenCCK\App\Service\RelayReminder($messageRelays, $repliedLookup, $members));
-$pruneRelays = static function () use ($messageRelays, $logger): void {
-    try {
-        $messageRelays->prune(\OpenCCK\App\Service\SentTexts::DAYS);
-    } catch (Throwable $e) {
-        $logger->warning('Passed messages were not pruned', ['error' => $e::class]);
-    }
-};
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(360, $pruneRelays));
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, $pruneRelays));
+$dailyCleanup->add('relays', static fn() => $messageRelays->prune(\OpenCCK\App\Service\SentTexts::DAYS));
 // spec: brief/members.md#связь-аккаунтов — /link and /unlink; a merged member's own memory file is carried over
 $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     $members,

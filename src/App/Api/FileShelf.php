@@ -99,8 +99,8 @@ final class FileShelf {
     }
 
     /** Keeps a file held in the memory: a player reads it by parts while the memory may let it go. */
-    public function put(string $chat, string $id, string $name, string $bytes): bool {
-        $part = $this->begin(strlen($bytes));
+    public function put(string $chat, string $id, string $name, string $bytes, bool $evict = true): bool {
+        $part = $this->begin(strlen($bytes), $evict);
         if ($part === null) {
             return false;
         }
@@ -116,9 +116,10 @@ final class FileShelf {
 
     /**
      * Room for a file of `$size` bytes that comes by parts: the path to write it to, then `adopt()` or `abandon()` it;
-     * null — it does not fit. The room is taken at once, so two files coming together do not both count on it.
+     * null — it does not fit. The room is taken at once, so two files coming together do not both count on it. Without
+     * `$evict` no file leaves for it: a full shelf refuses.
      */
-    public function begin(int $size): ?string {
+    public function begin(int $size, bool $evict = true): ?string {
         $free = ($this->free)();
         $coming = array_sum($this->coming);
         if ($size > $this->max() || $size + $coming > $this->total || ($free !== null && $free < $size + $coming + self::SPARE)) {
@@ -136,7 +137,12 @@ final class FileShelf {
                 }
             }
             $this->older(self::UPLOAD, self::UPLOAD_KEPT);
-            $this->makeRoom($size + $coming);
+            if ($evict) {
+                $this->makeRoom($size + $coming);
+            } elseif ($this->used() + $size + $coming > $this->total) {
+                unset($this->coming[$part]);
+                return null;
+            }
         } catch (Throwable $e) {
             unset($this->coming[$part]);
             $this->logger->warning('A big file of a chat was not taken', ['size' => $size, 'error' => $e->getMessage()]);
@@ -229,25 +235,54 @@ final class FileShelf {
         return $this->root . '/' . sha1($chat) . '/' . sha1($id);
     }
 
-    /** The oldest files leave until `$size` more bytes fit the bound. */
-    private function makeRoom(int $size): void {
+    /** Bytes of the files on the shelf. */
+    public function used(): int {
+        return array_sum(array_column($this->all(), 2));
+    }
+
+    /** The bound of the shelf. */
+    public function total(): int {
+        return $this->total;
+    }
+
+    /** The age of a file moved here is that of its message: it leaves in its own turn, not as the newest. */
+    public function stamp(string $chat, string $id, int $at): void {
+        $path = $this->at($chat, $id);
+        if (is_file($path)) {
+            touch($path, $at, $at);
+            clearstatcache(true, $path);
+        }
+    }
+
+    /** @return list<array{int, string, int}> the time, the path and the size of every file, the oldest first */
+    private function all(): array {
         $kept = [];
-        $used = 0;
         clearstatcache();
         foreach (self::paths($this->root . '/*') as $dir) {
             foreach (self::files($dir) as $path) {
-                $bytes = (int) @filesize($path);
-                $kept[] = [(int) @filemtime($path), $path, $bytes];
-                $used += $bytes;
+                $kept[] = [(int) @filemtime($path), $path, (int) @filesize($path)];
             }
         }
         sort($kept);
+        return $kept;
+    }
+
+    /** The oldest files leave until `$size` more bytes fit the bound; the log says how many. */
+    private function makeRoom(int $size): void {
+        $kept = $this->all();
+        $used = array_sum(array_column($kept, 2));
+        [$files, $gone] = [0, 0];
         foreach ($kept as [, $path, $bytes]) {
             if ($used + $size <= $this->total) {
-                return;
+                break;
             }
             $this->remove($path);
             $used -= $bytes;
+            $files++;
+            $gone += $bytes;
+        }
+        if ($files > 0) {
+            $this->logger->notice('The shelf of files is full: the oldest left', ['files' => $files, 'bytes' => $gone, 'oldest_days' => intdiv(max(0, time() - $kept[0][0]), 86_400)]);
         }
     }
 

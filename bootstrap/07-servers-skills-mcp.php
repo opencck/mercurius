@@ -31,6 +31,7 @@ use OpenCCK\Infrastructure\Repository\PostgresProjectRepository;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\App\Service\DailyCleanup $dailyCleanup
  * @var OpenCCK\App\Agent\Tool\Guard\AddressGuard $addressGuard
  * @var Closure(): Amp\Http\Client\HttpClient $webHttp
  * @var Mercurius\Messenger\RoutingMessenger $messenger
@@ -462,18 +463,14 @@ if ($sandbox !== null) {
     };
     \Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(5, static function () use ($preinstall): void { $preinstall(10); }));
     // spec: brief/skills-mcp.md#установка-и-обновление — new revisions are looked for once a day; nothing updates by itself
-    \Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($mcpInstaller, $members, $messenger, $logger): void {
-        try {
-            foreach ($mcpInstaller->checkUpdates() as [$by, $name, $revision]) {
-                $chat = $members->externalId($by, $messenger->name());
-                if ($chat !== null) {
-                    $messenger->send(new \Mercurius\Messenger\OutgoingMessage($chat, sprintf(\Mercurius\I18n\t('mcp.install.new_revision'), $name, $revision)));
-                }
+    $dailyCleanup->add('mcp_revisions', static function () use ($mcpInstaller, $members, $messenger): void {
+        foreach ($mcpInstaller->checkUpdates() as [$by, $name, $revision]) {
+            $chat = $members->externalId($by, $messenger->name());
+            if ($chat !== null) {
+                $messenger->send(new \Mercurius\Messenger\OutgoingMessage($chat, sprintf(\Mercurius\I18n\t('mcp.install.new_revision'), $name, $revision)));
             }
-        } catch (\Throwable $e) {
-            $logger->warning('MCP revisions were not checked', ['error' => $e::class]);
         }
-    }));
+    });
     $mcpContexts = static function () use ($members, $skillProjects): array {
         $contexts = [\OpenCCK\Domain\Agent\WorkContext::GLOBAL];
         foreach ($members->all() as $member) {

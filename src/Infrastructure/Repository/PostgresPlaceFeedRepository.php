@@ -57,6 +57,32 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
         return isset($row['bytes']) && is_string($row['bytes']) ? $row['bytes'] : null;
     }
 
+    public function bulky(int $over, int $afterEntry, int $afterNo, int $limit): array {
+        $found = [];
+        foreach ($this->db->execute(
+            'SELECT f.entry_id, f.file_no, octet_length(f.bytes) AS size, extract(epoch FROM e.created_at)::bigint AS at, e.files -> f.file_no ->> \'name\' AS name
+             FROM place_feed_files f JOIN place_feed e ON e.id = f.entry_id
+             WHERE (f.entry_id, f.file_no) > (?, ?) AND octet_length(f.bytes) > ? ORDER BY f.entry_id, f.file_no LIMIT ?',
+            [$afterEntry, $afterNo, $over, $limit],
+        ) as $row) {
+            [$entry, $no, $size, $at, $name] = [$row['entry_id'] ?? null, $row['file_no'] ?? null, $row['size'] ?? null, $row['at'] ?? null, $row['name'] ?? null];
+            if (is_int($entry) && is_int($no) && is_int($size) && is_int($at)) {
+                $found[] = ['entry' => $entry, 'no' => $no, 'size' => $size, 'at' => $at, 'name' => is_string($name) ? $name : 'file'];
+            }
+        }
+        return $found;
+    }
+
+    public function weight(int $over): array {
+        $row = $this->db->execute(
+            'SELECT count(*)::bigint AS files, coalesce(sum(size), 0)::bigint AS bytes, count(*) FILTER (WHERE size > ?)::bigint AS over, coalesce(sum(size) FILTER (WHERE size > ?), 0)::bigint AS over_bytes
+             FROM (SELECT octet_length(bytes) AS size FROM place_feed_files) s',
+            [$over, $over],
+        )->fetchRow();
+        [$files, $bytes, $big, $bigBytes] = [$row['files'] ?? null, $row['bytes'] ?? null, $row['over'] ?? null, $row['over_bytes'] ?? null];
+        return ['files' => is_int($files) ? $files : 0, 'bytes' => is_int($bytes) ? $bytes : 0, 'over' => is_int($big) ? $big : 0, 'overBytes' => is_int($bigBytes) ? $bigBytes : 0];
+    }
+
     public function find(int $id): ?PlaceFeedEntry {
         $row = $this->db->execute('SELECT ' . self::COLUMNS . ' FROM place_feed WHERE id = ?', [$id])->fetchRow();
         return $row === null ? null : self::entry($row);

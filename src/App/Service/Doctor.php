@@ -47,11 +47,42 @@ final class Doctor {
         private readonly ?\Closure $machines = null,
         /** @var (\Closure(): list<\OpenCCK\Domain\Daemon\Daemon>)|null the daemons of the sandbox; null — no sandbox */
         private readonly ?\Closure $daemons = null,
+        /** @var (\Closure(): list<\OpenCCK\Domain\Ops\CleanupMark>)|null when the daily cleanups ran */
+        private readonly ?\Closure $cleanups = null,
     ) {}
 
     /** @return list<array{string, string, string}> status, what, details */
     public function run(): array {
-        return [...$this->settings(), $this->database(), $this->disk(), $this->writable(), ...$this->outdated(), ...$this->judge(), ...$this->audit(), ...$this->services(), ...$this->web(), ...$this->botApi(), ...$this->slack(), ...$this->mcp(), ...$this->machines(), ...$this->daemons()];
+        return [...$this->settings(), $this->database(), $this->disk(), ...$this->cleanups(), $this->writable(), ...$this->outdated(), ...$this->judge(), ...$this->audit(), ...$this->services(), ...$this->web(), ...$this->botApi(), ...$this->slack(), ...$this->mcp(), ...$this->machines(), ...$this->daemons()];
+    }
+
+    /**
+     * spec: brief/operations.md#суточные-чистки — the works that have not succeeded for two days, by name
+     *
+     * @return list<array{string, string, string}>
+     */
+    private function cleanups(): array {
+        try {
+            $marks = $this->cleanups === null ? [] : ($this->cleanups)();
+        } catch (Throwable) {
+            // the database check says what is wrong with the base
+            return [];
+        }
+        if ($marks === []) {
+            return [];
+        }
+        $now = new \DateTimeImmutable();
+        $hours = static fn(\DateTimeImmutable $at): int => intdiv(max(0, $now->getTimestamp() - $at->getTimestamp()), 3600);
+        $late = DailyCleanup::overdue($marks, $now);
+        if ($late === []) {
+            $oldest = max(array_map(static fn(\OpenCCK\Domain\Ops\CleanupMark $m): int => $m->doneAt === null ? 0 : $hours($m->doneAt), $marks));
+            return [[self::OK, t('service.doctor.cleanups'), sprintf(t('service.doctor.cleanups_ok'), count($marks), $oldest)]];
+        }
+        return [[self::WARN, t('service.doctor.cleanups'), sprintf(t('service.doctor.cleanups_overdue'), implode('; ', array_map(
+            static fn(\OpenCCK\Domain\Ops\CleanupMark $m): string => ($m->doneAt === null ? sprintf(t('service.doctor.cleanup_never'), $m->name) : sprintf(t('service.doctor.cleanup_item'), $m->name, $hours($m->doneAt)))
+                . ($m->error === null ? '' : sprintf(t('service.doctor.cleanup_error'), $m->error)),
+            $late,
+        )))]];
     }
 
     /**

@@ -23,6 +23,7 @@ use OpenCCK\Infrastructure\Repository\PostgresMetricsRepository;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\App\Service\DailyCleanup $dailyCleanup
  * @var OpenCCK\App\Agent\Delegation\WatchedDelegations $delegationRepository
  * @var OpenCCK\App\Agent\Delegation\SubagentRunner $subagents
  * @var OpenCCK\App\Agent\Delegation\BackgroundDelegations $background
@@ -581,16 +582,9 @@ $subagents->useSteps($subagentSteps);
 // spec: brief/network.md#управление-по-a2a — a turn a peer started is kept and read as a turn of a member
 $a2aServer?->useSteps(static fn(\OpenCCK\Domain\Agent\Run $run): ?\OpenCCK\App\Agent\RunObserver => $subagentSteps->observer($run->id, $run->conversationId));
 $appSteps->useRunning($runningSteps, static fn(int $run): bool => $runs->find($run)?->status->isActive() === true);
-$pruneSteps = static function () use ($runSteps, $logger): void {
-    try {
-        $runSteps->prune(30);
-    } catch (\Throwable $e) {
-        $logger->warning('The details of steps were not pruned', ['error' => $e::class]);
-    }
-};
-// soon after the start as well: an instance updated every day would never come to the daily one
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(300, $pruneSteps));
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, $pruneSteps));
+$dailyCleanup->add('run_steps', static function () use ($runSteps): void {
+    $runSteps->prune(30);
+});
 $wsMessenger->useAudience($appChats->audience(...));
 $wsMessenger->useKinds($appChats->kind(...));
 // spec: brief/client-app.md#файлы-клиентского-приложения — the files of the chats, for download with a one-time ticket
@@ -1507,3 +1501,6 @@ $routes[] = ['GET', '/metrics', new MetricsHandler(new MetricsText(new PostgresM
 }), $traceSettings->metricsToken())];
 
 $health = new HealthService([new DatabaseHealthCheck($db)], 2.0, $logger);
+
+// every part has added its work by now
+$dailyCleanup->start();

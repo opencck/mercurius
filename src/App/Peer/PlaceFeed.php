@@ -25,8 +25,15 @@ use OpenCCK\Domain\Repository\PlaceFeedRepository;
  * @psalm-import-type FeedFile from PlaceFeedEntry
  */
 final class PlaceFeed {
-    /** a file of the bot bigger than this is named in the feed, not copied (the limit of getFile of the Bot API) */
+    /** the limit of getFile of the Bot API: a bigger file is brought from the messenger only to the disk */
     public const FILE_MAX = 20 * 1024 * 1024;
+    /**
+     * A copy of a file up to this is kept in the base; a bigger one — on the shelf of files: 75 files were 1.2 GB of a base of
+     * 1.5, and every dump carried them.
+     *
+     * spec: brief/network.md#чтение-мест-агентами
+     */
+    public const BASE_MAX = 2 * 1024 * 1024;
     /** how long the answer "is this chat a place" is trusted: the bot edits its messages often */
     private const OPEN_SECONDS = 60;
 
@@ -48,7 +55,7 @@ final class PlaceFeed {
     private ?FileShelf $shelf = null;
 
     /**
-     * Where the files of the bot over FILE_MAX go, so people still watch and save them from the client.
+     * Where the files of the bot over BASE_MAX go, so people still watch and save them from the client.
      *
      * spec: brief/client-app.md#большие-файлы-чатов
      */
@@ -157,7 +164,7 @@ final class PlaceFeed {
         if ($size === false) {
             return;
         }
-        $bytes = $size <= self::FILE_MAX ? @file_get_contents($path) : false;
+        $bytes = $size <= self::BASE_MAX ? @file_get_contents($path) : false;
         $this->record($chatId, $threadId, $messageId, $name, $bytes === false ? null : $bytes, $size, $kind, $caption, $fileId, $path);
     }
 
@@ -175,19 +182,34 @@ final class PlaceFeed {
         if (!$this->place($messenger, $chatId)) {
             return;
         }
-        $kept = $bytes !== null && $size <= self::FILE_MAX;
+        $kept = $bytes !== null && $size <= self::BASE_MAX;
         $file = ['kind' => $kind, 'name' => $name, 'mime' => A2a::mediaType('', $name), 'size' => $size, 'fileId' => $fileId ?? '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => $kept];
         $from = $this->sender($chatId, $name);
         $entry = new PlaceFeedEntry(0, $messenger, $chatId, $threadId ?? '', $messageId, PlaceFeedEntry::BOT, $from['name'], self::words($caption ?? ''), null, [$file], ($this->now)(), $from['userId'], parts: []);
         $id = $this->feed->put($entry);
-        if ($kept && $id > 0) {
-            $this->feed->keep($id, 0, $bytes);
-        } elseif ($path !== null && $id > 0) {
-            $this->shelf?->keep(FileShelf::FEED, $id . ':0', $name, $path);
-        }
+        $this->store($id, 0, $file, $bytes, $path);
         // told once the copy is kept: a client asking for the file at once gets it
         if ($id > 0) {
             $this->tell('message', $entry->withId($id));
+        }
+    }
+
+    /**
+     * Keeps a copy of a file of an entry: a small one in the base, a bigger one on the shelf; no room there — it is only
+     * named, for the base must not grow with what the shelf refused.
+     *
+     * @param FeedFile $file
+     */
+    private function store(int $id, int $no, array $file, ?string $bytes, ?string $path = null): void {
+        if ($id <= 0) {
+            return;
+        }
+        if ($file['kept'] && $bytes !== null) {
+            $this->feed->keep($id, $no, $bytes);
+        } elseif ($path !== null) {
+            $this->shelf?->keep(FileShelf::FEED, $id . ':' . $no, $file['name'], $path);
+        } elseif ($bytes !== null) {
+            $this->shelf?->put(FileShelf::FEED, $id . ':' . $no, $file['name'], $bytes);
         }
     }
 
@@ -227,9 +249,7 @@ final class PlaceFeed {
         }
         $id = $this->feed->put(new PlaceFeedEntry(0, A2aFeed::MESSENGER, A2aFeed::chatOf($agentId), $context, $taskId . ':in', PlaceFeedEntry::PERSON, mb_substr($agentName, 0, 200), self::words($text), null, $described, ($this->now)(), 'agent-' . $agentId));
         foreach ($files as $no => $file) {
-            if ($described[$no]['kept'] && $id > 0) {
-                $this->feed->keep($id, $no, $file['bytes']);
-            }
+            $this->store($id, $no, $described[$no], $file['bytes']);
         }
     }
 
@@ -246,9 +266,7 @@ final class PlaceFeed {
             $this->fileNo = [$taskId => $this->fileNo[$taskId]];
         }
         $id = $this->feed->put(new PlaceFeedEntry(0, A2aFeed::MESSENGER, A2aFeed::chatOf($agentId), $context, $taskId . ':file:' . $this->fileNo[$taskId], PlaceFeedEntry::BOT, '', '', $taskId . ':in', [$file], ($this->now)()));
-        if ($file['kept'] && $id > 0) {
-            $this->feed->keep($id, 0, $bytes);
-        }
+        $this->store($id, 0, $file, $bytes);
     }
 
     /** @var array<string, int> task => the number of its last file */
@@ -258,7 +276,7 @@ final class PlaceFeed {
     private static function copy(string $name, string $bytes, string $kind): array {
         $mime = A2a::mediaType('', $name);
         $kind = str_starts_with($mime, 'image/') ? 'photo' : (str_starts_with($mime, 'audio/') ? 'audio' : (str_starts_with($mime, 'video/') ? 'video' : $kind));
-        return ['kind' => $kind, 'name' => $name, 'mime' => $mime, 'size' => strlen($bytes), 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => strlen($bytes) <= self::FILE_MAX];
+        return ['kind' => $kind, 'name' => $name, 'mime' => $mime, 'size' => strlen($bytes), 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => strlen($bytes) <= self::BASE_MAX];
     }
 
     /**

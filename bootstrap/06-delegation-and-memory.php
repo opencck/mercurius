@@ -38,6 +38,7 @@ use Mercurius\Memory\Infrastructure\PostgresMemoryStore;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\App\Service\DailyCleanup $dailyCleanup
  * @var OpenCCK\Infrastructure\Config\AgentSettings $agentSettings
  * @var string $homeMessenger
  * @var OpenCCK\App\Agent\ApprovalService $approvals
@@ -128,16 +129,12 @@ $loop->useChosenModel($chatModels->chosen(...));
 $runQueue->useChatEffort($chatChoices->effort(...));
 $memoryStore = new PostgresMemoryStore($db);
 // spec: brief/memory.md#журнал-выдачи-причины-и-срок — the journal of recall keeps 30 days, a line with an outcome 90
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($memoryStore, $logger): void {
-    try {
-        $removed = $memoryStore->prune(30, 90);
-        if ($removed > 0) {
-            $logger->info('The journal of recall pruned', ['lines' => $removed]);
-        }
-    } catch (Throwable $e) {
-        $logger->warning('The journal of recall was not pruned', ['error' => $e::class]);
+$dailyCleanup->add('recall_journal', static function () use ($memoryStore, $logger): void {
+    $removed = $memoryStore->prune(30, 90);
+    if ($removed > 0) {
+        $logger->info('The journal of recall pruned', ['lines' => $removed]);
     }
-}));
+});
 $textAnalyzer = new TextAnalyzer();
 // spec: brief/memory.md#словари — the owner's table of words that mean one thing, before facts are keyed again
 $memoryAliases = new \Mercurius\Memory\App\WordAliases(

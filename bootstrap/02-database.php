@@ -79,6 +79,9 @@ if ($upgraded > 0) {
 
 // spec: brief/operations.md#настройки-агента — settings from the dialog over .env; a stored value is checked by the start checks
 // when it is kept, and once more here: if they fail, the agent starts on .env and says why.
+// spec: brief/operations.md#суточные-чистки — the parts add their works, the last one starts them
+$cleanupMarks = new \OpenCCK\Infrastructure\Repository\PostgresCleanupMarkRepository($db);
+$dailyCleanup = new \OpenCCK\App\Service\DailyCleanup($cleanupMarks, $logger);
 $members = new PostgresMemberRepository($db);
 // spec: brief/members.md#несколько-пользователей — TELEGRAM_AGENT_OWNER_ID is the first owner; ownership may pass on, the owner is asked here
 // spec: brief/members.md#связь-аккаунтов — the configured accounts are the owner's at once; whoever wrote from one

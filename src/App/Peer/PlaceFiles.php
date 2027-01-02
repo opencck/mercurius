@@ -30,6 +30,7 @@ final class PlaceFiles {
      * @param string $key signs the links and the signs of people; steady, so a person keeps one sign across starts
      * @param string|null $base the address of this Mercurius; null — no links
      * @param Closure(): int $now
+     * @param (Closure(int, int): ?array{path: string, name: string, size: int})|null $shelved the file of an entry on the shelf of files
      * @param (Closure(string, string): bool)|null $isAgentOwner whether the user of the channel is an owner of this Mercurius
      */
     public function __construct(
@@ -39,6 +40,7 @@ final class PlaceFiles {
         private readonly ?string $base,
         private readonly Closure $now,
         ?Closure $isAgentOwner = null,
+        private readonly ?Closure $shelved = null,
     ) {
         $this->people = new PeopleSigns($key, $isAgentOwner);
     }
@@ -144,6 +146,16 @@ final class PlaceFiles {
         $file = $entry->files[$fileNo] ?? null;
         if ($file === null) {
             return null;
+        }
+        // spec: brief/network.md#чтение-мест-агентами — the shelf, the base, then the messenger: one order before, during and
+        //       after big copies leave the base. The caller has asked whose place the entry is of
+        $shelved = $this->shelved === null ? null : ($this->shelved)($entry->id, $fileNo);
+        if ($shelved !== null && $shelved['size'] <= A2a::FILE_MAX) {
+            try {
+                return \Amp\File\read($shelved['path']);
+            } catch (\Throwable) {
+                // it left the shelf just now
+            }
         }
         if ($file['kept']) {
             return $this->feed->kept($entry->id, $fileNo);

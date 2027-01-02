@@ -16,6 +16,7 @@ use OpenCCK\Infrastructure\Http\HttpClients;
 /**
  * Made by the parts before this one:
  *
+ * @var OpenCCK\App\Service\DailyCleanup $dailyCleanup
  * @var OpenCCK\App\Peer\A2aServer|null $a2aServer
  * @var OpenCCK\App\Service\AgentOwnersBroadcast $messenger
  * @var OpenCCK\Infrastructure\Config\Config $config
@@ -321,23 +322,17 @@ $messenger->useFeed($placeFeed);
 $sentTextRepository = new \OpenCCK\Infrastructure\Repository\PostgresSentTextRepository($db);
 $sentTexts = new \OpenCCK\App\Service\SentTexts($sentTextRepository, $logger);
 $messenger->useSentTexts($sentTexts);
-// soon after a start too: an agent restarted more often than once a day would never reach the daily turn
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(300, $sentTexts->prune(...)));
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, $sentTexts->prune(...)));
+$dailyCleanup->add('sent_texts', static fn() => $sentTextRepository->prune(\OpenCCK\App\Service\SentTexts::DAYS));
 // spec: brief/channels.md#правка-и-удаление-своих-сообщений — the feed knows which messages are the agent's own
 $tools->register(new \OpenCCK\App\Agent\Tool\Messaging\OwnMessagesTool($messenger, $conversations, $recipients, $placeFeedRepository));
 // spec: brief/client-app.md#большие-файлы-чатов — files over the bounds of the memory and the base, on the disk
 $fileShelf = new \OpenCCK\App\Api\FileShelf(PATH_ROOT . '/storage/app/files', \OpenCCK\App\Api\FileShelf::totalOf(\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'APP_FILES_DISK_MB')), $logger);
 $placeFeed->useShelf($fileShelf);
-\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, static function () use ($placeFeed, $fileShelf, $settingsService, $logger): void {
-    try {
-        $feedDays = max(0, (int) ($settingsService->current('PLACE_FEED_DAYS') ?? '0'));
-        $placeFeed->prune($feedDays);
-        $fileShelf->prune($feedDays);
-    } catch (\Throwable $e) {
-        $logger->warning('The feed of places was not pruned', ['error' => $e->getMessage()]);
-    }
-}));
+$dailyCleanup->add('place_feed', static function () use ($placeFeed, $fileShelf, $settingsService): void {
+    $feedDays = max(0, (int) ($settingsService->current('PLACE_FEED_DAYS') ?? '0'));
+    $placeFeed->prune($feedDays);
+    $fileShelf->prune($feedDays);
+});
 // spec: brief/network.md#расход-и-стоимость-моделей-соседа — what this agent gave to peers, for /usage and the metrics
 $givenUsage = null;
 $givenMetrics = null;
@@ -371,6 +366,7 @@ if ($a2aServer !== null) {
         $a2aServer->entrances() ? $a2aServer->self : null,
         static fn(): int => time(),
         $placeAgentOwner,
+        shelved: static fn(int $entry, int $no): ?array => $fileShelf->find(\OpenCCK\App\Api\FileShelf::FEED, $entry . ':' . $no),
     );
     $projectEvents->usePeople(new \OpenCCK\App\Peer\PeopleSigns($placeKey, $placeAgentOwner));
     $a2aServer->usePlaceFiles($placeFiles);

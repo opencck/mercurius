@@ -79,4 +79,22 @@ final class PostgresPlaceFeedRepositoryTest extends AsyncTestCase {
         $db->execute('DELETE FROM place_feed WHERE chat_id = ?', [$chat]);
         $db->close();
     }
+
+    /** spec: brief/operations.md#файлы-ленты-вне-базы */
+    public function testBigCopiesAreListedWithoutTheirBytes(): void {
+        $db = TestDatabase::connect();
+        $feed = new PostgresPlaceFeedRepository($db);
+        $file = ['kind' => 'document', 'name' => 'big.bin', 'mime' => 'application/octet-stream', 'size' => 300, 'fileId' => '', 'duration' => null, 'width' => null, 'height' => null, 'kept' => true];
+        $at = new DateTimeImmutable('2026-12-20T00:00:00Z');
+        $before = $feed->weight(200);
+        $id = $feed->put(new PlaceFeedEntry(0, 'telegram', '-bulk' . bin2hex(random_bytes(4)), '', '1', PlaceFeedEntry::BOT, 'bot', '', null, [$file, ['name' => 'small.bin'] + $file], $at));
+        $feed->keep($id, 0, str_repeat('b', 300));
+        $feed->keep($id, 1, 'small');
+        self::assertSame([['entry' => $id, 'no' => 0, 'size' => 300, 'at' => $at->getTimestamp(), 'name' => 'big.bin']], $feed->bulky(200, $id - 1, 99, 10));
+        self::assertSame([], $feed->bulky(200, $id, 0, 10), 'after that one');
+        $after = $feed->weight(200);
+        self::assertSame([2, 305, 1, 300], [$after['files'] - $before['files'], $after['bytes'] - $before['bytes'], $after['over'] - $before['over'], $after['overBytes'] - $before['overBytes']]);
+        $db->execute('DELETE FROM place_feed WHERE id = ?', [$id]);
+        $db->close();
+    }
 }

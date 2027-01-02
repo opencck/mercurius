@@ -30,6 +30,17 @@ interface PlaceFeedRepository {
 
     public function kept(int $entryId, int $fileNo): ?string;
 
+    /**
+     * Copies bigger than `$over` bytes after that one, by entry and number, without their bytes.
+     *
+     * @param positive-int $limit
+     * @return list<array{entry: int, no: int, size: int, at: int, name: string}>
+     */
+    public function bulky(int $over, int $afterEntry, int $afterNo, int $limit): array;
+
+    /** @return array{files: int, bytes: int, over: int, overBytes: int} all copies, and those bigger than `$over` */
+    public function weight(int $over): array;
+
     public function find(int $id): ?PlaceFeedEntry;
 
     /** The entry of a message of a place; the thread '*' looks in every thread of the chat. */

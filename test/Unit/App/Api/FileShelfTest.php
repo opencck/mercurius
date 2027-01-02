@@ -130,4 +130,25 @@ final class FileShelfTest extends TestCase {
         self::assertSame([4096 * 1_048_576, 4096 * 1_048_576, 10 * 1_048_576, 0],
             array_map(FileShelf::totalOf(...), [null, 'много', '10', '0']));
     }
+
+    /** spec: brief/operations.md#файлы-ленты-вне-базы — what is carried over pushes nothing off a full shelf */
+    public function testWithoutEvictionAFullShelfRefusesAndKeepsWhatItHas(): void {
+        $shelf = $this->shelf(100);
+        self::assertTrue($shelf->put('c', '1', 'a', str_repeat('a', 60)));
+        self::assertFalse($shelf->put('c', '2', 'b', str_repeat('b', 50), evict: false));
+        self::assertTrue($shelf->has('c', '1'));
+        self::assertTrue($shelf->put('c', '3', 'c', str_repeat('c', 40), evict: false), 'what fits is taken');
+        self::assertSame(100, $shelf->used());
+    }
+
+    public function testAStampedFileLeavesInItsOwnTurnAndTheLogSaysHowMany(): void {
+        $log = new \OpenCCK\Test\Support\RecordingLogger();
+        $shelf = new FileShelf($this->root, 100, $log, static fn(): ?float => null);
+        $shelf->put('c', 'new', 'n', str_repeat('n', 50));
+        $shelf->put('c', 'old', 'o', str_repeat('o', 50));
+        $shelf->stamp('c', 'old', time() - 10 * 86_400);
+        $shelf->put('c', 'next', 'x', str_repeat('x', 30));
+        self::assertSame([true, false, true], [$shelf->has('c', 'new'), $shelf->has('c', 'old'), $shelf->has('c', 'next')]);
+        self::assertSame([['files' => 1, 'bytes' => 50, 'oldest_days' => 10]], array_column($log->records, 'context'));
+    }
 }

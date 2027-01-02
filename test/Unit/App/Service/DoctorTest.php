@@ -225,4 +225,16 @@ final class DoctorTest extends AsyncTestCase {
         self::assertStringContainsString('⚠️ ' . \Mercurius\I18n\t('service.doctor.machines') . ': ' . sprintf(\Mercurius\I18n\t('service.doctor.machines_off'), 'APP_URL'), Doctor::render($off->run()));
         self::assertStringNotContainsString(\Mercurius\I18n\t('service.doctor.machines'), self::results([]), 'without machines, no line');
     }
+
+    /** spec: brief/operations.md#суточные-чистки */
+    public function testOverdueCleanupsAreNamedAndFreshOnesAreOneLine(): void {
+        $say = static fn(\OpenCCK\Domain\Ops\CleanupMark ...$marks): string => Doctor::render((new Doctor([], null, dirname(__DIR__, 4) . '/migrations', sys_get_temp_dir(), cleanups: static fn(): array => array_values($marks)))->run());
+        $ago = static fn(int $hours): \DateTimeImmutable => new \DateTimeImmutable("-$hours hours");
+        self::assertStringNotContainsString('Суточные чистки', $say());
+        $fresh = new \OpenCCK\Domain\Ops\CleanupMark('place_feed', $ago(5), $ago(5));
+        self::assertStringContainsString('✅ Суточные чистки: работ: 1, самая давняя — 5 ч назад', $say($fresh));
+        $late = $say($fresh, new \OpenCCK\Domain\Ops\CleanupMark('inbox', $ago(60), $ago(1), 'RuntimeException'), new \OpenCCK\Domain\Ops\CleanupMark('relays', null, $ago(1)));
+        self::assertStringContainsString('⚠️ Суточные чистки: просрочены: inbox — 60 ч назад, ошибка RuntimeException; relays — ещё не выполнялась', $late);
+        self::assertStringNotContainsString('place_feed', $late);
+    }
 }
