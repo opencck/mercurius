@@ -91,6 +91,36 @@ final class FeedFileMoveTest extends AsyncTestCase {
         self::assertSame(1, $move->check()['whole']);
     }
 
+    public function testDropTakesOnlyWhatTheShelfHoldsWhole(): void {
+        $gone = $this->kept(str_repeat('a', 300), 'whole');
+        $missing = $this->kept(str_repeat('b', 300), 'missing');
+        $shorter = $this->kept(str_repeat('c', 300), 'shorter');
+        $other = $this->kept(str_repeat('d', 300), 'other');
+        $small = $this->kept('small', 'small');
+        $shelf = $this->shelf();
+        $shelf->put(FileShelf::FEED, $gone . ':0', 'whole.bin', str_repeat('a', 300));
+        $shelf->put(FileShelf::FEED, $shorter . ':0', 'shorter.bin', str_repeat('c', 299));
+        $shelf->put(FileShelf::FEED, $other . ':0', 'other.bin', str_repeat('x', 300));
+        $shelf->put(FileShelf::FEED, $small . ':0', 'small.bin', 'small');
+        $move = new FeedFileMove($this->rows, $shelf, 100);
+
+        self::assertSame(['dropped' => 1, 'bytes' => 300, 'left' => 3], $move->drop());
+        self::assertSame(['dropped' => 0, 'bytes' => 0, 'left' => 3], $move->drop());
+        self::assertNull($this->rows->kept($gone, 0));
+        self::assertFalse($this->rows->entries[$gone]->files[0]['kept']);
+        self::assertTrue($shelf->has(FileShelf::FEED, $gone . ':0'));
+        foreach ([$missing, $shorter, $other, $small] as $id) {
+            self::assertNotNull($this->rows->kept($id, 0), 'not whole on the shelf or small: the base keeps it');
+            self::assertTrue($this->rows->entries[$id]->files[0]['kept']);
+        }
+        self::assertCount(5, $this->rows->entries);
+
+        $files = new PlaceFiles($this->rows, static fn(): ?string => null, str_repeat('k', 32), null, static fn(): int => time(), shelved: static fn(int $entry, int $no): ?array => $shelf->find(FileShelf::FEED, $entry . ':' . $no));
+        $got = $files->file(new PeerPlaceAccess('p', 'Дом', 'telegram', '-100', '', null, PeerPlaceAccess::VIA_STREAM), $gone, 0);
+        self::assertIsArray($got);
+        self::assertSame(300, $got['size'], 'the place still gives it');
+    }
+
     public function testABigFileOfTheBotGoesToTheShelfAndAPeerReadsItThere(): void {
         $shelf = $this->shelf();
         $feed = new PlaceFeed($this->rows, static fn(): bool => true, static fn(): string => 'telegram', static fn(): DateTimeImmutable => new DateTimeImmutable());

@@ -57,6 +57,23 @@ final class InMemoryPlaceFeedRepository implements PlaceFeedRepository {
         return $this->files[$entryId . ':' . $fileNo] ?? null;
     }
 
+    public function release(int $entryId, int $fileNo): bool {
+        $entry = $this->entries[$entryId] ?? null;
+        if ($entry === null) {
+            return false;
+        }
+        if (!isset($this->files[$entryId . ':' . $fileNo])) {
+            return false;
+        }
+        $files = [];
+        foreach ($entry->files as $no => $file) {
+            $files[] = $no === $fileNo ? ['kept' => false] + $file : $file;
+        }
+        $this->entries[$entryId] = $entry->withFiles($files);
+        unset($this->files[$entryId . ':' . $fileNo]);
+        return true;
+    }
+
     public function bulky(int $over, int $afterEntry, int $afterNo, int $limit): array {
         $found = [];
         foreach ($this->files as $key => $bytes) {

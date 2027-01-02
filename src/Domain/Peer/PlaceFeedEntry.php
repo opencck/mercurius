@@ -50,4 +50,9 @@ final readonly class PlaceFeedEntry {
     public function withText(string $text, bool $fixed = false): self {
         return new self($this->id, $this->messenger, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $text, $this->replyTo, $this->files, $this->at, $this->userId, $this->fixed || $fixed, $this->parts);
     }
+
+    /** @param list<FeedFile> $files */
+    public function withFiles(array $files): self {
+        return new self($this->id, $this->messenger, $this->chatId, $this->threadId, $this->messageId, $this->author, $this->name, $this->text, $this->replyTo, $files, $this->at, $this->userId, $this->fixed, $this->parts);
+    }
 }

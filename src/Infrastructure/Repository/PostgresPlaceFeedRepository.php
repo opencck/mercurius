@@ -57,6 +57,15 @@ final class PostgresPlaceFeedRepository implements PlaceFeedRepository {
         return isset($row['bytes']) && is_string($row['bytes']) ? $row['bytes'] : null;
     }
 
+    public function release(int $entryId, int $fileNo): bool {
+        // one statement: the copy and the mark of the entry go together or not at all
+        return $this->db->execute(
+            'WITH gone AS (DELETE FROM place_feed_files WHERE entry_id = ? AND file_no = ? RETURNING entry_id, file_no)
+             UPDATE place_feed e SET files = jsonb_set(e.files, ARRAY[gone.file_no::text, \'kept\'], \'false\') FROM gone WHERE e.id = gone.entry_id RETURNING e.id',
+            [$entryId, $fileNo],
+        )->fetchRow() !== null;
+    }
+
     public function bulky(int $over, int $afterEntry, int $afterNo, int $limit): array {
         $found = [];
         foreach ($this->db->execute(

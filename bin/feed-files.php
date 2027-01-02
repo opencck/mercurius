@@ -8,6 +8,7 @@ declare(strict_types=1);
  *
  *   docker compose exec app php bin/feed-files.php check   what is in the base and on the shelf; writes nothing
  *   docker compose exec app php bin/feed-files.php copy    copies onto the shelf; the base stays as it is
+ *   docker compose exec app php bin/feed-files.php drop    takes out of the base what the shelf holds whole; not undone
  *
  * spec: brief/operations.md#файлы-ленты-вне-базы
  */
@@ -28,8 +29,8 @@ $root = dirname(__DIR__);
 Dotenv::createImmutable($root)->safeLoad();
 $env = array_merge($_ENV, getenv());
 $mode = $argv[1] ?? '';
-if (!in_array($mode, ['check', 'copy'], true)) {
-    fwrite(STDERR, "usage: php bin/feed-files.php check|copy\n");
+if (!in_array($mode, ['check', 'copy', 'drop'], true)) {
+    fwrite(STDERR, "usage: php bin/feed-files.php check|copy|drop\n");
     exit(2);
 }
 $db = Database::connect(Config::fromEnv($env)->postgres);
@@ -38,6 +39,10 @@ $mb = static fn(int $bytes): string => number_format($bytes / 1_048_576, 1, '.',
 if ($mode === 'copy') {
     $did = $move->copy();
     printf("copied %d (%s), there already %d, not whole %d%s\n", $did['copied'], $mb($did['bytes']), $did['there'], $did['wrong'], $did['full'] ? ' — stopped: no room on the shelf or the disk' : '');
+}
+if ($mode === 'drop') {
+    $did = $move->drop();
+    printf("dropped %d (%s), left in the base %d\n", $did['dropped'], $mb($did['bytes']), $did['left']);
 }
 $now = $move->check();
 printf("base: %d files, %s; big: %d, %s; of them whole on the shelf: %d, %s; shelf: %s of %s\n", $now['files'], $mb($now['bytes']), $now['over'], $mb($now['overBytes']), $now['whole'], $mb($now['wholeBytes']), $mb($now['used']), $mb($now['total']));

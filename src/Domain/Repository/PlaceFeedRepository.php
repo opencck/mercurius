@@ -30,6 +30,9 @@ interface PlaceFeedRepository {
 
     public function kept(int $entryId, int $fileNo): ?string;
 
+    /** Lets go of the copy of that one file: the entry stays and says it is not kept here. False — there was no copy. */
+    public function release(int $entryId, int $fileNo): bool;
+
     /**
      * Copies bigger than `$over` bytes after that one, by entry and number, without their bytes.
      *

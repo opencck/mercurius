@@ -66,6 +66,24 @@ final readonly class FeedFileMove {
         return $out;
     }
 
+    /**
+     * Takes out of the base what the shelf holds whole, compared anew file by file; the rest stays where it is.
+     *
+     * @return array{dropped: int, bytes: int, left: int}
+     */
+    public function drop(): array {
+        $out = ['dropped' => 0, 'bytes' => 0, 'left' => 0];
+        foreach ($this->each() as $f) {
+            if ($this->whole($f) && $this->feed->release($f['entry'], $f['no'])) {
+                $out['dropped']++;
+                $out['bytes'] += $f['size'];
+            } else {
+                $out['left']++;
+            }
+        }
+        return $out;
+    }
+
     /** @return \Generator<int, array{entry: int, no: int, size: int, at: int, name: string}> */
     private function each(): \Generator {
         [$entry, $no] = [0, -1];

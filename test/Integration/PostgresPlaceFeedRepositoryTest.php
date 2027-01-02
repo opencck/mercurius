@@ -94,6 +94,13 @@ final class PostgresPlaceFeedRepositoryTest extends AsyncTestCase {
         self::assertSame([], $feed->bulky(200, $id, 0, 10), 'after that one');
         $after = $feed->weight(200);
         self::assertSame([2, 305, 1, 300], [$after['files'] - $before['files'], $after['bytes'] - $before['bytes'], $after['over'] - $before['over'], $after['overBytes'] - $before['overBytes']]);
+
+        self::assertTrue($feed->release($id, 0));
+        self::assertFalse($feed->release($id, 0), 'its copy is gone already');
+        self::assertFalse($feed->release($id, 7));
+        self::assertNull($feed->kept($id, 0));
+        self::assertSame('small', $feed->kept($id, 1));
+        self::assertSame([false, true], array_column($feed->find($id)->files ?? [], 'kept'));
         $db->execute('DELETE FROM place_feed WHERE id = ?', [$id]);
         $db->close();
     }
