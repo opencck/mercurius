@@ -24,6 +24,11 @@ final class SenderResolver {
         private readonly ?VisitorService $visitors = null,
     ) {}
 
+    /** Whether the account is of an active member; nobody is made or changed. */
+    public function active(string $messenger, string $externalId): bool {
+        return $this->members->findByMessengerAccount($messenger, $externalId)?->status === \OpenCCK\Domain\Entity\MemberStatus::Active;
+    }
+
     public function resolve(string $messenger, string $externalId, ?string $displayName): ?Member {
         $member = $this->members->findByMessengerAccount($messenger, $externalId);
         if ($member !== null) {

@@ -432,6 +432,23 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertSame('group outsider', array_pop($marks), 'the text is still in the conversation');
     }
 
+    /** spec: brief/agent-loop.md#чужое-сообщение-в-группе — the words answered stand in the request, however old they are */
+    public function testAnAnswerToAnOutsiderMarksTheRun(): void {
+        $this->stack(new ScriptedLlm([ScriptedLlm::text('ок'), ScriptedLlm::text('ок')]));
+        $this->say('первое');
+        $this->press('gr:' . self::GROUP . ':f');
+        $marks = fn(): array => array_map(static fn(\OpenCCK\Domain\Agent\Run $run): ?string => $run->outside, array_values($this->stack->runs->runs));
+        $reply = static fn(int $from): array => ['reply_to_message' => ['message_id' => 900, 'text' => 'старое', 'from' => ['id' => $from, 'first_name' => 'X', 'is_bot' => false], 'date' => 1]];
+        $this->say('@mrcuribot что тут?', '42', $reply(42));
+        delay(0.3);
+        $all = $marks();
+        self::assertNull(array_pop($all), 'their own words');
+        $this->say('@mrcuribot а тут?', '42', $reply(555));
+        delay(0.3);
+        $all = $marks();
+        self::assertSame('group outsider', array_pop($all));
+    }
+
     public function testANewGroupWaitsForTheAgentOwnerAndARefusalLeaves(): void {
         $this->stack(new ScriptedLlm([]));
 

@@ -82,6 +82,19 @@ final class ChatService implements MessageHandler {
         private readonly ?PromptCommands $prompt = null,
     ) {}
 
+    /**
+     * The message answers words of somebody who is no active member: they stand in the request, however old they are.
+     *
+     * spec: brief/agent-loop.md#чужое-сообщение-в-группе
+     */
+    private function quotesOutsider(IncomingMessage $message): bool {
+        $replied = $message->replied;
+        if ($replied === null || ($replied->authorId !== null && $replied->authorId === $this->botId)) {
+            return false;
+        }
+        return $replied->authorId === null || !$this->senderResolver->active($message->messenger, $replied->authorId);
+    }
+
     /** @var (\Closure(string, string, string): void)|null */
     private ?\Closure $renewed = null;
 
@@ -1164,7 +1177,7 @@ final class ChatService implements MessageHandler {
         }
         $conversationId = $this->conversations->openConversation($member->id, $message->messenger, $message->chatId, MessageMeta::topicKey($message));
         $outside = $reminder['outside'] ?? null;
-        if (!$message->isPrivateChat && ($original->forwarded || $original->fromBot)) {
+        if (!$message->isPrivateChat && ($original->forwarded || $original->fromBot || $this->quotesOutsider($original))) {
             // spec: brief/agent-loop.md#чужое-сообщение-в-группе — it marks the run that takes it, a run under way too
             $outside = \OpenCCK\Domain\Agent\ContextOrigins::OUTSIDER;
         }
