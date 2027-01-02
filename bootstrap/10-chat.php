@@ -224,6 +224,7 @@ $groupGate = new \OpenCCK\App\Service\GroupGate(
 );
 // spec: brief/channels.md#права-запуска-в-группе — a run in a group gets no more rights than the weakest one who spoke there
 $runQueue->useGroupSenders($groupGate->senders(...));
+$runQueue->useGroupTalk($groupGate->unseen(...));
 // spec: brief/channels.md#боты-в-группе-и-кого-не-слушать — other bots are heard in groups (as visitors, by mention), the guard ends their loops;
 // members name the bots and visitors not to hear
 $groupGate->useBots(new \OpenCCK\App\Service\BotLoopGuard());

@@ -81,6 +81,12 @@ interface ConversationRepository {
 
     public function setTodoTold(int $conversationId, bool $told): void;
 
+    /** The last line of the group talk shown to the conversation; 0 — none. */
+    public function talkSeen(int $conversationId): int;
+
+    /** Moves the mark on; it never goes back. */
+    public function setTalkSeen(int $conversationId, int $lineId): void;
+
     /** Records a failed summary and the pause before the next attempt; returns failures in a row. */
     public function compactionFailed(int $conversationId, DateTimeImmutable $cooldownUntil): int;
 }

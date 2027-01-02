@@ -200,6 +200,15 @@ final class PostgresConversationRepository implements ConversationRepository {
         $this->db->execute('UPDATE conversations SET todo_told = ? WHERE id = ? AND todo_told <> ?', [$told, $conversationId, $told]);
     }
 
+    public function talkSeen(int $conversationId): int {
+        $seen = $this->db->execute('SELECT talk_seen FROM conversations WHERE id = ?', [$conversationId])->fetchRow()['talk_seen'] ?? 0;
+        return is_int($seen) ? $seen : 0;
+    }
+
+    public function setTalkSeen(int $conversationId, int $lineId): void {
+        $this->db->execute('UPDATE conversations SET talk_seen = ? WHERE id = ? AND talk_seen < ?', [$lineId, $conversationId, $lineId]);
+    }
+
     public function compactionFailed(int $conversationId, DateTimeImmutable $cooldownUntil): int {
         $row = $this->db->execute(
             'UPDATE conversations SET compaction_failures = compaction_failures + 1, compaction_cooldown_until = to_timestamp(?)

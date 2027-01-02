@@ -40,6 +40,8 @@ final class MemberWords {
     ];
     private const GROUP = 'service.group_gate.gruppa_pishet_eto_soobschenie';
 
+    private const CURRENT = 'service.group_gate.current_message';
+
     /** @var array<string, list<string>> */
     private static array $beginnings = [];
 
@@ -75,7 +77,7 @@ final class MemberWords {
         if (self::isNote($content)) {
             return '';
         }
-        $content = self::unheaded($content);
+        $content = self::unheaded(self::untalked($content));
         // a block of outside data may stand before the person's words as well as after them; one left open hides the rest
         $content = self::unframed($content);
         // ref: references/hermes-dreaming/skills/dreaming/scripts/dream.py@46d2f9e:L1168-L1176 (REPLY_QUOTE_RE),
@@ -104,8 +106,20 @@ final class MemberWords {
         if (self::isNote($content)) {
             return '';
         }
+        $content = self::untalked($content);
         $content = preg_replace('~<untrusted-data source="(?:memory|group-chat)">.*?</untrusted-data>~su', '', $content) ?? $content;
         return trim(self::withoutBlocks($content));
+    }
+
+    /** A message without the observed talk of the group before it. */
+    private static function untalked(string $content): string {
+        $rest = preg_replace('~^<untrusted-data source="group-chat">.*?</untrusted-data>\s*~su', '', $content) ?? $content;
+        foreach ($rest === $content ? [] : self::beginnings([self::CURRENT]) as $mark) {
+            if (str_starts_with($rest, $mark)) {
+                return ltrim(substr($rest, strlen($mark)));
+            }
+        }
+        return $rest;
     }
 
     private static function isNote(string $content): bool {

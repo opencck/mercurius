@@ -129,6 +129,17 @@ final class InMemoryConversationRepository implements ConversationRepository {
         $this->todoTold[$conversationId] = $told;
     }
 
+    /** @var array<int, int> */
+    public array $talkSeen = [];
+
+    public function talkSeen(int $conversationId): int {
+        return $this->talkSeen[$conversationId] ?? 0;
+    }
+
+    public function setTalkSeen(int $conversationId, int $lineId): void {
+        $this->talkSeen[$conversationId] = max($this->talkSeen[$conversationId] ?? 0, $lineId);
+    }
+
     public function compactionFailed(int $conversationId, DateTimeImmutable $cooldownUntil): int {
         $c = $this->compaction($conversationId);
         $this->compactions[$conversationId] = new Compaction($c->summary, $c->uptoId, $c->failures + 1, $cooldownUntil, $c->message);

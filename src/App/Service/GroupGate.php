@@ -37,12 +37,9 @@ use function Mercurius\I18n\t;
  *      Here a group must be approved by the owner first, and the observed talk is kept in memory for the next run.
  */
 final class GroupGate implements CallbackHandler, MembershipHandler {
-    public const RECENT = 20;
     public const SILENT = '[SILENT]';
 
-    /** Lines of the talk older than this do not go into a run. */
-    private const RECENT_SECONDS = 86400;
-    /** who spoke within this counts as a member of the chat for the rights of a run there */
+    /** lines older than this do not go into a run; who spoke within this counts as a member of the chat for the rights of a run there */
     public const ACTIVE_SECONDS = 86400;
     private readonly \OpenCCK\Domain\Repository\GroupTalkRepository $talk;
     /** @var array<string, true> groups left in this process */
@@ -191,10 +188,6 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         // ref: references/hermes-agent/plugins/platforms/slack/adapter.py@e96221fa:L4392-L4455 (_hydrate_thread_context) —
         //      hermes brings in the history of a thread only; the main line of the channel is ours
         $thread = $message->threadId === $message->messageId ? '' : MessageMeta::topicKey($message);
-        // the talk and the conversation are of one place: what the sender told the agent there is a turn of that
-        // conversation, the talk does not repeat it (a root message of Slack has its own conversation, its thread)
-        $own = $thread === MessageMeta::topicKey($message) ? $message->userId : '';
-        $context = $this->talk->recent($message->messenger, $message->chatId, $thread, self::RECENT, self::RECENT_SECONDS, $own);
         $this->remember($message->messenger, $message->chatId, $thread, $message->userId, sprintf('#%s %s%s: %s', $message->messageId, $sender, $message->threadId === null ? '' : t('service.group_gate.tema') . $message->threadId . ')', ($message->forwarded ? '[' . t('service.group_gate.forwarded') . ($message->forwardedFrom === null ? '' : sprintf(t('service.message_meta.forwarded_from'), MessageMeta::inline($message->forwardedFrom, 64))) . '] ' : '') . mb_substr(MessageMeta::content($message), 0, 500)));
         if ($group->status !== Group::APPROVED) {
             return null;
@@ -243,12 +236,10 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         }
         // spec: brief/memory.md#как-сделано-области-и-факты — the sender's own words: without the name of the group, the
         //       message answered and the talk of the others, which the agent is told below; a forwarded text is not theirs
-        if ($own !== '') {
-            // ref: references/hermes-agent/plugins/platforms/telegram/adapter.py@e96221fa:L5183-L5187
-            //      (_telegram_observe_unmentioned_group_messages) — hermes keeps as observed context only the messages it
-            //      skipped; here every line is kept (the rights of a run count who spoke) and the answered ones are marked
-            $this->talk->delivered($message->messenger, $message->chatId, $thread, $own);
-        }
+        // ref: references/hermes-agent/plugins/platforms/telegram/adapter.py@e96221fa:L5183-L5187
+        //      (_telegram_observe_unmentioned_group_messages) — hermes keeps as observed context only the messages it
+        //      skipped; here every line is kept (the rights of a run count who spoke) and the answered ones are marked
+        $this->talk->turn($message->messenger, $message->chatId, $thread, $message->userId, MessageMeta::topicKey($message));
         $own = MessageMeta::forwarded($message) ? '' : $text;
         // a sticker or a voice reply to the agent: it is told what came instead of an empty message
         $text = $text === '' ? MessageMeta::content($message) : $text;
@@ -259,9 +250,6 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $prefix .= $group->mode === Group::FREE && !$addressed
             ? t('service.group_gate.tebya_ne_zvali_otvet_tolko') . self::SILENT . '.]'
             : ']';
-        if ($context !== []) {
-            $prefix .= "\n" . UntrustedWrapper::wrap('group-chat', t('service.group_gate.poslednie_soobscheniya_gruppy') . implode("\n", array_slice($context, -self::RECENT)));
-        }
         // spec: brief/internet.md#приём — in a group files come when the message is addressed to the agent, and always in
         //      the free mode, where the agent takes part in everything (only such messages reach this point)
         return [$member, MessageCopy::withText($message, $prefix . "\n\n" . $text, false), $group->mode === Group::FREE && !$addressed, $own, $text];
@@ -492,6 +480,21 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
      */
     public function senders(string $messenger, string $chatId, string $threadId): array {
         return $this->talk->senders($messenger, $chatId, $threadId, self::ACTIVE_SECONDS);
+    }
+
+    /**
+     * What the place of a conversation said that the conversation has not been shown yet.
+     *
+     * spec: brief/channels.md#разговор-группы
+     *
+     * @param int $seen the last line shown to it; 0 — none
+     * @param list<string> $messages the messages of the messenger being written into it: the one that opens its own
+     *        thread hears the main line of the channel
+     */
+    public function unseen(\OpenCCK\Domain\Agent\ConversationMeta $meta, int $seen, array $messages): ?GroupTalkBlock {
+        $thread = in_array($meta->threadId, $messages, true) ? '' : $meta->threadId;
+        [$lines, $all] = $this->talk->unseen($meta->messenger, $meta->chatId, $thread, $meta->threadId, $seen, self::ACTIVE_SECONDS, $seen === 0 ? GroupTalkBlock::FIRST : GroupTalkBlock::LINES);
+        return GroupTalkBlock::of($lines, $seen === 0 ? count($lines) : $all, fn(string $userId): int => $this->members->findByMessengerAccount($meta->messenger, $userId)->id ?? 0);
     }
 
     /**

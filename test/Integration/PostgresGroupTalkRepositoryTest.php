@@ -20,29 +20,40 @@ final class PostgresGroupTalkRepositoryTest extends AsyncTestCase {
         }
         $talk->add('telegram', '-100', '13', 'чужая тема');
 
-        self::assertSame(['два', 'три'], $talk->recent('telegram', '-100', '12', 2, 3600), 'the latest, oldest first');
-        self::assertSame(['чужая тема'], $talk->recent('telegram', '-100', '13', 10, 3600));
-        self::assertSame([], $talk->recent('telegram', '-100', '', 10, 3600));
+        self::assertSame([['два', 'три'], 3], self::shown($talk->unseen('telegram', '-100', '12', '12', 0, 3600, 2)), 'the latest, oldest first');
+        self::assertSame([['чужая тема'], 1], self::shown($talk->unseen('telegram', '-100', '13', '13', 0, 3600, 10)));
+        self::assertSame([[], 0], self::shown($talk->unseen('telegram', '-100', '', '', 0, 3600, 10)));
+        $seen = $talk->unseen('telegram', '-100', '12', '12', 0, 3600, 10)[0][1]->id ?? 0;
+        self::assertSame([['три'], 1], self::shown($talk->unseen('telegram', '-100', '12', '12', $seen, 3600, 10)), 'after the mark');
 
         $talk->forget('telegram', '-100');
-        self::assertSame([], $talk->recent('telegram', '-100', '12', 10, 3600));
+        self::assertSame([[], 0], self::shown($talk->unseen('telegram', '-100', '12', '12', 0, 3600, 10)));
         $db->close();
     }
 
-    public function testALineThatReachedTheAgentIsLeftOutForItsAuthorOnly(): void {
+    public function testUnseenLeavesOutTheTurnsOfTheConversation(): void {
         $db = TestDatabase::connect();
         $talk = new PostgresGroupTalkRepository($db);
         $talk->forget('telegram', '-101');
         $talk->add('telegram', '-101', '', 'Анна: сделай отчёт', '10');
-        $talk->delivered('telegram', '-101', '', '10');
+        $talk->turn('telegram', '-101', '', '10', '');
         $talk->add('telegram', '-101', '', 'Борис: а я за чай', '11');
         $talk->add('telegram', '-101', '', 'Анна: просто мысль вслух', '10');
 
-        self::assertSame(['Борис: а я за чай', 'Анна: просто мысль вслух'], $talk->recent('telegram', '-101', '', 10, 3600, '10'));
-        self::assertSame(['Анна: сделай отчёт', 'Борис: а я за чай', 'Анна: просто мысль вслух'], $talk->recent('telegram', '-101', '', 10, 3600, '11'));
-        self::assertCount(3, $talk->recent('telegram', '-101', '', 10, 3600));
+        $unseen = $talk->unseen('telegram', '-101', '', '', 0, 3600, 10);
+        self::assertSame([['Борис: а я за чай', 'Анна: просто мысль вслух'], 2], self::shown($unseen));
+        self::assertSame('11', $unseen[0][0]->userId ?? null);
+        self::assertSame(3, $talk->unseen('telegram', '-101', '', '77', 0, 3600, 10)[1], 'a turn of another conversation is talk for this one');
 
         $talk->forget('telegram', '-101');
         $db->close();
+    }
+
+    /**
+     * @param array{list<\OpenCCK\Domain\Group\TalkLine>, int} $unseen
+     * @return array{list<string>, int}
+     */
+    private static function shown(array $unseen): array {
+        return [array_map(static fn(\OpenCCK\Domain\Group\TalkLine $line): string => $line->line, $unseen[0]), $unseen[1]];
     }
 }

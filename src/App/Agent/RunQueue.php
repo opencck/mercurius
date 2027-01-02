@@ -189,6 +189,34 @@ final class RunQueue {
         $this->senders = $senders;
     }
 
+    /** @var (Closure(ConversationMeta, int, list<string>): ?\OpenCCK\App\Service\GroupTalkBlock)|null */
+    private ?Closure $talk = null;
+
+    /**
+     * What a group said since the conversation was last shown it: goes before the message written into the conversation.
+     *
+     * spec: brief/channels.md#разговор-группы
+     * @param Closure(ConversationMeta, int, list<string>): ?\OpenCCK\App\Service\GroupTalkBlock $talk the conversation,
+     *        the last line it was shown, the messages being written
+     */
+    public function useGroupTalk(Closure $talk): void {
+        $this->talk = $talk;
+        $this->loop->useGroupTalk(fn(int $conversationId, array $messages): ?\OpenCCK\App\Service\GroupTalkBlock => $this->talkFor($this->conversations->meta($conversationId), $messages));
+    }
+
+    /** @param list<string> $messages */
+    private function talkFor(?ConversationMeta $meta, array $messages): ?\OpenCCK\App\Service\GroupTalkBlock {
+        if ($this->talk === null || $meta === null || !\OpenCCK\App\Service\PlaceKind::shared($meta->chatId)) {
+            return null;
+        }
+        try {
+            return ($this->talk)($meta, $this->conversations->talkSeen($meta->id), $messages);
+        } catch (Throwable $e) {
+            $this->logger->warning('The talk of the group was not read', ['conversation' => $meta->id, 'error' => $e::class]);
+            return null;
+        }
+    }
+
     /**
      * The policy of a run in this conversation: the member's own, and in a group no more than that of anyone who
      * spoke there in the last day. Someone the channel knows but who is not an active member, and a visitor,
@@ -1321,9 +1349,21 @@ final class RunQueue {
             $model = $this->conversations->meta($conversationId)->model ?? $model;
         }
         $policy = $this->policyIn($conversationId, $member);
+        // spec: brief/channels.md#права-запуска-в-группе — whose lines are shown with the message limit the run as those
+        //      whose words it holds; who wrote in the place in the last day is counted already
+        $observed = null;
+        if ($kind === MessageView::MEMBER) {
+            $written = $messageId === null ? [] : [$messageId];
+            foreach ($notes as $note) {
+                array_push($written, ...($note->messageId === null ? [] : [$note->messageId]));
+            }
+            $observed = $this->talkFor($meta, $written);
+        }
+        $others = array_diff($observed->authors ?? [], [$member->id]);
+        $narrowedBy = array_values(array_unique([...$narrowedBy, ...array_diff($others, $this->authors($meta, $member, []))]));
         // spec: brief/agent-loop.md#разрешения-навсегда — in a group other people's words are in the context: saved grants do not apply
         // spec: brief/agent-loop.md#запуск-начатый-внешними-данными — the mark is set at the start, before the model reads anything
-        $sources = array_values(array_unique([...($this->othersSpoke($meta, $member) ? [\OpenCCK\Domain\Agent\ContextOrigins::GROUP] : []), ...$outside, ...($this->origins($conversationId)->outside ?? [])]));
+        $sources = array_values(array_unique([...($others !== [] || $this->othersSpoke($meta, $member) ? [\OpenCCK\Domain\Agent\ContextOrigins::GROUP] : []), ...$outside, ...($this->origins($conversationId)->outside ?? [])]));
         // spec: brief/models.md#усилие-мышления — the run keeps its role and the context of its effort, read at every request
         $role = $this->roleOf === null ? null : ($this->roleOf)($conversationId);
         $scope = $this->places?->effortScope($meta, $member)?->toString();
@@ -1356,6 +1396,7 @@ final class RunQueue {
                     [$said, $blocks[]] = [$with, $block];
                 }
             };
+            $add('talk', $observed === null ? $said : $observed->before($said));
             $add('facts', $recall && ($own ?? $text) !== '' ? $this->withFacts($member, $meta, $said, $own ?? $text) : $said);
             $upto = $this->conversations->compaction($conversationId)->uptoId;
             $skillNote = $this->skillNote($member, $meta, $conversationId, $upto);
@@ -1365,6 +1406,9 @@ final class RunQueue {
             $machineNote = $this->machineNote($member, $conversationId, $policy, $upto);
             $add('machines', $machineNote === null ? $said : $said . "\n\n" . $machineNote['text']);
             $row = $this->transcript->appendUser($conversationId, $run->id, $said, $messageId, new MessageView($kind, $blocks, $this->authors($meta, $member, $narrowedBy)), $words);
+            if ($observed !== null) {
+                $this->conversations->setTalkSeen($conversationId, $observed->upto);
+            }
             $this->planTold($conversationId, $said);
             // after the message: cut off between them, the next message tells it once more
             foreach ([ChangeNotice::SKILLS => $skillNote, ChangeNotice::MACHINES => $machineNote] as $kind => $note) {

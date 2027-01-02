@@ -114,6 +114,7 @@ final class AgentStack {
     /** The chat with group chats behind the gate. */
     public function useGroups(\OpenCCK\App\Service\GroupGate $groups): void {
         $this->scheduler->useGroupSenders($groups->senders(...));
+        $this->scheduler->useGroupTalk($groups->unseen(...));
         $this->chat = new ChatService(new SenderResolver($this->members, 'telegram', '42', $this->visitors), $this->conversations, $this->scheduler, $this->messenger, $this->approvalService, groups: $groups);
     }
 

@@ -20,18 +20,22 @@ interface GroupTalkRepository {
     public function senders(string $messenger, string $chatId, string $threadId, int $seconds): array;
 
     /**
-     * The latest line of this author reached the agent as a turn of their conversation there.
+     * The latest line of this author reached the agent: it is a turn of the conversation of this thread there.
      *
      * spec: brief/channels.md#разговор-группы — the talk is what was said without asking the agent
      */
-    public function delivered(string $messenger, string $chatId, string $threadId, string $userId): void;
+    public function turn(string $messenger, string $chatId, string $threadId, string $userId, string $conversationThread): void;
 
     /**
-     * @param string $reader whose conversation the lines are for: their own lines that reached the agent are left out,
-     *        the conversation holds them; '' — every line
-     * @return list<string> the latest lines not older than $seconds, oldest first
+     * What a conversation has not been shown yet: lines after $afterId not older than $seconds, without the turns of the
+     * conversation itself.
+     *
+     * @param string $conversationThread the thread of the conversation; of the talk it differs for a message that opens
+     *        its own thread
+     * @param positive-int $limit
+     * @return array{list<\OpenCCK\Domain\Group\TalkLine>, int} the latest $limit, oldest first, and how many there are in all
      */
-    public function recent(string $messenger, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array;
+    public function unseen(string $messenger, string $chatId, string $threadId, string $conversationThread, int $afterId, int $seconds, int $limit): array;
 
     /** The bot left the chat: its talk is not kept. */
     public function forget(string $messenger, string $chatId): void;

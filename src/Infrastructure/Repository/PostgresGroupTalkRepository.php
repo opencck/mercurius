@@ -36,32 +36,34 @@ final class PostgresGroupTalkRepository implements GroupTalkRepository {
         return $sender;
     }
 
-    public function delivered(string $messenger, string $chatId, string $threadId, string $userId): void {
+    public function turn(string $messenger, string $chatId, string $threadId, string $userId, string $conversationThread): void {
         $this->db->execute(
-            'UPDATE group_talk SET delivered = true WHERE id = (
+            'UPDATE group_talk SET turn_thread = ? WHERE id = (
                 SELECT max(id) FROM group_talk WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND user_id = ?
              )',
-            [$messenger, $chatId, $threadId, $userId],
+            [$conversationThread, $messenger, $chatId, $threadId, $userId],
         );
     }
 
-    public function recent(string $messenger, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array {
+    public function unseen(string $messenger, string $chatId, string $threadId, string $conversationThread, int $afterId, int $seconds, int $limit): array {
         $lines = [];
+        $all = 0;
         foreach ($this->db->execute(
-            "SELECT line FROM (
-                SELECT id, line FROM group_talk
-                WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND created_at >= now() - make_interval(secs => ?)
-                  AND NOT (delivered AND ? <> '' AND user_id = ?)
+            'SELECT * FROM (
+                SELECT id, line, user_id, count(*) OVER () AS total FROM group_talk
+                WHERE messenger = ? AND chat_id = ? AND thread_id = ? AND id > ? AND created_at >= now() - make_interval(secs => ?)
+                  AND turn_thread IS DISTINCT FROM ?
                 ORDER BY id DESC LIMIT ?
-             ) t ORDER BY id",
-            [$messenger, $chatId, $threadId, $seconds, $reader, $reader, $limit],
+             ) t ORDER BY id',
+            [$messenger, $chatId, $threadId, $afterId, $seconds, $conversationThread, $limit],
         ) as $row) {
-            $line = $row['line'] ?? null;
-            if (is_string($line)) {
-                $lines[] = $line;
+            [$id, $line, $user, $total] = [$row['id'] ?? null, $row['line'] ?? null, $row['user_id'] ?? null, $row['total'] ?? null];
+            if (is_int($id) && is_string($line)) {
+                $lines[] = new \OpenCCK\Domain\Group\TalkLine($id, $line, is_string($user) ? $user : '');
+                $all = is_int($total) ? $total : $all;
             }
         }
-        return $lines;
+        return [$lines, $all];
     }
 
     public function forget(string $messenger, string $chatId): void {

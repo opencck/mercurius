@@ -49,10 +49,10 @@ final class ProjectMirrorTest extends AsyncTestCase {
                 return [];
             }
 
-            public function delivered(string $messenger, string $chatId, string $threadId, string $userId): void {}
+            public function turn(string $messenger, string $chatId, string $threadId, string $userId, string $conversationThread): void {}
 
-            public function recent(string $messenger, string $chatId, string $threadId, int $limit, int $seconds, string $reader = ''): array {
-                return [];
+            public function unseen(string $messenger, string $chatId, string $threadId, string $conversationThread, int $afterId, int $seconds, int $limit): array {
+                return [[], 0];
             }
 
             public function forget(string $messenger, string $chatId): void {}

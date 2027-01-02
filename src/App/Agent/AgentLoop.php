@@ -705,6 +705,14 @@ final class AgentLoop {
         return $this->round->execute($state, $calls);
     }
 
+    /** @var (\Closure(int, list<string>): ?\OpenCCK\App\Service\GroupTalkBlock)|null */
+    private ?\Closure $groupTalk = null;
+
+    /** @param \Closure(int, list<string>): ?\OpenCCK\App\Service\GroupTalkBlock $talk what a group said since the conversation was last shown it */
+    public function useGroupTalk(\Closure $talk): void {
+        $this->groupTalk = $talk;
+    }
+
     /**
      * Steering messages go in only here, between turns, after the results of the last answer — so a
      * call and its result are never split.
@@ -714,7 +722,15 @@ final class AgentLoop {
      */
     private function deliverInbox(RunState $state): void {
         $taken = [];
-        foreach ($this->transcript->consumeInbox($state->run->id) as $note) {
+        $notes = $this->transcript->consumeInbox($state->run->id);
+        $written = [];
+        foreach ($notes as $note) {
+            if ($note->kind === \OpenCCK\Domain\Agent\SteeringNoteKind::Member) {
+                $written[] = $note->messageId ?? '';
+            }
+        }
+        $observed = $written === [] || $this->groupTalk === null ? null : ($this->groupTalk)($state->run->conversationId, array_values(array_diff($written, [''])));
+        foreach ($notes as $note) {
             $narrows = $note->narrows($state->run->memberId);
             if ($narrows !== null) {
                 $this->runs->narrow($state->run->id, $narrows);
@@ -728,7 +744,22 @@ final class AgentLoop {
                 $note->authorId === null => \OpenCCK\Domain\Agent\MessageView::assignment(),
                 default => new \OpenCCK\Domain\Agent\MessageView(\OpenCCK\Domain\Agent\MessageView::MEMBER, [], $narrows === null ? [] : [$narrows]),
             };
-            $this->transcript->appendUser($state->run->conversationId, $state->run->id, $note->content, null, $view, MemberWords::ofNote($note));
+            $content = $note->content;
+            $shown = $note->kind === \OpenCCK\Domain\Agent\SteeringNoteKind::Member ? $observed : null;
+            if ($shown !== null) {
+                // spec: brief/channels.md#разговор-группы — with the first message only; its authors limit the run from here
+                $observed = null;
+                $content = $shown->before($content);
+                $authors = array_values(array_diff($shown->authors, [$state->run->memberId]));
+                foreach ($authors as $author) {
+                    $this->runs->narrow($state->run->id, $author);
+                }
+                $view = new \OpenCCK\Domain\Agent\MessageView($view->kind, ['talk'], array_values(array_unique([...$view->authors, ...$authors])));
+            }
+            $this->transcript->appendUser($state->run->conversationId, $state->run->id, $content, null, $view, MemberWords::ofNote($note));
+            if ($shown !== null) {
+                $this->conversations->setTalkSeen($state->run->conversationId, $shown->upto);
+            }
             if ($note->messageId !== null) {
                 $taken[] = $note->messageId;
             }

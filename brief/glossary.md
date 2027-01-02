@@ -495,7 +495,7 @@
 | М-8 | группа | group | Групповой чат, куда добавлен бот; канал Slack — тоже группа | [Группа](channels.md#группа) | `Group`, `chat_groups` |
 | М-9 | форум | forum | Группа Telegram с темами | [Форум: темы — проекты](channels.md#форум-темы--проекты) | `isForum`, `ForumChannel`, `ForumTopics` |
 | М-10 | паблик | public channel (`PublicChannel…`) | Вещательный канал Telegram, где бот — администратор | [Канал (паблик)](channels.md#канал-паблик) | `PublicChannel`, `chat_channels`, `ChannelPost`, `ChannelRegistry`, `ChannelRepository`, `channel_post` |
-| М-11 | наблюдение группы | group talk (`GroupTalkRepository`) | Сообщения группы, которые агент слышал, но на которые не отвечал | [Как сделано: группы](channels.md#как-сделано-группы) | `group_talk`, `GroupTalkRepository`, `PostgresProjectTalk` |
+| М-11 | наблюдение группы | group talk (`GroupTalkRepository`) | Сообщения группы, которые агент слышал, но на которые не отвечал | [Как сделано: группы](channels.md#как-сделано-группы) | `group_talk`, `conversations.talk_seen`, `GroupTalkRepository`, `GroupTalkBlock`, `PostgresProjectTalk` |
 | М-12 | лента места | `PlaceFeed` | Все сообщения места для чтения соседями | [Чтение мест агентами](network.md#чтение-мест-агентами) | `PlaceFeed`, `place_feed`, `A2aFeed` |
 | М-13 | поток места | `PlaceStream` | Право соседа слушать место и писать в него | brief/network.md, потоки мест | `PlaceStream`, `place_streams`, `/stream`, `/streams` |
 | М-14 | место проекта | project place (`project_places`) | Привязка «место → проект» | [Поток проекта в нескольких местах](channels.md#поток-проекта-в-нескольких-местах) | `chat_projects`, `placesOf`, `topicsOf` |
