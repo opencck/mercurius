@@ -1230,6 +1230,21 @@ final class RunQueue {
         return $text . "\n\n" . ($plan === '' ? t('agent.todo.closed') : $plan);
     }
 
+    /**
+     * What goes in the background of the context now: a change asked for meanwhile may touch the files of a command.
+     *
+     * spec: brief/agent-loop.md#фоновые-команды
+     */
+    private function withCommands(Member $member, MemberPolicy $policy, string $text): string {
+        try {
+            $now = $this->commands?->now(\OpenCCK\App\Agent\Tool\Sandbox\DaemonTool::contextIn($policy, $member), $member) ?? '';
+        } catch (Throwable $e) {
+            $this->logger->warning('The background commands are not told', ['error' => $e::class]);
+            $now = '';
+        }
+        return $now === '' ? $text : $text . "\n\n" . $now;
+    }
+
     /** The message with the todo list is in the conversation: the next one starts from what it told. */
     private function planTold(int $conversationId, string $message): void {
         if ($this->plan !== null) {
@@ -1560,6 +1575,7 @@ final class RunQueue {
             $add('questions', $this->withQuestions($member, $meta, $said));
             $machineNote = $this->machineNote($member, $conversationId, $policy, $upto);
             $add('machines', $machineNote === null ? $said : $said . "\n\n" . $machineNote['text']);
+            $add('background', $this->withCommands($member, $policy, $said));
             $row = $this->transcript->appendUser($conversationId, $run->id, $said, $messageId, new MessageView($kind, $blocks, $this->authors($meta, $member, $narrowedBy)), $words);
             if ($observed !== null) {
                 $this->conversations->setTalkSeen($conversationId, $observed->upto);

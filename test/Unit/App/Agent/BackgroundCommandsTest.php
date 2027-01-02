@@ -155,6 +155,29 @@ final class BackgroundCommandsTest extends AsyncTestCase {
         self::assertSame([], $this->sandbox->kept, 'the executor forgets what was taken');
     }
 
+    /** a change asked for while a render goes: the run is told of it, whatever it remembers */
+    public function testARunBeganMeanwhileIsToldWhatGoesInTheBackground(): void {
+        $this->begin(new ScriptedLlm([ScriptedLlm::text('ок'), ScriptedLlm::text('ок')]));
+        $run = $this->run1();
+        $this->tool->execute(['command' => 'render'], $this->context($run));
+        $this->ended($run);
+        $ask = function (string $text): string {
+            $this->stack->say($text);
+            $this->stack->scheduler->awaitIdle();
+            $requests = $this->stack->llm->requests;
+            return array_slice($requests[count($requests) - 1]->messages, -1)[0]->content ?? '';
+        };
+        $told = $ask('поправь кристалл');
+        self::assertStringContainsString(\Mercurius\I18n\t('agent.background_command.now') . "\nФоновая команда №1: идёт", $told);
+        self::assertStringContainsString(\Mercurius\I18n\t('agent.background_command.now_rule'), $told);
+        self::assertSame('поправь кристалл', \OpenCCK\App\Agent\MemberWords::of($told), 'nobody said the block');
+        self::assertSame('', $this->commands->now('project:9', $this->agentOwner), 'a command of another context is not named');
+        self::assertStringContainsString('№1', $this->commands->nowIn($run->conversationId));
+
+        $this->rows->end(1, BackgroundCommand::ENDED, 'exited', 0, null);
+        self::assertStringNotContainsString(\Mercurius\I18n\t('agent.background_command.now'), $ask('а теперь?'));
+    }
+
     public function testARunOfTheAuthorUnderWayGetsANoteAndARunOfAnotherDoesNot(): void {
         $this->begin();
         $run = $this->run1();

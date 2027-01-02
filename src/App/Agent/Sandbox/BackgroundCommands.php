@@ -364,6 +364,37 @@ final class BackgroundCommands {
         return sprintf(t('tool.background_command.line'), $command->id, $state, self::time($command->seconds())) . ($withText ? ' · ' . $this->label($command) : '');
     }
 
+    /**
+     * The commands running in a context, for the message a run begins with: a person who asks for a change while a render goes
+     * is answered by an agent that knows of it, whatever a compaction took and whoever began it. '' — none run.
+     *
+     * spec: brief/agent-loop.md#фоновые-команды
+     * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3916 — hermes only asks the model to keep running
+     *      processes in its summary; here the application tells them, from the table
+     */
+    public function now(string $context, Member $member): string {
+        return $this->told(array_filter($this->commands->running(), static fn(BackgroundCommand $c): bool => $c->context === $context), static fn(BackgroundCommand $c): bool => self::sees($c, $member));
+    }
+
+    /** The same of one conversation, for the summary a compaction leaves in it. */
+    public function nowIn(int $conversationId): string {
+        return $this->told(array_filter($this->commands->running(), static fn(BackgroundCommand $c): bool => $c->conversationId === $conversationId), static fn(): bool => true);
+    }
+
+    /** The text of a command and its output: the author, and the owners of the agent in their shared context. */
+    public static function sees(BackgroundCommand $command, Member $member): bool {
+        return $command->memberId === $member->id || ($command->context === \OpenCCK\Domain\Agent\WorkContext::GLOBAL && $member->isAgentOwner());
+    }
+
+    /**
+     * @param array<array-key, BackgroundCommand> $running
+     * @param \Closure(BackgroundCommand): bool $withText
+     */
+    private function told(array $running, \Closure $withText): string {
+        $lines = array_map(fn(BackgroundCommand $c): string => $this->line($c, $withText($c)), array_values($running));
+        return $lines === [] ? '' : t('agent.background_command.now') . "\n" . implode("\n", $lines) . "\n" . t('agent.background_command.now_rule');
+    }
+
     /** The beginning of the command, from the arguments of its call; secrets masked. */
     private function label(BackgroundCommand $command): string {
         foreach ($command->runId === null ? [] : $this->transcript->calls($command->runId) as $call) {

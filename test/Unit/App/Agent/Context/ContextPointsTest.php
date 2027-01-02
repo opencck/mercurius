@@ -157,9 +157,9 @@ final class ContextPointsTest extends TestCase {
         self::assertSame([], $this->chats->points);
     }
 
-    private function refused(Member $who, int $conversation, int $percent, int $run = 1, bool $subagent = false): ?string {
+    private function refused(Member $sender, int $conversation, int $percent, int $run = 1, bool $subagent = false): ?string {
         try {
-            $this->compaction->adjust($who, $run, $subagent, $this->meta($conversation), $percent, 'долгая работа с файлами');
+            $this->compaction->adjust($sender, $run, $subagent, $this->meta($conversation), $percent, 'долгая работа с файлами');
             return null;
         } catch (DomainException $e) {
             return $e->getMessage();

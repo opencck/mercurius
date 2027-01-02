@@ -278,7 +278,7 @@ final class ContextCompactor {
     private function keep(Run $run, Compaction $compaction, string $body, int $uptoId, int $messages, bool $stubbed, bool $wayBack): CacheMissCause {
         $todo = $this->plan?->snapshot($run->conversationId);
         $body = $this->clean(trim($body));
-        $message = $this->clean($this->compose($run->conversationId, $body, max($uptoId, $compaction->uptoId), $todo, $wayBack));
+        $message = $this->clean($this->compose($run->conversationId, $body, max($uptoId, $compaction->uptoId), $todo, $wayBack, $this->running === null ? '' : ($this->running)($run->conversationId)));
         $this->conversations->saveSummary($run->conversationId, $body, $uptoId, $message);
         if ($this->clean($message) !== $message || $this->clean($body) !== $body) {
             // a fact forgotten while the summary was being saved: the store was cleaned before it got there
@@ -294,6 +294,17 @@ final class ContextCompactor {
 
     private ?\OpenCCK\App\Agent\ConversationTodoList $plan = null;
     private ?\OpenCCK\App\Memory\ForgottenTexts $forgotten = null;
+    /** @var (\Closure(int): string)|null */
+    private ?\Closure $running = null;
+
+    /**
+     * spec: brief/agent-loop.md#фоновые-команды — what goes in the background is told next to the summary
+     *
+     * @param \Closure(int): string $running the running commands of a conversation
+     */
+    public function useRunningCommands(\Closure $running): void {
+        $this->running = $running;
+    }
 
     /** spec: brief/memory.md#запись-сведения-о-людях-и-забывание — what was forgotten while a summary was written */
     public function useForgotten(\OpenCCK\App\Memory\ForgottenTexts $forgotten): void {
@@ -340,11 +351,11 @@ final class ContextCompactor {
      * ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L997-L1003 — the way back to what was compacted is
      *      written by the code, not by the model
      */
-    private function compose(int $conversationId, string $summary, int $uptoId, ?string $todo, bool $wayBack = false): string {
+    private function compose(int $conversationId, string $summary, int $uptoId, ?string $todo, bool $wayBack = false, string $running = ''): string {
         $room = min(self::SAID_MAX, intdiv($this->windowFor($this->conversations->meta($conversationId)?->model) * 4, 8));
         $said = self::said(array_values(array_filter(array_map(self::wordsOf(...), $this->transcript->userMessages($conversationId, 0, $uptoId)), static fn(string $words): bool => $words !== '')), $room);
         return \Mercurius\I18n\t(CompactionSummary::HEADER) . "\n\n" . $summary
-            . ($said === '' ? '' : "\n\n" . \Mercurius\I18n\t(CompactionSummary::USERS) . "\n" . $said) . ($todo === null ? '' : "\n\n" . $todo)
+            . ($said === '' ? '' : "\n\n" . \Mercurius\I18n\t(CompactionSummary::USERS) . "\n" . $said) . ($todo === null ? '' : "\n\n" . $todo) . ($running === '' ? '' : "\n\n" . $running)
             . ($wayBack ? "\n\n" . sprintf(\Mercurius\I18n\t('context.summary_prompt.way_back'), $conversationId, $uptoId) : '');
     }
 

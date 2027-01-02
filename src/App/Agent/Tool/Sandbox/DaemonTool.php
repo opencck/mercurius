@@ -187,8 +187,12 @@ final class DaemonTool implements Tool, GrantKeyed, ReadsOutside {
 
     /** The context of the run: a project's, the owners' shared one, else the member's own. */
     public static function contextOf(ToolContext $context): string {
-        $given = $context->policy->mcpContext ?? null;
-        return $given !== null && (preg_match('/^(project|member):\d+$/D', $given) === 1 || $given === WorkContext::GLOBAL) ? $given : WorkContext::member($context->member->id);
+        return self::contextIn($context->policy, $context->member);
+    }
+
+    public static function contextIn(?\OpenCCK\Domain\Agent\MemberPolicy $policy, \OpenCCK\Domain\Entity\Member $member): string {
+        $given = $policy->mcpContext ?? null;
+        return $given !== null && (preg_match('/^(project|member):\d+$/D', $given) === 1 || $given === WorkContext::GLOBAL) ? $given : WorkContext::member($member->id);
     }
 
     /** A member's own: the member; a project's: write there; the shared one: the owners of the agent. */

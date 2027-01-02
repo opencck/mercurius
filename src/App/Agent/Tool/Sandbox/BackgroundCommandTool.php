@@ -105,7 +105,7 @@ final class BackgroundCommandTool implements Tool {
 
     /** The text of a command and its output: the author, and the owners of the agent in their shared context. */
     private function sees(BackgroundCommand $command, ToolContext $context): bool {
-        return $command->memberId === $context->member->id || ($command->context === WorkContext::GLOBAL && $context->member->isAgentOwner());
+        return BackgroundCommands::sees($command, $context->member);
     }
 
     private function stops(BackgroundCommand $command, ToolContext $context): bool {

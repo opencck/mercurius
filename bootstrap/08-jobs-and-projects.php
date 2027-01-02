@@ -366,6 +366,7 @@ if ($sandbox instanceof \OpenCCK\App\Agent\Sandbox\RunsDaemons) {
     );
     $runQueue->useCommands($backgroundCommands);
     $loop->useTurns($backgroundCommands->turnComes(...));
+    $loop->useRunningCommands($backgroundCommands->nowIn(...));
     $runCommandTool?->useBackground($backgroundCommands);
     $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\BackgroundCommandTool($backgroundCommands, $projectRepository));
     $tools->register(new \OpenCCK\App\Agent\Tool\Sandbox\DaemonTool($daemonRepository, $daemonSupervisor, $projectRepository, $runs));

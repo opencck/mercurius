@@ -27,7 +27,7 @@ use OpenCCK\Domain\Agent\SteeringNoteKind;
  */
 final class MemberWords {
     /** the texts that open a block after the words of a person */
-    public const BLOCKS = ['skill.library.changed', 'skill.library.delta', 'skill.library.same', 'agent.todo.header', 'agent.todo.closed', 'job.question.block', 'machine.context.head', 'machine.context.gone', 'machine.context.changed', 'machine.context.again'];
+    public const BLOCKS = ['skill.library.changed', 'skill.library.delta', 'skill.library.same', 'agent.todo.header', 'agent.todo.closed', 'job.question.block', 'machine.context.head', 'machine.context.gone', 'machine.context.changed', 'machine.context.again', 'agent.background_command.now'];
     /** the texts a message of the application's own begins with */
     public const NOTES = [
         'agent.agent_loop.actions_note', 'agent.agent_loop.pages_note', 'agent.agent_loop.stopped_note',

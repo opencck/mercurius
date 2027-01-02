@@ -184,6 +184,11 @@ final class AgentLoop {
     }
 
     /** spec: brief/agent-loop.md#список-дел-беседы — the plan next to the summary after compaction */
+    /** @param Closure(int): string $running the running commands of a conversation, for the summary of a compaction */
+    public function useRunningCommands(Closure $running): void {
+        $this->compactor?->useRunningCommands($running);
+    }
+
     public function usePlan(ConversationTodoList $plan): void {
         $this->compactor?->usePlan($plan);
     }
