@@ -414,7 +414,7 @@ final class ContextCompactor {
         if ($asked === []) {
             return null;
         }
-        $left = min(self::IN_PROGRESS_MAX, $this->windowFor($run->model));
+        $left = min(self::IN_PROGRESS_MAX, $this->windowFor(self::modelOf($run)));
         $first = self::ends($asked[0], count($asked) === 1 ? $left : max(self::IN_PROGRESS_LEAST, intdiv($left, 2)));
         $left -= mb_strlen($first);
         $notes = [];
@@ -465,14 +465,14 @@ final class ContextCompactor {
         $cheap = $this->cheapModelOf !== null ? ($this->cheapModelOf)() : $this->cheapModel;
         $now = ($this->clock)();
         $rests = isset($this->resting[$cheap]) && $now < $this->resting[$cheap];
-        foreach ($rests ? [$run->model] : array_unique([$cheap, $run->model]) as $model) {
+        foreach ($rests ? [self::modelOf($run)] : array_unique([$cheap, self::modelOf($run)]) as $model) {
             $summary = $this->ask($run, $model, $system, $text, ContextBudget::summaryCeiling($this->fullWindowFor($model)), $cancellation);
             if ($summary !== null) {
                 // spec: brief/agent-loop.md#сжатие-контекста — the identifiers of the compacted part stay word for word
                 $anchors = AnchorIndex::build($text);
                 return $anchors === '' ? $summary : $summary . "\n\n" . $anchors;
             }
-            if ($model !== $run->model) {
+            if ($model !== self::modelOf($run)) {
                 $this->resting[$model] = ($this->clock)()->modify(self::REST);
             }
             $this->logger->warning('No context summary from the model', ['run' => $run->id, 'model' => $model]);
@@ -584,9 +584,9 @@ final class ContextCompactor {
         if ($unseen !== []) {
             $words[] = t('context.summary_prompt.earlier') . "\n" . $this->render($unseen);
         }
-        $words[] = sprintf(t('context.context_compactor.summary_size'), ContextBudget::summaryTokens(ContextBudget::tokens($text), $this->windowFor($run->model)));
+        $words[] = sprintf(t('context.context_compactor.summary_size'), ContextBudget::summaryTokens(ContextBudget::tokens($text), $this->windowFor(self::modelOf($run))));
         $instruction = implode("\n\n", $words);
-        $limit = ContextBudget::turnSummaryCeiling($this->fullWindowFor($run->model));
+        $limit = ContextBudget::turnSummaryCeiling($this->fullWindowFor(self::modelOf($run)));
         $request = $turn($instruction, $limit);
         // a run that went over to a fallback model asks that one
         $window = $this->fullWindowFor($request->model);
@@ -693,15 +693,20 @@ final class ContextCompactor {
 
     /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия */
     private function windowOfRun(Run $run, int $fixed): int {
-        return ContextBudget::room($this->fullWindowFor($run->model), $this->volume($run), $fixed);
+        return ContextBudget::room($this->fullWindowFor(self::modelOf($run)), $this->volume($run), $fixed);
     }
 
     private function threshold(Run $run, int $fixed): int {
-        return ContextBudget::compactsAt($this->fullWindowFor($run->model), $this->volume($run), $this->limits($run)[1], $fixed);
+        return ContextBudget::compactsAt($this->fullWindowFor(self::modelOf($run)), $this->volume($run), $this->limits($run)[1], $fixed);
+    }
+
+    /** The model that answers now: after a switch the stand-in, with a window and a count of its own. */
+    private static function modelOf(Run $run): string {
+        return $run->fallbackModel ?? $run->model;
     }
 
     private function volume(Run $run): int {
-        return ContextBudget::window($this->windowFor($run->model), $this->limits($run)[0]);
+        return ContextBudget::window($this->windowFor(self::modelOf($run)), $this->limits($run)[0]);
     }
 
     private function fullWindowFor(?string $model): int {

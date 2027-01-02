@@ -88,6 +88,20 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(['length', 'stop'], array_map(static fn(\OpenCCK\Domain\Entity\LlmCall $c): ?string => $c->finishReason, $calls->calls), 'the record says how it ended');
     }
 
+    /** spec: brief/agent-loop.md#объём-беседы-и-порог-сжатия */
+    public function testTheWindowIsOfTheModelThatAnswers(): void {
+        $this->longRun();
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now,
+            windowOf: static fn(string $model): int => $model === 'small/model' ? 4096 : 200_000, fullWindowOf: static fn(string $model): int => $model === 'small/model' ? 4096 : 200_000);
+
+        self::assertFalse($compactor->ensure($this->run, 'system', 40, 4000), 'far from the threshold of its own model');
+        $this->runs->switchModel($this->run->id, 'small/model');
+        $run = $this->runs->find($this->run->id);
+        self::assertNotNull($run);
+        self::assertTrue($compactor->ensure($run, 'system', 40, 4000), 'the stand-in has a small window');
+    }
+
     public function testTheSummaryIsAskedToKeepToASizeWellUnderItsLimit(): void {
         $this->longRun();
         $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);

@@ -1091,8 +1091,9 @@ final class AgentLoop {
         $from = $state->model ?? $state->run->model;
         $state->model = $next;
         $this->runs->switchModel($state->run->id, $next);
-        // another model counts tokens in its own way
+        // another model counts tokens in its own way, those of the prompt and the tools too
         $this->runs->resetAnchor($state->run->id);
+        $state->fixed = $this->fixedBefore($state);
         // spec: brief/agent-loop.md#смена-модели-беседы — the note belongs to the run: the stand-in reads who it is in the
         // very request it answers, and later runs learn this one answer came from another model
         try {

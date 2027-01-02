@@ -1061,6 +1061,24 @@ final class AgentLoopTest extends AsyncTestCase {
         self::assertCount(1, $again->requests, 'one switch per run, across a resume too');
     }
 
+    /** spec: brief/agent-loop.md#опорный-замер — what one model counted says nothing of the size for another */
+    public function testAnotherModelTakesOverNeitherTheAnchorNorTheFixedPart(): void {
+        $stores = new \OpenCCK\Test\Support\InMemoryModelStores();
+        $roles = new \OpenCCK\App\Agent\Model\ModelRoles($stores, $stores);
+        $roles->seed();
+        $main = (string) $roles->model(\OpenCCK\Domain\Agent\ModelRole::MAIN);
+        $llm = new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'none', '{}')), new \Mercurius\Llm\LlmException(\Mercurius\Llm\ErrorKind::Server, 'down')]);
+        $llm->byModel[$main] = [ScriptedLlm::text('ответ', 0)];
+        $loop = new AgentLoop($llm, $this->runs, $this->transcript, $this->conversations, $this->calls, $this->registry, new ToolExecutor(), 100, null, 10, fallback: new \OpenCCK\App\Agent\Model\FallbackModels($roles, $stores, $stores, new \Psr\Log\NullLogger()));
+
+        $run = $loop->run($this->start(), new MemberPolicy(null, new RunLimits(30, 100_000, 900, 120), null, true), $this->agentOwner, $this->observer, new NullCancellation());
+
+        $calls = array_values(array_filter($this->calls->calls, static fn(\OpenCCK\Domain\Entity\LlmCall $c): bool => $c->errorKind === null));
+        self::assertGreaterThan(0, $calls[0]->fixedTokens);
+        self::assertNull($calls[1]->fixedTokens, 'the stand-in told no size: the count of the other model is not its own');
+        self::assertSame(0, $this->runs->find($run->id)?->promptAnchor, 'no anchor');
+    }
+
     public function testARefusalOfTheContentFilterDoesNotSwitchTheModel(): void {
         $stores = new \OpenCCK\Test\Support\InMemoryModelStores();
         $roles = new \OpenCCK\App\Agent\Model\ModelRoles($stores, $stores);
