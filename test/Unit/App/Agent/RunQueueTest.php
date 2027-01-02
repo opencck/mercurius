@@ -480,4 +480,57 @@ final class RunQueueTest extends AsyncTestCase {
 
         self::assertContains('Выполняю search: {"q":"x"} …', $stack->messenger->texts('edit'));
     }
+
+    /** spec: brief/channels.md#сообщение-во-время-своего-запуска — a word the agent only overhears decides no card */
+    public function testAMessageWithoutAMentionDoesNotRefuseTheCard(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'push', '{}')), ScriptedLlm::text('ок')]));
+        $stack->registry->register(new FakeTool('push', DangerClass::Irreversible));
+        $stack->sayInGroup('задача');
+        $stack->scheduler->awaitIdle();
+        $run = $stack->runs->find(1);
+        self::assertNotNull($run);
+        self::assertSame(RunStatus::WaitingApproval, $run->status);
+        self::assertSame($run->memberId, $stack->scheduler->beginnerOf($run->conversationId));
+        $owner = $stack->members->agentOwner();
+        self::assertNotNull($owner);
+
+        $stack->scheduler->submit($owner, $stack->message('обедать идём?', '42', false), $run->conversationId, silenceAllowed: true, explicit: false);
+        self::assertSame(RunStatus::WaitingApproval, $stack->runs->find(1)?->status);
+        self::assertNotSame([], $stack->transcript->waitingNotes(1));
+
+        $stack->scheduler->submit($owner, $stack->message('нет, не надо', '42', false), $run->conversationId);
+        $stack->scheduler->awaitIdle();
+        self::assertSame(RunStatus::Done, $stack->runs->find(1)?->status);
+        self::assertNull($stack->scheduler->beginnerOf($run->conversationId));
+    }
+
+    /** spec: brief/agent-loop.md#серия-сообщений */
+    public function testARunWaitsForTheRestOfASeriesAndNotForEver(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ок')]));
+        /** @var \ArrayObject<int, bool> $more */
+        $more = new \ArrayObject([true]);
+        $stack->scheduler->useArrivals(static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $more[0] === true && $m->userId === '42');
+        $stack->say('фото 1');
+        delay(0.3);
+        self::assertCount(0, $stack->llm->requests, 'the second is still read');
+        $stack->say('фото 2');
+        $more[0] = false;
+        $stack->scheduler->awaitIdle();
+
+        self::assertCount(1, $stack->llm->requests);
+        self::assertStringContainsString("фото 1\n\nфото 2", array_slice($stack->llm->requests[0]->messages, -1)[0]->content ?? '');
+    }
+
+    /** spec: brief/agent-loop.md#серия-сообщений */
+    public function testWaitingMessagesBecomeARunWhenTheApplicationStops(): void {
+        $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::text('ок')]));
+        $stack->scheduler->useArrivals(static fn(\Mercurius\Messenger\IncomingMessage $m): bool => true);
+        $stack->say('сделай отчёт');
+        delay(0.05);
+        $stack->scheduler->shutdown();
+
+        $run = $stack->runs->find(1);
+        self::assertNotNull($run, 'what is saved goes on after the start');
+        self::assertContains('сделай отчёт', $stack->transcript->userMessagesOfRun($run->id, PHP_INT_MAX));
+    }
 }

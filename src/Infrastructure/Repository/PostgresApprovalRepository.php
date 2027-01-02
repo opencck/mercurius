@@ -20,7 +20,7 @@ use UnexpectedValueException;
  *      — "resolve, then draw"; hermes pops in-memory state, we decide by a conditional UPDATE
  */
 final class PostgresApprovalRepository implements ApprovalRepository {
-    private const COLUMNS = 'id, run_id, call_id, member_id, tool, summary, grant_key, status, reason, card_chat_id, card_message_id, extract(epoch FROM created_at)::float8 AS created_epoch, wide_key';
+    private const COLUMNS = 'id, run_id, call_id, member_id, tool, summary, grant_key, status, reason, card_chat_id, card_message_id, extract(epoch FROM created_at)::float8 AS created_epoch, wide_key, status_message_id, choice';
     private const GRANT = 'id, member_id, key, conversation_id, outside, uses, label, extract(epoch FROM created_at)::bigint AS created';
 
     public function __construct(private readonly PostgresLink $db) {}
@@ -62,6 +62,19 @@ final class PostgresApprovalRepository implements ApprovalRepository {
             $approvals[] = self::approval($row);
         }
         return $approvals;
+    }
+
+    public function lastOfRun(int $runId): ?Approval {
+        $row = $this->db->execute('SELECT ' . self::COLUMNS . ' FROM approvals WHERE run_id = ? ORDER BY id DESC LIMIT 1', [$runId])->fetchRow();
+        return $row === null ? null : self::approval($row);
+    }
+
+    public function setStatusMessage(int $id, string $messageId): void {
+        $this->db->execute('UPDATE approvals SET status_message_id = ? WHERE id = ?', [$messageId, $id]);
+    }
+
+    public function setChoice(int $id, string $choice): void {
+        $this->db->execute('UPDATE approvals SET choice = ? WHERE id = ?', [$choice, $id]);
     }
 
     public function pendingForRun(int $runId): ?Approval {
@@ -305,6 +318,8 @@ final class PostgresApprovalRepository implements ApprovalRepository {
                 ? (\DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $row['created_epoch'])) ?: null)
                 : null,
             self::nullable($row, 'wide_key'),
+            self::nullable($row, 'status_message_id'),
+            self::nullable($row, 'choice'),
         );
     }
 

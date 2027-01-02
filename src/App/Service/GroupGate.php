@@ -135,9 +135,9 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     /**
      * What to do with a group message: null — nothing (silent); otherwise who speaks and the message for the agent.
      *
-     * @return array{Member, IncomingMessage, bool, string, string}|null the sender, the message for the agent, whether it may
+     * @return array{Member, IncomingMessage, bool, string, string, bool}|null the sender, the message for the agent, whether it may
      *         stay silent, the sender's own words (facts of memory are looked up by them), the text of the message
-     *         without its header
+     *         without its header, whether the agent was addressed by the message itself
      */
     public function route(IncomingMessage $message): ?array {
         // spec: brief/channels.md#форум-темы--проекты — the channel says with every message whether the group has topics
@@ -215,13 +215,14 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
             $this->logger->notice('A bot message is not answered: the exchange of bots is long enough', ['chat' => $message->chatId, 'bot' => $message->userId]);
             return null;
         }
-        if (!$addressed && $group->mode !== Group::FREE) {
+        $member = $this->members->findByMessengerAccount($message->messenger, $message->userId);
+        $heard = $addressed || $this->byRun($message, $member);
+        if (!$heard && $group->mode !== Group::FREE) {
             return null;
         }
-        $member = $this->members->findByMessengerAccount($message->messenger, $message->userId);
         // spec: brief/channels.md#расход-свободного-режима — over its daily tokens a free group gets answers only when it asks; the owner pays for the
         //      agent, so their words are answered past the limit
-        if (!$addressed && $member?->isAgentOwner() !== true && $this->overDailyTokens($message, $group)) {
+        if (!$heard && $member?->isAgentOwner() !== true && $this->overDailyTokens($message, $group)) {
             return null;
         }
         if ($member === null || $member->status !== MemberStatus::Active) {
@@ -231,7 +232,7 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         $text = $mention === null ? $this->strip(trim($message->text)) : trim(str_replace($mention, '', $message->text), " \t\n,:");
         // a file without words still reaches a free group's agent: it takes part in everything there
         // (a message not addressed to the agent is here only in the free mode)
-        if ($text === '' && !$addressed && $message->attachments === []) {
+        if ($text === '' && !$heard && $message->attachments === []) {
             return null;
         }
         // spec: brief/memory.md#как-сделано-области-и-факты — the sender's own words: without the name of the group, the
@@ -247,12 +248,12 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
         // ref: references/hermes-agent/gateway/session.py@e96221fa:L296-L307 (neutralize_untrusted_inline_text) — a name or a
         //      title is one short line: a line break could pose as a new section of the prompt
         $prefix = sprintf(t('service.group_gate.gruppa_pishet_eto_soobschenie'), MessageMeta::inline($group->title), MessageMeta::inline($sender), $message->messageId, $meta === [] ? '' : '; ' . implode('; ', $meta));
-        $prefix .= $group->mode === Group::FREE && !$addressed
+        $prefix .= $group->mode === Group::FREE && !$heard
             ? t('service.group_gate.tebya_ne_zvali_otvet_tolko') . self::SILENT . '.]'
             : ']';
         // spec: brief/internet.md#приём — in a group files come when the message is addressed to the agent, and always in
         //      the free mode, where the agent takes part in everything (only such messages reach this point)
-        return [$member, MessageCopy::withText($message, $prefix . "\n\n" . $text, false), $group->mode === Group::FREE && !$addressed, $own, $text];
+        return [$member, MessageCopy::withText($message, $prefix . "\n\n" . $text, false), $group->mode === Group::FREE && !$heard, $own, $text, $addressed];
     }
 
     /**
@@ -405,6 +406,40 @@ final class GroupGate implements CallbackHandler, MembershipHandler {
     private function commandToAnother(string $text): bool {
         return preg_match('~^/\w+@(\w+)~u', $text, $match) === 1
             && ($this->botUsername === null || strcasecmp($match[1], $this->botUsername) !== 0);
+    }
+
+    /** @var (\Closure(IncomingMessage): ?int)|null */
+    private ?\Closure $turns = null;
+
+    /**
+     * Who began the turn that goes in the place of a message: a person of this chat; null — no such turn goes.
+     *
+     * spec: brief/channels.md#сообщение-во-время-своего-запуска
+     *
+     * @param \Closure(IncomingMessage): ?int $turns
+     */
+    public function useTurns(\Closure $turns): void {
+        $this->turns = $turns;
+    }
+
+    /**
+     * While a turn goes, its beginner and an owner of the agent speak to it without a mention: «go on, and add…» is for the
+     * agent at work. An answer to a person, a mention of somebody else and a forwarded text are not. The references have no
+     * such rule: hermes hears a reply, a mention, a word of address or a whole topic.
+     *
+     * spec: brief/channels.md#сообщение-во-время-своего-запуска
+     */
+    private function byRun(IncomingMessage $message, ?Member $member): bool {
+        if ($this->turns === null || $member === null || $member->isAgent() || $member->status !== MemberStatus::Active
+            || $message->forwarded || $message->fromBot || $message->isEdited || $message->replied !== null) {
+            return false;
+        }
+        $bot = [$this->botIds[$message->messenger] ?? $this->botId, mb_strtolower($this->botUsername ?? '')];
+        if (array_diff($message->mentioned, $bot) !== []) {
+            return false;
+        }
+        $beginner = ($this->turns)($message);
+        return $beginner !== null && ($beginner === $member->id || $member->isAgentOwner());
     }
 
     /** seconds a forwarded message follows the words that called the agent: Telegram sends them one after another */

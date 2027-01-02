@@ -444,7 +444,7 @@ final class ToolRound {
         return $result;
     }
     private function contextOf(RunState $state, ValidatedCall $call, bool $approved = false): ToolContext {
-        return new ToolContext($state->run->id, $state->run->conversationId, $state->member, $state->cancellation, $state->policy, $call->call->id, $approved);
+        return new ToolContext($state->run->id, $state->run->conversationId, $state->member, $state->cancellation, $state->policy, $call->call->id, $approved, choice: $approved && $call->tool instanceof Tool\OffersListing ? $this->approvals?->forCall($state->run->id, $call->call->id)?->choice : null);
     }
     private function writeResult(RunState $state, ValidatedCall $call, ToolResult $result): void {
         $status = $result->isError ? ToolCallStatus::Failed : ToolCallStatus::Done;

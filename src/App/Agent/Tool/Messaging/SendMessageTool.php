@@ -49,6 +49,8 @@ final class SendMessageTool implements Tool, GrantKeyed {
         private readonly ?\OpenCCK\App\Peer\PeerNetwork $network = null,
         /** knows the places besides people: approved groups, chats and topics of projects; null — people only */
         private readonly ?Recipients $places = null,
+        /** @var (\Closure(int): bool)|null whether a run holds nothing from outside and nobody narrowed it */
+        private readonly ?\Closure $clean = null,
     ) {}
 
     /** Files at most per message, and their size in all. */
@@ -148,16 +150,19 @@ final class SendMessageTool implements Tool, GrantKeyed {
         if (!$sent->success) {
             return ToolResult::error(sprintf(t('tool.send_message.not_sent'), $recipient->displayName ?? '#' . $recipient->id, \OpenCCK\App\Service\AccountLinks::messengerTitle($messengerName)));
         }
+        // an answer of someone else comes back by default; the owner's private chat is their own conversation
+        $waits = ($args['expect_reply'] ?? true) !== false && $recipient->id !== $context->member->id && !$recipient->isAgentOwner();
+        // spec: brief/channels.md#напоминание-о-переданном — kept as soon as the text is there: a file that fails after it does
+        //       not lose the answer, and a message without an answer is told to the agent when the person writes
+        if ($recipient->id !== $context->member->id) {
+            $trusted = $context->member->isAgentOwner() && $this->clean !== null && ($this->clean)($context->runId);
+            $this->relays->create($messengerName, $chatId, $recipient->id, $context->conversationId, $context->member->id, $context->runId, $waits ? mb_substr($text, 0, 1000) : '', $sent->messageId, $waits, $trusted);
+        }
         foreach ($files as $file) {
             $attached = $this->messenger->sendFile($chatId, $file['name'], $file['bytes']);
             if (!$attached->success) {
-                return ToolResult::error(sprintf(t('tool.send_file.not_sent'), $file['name'], $attached->error ?? ''));
+                return ToolResult::error(sprintf(t('tool.send_message.text_sent_file_not'), $recipient->displayName ?? '#' . $recipient->id, $file['name'], $attached->error ?? ''));
             }
-        }
-        // an answer of someone else comes back by default; the owner's private chat is their own conversation
-        $waits = ($args['expect_reply'] ?? true) !== false && $recipient->id !== $context->member->id && !$recipient->isAgentOwner();
-        if ($waits) {
-            $this->relays->create($messengerName, $chatId, $recipient->id, $context->conversationId, $context->member->id, $context->runId, mb_substr($text, 0, 1000));
         }
         // spec: brief/channels.md#домашний-мессенджер — the result names the messenger: without it the agent asked for Telegram
         //      did not see the message went to Slack, where the person wrote from last
@@ -184,13 +189,21 @@ final class SendMessageTool implements Tool, GrantKeyed {
         if (!$sent->success) {
             return ToolResult::error(sprintf(t('tool.send_message.place_not_sent'), $place['label'], $sent->error ?? ''));
         }
+        $gone = [];
+        $failed = null;
         foreach ($files as $file) {
             $attached = $this->messenger->sendFile($place['chat'], $file['name'], $file['bytes'], null, $place['thread']);
             if (!$attached->success) {
-                return ToolResult::error(sprintf(t('tool.send_file.not_sent'), $file['name'], $attached->error ?? ''));
+                $failed = sprintf(t('tool.send_message.text_sent_file_not'), $place['label'], $file['name'], $attached->error ?? '');
+                break;
             }
+            $gone[] = $file['name'];
         }
-        $this->places?->sent($place['label'], $files === [] ? $text : $text . "\n" . sprintf(t('tool.send_message.with_files'), implode(', ', array_column($files, 'name'))), $context->member);
+        // what was written there is remembered with the files that got there
+        $this->places?->sent($place['label'], $gone === [] ? $text : $text . "\n" . sprintf(t('tool.send_message.with_files'), implode(', ', $gone)), $context->member);
+        if ($failed !== null) {
+            return ToolResult::error($failed);
+        }
         return ToolResult::ok(sprintf(t('tool.send_message.sent_place'), $place['label']));
     }
 

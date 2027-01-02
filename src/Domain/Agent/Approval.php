@@ -26,5 +26,9 @@ final class Approval {
         public readonly ?\DateTimeImmutable $createdAt = null,
         /** a wider key the card offers to allow for good ("every command on this server"); null — none */
         public readonly ?string $wideKey = null,
+        /** the status message of the run that waits; null — none, or a stream */
+        public readonly ?string $statusMessageId = null,
+        /** which way of allowing was pressed, when the card offers a choice of its own; null — the ordinary one */
+        public readonly ?string $choice = null,
     ) {}
 }

@@ -31,6 +31,14 @@ interface ApprovalRepository {
     /** The approval a run waits for, if any. */
     public function pendingForRun(int $runId): ?Approval;
 
+    /** The last request of a run, decided or not. */
+    public function lastOfRun(int $runId): ?Approval;
+
+    /** The status message the run waits in. */
+    public function setStatusMessage(int $id, string $messageId): void;
+
+    public function setChoice(int $id, string $choice): void;
+
     public function setCard(int $id, string $chatId, string $messageId): void;
 
     /**

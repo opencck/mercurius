@@ -707,4 +707,76 @@ final class MessengerRunObserverTest extends AsyncTestCase {
         self::assertSame([], $messenger->stream);
         self::assertSame(['Ответ'], $messenger->texts('edit'));
     }
+
+    /** spec: brief/agent-loop.md#пульс-и-долг-статуса */
+    public function testALongCallMovesTheStatus(): void {
+        $messenger = new FakeMessenger();
+        $observer = new MessengerRunObserver($messenger, '42', null, 1.5, fn(): float => $this->now);
+        $observer->start();
+        $this->now += 2.0;
+        $observer->toolStarted(self::finishedRun(), 'run_command', '{"command":"render"}', 'c1');
+        $edits = [];
+        for ($i = 0; $i < 95; $i++) {
+            $this->now += 1.0;
+            $before = count($messenger->texts('edit'));
+            $observer->tick();
+            if (count($messenger->texts('edit')) > $before) {
+                $edits[] = $i + 1;
+            }
+        }
+        self::assertSame([30, 90], $edits);
+        $texts = $messenger->texts('edit');
+        self::assertStringContainsString('run_command', (string) end($texts));
+        self::assertStringContainsString('идёт 1 мин', (string) end($texts));
+
+        $observer->waiting(self::finishedRun(), 'Жду подтверждения.');
+        $count = count($messenger->texts('edit'));
+        $this->now += 300.0;
+        $observer->tick();
+        self::assertCount($count, $messenger->texts('edit'), 'a run that waits has no pulse');
+    }
+
+    /** spec: brief/agent-loop.md#пульс-и-долг-статуса */
+    public function testARefusedStatusIsShownOnceTheFloodWindowEnds(): void {
+        $messenger = new FakeMessenger();
+        $observer = new MessengerRunObserver($messenger, '42', null, 1.5, fn(): float => $this->now);
+        $observer->start();
+        $this->now += 2.0;
+        $messenger->editResults[] = SendResult::failed(SendErrorKind::RateLimited, 'flood', 12);
+        $observer->toolStarted(self::finishedRun(), 'first', '{}', 'c1');
+        $this->now += 3.0;
+        $observer->toolStarted(self::finishedRun(), 'second', '{}', 'c2');
+        $observer->tick();
+        self::assertSame([], $messenger->texts('edit'), 'nothing while the messenger takes no edits');
+
+        $this->now += 10.0;
+        $observer->tick();
+        self::assertCount(1, $messenger->texts('edit'), 'the last one only');
+        self::assertStringContainsString('second', implode('|', $messenger->texts('edit')));
+
+        $this->now += 5.0;
+        $observer->textDelta(self::finishedRun(), 'Почти');
+        self::assertCount(1, $messenger->texts('edit'), 'after a flood the interval is longer');
+        $observer->finished(self::finishedRun(), 'Готово.', StopReason::Answered);
+        $count = count($messenger->log);
+        $this->now += 60.0;
+        $observer->tick();
+        self::assertCount($count, $messenger->log, 'the debt ends with the run');
+    }
+
+    /** spec: brief/agent-loop.md#пульс-и-долг-статуса */
+    public function testAStatusThatCameTooSoonInASharedChatIsShownLater(): void {
+        $messenger = new FakeMessenger();
+        $observer = new MessengerRunObserver($messenger, '-100500', null, 1.5, fn(): float => $this->now);
+        $observer->start();
+        $this->now += 5.0;
+        $observer->toolStarted(self::finishedRun(), 'first', '{}', 'c1');
+        $this->now += 1.0;
+        $observer->toolStarted(self::finishedRun(), 'second', '{}', 'c2');
+        self::assertCount(1, $messenger->texts('edit'));
+        $this->now += 3.0;
+        $observer->tick();
+        self::assertCount(2, $messenger->texts('edit'));
+        self::assertStringContainsString('second', $messenger->texts('edit')[1]);
+    }
 }

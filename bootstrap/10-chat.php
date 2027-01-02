@@ -228,6 +228,11 @@ $groupGate = new \OpenCCK\App\Service\GroupGate(
 // spec: brief/channels.md#права-запуска-в-группе — a run in a group gets no more rights than the weakest one who spoke there
 $runQueue->useGroupSenders($groupGate->senders(...));
 $runQueue->useGroupTalk($groupGate->unseen(...));
+// spec: brief/channels.md#сообщение-во-время-своего-запуска — who began the turn that goes in the place of a message
+$groupGate->useTurns(static function (\Mercurius\Messenger\IncomingMessage $message) use ($conversations, $runQueue): ?int {
+    $open = $conversations->openId($message->messenger, $message->chatId, \OpenCCK\App\Service\MessageMeta::topicKey($message));
+    return $open === null ? null : $runQueue->beginnerOf($open);
+});
 // spec: brief/channels.md#боты-в-группе-и-кого-не-слушать — other bots are heard in groups (as visitors, by mention), the guard ends their loops;
 // members name the bots and visitors not to hear
 $groupGate->useBots(new \OpenCCK\App\Service\BotLoopGuard());
@@ -282,7 +287,10 @@ $recipients->useRecorder(static function (string $chat, ?string $thread, string 
         \OpenCCK\Domain\Agent\MessageView::system(),
     );
 });
-$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($members, $messenger, $messageRelays, $homeMessenger, $sandbox, $peerNetwork, $recipients));
+$tools->register(new \OpenCCK\App\Agent\Tool\Messaging\SendMessageTool($members, $messenger, $messageRelays, $homeMessenger, $sandbox, $peerNetwork, $recipients, static function (int $runId) use ($runs): bool {
+    $run = $runs->find($runId);
+    return $run !== null && $run->outside === null && $run->narrowedBy === [];
+}));
 // spec: brief/operations.md#второй-мессенджер-websocket-api — keys of members for the WebSocket API
 $wsApiKeys = new \OpenCCK\App\Api\WsApiKeys(new \OpenCCK\Infrastructure\Repository\PostgresApiKeyRepository($db), $members);
 /**
@@ -325,7 +333,19 @@ $chat = new ChatService(
 );
 $chat->useFeed($placeFeed);
 // spec: brief/channels.md#ответ-на-сообщение-агента — a reply to what the bot sent is shown to the agent with its text
-$chat->useReplied(new \OpenCCK\App\Service\RepliedLookup($sentTextRepository, new \OpenCCK\Infrastructure\Repository\PostgresAppMessageRepository($db), explode(':', $telegram->token(), 2)[0], $logger));
+$repliedLookup = new \OpenCCK\App\Service\RepliedLookup($sentTextRepository, new \OpenCCK\Infrastructure\Repository\PostgresAppMessageRepository($db), explode(':', $telegram->token(), 2)[0], $logger);
+$chat->useReplied($repliedLookup);
+// spec: brief/channels.md#напоминание-о-переданном — as long as the texts of the messages are kept
+$chat->useReminders(new \OpenCCK\App\Service\RelayReminder($messageRelays, $repliedLookup, $members));
+$pruneRelays = static function () use ($messageRelays, $logger): void {
+    try {
+        $messageRelays->prune(\OpenCCK\App\Service\SentTexts::DAYS);
+    } catch (Throwable $e) {
+        $logger->warning('Passed messages were not pruned', ['error' => $e::class]);
+    }
+};
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::delay(360, $pruneRelays));
+\Revolt\EventLoop::unreference(\Revolt\EventLoop::repeat(86400, $pruneRelays));
 // spec: brief/members.md#связь-аккаунтов — /link and /unlink; a merged member's own memory file is carried over
 $accountLinks = new \OpenCCK\App\Service\AccountLinks(
     $members,
@@ -710,6 +730,8 @@ $parser = new UpdateParser($botId, allowBots: true);
 // spec: brief/channels.md#мессенджер-необязательные-возможности-и-разрезанные-тексты — a text Telegram split at 4096 characters is glued back (2 s, as hermes)
 // spec: brief/internet.md#несколько-файлов-сразу — files sent together are one message: each waits a second for the next
 $dispatcher = new ChatDispatcher($chat, $logger, callbacks: $presses, memberships: new \OpenCCK\App\Service\MembershipRouter([$groupGate, $publicChannelRegistry]), posts: $publicChannelRegistry, splitDelay: 2.0, filesDelay: 1.0, filesLimit: \OpenCCK\App\Agent\Media\AttachmentIntake::MAX_FILES);
+// spec: brief/agent-loop.md#серия-сообщений — a run waits for what the same person has already sent
+$runQueue->useArrivals(static fn(\Mercurius\Messenger\IncomingMessage $m): bool => $dispatcher->awaited($m->chatId, $m->userId, $m->threadId));
 // spec: brief/channels.md#мессенджер-необязательные-возможности-и-разрезанные-тексты — updates taken are kept a day in the database:
 // a redelivery after a restart is not run twice
 $seenUpdates = new \OpenCCK\Infrastructure\Repository\PostgresSeenUpdates($db);

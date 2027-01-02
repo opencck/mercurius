@@ -70,7 +70,7 @@ final class RunQueue {
     /** @var array<int, true> conversations whose run was told to stop and is still finishing */
     private array $stopping = [];
 
-    /** @var array<int, array{cancellation: DeferredCancellation, future: Future<void>}> conversation id => running fiber */
+    /** @var array<int, array{cancellation: DeferredCancellation, observer: MessengerRunObserver, future: Future<void>}> conversation id => running fiber */
     private array $active = [];
     /** @var array<int, array{notes: non-empty-list<array{note: \OpenCCK\Domain\Agent\SteeringNote, member: Member, message: IncomingMessage, told: bool}>, first: float, last: float, quiet: bool, outside: list<string>, future: Future<void>}> */
     private array $pending = [];
@@ -116,6 +116,8 @@ final class RunQueue {
         private readonly float $quietDebounce = 8.0,
         /** …but not longer than this after its first message */
         private readonly float $quietCap = 30.0,
+        /** seconds a run waits for the rest of a series of one person, from its first message */
+        private readonly float $seriesWait = 8.0,
         private readonly float $editInterval = 1.5,
         private readonly ?ModelRouter $router = null,
         private readonly RunEvents $events = new NullRunEvents(),
@@ -444,6 +446,32 @@ final class RunQueue {
         $commands->useQueue($this);
     }
 
+    /**
+     * The person who began the turn that goes in a conversation or waits there for a decision; null — no turn of a person:
+     * nothing goes, or what goes is a job, a question of a peer, a run being stopped.
+     *
+     * spec: brief/channels.md#сообщение-во-время-своего-запуска
+     */
+    public function beginnerOf(int $conversationId): ?int {
+        $run = isset($this->stopping[$conversationId]) ? null : $this->runs->active($conversationId);
+        if ($run === null || $this->chatless($run)) {
+            return null;
+        }
+        return $this->members->find($run->memberId)?->isAgent() === false ? $run->memberId : null;
+    }
+
+    /** @var (\Closure(IncomingMessage): bool)|null */
+    private ?\Closure $arrivals = null;
+
+    /**
+     * spec: brief/agent-loop.md#серия-сообщений
+     *
+     * @param \Closure(IncomingMessage): bool $more whether more of the person who wrote this message is on its way
+     */
+    public function useArrivals(\Closure $more): void {
+        $this->arrivals = $more;
+    }
+
     /** Whether a run answers nobody's chat: a subagent, a job, a task of a peer. */
     public function chatless(Run $run): bool {
         return $run->parentRunId !== null || $this->jobRunsOf($run) !== null;
@@ -582,12 +610,11 @@ final class RunQueue {
      * @param Member|null $author who wrote it when it is not the member it is handed over for (someone's answer)
      * @param string|null $words what the member said, as the conversation keeps it (MemberWords::said); null — the
      *        whole text when nothing came from outside, nobody's words in someone's answer
+     * @param bool $explicit the message is for the agent by itself: a private chat, a mention, a reply to it
      */
-    public function submit(Member $member, IncomingMessage $message, int $conversationId, bool $silenceAllowed = false, ?string $outside = null, ?string $own = null, ?Member $author = null, ?string $words = null): void {
+    public function submit(Member $member, IncomingMessage $message, int $conversationId, bool $silenceAllowed = false, ?string $outside = null, ?string $own = null, ?Member $author = null, ?string $words = null, bool $explicit = true): void {
         // spec: brief/channels.md#форум-темы--проекты — the answer goes to the forum topic the message came from
         $this->threads[$conversationId] = $message->threadId;
-        // the batch may stay silent only if nobody in it asked the agent
-        $this->silence[$conversationId] = isset($this->pending[$conversationId]) ? ($this->silence[$conversationId] ?? false) && $silenceAllowed : $silenceAllowed;
         $text = trim($message->text);
         // spec: brief/memory.md#как-сделано-области-и-факты — facts are looked up by the member's own words: what a
         //      file said or someone else's answer brings facts of words nobody of the conversation wrote
@@ -596,14 +623,21 @@ final class RunQueue {
         $this->audience()->remember($conversationId, $message->isPrivateChat);
         // A run being stopped takes no more steering: the message waits and starts the next run.
         $run = isset($this->stopping[$conversationId]) ? null : $this->runs->active($conversationId);
+        // the batch, and the run under way, may stay silent only if nobody in it asked the agent
+        $joins = $run !== null || isset($this->pending[$conversationId]);
+        $this->silence[$conversationId] = $joins ? ($this->silence[$conversationId] ?? false) && $silenceAllowed : $silenceAllowed;
+        if ($run !== null && !$silenceAllowed) {
+            ($this->active[$conversationId]['observer'] ?? null)?->expectAnswer();
+        }
         // spec: brief/agent-loop.md#вопрос-с-вариантами — the asker answers a question of the run in text: the run takes
         //      the answer from the waiting call, the text is no steering note
         if ($run !== null && $this->questions?->heard($conversationId, $member, $text) === true) {
             return;
         }
         // spec: brief/agent-loop.md#приостановленный-вызов-и-исход — a text from the owner while the run waits is a denial with that reason
-        if ($run !== null && $run->status === RunStatus::WaitingApproval && $member->isAgentOwner() && $this->approvals?->denyPending($run->id, $text, t('agent.run_scheduler.otkazano_vladelets_otvetil_tekstom'), $member->id) === true) {
-            $this->resumeRun($run->id);
+        //       — said to the agent itself: a word of a group the agent only overhears decides nothing
+        if ($run !== null && $explicit && $run->status === RunStatus::WaitingApproval && $member->isAgentOwner() && $this->approvals?->denyPending($run->id, $text, t('agent.run_scheduler.otkazano_vladelets_otvetil_tekstom'), $member->id) === true) {
+            $this->resumeRun($run->id, byText: true);
             return;
         }
         if ($run !== null) {
@@ -740,8 +774,16 @@ final class RunQueue {
         return $run !== null && $run->status === RunStatus::WaitingApproval && $this->stopWaiting($run);
     }
 
-    /** Continues a run whose approval was decided; does nothing if the run no longer waits. */
-    public function resumeRun(int $runId): void {
+    /**
+     * Continues a run whose approval was decided; does nothing if the run no longer waits. It goes on in the status message
+     * it waited in when the decision was made elsewhere; a card or a text below that message takes it away, and the run goes
+     * on below them.
+     *
+     * spec: brief/agent-loop.md#приостановленный-вызов-и-исход
+     *
+     * @param bool $byText the decision was a text in the chat of the run
+     */
+    public function resumeRun(int $runId, bool $byText = false): void {
         $run = $this->runs->find($runId);
         if ($run === null || $run->status !== RunStatus::WaitingApproval) {
             return;
@@ -768,9 +810,24 @@ final class RunQueue {
         }
         $paused = $this->waiting[$run->id] ?? null;
         unset($this->waiting[$run->id]);
-        $paused?->settled(\Mercurius\I18n\t('agent.run_scheduler.decided'));
+        $decided = \Mercurius\I18n\t('agent.run_scheduler.decided');
+        $waited = $this->approvals?->waitedIn($run->id) ?? ['status' => null, 'card' => null];
+        // the observer that waited knows better than the record: a stream has no message
+        $status = $paused === null ? $waited['status'] : $paused->statusMessage();
+        $goesOn = $status !== null && !$byText && $waited['card'] !== $meta->chatId;
         $observer = new MessengerRunObserver($this->messenger, $meta->chatId, null, $this->editInterval, logger: $this->logger, threadId: $this->thread($meta, $run->conversationId), messages: $this->runMessages, silenceAllowed: $this->silence[$meta->id] ?? false, deliveries: $this->answers, mark: $this->markOf($meta, $member), feedback: RunFeedback::PREFIX, kept: $this->steps, summary: $this->summary === null ? 'off' : ($this->summary)(), link: $this->links?->of($meta->chatId), running: $this->running, digest: $this->digestOf($run));
-        $observer->start();
+        if ($goesOn) {
+            $since = $paused?->startedAt();
+            $paused?->handOver();
+            $observer->goOn($status, $decided, $since);
+        } else {
+            if ($paused !== null) {
+                $paused->settled($decided);
+            } elseif ($status !== null) {
+                $this->messenger->delete($meta->chatId, $status);
+            }
+            $observer->start();
+        }
         $this->launch($claimed, $member, $observer);
     }
 
@@ -867,16 +924,44 @@ final class RunQueue {
 
     /** Cancels every run with a shutdown reason: they stay running in the database and resume on the next start. */
     public function shutdown(): void {
+        $this->startPending();
         $this->shuttingDown = true;
-        foreach ($this->pending as $pending) {
-            $pending['future']->ignore();
-        }
-        $this->pending = [];
         foreach ($this->active as $active) {
             $active['cancellation']->cancel(new ShutdownException());
         }
         $this->awaitIdle();
     }
+
+    /**
+     * Messages that wait for their run begin it now: a run is saved and goes on after the start, a message in the memory of
+     * the process would be lost.
+     *
+     * spec: brief/agent-loop.md#серия-сообщений
+     */
+    private function startPending(): void {
+        $waiting = $this->pending;
+        $this->pending = [];
+        $starts = [];
+        foreach ($waiting as $conversationId => $pending) {
+            $pending['future']->ignore();
+            $starts[] = async(fn() => $this->startFrom($pending['notes'][0]['member'], $conversationId, array_column($pending['notes'], 'note'), $pending['notes'][0]['message']->messageId, $pending['outside'], recall: false));
+        }
+        if ($starts === []) {
+            return;
+        }
+        try {
+            [$errors] = Future\awaitAll($starts, new \Amp\TimeoutCancellation(self::SHUTDOWN_SECONDS));
+            $lost = count($errors);
+        } catch (\Amp\CancelledException) {
+            $lost = count(array_filter($starts, static fn(Future $f): bool => !$f->isComplete()));
+        }
+        if ($lost > 0) {
+            $this->logger->error('Waiting messages did not become runs before the stop', ['conversations' => $lost]);
+        }
+    }
+
+    /** seconds of a stop given to the messages that wait: the container is killed ten seconds after the signal */
+    private const SHUTDOWN_SECONDS = 3.0;
 
     /** Waits until no run is pending or running. */
     public function awaitIdle(): void {
@@ -894,10 +979,17 @@ final class RunQueue {
             $wait = $pending['quiet']
                 ? min($pending['last'] + $this->quietDebounce, $pending['first'] + $this->quietCap) - microtime(true)
                 : min($pending['last'] + $this->debounce, $pending['first'] + $this->debounceCap) - microtime(true);
-            if ($wait <= 0) {
+            if ($wait > 0) {
+                delay($wait);
+                continue;
+            }
+            // spec: brief/agent-loop.md#серия-сообщений — five photos in a row are one request: the next one may still be read
+            // ref: references/hermes-agent/plugins/platforms/telegram/telegram_media_group.py@e96221fa:L53, L110-L122
+            //      (flush_media_group_event) — a batch waits for its parts in work, 8 s at most
+            if (microtime(true) - $pending['first'] >= $this->seriesWait || $this->arrivals === null || !($this->arrivals)($pending['notes'][0]['message'])) {
                 break;
             }
-            delay($wait);
+            delay(0.1);
         }
         // A run that is still finishing (e.g. after /stop) goes first; the waiting text starts the next one.
         while (isset($this->active[$conversationId])) {
@@ -1529,6 +1621,7 @@ final class RunQueue {
         $policy = $this->policyIn($conversationId, $member);
         $this->active[$conversationId] = [
             'cancellation' => $cancellation,
+            'observer' => $observer,
             'future' => async(function () use ($run, $member, $policy, $observer, $cancellation, $conversationId): void {
                 try {
                     $final = $this->loop->run($run, $policy, $member, $observer, $cancellation->getCancellation());
@@ -1547,6 +1640,10 @@ final class RunQueue {
                 }
                 if ($final->status === RunStatus::WaitingApproval) {
                     $this->waiting[$run->id] = $observer;
+                    $message = $observer->statusMessage();
+                    if ($message !== null) {
+                        $this->approvals?->keepStatus($run->id, $message);
+                    }
                 }
                 if (!$final->status->isActive()) {
                     $this->carryOver($final, $member);
@@ -1614,7 +1711,7 @@ final class RunQueue {
      * @param list<string> $outside sources of outside data besides those of the notes
      * @param list<int> $narrowedBy who narrows the run besides the authors of the notes
      */
-    private function startFrom(Member $member, int $conversationId, array $notes, ?string $messageId, array $outside = [], array $narrowedBy = []): void {
+    private function startFrom(Member $member, int $conversationId, array $notes, ?string $messageId, array $outside = [], array $narrowedBy = [], bool $recall = true): void {
         $own = [];
         $said = false;
         foreach ($notes as $note) {
@@ -1633,6 +1730,7 @@ final class RunQueue {
             $conversationId,
             implode("\n\n", array_map(static fn(\OpenCCK\Domain\Agent\SteeringNote $note): string => $note->content, $notes)),
             $messageId,
+            recall: $recall,
             outside: array_values(array_unique($outside)),
             own: implode("\n\n", $own),
             narrowedBy: array_values(array_unique($narrowedBy)),

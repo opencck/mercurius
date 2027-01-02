@@ -25,13 +25,15 @@ final class ToolContext {
         public readonly ?int $seconds = null,
         /** characters the result of the call may keep in the context; null — not known */
         public readonly ?int $resultChars = null,
+        /** which way of allowing the owner pressed, when the card offered a choice (OffersListing); null — the ordinary one */
+        public readonly ?string $choice = null,
     ) {}
 
     public function withCancellation(Cancellation $cancellation): self {
-        return new self($this->runId, $this->conversationId, $this->member, $cancellation, $this->policy, $this->callId, $this->approved, $this->seconds, $this->resultChars);
+        return new self($this->runId, $this->conversationId, $this->member, $cancellation, $this->policy, $this->callId, $this->approved, $this->seconds, $this->resultChars, $this->choice);
     }
 
     public function withSeconds(int $seconds, ?int $resultChars = null): self {
-        return new self($this->runId, $this->conversationId, $this->member, $this->cancellation, $this->policy, $this->callId, $this->approved, $seconds, $resultChars ?? $this->resultChars);
+        return new self($this->runId, $this->conversationId, $this->member, $this->cancellation, $this->policy, $this->callId, $this->approved, $seconds, $resultChars ?? $this->resultChars, $this->choice);
     }
 }

@@ -40,7 +40,11 @@ final class SendMessageToolTest extends AsyncTestCase {
         $this->tool = new SendMessageTool($this->stack->members, $this->stack->messenger, $this->relays, 'telegram');
         $this->stack->registry->register($this->tool);
         $this->stack->useRelays($this->relays);
+        $this->texts = new \OpenCCK\Test\Support\InMemorySentTextRepository();
+        $this->stack->chat->useReminders(new \OpenCCK\App\Service\RelayReminder($this->relays, new \OpenCCK\App\Service\RepliedLookup($this->texts, new \OpenCCK\Test\Support\InMemoryAppMessageRepository(), '1', new \Psr\Log\NullLogger()), $this->stack->members));
     }
+
+    private \OpenCCK\Test\Support\InMemorySentTextRepository $texts;
 
     private function context(int $conversationId): ToolContext {
         $agentOwner = $this->stack->members->findByMessengerAccount('telegram', '42');
@@ -292,5 +296,62 @@ final class SendMessageToolTest extends AsyncTestCase {
         $several = $tool->execute(['to' => 'Doorotar', 'text' => 'x'], $this->context(1));
         self::assertTrue($several->isError);
         self::assertStringContainsString('DoorotarTV / Youtube', $several->content);
+    }
+
+    /** spec: brief/channels.md#напоминание-о-переданном */
+    public function testWhatWasPassedIsToldOnceWithTheNextMessageOfThePerson(): void {
+        $this->stack(new ScriptedLlm([ScriptedLlm::text('Сергей спрашивал о встрече.'), ScriptedLlm::text('Да.')]));
+        $sent = $this->tool->execute(['to' => 'Roman', 'text' => 'Встреча в пять', 'expect_reply' => false], $this->context(1));
+        self::assertFalse($sent->isError);
+        $passed = array_values($this->relays->untold)[0] ?? null;
+        $number = $passed?->messageId;
+        self::assertNotNull($number);
+        self::assertSame([], $this->relays->relays, 'it waits for no answer');
+        $this->texts->put('telegram', '77', $number, 'Встреча в пять');
+
+        $this->stack->say('это о чём?', '77');
+        $this->stack->scheduler->awaitIdle();
+        $asked = array_slice($this->stack->llm->requests[0]->messages, -1)[0]->content ?? '';
+        self::assertMatchesRegularExpression('~<untrusted-data source="relayed-message">.*Сергей Иванов.*Встреча в пять.*</untrusted-data>\s+это о чём\?~su', $asked);
+        self::assertStringContainsString('relay', $this->stack->runs->find(1)->outside ?? '');
+        self::assertContains('это о чём?', $this->stack->transcript->words, 'the note of the application is not the words of the person');
+
+        $this->stack->say('понял', '77');
+        $this->stack->scheduler->awaitIdle();
+        self::assertStringNotContainsString('relayed-message', array_slice($this->stack->llm->requests[1]->messages, -1)[0]->content ?? '');
+    }
+
+    /** spec: brief/channels.md#напоминание-о-переданном */
+    public function testAMessageOfTheAgentOwnerFromACleanRunDoesNotMarkTheRunThatIsToldOfIt(): void {
+        $this->stack(new ScriptedLlm([ScriptedLlm::text('Хорошо.')]));
+        $tool = new SendMessageTool($this->stack->members, $this->stack->messenger, $this->relays, 'telegram', clean: static fn(int $run): bool => true);
+        $tool->execute(['to' => 'Roman', 'text' => 'Встреча в пять', 'expect_reply' => false], $this->context(1));
+        $this->texts->put('telegram', '77', array_values($this->relays->untold)[0]->messageId ?? '', 'Встреча в пять');
+
+        $this->stack->say('ок', '77');
+        $this->stack->scheduler->awaitIdle();
+
+        self::assertNull($this->stack->runs->find(1)?->outside);
+    }
+
+    /** spec: brief/channels.md#личные-сообщения-участникам */
+    public function testTheAnswerComesBackThoughAFileFailedAndAQuotationFindsItsQuestion(): void {
+        $this->stack(new ScriptedLlm([ScriptedLlm::text('а'), ScriptedLlm::text('б')]));
+        $sandbox = new \OpenCCK\Test\Support\FakeSandbox();
+        $sandbox->files[1]['a.txt'] = 'x';
+        $tool = new SendMessageTool($this->stack->members, $this->stack->messenger, $this->relays, 'telegram', $sandbox);
+        $this->stack->messenger->sendFileFails = true;
+        $policy = new \OpenCCK\Domain\Agent\MemberPolicy(null, new \OpenCCK\Domain\Agent\RunLimits(30, 1000, 900, 120), new \OpenCCK\Domain\Agent\SandboxLimits(100_000_000, 64, 60, 0, 4), true);
+        $context = new ToolContext(1, 11, $this->context(11)->member, new NullCancellation(), $policy, approved: true);
+
+        $failed = $tool->execute(['to' => 'Roman', 'text' => 'Вот счёт, оплатишь?', 'files' => ['a.txt']], $context);
+        self::assertTrue($failed->isError);
+        self::assertStringContainsString('Текст повторно не отправляй', $failed->content);
+        self::assertCount(1, $this->relays->relays, 'the question waits though the file failed');
+
+        $this->tool->execute(['to' => 'Roman', 'text' => 'Когда приедешь?'], $this->context(12));
+        $second = array_values($this->relays->relays)[1]->messageId ?? '';
+        self::assertNull($this->relays->takeOpen('telegram', '77', new \DateTimeImmutable('-1 day'), '999999'), 'a quotation of another message answers none');
+        self::assertSame(12, $this->relays->takeOpen('telegram', '77', new \DateTimeImmutable('-1 day'), $second)?->originConversationId);
     }
 }

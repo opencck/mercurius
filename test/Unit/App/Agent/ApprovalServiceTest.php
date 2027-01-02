@@ -258,16 +258,43 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertCount(1, array_filter($this->stack->messenger->texts('edit'), static fn(string $t): bool => str_contains($t, 'Разрешено владельцем агента')));
     }
 
-    public function testTheWaitingMessageSaysTheDecisionCameAfterThePress(): void {
+    /** spec: brief/agent-loop.md#приостановленный-вызов-и-исход — the card is in this chat: the run goes on below it */
+    public function testTheStatusIsRemovedWhenTheCardIsInTheSameChat(): void {
         $this->waitingRun();
-        $edits = count($this->stack->messenger->texts('edit'));
+        $status = $this->stack->approvals->lastOfRun(1)?->statusMessageId;
+        self::assertNotNull($status);
 
         $this->stack->press('ap:1:a');
         $this->stack->scheduler->awaitIdle();
 
-        // spec: brief/agent-loop.md#приостановленный-вызов-и-исход — «waiting for the owner» does not stay after the decision
-        $after = array_slice($this->stack->messenger->texts('edit'), $edits);
-        self::assertContains('Решение владельца агента получено — продолжаю.', $after);
+        self::assertContains(['42', $status], $this->stack->messenger->deleted);
+        self::assertNotContains('Решение владельца агента получено — продолжаю.', [...$this->stack->messenger->texts('send'), ...$this->stack->messenger->texts('edit')]);
+    }
+
+    /** spec: brief/agent-loop.md#приостановленный-вызов-и-исход — the card is elsewhere: the same message goes on, after a restart too */
+    public function testTheStatusOfARunGoesOnInTheSameMessageAfterAPressElsewhere(): void {
+        $this->waitingRun();
+        $status = $this->stack->approvals->lastOfRun(1)->statusMessageId ?? '';
+        $this->stack->approvals->setCard(1, '777', '9');
+        $sends = count($this->stack->messenger->texts('send'));
+
+        $this->stack->press('ap:1:a');
+        $this->stack->scheduler->awaitIdle();
+
+        $edits = array_column(array_filter($this->stack->messenger->log, static fn(array $e): bool => $e[0] === 'edit' && $e[1] === $status), 2);
+        self::assertContains('Решение владельца агента получено — продолжаю.', $edits);
+        self::assertNotContains(['42', $status], $this->stack->messenger->deleted);
+        self::assertCount($sends, $this->stack->messenger->texts('send'), 'no second status message, the answer is in the first');
+    }
+
+    public function testTheOutcomeReachesTheCardAfterAShortFlood(): void {
+        $this->waitingRun();
+        $this->stack->messenger->editResults[] = \Mercurius\Messenger\SendResult::failed(\Mercurius\Messenger\SendErrorKind::RateLimited, 'flood', 1);
+        $this->stack->press('ap:1:a');
+        $outcome = static fn(AgentStack $s): array => array_filter($s->messenger->texts('edit'), static fn(string $t): bool => str_contains($t, 'Разрешено владельцем агента'));
+        self::assertSame([], $outcome($this->stack));
+        \Amp\delay(1.1);
+        self::assertCount(1, $outcome($this->stack));
     }
 
     /** spec: brief/internet.md#известные-голоса — a call granted only exactly: once, for good, or refuse */
@@ -728,5 +755,59 @@ final class ApprovalServiceTest extends AsyncTestCase {
         self::assertStringNotContainsString('hunter2', $shown);
         self::assertStringNotContainsString('abcd1234', $shown);
         self::assertStringContainsString('github.com/x.git', $shown);
+    }
+
+    /** spec: brief/models.md#модель-вне-списка — two ways to allow; after outside data the list is not offered */
+    public function testACardOfWhatIsOffTheListOffersToAddIt(): void {
+        foreach ([false, true] as $outside) {
+            $stack = new AgentStack(new ScriptedLlm([ScriptedLlm::calls(new ToolCall('c1', 'make', '{}')), ScriptedLlm::text('Готово.')]));
+            $tool = new class () implements \OpenCCK\App\Agent\Tool\Tool, \OpenCCK\App\Agent\Tool\GrantKeyed, \OpenCCK\App\Agent\Tool\OffersListing {
+                public ?string $choice = 'not run';
+                public function definition(): \Mercurius\Llm\ToolDefinition {
+                    return new \Mercurius\Llm\ToolDefinition('make', 'Make', ['type' => 'object']);
+                }
+                public function danger(array $args): \OpenCCK\Domain\Agent\DangerClass {
+                    return \OpenCCK\Domain\Agent\DangerClass::Irreversible;
+                }
+                public function untrusted(): bool {
+                    return false;
+                }
+                public function timeout(): int {
+                    return 30;
+                }
+                public function execute(array $args, \OpenCCK\App\Agent\Tool\ToolContext $context): \OpenCCK\App\Agent\Tool\ToolResult {
+                    $this->choice = $context->choice;
+                    return \OpenCCK\App\Agent\Tool\ToolResult::ok('done');
+                }
+                public function grantKey(array $args): string {
+                    return 'model-offlist:voice:x';
+                }
+                public function describe(array $args): string {
+                    return 'Модель x';
+                }
+                public function listing(array $args): string {
+                    return 'voice';
+                }
+            };
+            $stack->registry->register($tool);
+            if ($outside) {
+                $stack->conversations->taint($stack->conversations->openConversation($stack->members->ensureAgentOwner('telegram', '42', 'Owner')->id, 'telegram', '42'), 'browser');
+            }
+            $stack->say('озвучь');
+            $stack->scheduler->awaitIdle();
+            $data = [];
+            foreach ($stack->messenger->buttons as $rows) {
+                foreach ($rows as $row) {
+                    foreach ($row as $button) {
+                        $data[] = $button->data;
+                    }
+                }
+            }
+            self::assertSame($outside ? ['ap:1:a', 'ap:1:d', 'ap:1:n'] : ['ap:1:a', 'ap:1:l', 'ap:1:d', 'ap:1:n'], $data);
+
+            $stack->press('ap:1:l');
+            $stack->scheduler->awaitIdle();
+            self::assertSame($outside ? 'not run' : 'list', $tool->choice, 'a button the card did not offer changes nothing');
+        }
     }
 }

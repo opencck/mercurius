@@ -74,6 +74,17 @@ final class RepliedLookup {
         return MessageCopy::withText($message, $message->text, replied: $found);
     }
 
+    /** The text of a message of the agent by its number; null — not kept any more. */
+    public function textOf(string $messenger, string $chatId, string $messageId): ?string {
+        try {
+            $text = $messenger === WebsocketMessenger::NAME ? $this->app->message($chatId, $messageId)?->text : $this->sent->find($messenger, $chatId, $messageId);
+        } catch (\Throwable $e) {
+            $this->logger->warning('A passed message was not looked up', ['error' => $e::class]);
+            return null;
+        }
+        return $text === null || trim($text) === '' ? null : $text;
+    }
+
     private function ofApp(string $chatId, string $id): ?RepliedMessage {
         $kept = $this->app->message($chatId, $id);
         if ($kept === null || trim($kept->text) === '') {

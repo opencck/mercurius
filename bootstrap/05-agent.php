@@ -476,8 +476,15 @@ if ($sandbox !== null) {
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\ImageGenerateTool($sandbox, $mediaModels, $mediaSettings));
     // spec: brief/skills-mcp.md#провайдеры-моделей-от-mcp — speech and video by the models of providers of MCP, while their
     //      category has one
-    $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaMakeTool($sandbox, $mediaModels, $mediaSettings, 'voice'));
-    $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaMakeTool($sandbox, $mediaModels, $mediaSettings, 'film'));
+    // spec: brief/models.md#модель-вне-списка — the press on the card is the word of the owner of the agent
+    $listModel = static function (string $category, string $model) use ($modelListEditor, $members): void {
+        $owner = $members->agentOwner();
+        if ($owner !== null) {
+            $modelListEditor->change($owner, $category, 'add', [$model]);
+        }
+    };
+    $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaMakeTool($sandbox, $mediaModels, $mediaSettings, 'voice', $listModel));
+    $tools->register(new \OpenCCK\App\Agent\Tool\Files\MediaMakeTool($sandbox, $mediaModels, $mediaSettings, 'film', $listModel));
     // spec: brief/internet.md#монтаж-видео — video editing by the media-video module, while it runs; the limits are the module's
     $tools->register(new \OpenCCK\App\Agent\Tool\Files\VideoEditTool($sandbox, $videoService,
         max(1, min(2000, (int) (\OpenCCK\Infrastructure\Config\Env::raw($_ENV, 'MEDIA_VIDEO_MAX_MB') ?? 25))) * 1_000_000, $videoTimeout));

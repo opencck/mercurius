@@ -67,7 +67,7 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
             return null;
         }
         $this->deciders[$id] = $decidedBy;
-        return $this->approvals[$id] = new Approval($a->id, $a->runId, $a->callId, $a->memberId, $a->tool, $a->summary, $a->grantKey, $status, $reason, $a->cardChatId, $a->cardMessageId, $a->createdAt, $a->wideKey);
+        return $this->approvals[$id] = new Approval($a->id, $a->runId, $a->callId, $a->memberId, $a->tool, $a->summary, $a->grantKey, $status, $reason, $a->cardChatId, $a->cardMessageId, $a->createdAt, $a->wideKey, $a->statusMessageId, $a->choice);
     }
 
     public function due(DateTimeImmutable $now): array {
@@ -78,6 +78,20 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
             }
         }
         return $due;
+    }
+
+    public function lastOfRun(int $runId): ?Approval {
+        return array_values(array_filter(array_reverse($this->approvals), static fn(Approval $a): bool => $a->runId === $runId))[0] ?? null;
+    }
+
+    public function setStatusMessage(int $id, string $messageId): void {
+        $a = $this->approvals[$id];
+        $this->approvals[$id] = new Approval($a->id, $a->runId, $a->callId, $a->memberId, $a->tool, $a->summary, $a->grantKey, $a->status, $a->reason, $a->cardChatId, $a->cardMessageId, $a->createdAt, $a->wideKey, $messageId, $a->choice);
+    }
+
+    public function setChoice(int $id, string $choice): void {
+        $a = $this->approvals[$id];
+        $this->approvals[$id] = new Approval($a->id, $a->runId, $a->callId, $a->memberId, $a->tool, $a->summary, $a->grantKey, $a->status, $a->reason, $a->cardChatId, $a->cardMessageId, $a->createdAt, $a->wideKey, $a->statusMessageId, $choice);
     }
 
     public function pendingForRun(int $runId): ?Approval {
@@ -91,7 +105,7 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
 
     public function setCard(int $id, string $chatId, string $messageId): void {
         $a = $this->approvals[$id];
-        $this->approvals[$id] = new Approval($a->id, $a->runId, $a->callId, $a->memberId, $a->tool, $a->summary, $a->grantKey, $a->status, $a->reason, $chatId, $messageId, $a->createdAt, $a->wideKey);
+        $this->approvals[$id] = new Approval($a->id, $a->runId, $a->callId, $a->memberId, $a->tool, $a->summary, $a->grantKey, $a->status, $a->reason, $chatId, $messageId, $a->createdAt, $a->wideKey, $a->statusMessageId, $a->choice);
     }
 
     /** @var array<int, array{DateTimeImmutable, string, list<list<array{string, string}>>}> */
@@ -129,7 +143,7 @@ final class InMemoryApprovalRepository implements ApprovalRepository {
 
     public function setWideKey(int $id, string $wideKey): void {
         $a = $this->approvals[$id];
-        $this->approvals[$id] = new Approval($a->id, $a->runId, $a->callId, $a->memberId, $a->tool, $a->summary, $a->grantKey, $a->status, $a->reason, $a->cardChatId, $a->cardMessageId, $a->createdAt, $wideKey);
+        $this->approvals[$id] = new Approval($a->id, $a->runId, $a->callId, $a->memberId, $a->tool, $a->summary, $a->grantKey, $a->status, $a->reason, $a->cardChatId, $a->cardMessageId, $a->createdAt, $wideKey, $a->statusMessageId, $a->choice);
     }
 
     public function hasGrant(int $memberId, string $key): bool {

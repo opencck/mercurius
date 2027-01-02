@@ -49,7 +49,7 @@ final class RelayService {
         if (!$message->isPrivateChat || ($text === '' && !$files) || str_starts_with($text, '/')) {
             return false;
         }
-        $relay = $this->relays->takeOpen($message->messenger, $message->chatId, new DateTimeImmutable(self::WAIT));
+        $relay = $this->relays->takeOpen($message->messenger, $message->chatId, new DateTimeImmutable(self::WAIT), $message->replied->messageId ?? $message->replyToMessageId);
         if ($relay === null) {
             return false;
         }

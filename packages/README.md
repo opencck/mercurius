@@ -10,11 +10,11 @@ git-сабмодулями (ветка `master`). Правила — в [CLAUDE.
 |-------|---------|--------|-----------|------------|
 | [mercurius-llm](https://github.com/opencck/mercurius-llm) | [llm/](llm/) | `9601b16` | 2027-01-02 | Единый интерфейс вызова LLM, адаптеры OpenRouter, OpenAI (Chat Completions и Responses), Anthropic, Bedrock, Gemini и Vertex; клиент сервиса antigravity |
 | [mercurius-connectors](https://github.com/opencck/mercurius-connectors) | [connectors/](connectors/) | `f3faf4b` | 2026-12-09 | Маршруты исходящих соединений: напрямую, HTTP CONNECT, SOCKS5, VLESS |
-| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `7386d4d` | 2027-01-01 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
-| [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `eef86ee` | 2026-12-16 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
-| [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `08fec95` | 2027-01-01 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
+| [mercurius-messenger](https://github.com/opencck/mercurius-messenger) | [messenger/](messenger/) | `4a467b5` | 2027-01-02 | Общая модель канала связи: возможности, необязательные интерфейсы, маршрутизация, очередь по чатам, тест договора канала, канал WebSocket |
+| [mercurius-messenger-slack](https://github.com/opencck/mercurius-messenger-slack) | [messenger-slack/](messenger-slack/) | `1e0c859` | 2027-01-02 | Адаптер Slack: Socket Mode, Web API, разбор событий, канал, кнопки Block Kit, файлы, манифест приложения |
+| [mercurius-messenger-telegram](https://github.com/opencck/mercurius-messenger-telegram) | [messenger-telegram/](messenger-telegram/) | `97dcf1c` | 2027-01-02 | Адаптер Telegram Bot API: канал, разбор обновлений, long polling, webhook |
 | [mercurius-search](https://github.com/opencck/mercurius-search) | [search/](search/) | `2fb01e2` | 2027-01-02 | Поиск в интернете за одним интерфейсом: SearXNG, Brave, Tavily, OpenRouter, порядок и кеш |
-| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `b81cffc` | 2027-01-02 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
+| [mercurius-i18n](https://github.com/opencck/mercurius-i18n) | [i18n/](i18n/) | `c151481` | 2027-01-02 | Тексты агента на русском, английском и китайском (упрощённое письмо): `Translator`, каталоги, формы числа |
 | [mercurius-mcp-client](https://github.com/opencck/mercurius-mcp-client) | [mcp-client/](mcp-client/) | `73fa8a2` | 2026-12-09 | Клиент MCP: JSON-RPC по Streamable HTTP, инструменты и ресурсы постранично, файлы в результате; тексты — снаружи (`McpTexts`) |
 | [mercurius-memory](https://github.com/opencck/mercurius-memory) | [memory/](memory/) | `e890de0` | 2027-01-02 | Память: факты с версиями и происхождением, вспоминание по ключам и HRR, предложения владельцу агента, ядро, ночная проверка; хранилища PostgreSQL и в памяти, свои миграции |
 | [mercurius-todo](https://github.com/opencck/mercurius-todo) | [todo/](todo/) | `ba9971a` | 2026-12-09 | Список дел беседы: пункты со статусами и подзадачами, замена или слияние по номеру, показ несделанного, хранилища в памяти и на PostgreSQL |
@@ -74,6 +74,15 @@ compose, по умолчанию выключен ([Модули: сервисы
 
 ## Журнал
 
+- **2027-01-02 — статус, модель вне списка, переданное.** `mercurius-i18n` `c151481`: тексты пульса статуса,
+  карточки модели, напоминания о переданном; разделы справки о мессенджерах и моделях.
+- **2027-01-02 — упоминания и серия.** `mercurius-messenger` `4a467b5`: `IncomingMessage::$mentioned`,
+  `ChatDispatcher::awaited` — идёт ли ещё что-то от этого человека.
+- **2027-01-02 — упоминания.** `mercurius-messenger-telegram` `97dcf1c`: `IncomingMessage::$mentioned` — по отметкам
+  клиента: имена и люди без имени по номеру.
+- **2027-01-02 — упоминания и срок вместо ожидания.** `mercurius-messenger-slack` `1e0c859`:
+  `IncomingMessage::$mentioned`; правка при отказе по частоте сразу возвращает срок Slack, а не спит в волокне
+  запуска.
 - **2027-01-02 — фоновые команды.** `mercurius-i18n` `b81cffc`: тексты ухода команды в фон, её завершения и исхода
   после перезапуска; разделы справки об инструментах, лимитах и службах.
 - **2027-01-02 — задания без модели и очередь итогов.** `mercurius-i18n` `6ac00fe`: тексты режимов и инструментов

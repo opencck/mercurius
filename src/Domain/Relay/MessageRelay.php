@@ -23,5 +23,10 @@ final class MessageRelay {
         public readonly ?int $originRunId,
         /** what the agent wrote */
         public readonly string $question,
+        /** the number of the message in the messenger; null — of before the numbers were kept */
+        public readonly ?string $messageId = null,
+        /** an owner of the agent asked for it in a run without outside data */
+        public readonly bool $trusted = false,
+        public readonly ?\DateTimeImmutable $createdAt = null,
     ) {}
 }

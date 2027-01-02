@@ -184,7 +184,14 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         //       "for good" names what it allows, and a wider grant of the tool stands next to it
         $rows = [];
         // spec: brief/internet.md#известные-голоса — this once or for good of this exact action, nothing wider
-        if (!$unreadable && $call->tool instanceof \OpenCCK\App\Agent\Tool\ExactGrantOnly) {
+        $listing = $call->tool instanceof \OpenCCK\App\Agent\Tool\OffersListing ? $call->tool->listing($args) : null;
+        if (!$unreadable && $listing !== null) {
+            // spec: brief/models.md#модель-вне-списка — this once, or onto the list; after outside data the list is not touched
+            $rows[] = [new Button(t('agent.grants.once'), sprintf('ap:%d:a', $approval->id))];
+            if ($run->outside === null) {
+                $rows[] = [new Button(mb_substr(sprintf(t('agent.approval_service.add_to_list'), $listing), 0, 60), sprintf('ap:%d:l', $approval->id))];
+            }
+        } elseif (!$unreadable && $call->tool instanceof \OpenCCK\App\Agent\Tool\ExactGrantOnly) {
             $text .= sprintf(t('agent.grants.card_key'), GrantKeys::label($key));
             $rows[] = [new Button(t('agent.grants.once'), sprintf('ap:%d:a', $approval->id))];
             $rows[] = [new Button(t('agent.grants.forever'), sprintf('ap:%d:g', $approval->id))];
@@ -273,7 +280,7 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
      * spec: brief/skills-mcp.md#ящики-участников-и-проектов — the owner of a mailbox confirms what is sent from it
      */
     public function ownPress(IncomingCallback $callback): bool {
-        if (preg_match('/^ap:(\d+):[asgwdnm]$/', $callback->data, $match) !== 1) {
+        if (preg_match('/^ap:(\d+):[asgwdnml]$/', $callback->data, $match) !== 1) {
             return false;
         }
         if (!\OpenCCK\App\Service\HomeMessenger::isPrivateChatOf($callback->messenger, $callback->chatId, $callback->userId)) {
@@ -341,14 +348,20 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $this->decideNeeds($callback, (int) $needs[1], $needs[2]);
             return;
         }
-        if (preg_match('/^ap:(\d+):([asgwdnm])$/', $callback->data, $match) !== 1) {
+        if (preg_match('/^ap:(\d+):([asgwdnml])$/', $callback->data, $match) !== 1) {
             $this->messenger->answerCallback($callback->callbackId);
             return;
         }
         $id = (int) $match[1];
         $approval = $this->approvals->find($id);
         $refused = in_array($match[2], ['d', 'n', 'm'], true);
-        $presser = $this->members->findByMessengerAccount($callback->messenger, $callback->userId)?->id;
+        $person = $this->members->findByMessengerAccount($callback->messenger, $callback->userId);
+        $presser = $person?->id;
+        // the list is the owner's: a press on a button the card did not offer changes nothing
+        if ($match[2] === 'l' && ($approval === null || $person?->isAgentOwner() !== true || !str_starts_with($approval->grantKey ?? '', GrantKeys::OFF_LIST) || $this->runs?->find($approval->runId)?->outside !== null)) {
+            $this->messenger->answerCallback($callback->callbackId);
+            return;
+        }
         $decided = $approval === null ? null : $this->approvals->decide(
             $id,
             $refused ? ApprovalStatus::Denied : ApprovalStatus::Approved,
@@ -377,6 +390,9 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         //       after outside data too: the owner saw the warning on that card
         $run = $this->runs?->find($decided->runId);
         $outside = $run?->outside !== null;
+        if ($match[2] === 'l') {
+            $this->approvals->setChoice($decided->id, \OpenCCK\App\Agent\Tool\OffersListing::LISTED);
+        }
         $saved = match ($match[2]) {
             'g' => $decided->grantKey,
             'w' => $decided->wideKey ?? $decided->grantKey,
@@ -390,13 +406,14 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
             $this->logger->info('Grant saved', ['key' => $saved, 'term' => $match[2], 'outside' => $outside]);
         }
         $this->messenger->answerCallback($callback->callbackId, match ($match[2]) {
-            'a' => t('agent.approval_service.razresheno'),
+            'a', 'l' => t('agent.approval_service.razresheno'),
             's' => t('agent.grants.saved_session_short'),
             'g', 'w' => t('agent.approval_service.razresheno_i_zapomneno'),
             default => t('agent.approval_service.otkazano'),
         });
         $this->closeCard($decided, match (true) {
             $match[2] === 'd' => t('agent.approval_service.otkazano_vladeltsem'),
+            $match[2] === 'l' => t('agent.approval_service.allowed_and_listed'),
             $saved === null => t('agent.approval_service.razresheno_vladeltsem'),
             $match[2] === 's' => sprintf(t('agent.grants.saved_session'), GrantKeys::label($saved)),
             default => sprintf(t('agent.approval_service.razresheno_vladeltsem_i_zapomneno'), GrantKeys::label($saved)) . ($outside ? t('agent.grants.saved_outside') : ''),
@@ -417,6 +434,24 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         }
         $this->closeCard($decided, $outcome);
         return true;
+    }
+
+    /**
+     * The status message a run waits in, kept with its request: after a restart the run goes on in it too.
+     *
+     * spec: brief/agent-loop.md#приостановленный-вызов-и-исход
+     */
+    public function keepStatus(int $runId, string $messageId): void {
+        $last = $this->approvals->lastOfRun($runId);
+        if ($last !== null) {
+            $this->approvals->setStatusMessage($last->id, $messageId);
+        }
+    }
+
+    /** @return array{status: ?string, card: ?string} the status message the run waited in, and the chat of its card */
+    public function waitedIn(int $runId): array {
+        $last = $this->approvals->lastOfRun($runId);
+        return ['status' => $last?->statusMessageId, 'card' => $last?->cardChatId];
     }
 
     /** Whether the run still waits for a decision; false once it was decided, or when it was never asked. */
@@ -478,11 +513,20 @@ final class ApprovalService implements ApprovalGate, CallbackHandler, TakesOwnPr
         if ($approval->cardChatId === null || $approval->cardMessageId === null) {
             return;
         }
-        $this->messenger->edit(
-            $approval->cardChatId,
-            $approval->cardMessageId,
-            sprintf(t('agent.approval_service.deystvie'), $approval->summary, $outcome),
-        );
+        $chat = $approval->cardChatId;
+        $message = $approval->cardMessageId;
+        $text = sprintf(t('agent.approval_service.deystvie'), $approval->summary, $outcome);
+        $shown = $this->messenger->edit($chat, $message, $text);
+        if (!$shown->success && $shown->errorKind === \Mercurius\Messenger\SendErrorKind::RateLimited && $shown->retryAfter !== null) {
+            if ($shown->retryAfter > self::FLOOD_WAIT) {
+                $this->logger->warning('The outcome did not reach its card: a long flood', ['approval' => $approval->id, 'seconds' => $shown->retryAfter]);
+            } else {
+                // once more, and the press does not wait for it
+                EventLoop::unreference(EventLoop::delay((float) $shown->retryAfter, function () use ($chat, $message, $text): void {
+                    $this->messenger->edit($chat, $message, $text);
+                }));
+            }
+        }
         $this->closeReminders($approval, $outcome);
     }
 

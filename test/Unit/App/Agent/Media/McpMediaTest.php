@@ -175,4 +175,32 @@ final class McpMediaTest extends AsyncTestCase {
         self::assertSame('bin', MediaMakeTool::extensionOf('audio/odd', 'a.verylongext'));
         self::assertSame('bin', MediaMakeTool::extensionOf('audio/odd', 'noext'));
     }
+
+    /** spec: brief/models.md#модель-вне-списка */
+    public function testAModelOutsideTheListIsAskedAboutAndOnlyThenUsed(): void {
+        $listed = new \ArrayObject();
+        $voice = new MediaMakeTool(new FakeSandbox(), $this->media, $this->settings, 'voice', static function (string $category, string $model) use ($listed): void {
+            $listed->append($category . ' ' . $model);
+        });
+        $args = ['text' => 'привет', 'name' => 'hello', 'model' => 'mcp-gem:other'];
+
+        self::assertSame(DangerClass::Irreversible, $voice->danger($args));
+        self::assertSame(DangerClass::Write, $voice->danger(['model' => 'mcp-gem:tts'] + $args));
+        self::assertSame('model-offlist:voice:mcp-gem:other', $voice->grantKey($args));
+        $keys = \OpenCCK\App\Agent\GrantKeys::of($voice, $args, 'voice_generate');
+        self::assertSame(['model-offlist:voice:mcp-gem:other', 'project:8|model-offlist:voice:mcp-gem:other'], $keys->candidates('voice_generate', ['project:8']), 'no grant of the tool or of a scope covers it');
+        self::assertSame('voice', $voice->listing($args));
+        self::assertNull($voice->listing(['text' => 'привет']));
+        self::assertNull($voice->refuseEarly($args, self::context()));
+        self::assertTrue($voice->refuseEarly(['model' => 'not a model'] + $args, self::context())?->isError, 'a card that can only fail is not shown');
+
+        self::assertTrue($voice->execute($args, self::context())->isError, 'without the card it is refused');
+        $context = self::context();
+        $once = new ToolContext($context->runId, $context->conversationId, $context->member, $context->cancellation, $context->policy, approved: true);
+        $voice->execute($args, $once);
+        self::assertSame([], $listed->getArrayCopy());
+        $both = new ToolContext($context->runId, $context->conversationId, $context->member, $context->cancellation, $context->policy, approved: true, choice: 'list');
+        self::assertStringContainsString('добавлена в список', $voice->execute($args, $both)->content);
+        self::assertSame(['voice mcp-gem:other'], $listed->getArrayCopy());
+    }
 }

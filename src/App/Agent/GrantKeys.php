@@ -30,6 +30,8 @@ final class GrantKeys {
     public const MACHINE_SUDO = 'machine-sudo:';
     /** remembering or forgetting a known voice: granted only exactly (spec: brief/internet.md#известные-голоса) */
     public const VOICE = 'voice-';
+    /** a model the owner's list does not have: every such call is asked about (spec: brief/models.md#модель-вне-списка) */
+    public const OFF_LIST = 'model-offlist:';
     /** a write into a place of the hardline list */
     public const FILE_WRITE_HARDLINE = 'file-write-hardline:';
 
@@ -41,7 +43,7 @@ final class GrantKeys {
         self::SSH_HARDLINE, self::SSH_SUDO, self::FILE_WRITE_HARDLINE, self::AGENT_OWNERS_SCOPE, self::MACHINE_HARDLINE,
         self::MACHINE_SUDO, self::HELD_MACHINE, self::MACHINE_SECRET, 'ssh-never:', 'file-write-never:', 'owners-area:', // glossary: old name
         'machine-never:', // glossary: old name
-        self::VOICE,
+        self::VOICE, self::OFF_LIST,
     ];
 
     /**
@@ -197,6 +199,7 @@ final class GrantKeys {
             preg_match('~^ssh(?:-hardline|-sudo)?:v\d+:([^:]+):~', $key, $m) === 1 => sprintf(t('agent.grants.l_ssh'), $m[1]),
             preg_match('~^model-role-any:(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.wide_model'), $m[1]),
             preg_match('~^model-role:([^:]+):(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.l_model'), $m[1], $m[2]),
+            preg_match('~^model-offlist:([^:]+):(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.l_off_list'), $m[2], $m[1]),
             $key === 'settings-any' => t('agent.grants.wide_settings'),
             $key === 'settings:restart' => t('agent.grants.l_restart'),
             preg_match('~^settings:set:(.+)$~', $key, $m) === 1 => sprintf(t('agent.grants.l_setting'), $m[1]),

@@ -33,6 +33,19 @@ final class MessengerRunObserver implements RunObserver {
     public const ANSWER_BELOW = 'agent.channel_run_observer.answer_below';
     /** an answer of more parts than this goes as a file, the chat gets its beginning */
     private const MAX_PARTS = 8;
+    /**
+     * Seconds between edits of the status in a shared chat: a group takes about twenty messages a minute, edits counted,
+     * and its people read the answer, not each step.
+     *
+     * spec: brief/agent-loop.md#пульс-и-долг-статуса
+     */
+    private const SHARED_INTERVAL = 4.0;
+    /** the interval after refusals by rate */
+    private const MAX_INTERVAL = 30.0;
+    /** seconds of a call without a change of the status until it says how long it goes, and between two such edits */
+    private const PULSE_AFTER = 30.0;
+    private const PULSE_EVERY = 60.0;
+    private const PULSE_EVERY_SHARED = 120.0;
 
     private ?string $messageId = null;
     /** the native stream of the run (Slack), when the channel opened one; null — the status message as before */
@@ -61,6 +74,14 @@ final class MessengerRunObserver implements RunObserver {
     private float $lastEdit = 0.0;
     /** until when the messenger takes no edits of the status message */
     private float $floodUntil = 0.0;
+    /** seconds between edits now: it grows after a refusal by rate */
+    private float $interval;
+    /** @var array{string, ParseMode}|null the last status the chat has not seen: it came too soon or was refused */
+    private ?array $owed = null;
+    /** @var array<string, array{string, ParseMode, float}> the calls that run now: their status and when they began */
+    private array $current = [];
+    private bool $pulsed = false;
+    private ?string $timer = null;
     private float $startedAt = 0.0;
     /** @var Closure(): float */
     private readonly Closure $clock;
@@ -82,7 +103,7 @@ final class MessengerRunObserver implements RunObserver {
         /** remembers which run wrote each delivered message; null — not remembered */
         private readonly ?\OpenCCK\Domain\Repository\RunMessageRepository $messages = null,
         /** nobody waits for an answer (an unaddressed message of a free group): [SILENT] may end the run quietly */
-        private readonly bool $silenceAllowed = false,
+        private bool $silenceAllowed = false,
         /** obligations to deliver the final answer, sent again after a restart; null — not kept */
         private readonly ?\OpenCCK\Domain\Repository\AnswerDeliveryRepository $deliveries = null,
         /** spec: brief/members.md#контекст-беседы-в-личном-чате — the first line of the answer outside one's own context */
@@ -101,6 +122,7 @@ final class MessengerRunObserver implements RunObserver {
         private readonly ?\OpenCCK\App\Agent\Step\RunningSteps $running = null,
     ) {
         $this->clock = $clock ?? static fn(): float => microtime(true);
+        $this->interval = $this->shared() && $editInterval > 0.0 ? max($editInterval, self::SHARED_INTERVAL) : $editInterval;
         $this->digest = $digest ?? new \OpenCCK\App\Agent\Step\RunDigest();
     }
 
@@ -163,6 +185,109 @@ final class MessengerRunObserver implements RunObserver {
         }
         $result = $this->messenger->send(new OutgoingMessage($this->chatId, $notice ?? self::PLACEHOLDER, $this->replyTo, threadId: $this->threadId));
         $this->messageId = $result->success ? $result->messageId : null;
+        $this->watch();
+    }
+
+    /**
+     * The run goes on after a decision in the status message it waited in: no second one appears.
+     *
+     * spec: brief/agent-loop.md#приостановленный-вызов-и-исход
+     *
+     * @param float|null $since when the run began to be shown, by the observer before; null — not known
+     */
+    public function goOn(string $messageId, string $text, ?float $since): void {
+        $result = $this->messenger->edit($this->chatId, $messageId, $text);
+        if (!$result->success && $result->errorKind !== SendErrorKind::RateLimited) {
+            $this->start();
+            return;
+        }
+        $this->started = true;
+        $this->startedAt = $since ?? ($this->clock)();
+        $this->messageId = $messageId;
+        $this->lastEdit = ($this->clock)();
+        $this->messenger->typing($this->chatId);
+        $this->working();
+        $this->watch();
+    }
+
+    /** The status message of the run; null — it is shown by a stream, or there is none. */
+    public function statusMessage(): ?string {
+        return $this->stream === null ? $this->messageId : null;
+    }
+
+    public function startedAt(): float {
+        return $this->startedAt;
+    }
+
+    /** Another observer takes the status message of the run over. */
+    public function handOver(): void {
+        $this->rest();
+        $this->messageId = null;
+        $this->idle();
+    }
+
+    /** Someone asked while the run goes: it may not end in silence any more. */
+    public function expectAnswer(): void {
+        $this->silenceAllowed = false;
+    }
+
+    private function watch(): void {
+        $this->rest();
+        if ($this->messageId === null) {
+            return;
+        }
+        $self = \WeakReference::create($this);
+        $this->timer = EventLoop::unreference(EventLoop::repeat(1.0, static function (string $id) use ($self): void {
+            $observer = $self->get();
+            if ($observer === null) {
+                EventLoop::cancel($id);
+                return;
+            }
+            $observer->tick();
+        }));
+    }
+
+    private function rest(): void {
+        if ($this->timer !== null) {
+            EventLoop::cancel($this->timer);
+            $this->timer = null;
+        }
+        $this->owed = null;
+        $this->current = [];
+    }
+
+    /**
+     * What the chat has not seen is shown as soon as it may be; a long call moves the status by its length.
+     *
+     * spec: brief/agent-loop.md#пульс-и-долг-статуса
+     * ref: references/hermes-agent/gateway/run_turn_progress.py@e96221fa:L45-L62, L914-L940 (_note_flood,
+     *      _deliver_flood_pending_progress) — a refused edit stays owed and goes on an idle tick; there a queue of bubbles,
+     *      here one cell: the status is one line
+     * ref: references/hermes-agent/gateway/run_turn.py@e96221fa:L1968-L2030 (_run_agent_notify_long_running) — «still
+     *      working, N min, the tool»; there a message of its own, here the same status message
+     */
+    public function tick(): void {
+        $now = ($this->clock)();
+        if ($this->messageId === null || $this->stream !== null || $now < $this->floodUntil || $now - $this->lastEdit < $this->interval) {
+            return;
+        }
+        if ($this->owed !== null) {
+            $this->show($this->owed[0], $this->owed[1]);
+            return;
+        }
+        $call = end($this->current);
+        if ($call === false || $this->text !== '') {
+            return;
+        }
+        $wait = $this->pulsed ? ($this->shared() ? self::PULSE_EVERY_SHARED : self::PULSE_EVERY) : self::PULSE_AFTER;
+        if ($now - $this->lastEdit < $wait) {
+            return;
+        }
+        $this->pulsed = true;
+        $seconds = (int) ($now - $call[2]);
+        $lines = explode("\n", $call[0], 2);
+        $lines[0] = sprintf(t('agent.channel_run_observer.pulse'), $lines[0], $seconds < 60 ? sprintf(t('tool.background_command.seconds_short'), $seconds) : sprintf(t('agent.channel_run_observer.minutes'), intdiv($seconds, 60)));
+        $this->show(implode("\n", $lines), $call[1]);
     }
 
     /**
@@ -199,6 +324,7 @@ final class MessengerRunObserver implements RunObserver {
         foreach ($parts as $part) {
             $this->sendPart($run, $part, ParseMode::Markdown);
         }
+        $this->owed = null;
         $result = $this->capabilities()->canEdit ? $this->messenger->send(new OutgoingMessage($this->chatId, self::PLACEHOLDER, threadId: $this->threadId)) : null;
         $this->messageId = $result !== null && $result->success ? $result->messageId : null;
         $this->lastEdit = 0.0;
@@ -255,11 +381,17 @@ final class MessengerRunObserver implements RunObserver {
             return;
         }
         if ($this->link !== null) {
-            $this->show($this->statusWithLink($name, $argsPreview, ($this->link)($run->id, null)), ParseMode::Markdown, force: true);
+            $this->began($callId, $this->statusWithLink($name, $argsPreview, ($this->link)($run->id, null)), ParseMode::Markdown);
             return;
         }
         // how far the run is, from its second step on
-        $this->show($this->digest->steps() === 0 ? $what : $what . "\n" . $this->digest->progress(1), ParseMode::Plain, force: true);
+        $this->began($callId, $this->digest->steps() === 0 ? $what : $what . "\n" . $this->digest->progress(1), ParseMode::Plain);
+    }
+
+    private function began(string $callId, string $status, ParseMode $mode): void {
+        $this->current[$callId] = [$status, $mode, ($this->clock)()];
+        $this->pulsed = false;
+        $this->show($status, $mode, force: true);
     }
 
     /**
@@ -293,7 +425,7 @@ final class MessengerRunObserver implements RunObserver {
      */
     public function toolFinished(Run $run, string $callId, \OpenCCK\App\Agent\Step\StepOutcome $outcome): void {
         $call = $this->calls[$callId] ?? null;
-        unset($this->calls[$callId]);
+        unset($this->calls[$callId], $this->current[$callId]);
         $parts = $this->running?->partsOf($run->id, $callId) ?? [];
         $info = $outcome->info->withParts($parts);
         $number = null;
@@ -396,7 +528,8 @@ final class MessengerRunObserver implements RunObserver {
     }
 
     /**
-     * The status message a waiting run left says the decision came: «waiting for the owner» does not stay forever.
+     * The status message of a waiting run goes: the outcome is on the card, and the run goes on below it. One that cannot
+     * be taken away says the decision came, so «waiting for the owner» does not stay forever.
      *
      * spec: brief/agent-loop.md#приостановленный-вызов-и-исход
      */
@@ -410,10 +543,12 @@ final class MessengerRunObserver implements RunObserver {
                     $this->messenger->stopStream($this->chatId, $stream);
                 }
                 $this->stream = null;
-            } elseif ($this->messageId !== null) {
+            } elseif ($this->messageId !== null && !$this->messenger->delete($this->chatId, $this->messageId)) {
                 $this->messenger->edit($this->chatId, $this->messageId, $text);
             }
+            $this->messageId = null;
         } finally {
+            $this->rest();
             // the run goes on with another observer, which tells its own beginning
             $this->idle();
         }
@@ -432,6 +567,7 @@ final class MessengerRunObserver implements RunObserver {
     public function waiting(Run $run, string $text): void {
         $this->text = '';
         $this->streamed = 0;
+        $this->current = [];
         $this->working();
         // spec: brief/client-app.md#ход-ждёт-решения — the chat says a person has to decide, not that the agent works
         $this->status(\Mercurius\Messenger\SessionStatus::Waiting);
@@ -444,6 +580,7 @@ final class MessengerRunObserver implements RunObserver {
 
     public function finished(Run $run, string $finalText, ?StopReason $reason): void {
         try {
+            $this->rest();
             $this->running?->over($run->id);
             $this->closeCalls();
             $this->finish($run, $finalText, $reason);
@@ -779,16 +916,23 @@ final class MessengerRunObserver implements RunObserver {
         }
         $now = ($this->clock)();
         // the messenger said how long it takes no edits: asking it before every step only makes the flood longer
-        if ($now < $this->floodUntil || (!$force && $now - $this->lastEdit < $this->editInterval)) {
+        // a step in a private chat is shown at once; in a shared one it waits its turn with the rest
+        if ($now < $this->floodUntil || ((!$force || $this->shared()) && $now - $this->lastEdit < $this->interval)) {
+            $this->owed = [$text, $mode];
             return;
         }
+        $this->owed = null;
         // While streaming the text is cut, not split: continuations would multiply with every edit.
         $limit = $this->capabilities()->maxMessageLength;
         $result = $this->messenger->edit($this->chatId, $messageId, mb_strlen($text) > $limit ? mb_substr($text, 0, $limit - 2) . ' ' . self::PLACEHOLDER : $text, $mode);
         if (!$result->success) {
             $this->logger->notice('Run status was not shown', ['chat' => $this->chatId, 'message' => $messageId, 'kind' => $result->errorKind?->value]);
             if ($result->errorKind === SendErrorKind::RateLimited && $result->retryAfter !== null) {
+                // ref: references/hermes-agent/gateway/stream_consumer_transport.py@e96221fa:L20-L23, L668-L684 — the interval
+                //      grows to the term of the messenger, 30 s at most; edits are not turned off after three refusals here
                 $this->floodUntil = $now + (float) $result->retryAfter;
+                $this->interval = min(max($this->interval * 2.0, (float) $result->retryAfter), self::MAX_INTERVAL);
+                $this->owed = [$text, $mode];
             }
         }
         $this->shown = $this->text;

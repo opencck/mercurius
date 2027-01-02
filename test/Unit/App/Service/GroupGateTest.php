@@ -860,4 +860,43 @@ final class GroupGateTest extends AsyncTestCase {
         self::assertTrue($this->gate->addressed($inBotTopic));
         self::assertFalse($this->gate->addressed($inOtherTopic));
     }
+
+    /**
+     * @param list<string> $mentioned
+     * @return array{\OpenCCK\Domain\Entity\Member, IncomingMessage, bool, string, string, bool}|null
+     */
+    private function during(string $text, string $userId, array $mentioned = [], ?\Mercurius\Messenger\RepliedMessage $replied = null, bool $forwarded = false): ?array {
+        $id = (string) ++$this->id;
+        return $this->gate->route(new IncomingMessage('telegram', self::GROUP, $userId, 'u' . $userId, 'User ' . $userId, $text, $id, null, false, new DateTimeImmutable(), $id, chatTitle: 'Дом', forwarded: $forwarded, replied: $replied, mentioned: $mentioned));
+    }
+
+    /** spec: brief/channels.md#сообщение-во-время-своего-запуска */
+    public function testWhoBeganTheTurnAndTheAgentOwnerAreHeardWithoutAMentionWhileItGoes(): void {
+        $this->stack(new ScriptedLlm([]));
+        $this->groups->create('telegram', self::GROUP, 'Дом');
+        $this->groups->decide('telegram', self::GROUP, Group::APPROVED, Group::MENTION);
+        $ids = [];
+        foreach (['77', '78'] as $account) {
+            $visitor = $this->stack->members->createVisitor('telegram', $account, 'U' . $account);
+            $ids[$account] = ($this->stack->members->decideVisitor($visitor->id, \OpenCCK\Domain\Entity\Role::user(), \OpenCCK\Domain\Entity\MemberStatus::Active) ?? $visitor)->id;
+        }
+        /** @var \ArrayObject<int, ?int> $goes */
+        $goes = new \ArrayObject([$ids['77']]);
+        $this->gate->useTurns(static fn(IncomingMessage $m): ?int => $goes[0] ?? null);
+
+        $heard = $this->during('продолжай и добавь график', '77');
+        self::assertNotNull($heard);
+        self::assertFalse($heard[2], 'it may not stay silent');
+        self::assertFalse($heard[5], 'heard by the turn, not addressed by itself');
+        self::assertStringNotContainsString('не звали', $heard[1]->text);
+        self::assertNotNull($this->during('и итог', '42'), 'the owner of the agent');
+        self::assertTrue($this->during('@mrcuribot и ещё', '77')[5] ?? null);
+
+        self::assertNull($this->during('а я о другом', '78'), 'a third person');
+        self::assertNull($this->during('@ivan глянь', '77', ['ivan']), 'a mention of somebody else');
+        self::assertNull($this->during('да', '77', replied: new \Mercurius\Messenger\RepliedMessage('5', '78', 'U78', 'идём?')), 'an answer to a person');
+        self::assertNull($this->during('чужие слова', '42', forwarded: true));
+        $goes[0] = null;
+        self::assertNull($this->during('продолжай', '77'), 'nothing goes — the rule is off');
+    }
 }
