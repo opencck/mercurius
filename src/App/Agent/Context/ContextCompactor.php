@@ -80,8 +80,6 @@ final class ContextCompactor {
     private const SAID_MESSAGE = 4000;
     /** a part smaller than this share of the protected tail is not worth a summary */
     private const WORTH = 4;
-    /** a cut that leaves less than this share of the volume under the threshold is followed by a summary */
-    private const ROOM = 8;
     /** Seconds to wait after the 1st, 2nd and 3rd failed summary in a row; after the 3rd the stub is used. */
     private const BACKOFF = [60, 300, 900];
     /**
@@ -201,79 +199,72 @@ final class ContextCompactor {
         }
         $entries = $this->entries($run, $historyLimit, $compaction);
         $tailStart = self::boundary($entries, ContextBudget::tail($window));
-        $before = self::sizes($entries);
-        // Down to a quarter of the volume under the threshold and no further: what the agent read last stays whole, and
-        // the next steps have room before the prompt cache is broken again.
-        $fits = false;
-        $need = $force ? null : $estimate - $threshold + intdiv($window, 4);
-        $middle = array_slice($entries, 0, $tailStart);
-        // The cut comes first only where it is enough: made before the summary, it writes the prompt cache anew for a
-        // request that lives until the next line.
-        if ($turn !== null && !$force && !$cooling && $compaction->failures < count(self::BACKOFF) && $middle !== []
-            && ($full || (self::sizes($middle) >= intdiv(ContextBudget::tail($window), self::WORTH) && $estimate - $this->prune($middle, $need, $wayBack ? $run->conversationId : null, dry: true) >= $threshold - intdiv($window, self::ROOM)))) {
-            $read = $this->unsummarised($run, $compaction->uptoId, $middle[count($middle) - 1]->id);
-            $body = $this->overTheTurn($run, $compaction->summary, $middle, $read, count($entries) - $tailStart, $estimate, $turn, $began, $cancellation);
-            if ($body !== null) {
-                return $this->keep($run, $compaction, $body, $middle[count($middle) - 1]->id, count($read), false, $wayBack);
-            }
-        }
-        $pruned = $this->prune($middle, $need, $wayBack ? $run->conversationId : null) > 0;
-        if ($pruned) {
-            $this->logger->info('Old tool results pruned', ['run' => $run->id]);
-            // The anchor counted the old texts: from now on the estimate goes by characters until the next call.
-            $this->runs->resetAnchor($run->id);
-            $entries = $this->entries($run, $historyLimit, $compaction);
-            // The estimate of the caller counts the whole request, the tools offered too; the texts alone say less.
-            $estimate = max($this->estimate($systemPrompt, ($this->summaryMessage($run->conversationId) ?? '') . ($this->inProgress($run) ?? ''), $entries), $estimate - max(0, $before - self::sizes($entries)));
-            // Little left to cut: a step or two later the request is over the threshold again, and each cut writes the
-            // prompt cache anew. The summary is written now, while there is something to write it from.
-            // ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3277 — in hermes the cut is only the first
-            //      phase of a compaction and the summary is the next one; here a cut that frees enough goes without one
-            $fits = $estimate < $threshold;
-            if (!$force && !$full && $estimate < $threshold - intdiv($window, self::ROOM)) {
-                return CacheMissCause::Prune;
-            }
-        }
         $middle = array_slice($entries, 0, $tailStart);
         if ($middle === []) {
-            return $pruned ? CacheMissCause::Prune : null;
+            return null;
         }
         if (!$force && !$full && self::sizes($middle) < intdiv(ContextBudget::tail($window), self::WORTH)) {
             // Over the threshold is the prompt with its tools or the tail, not this part: a summary of a few lines at
             // each step would free nothing and break the prompt cache.
             // ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3019-L3025 (_tripped) — hermes stops after
             //      two compactions that freed nothing; here such a compaction is not begun
-            return $pruned ? CacheMissCause::Prune : null;
-        }
-
-        if ($cooling && !$force && $estimate < $critical) {
-            return $pruned ? CacheMissCause::Prune : null;
-        }
-        if ($fits && !$force && $compaction->failures >= count(self::BACKOFF)) {
-            // no model writes the summary, and a stub is only for a request that does not fit without it
-            return CacheMissCause::Prune;
+            return null;
         }
         $uptoId = $middle[count($middle) - 1]->id;
         $read = $this->unsummarised($run, $compaction->uptoId, $uptoId);
-        $body = null;
-        if (!$cooling && $compaction->failures < count(self::BACKOFF)) {
-            if ($began !== null) {
-                $began();
-            }
-            $body = $this->summarise($run, $compaction->summary, $this->originals($read), $window, $cancellation);
+        $given = $compaction->failures >= count(self::BACKOFF);
+        if ($force) {
+            // the request did not fit: whatever becomes of the summary, the old results go
+            $this->cutOld($run, $middle, null, $wayBack);
+        }
+        if (!$cooling && !$given) {
+            $body = $turn === null || $force ? null
+                : $this->overTheTurn($run, $compaction->summary, $middle, $read, count($entries) - $tailStart, $estimate, $turn, $began, $cancellation);
             if ($body === null) {
-                $failures = $this->conversations->compactionFailed(
-                    $run->conversationId,
-                    $now->modify(sprintf('+%d seconds', self::BACKOFF[max(0, min($compaction->failures, 2))])),
-                );
-                $this->logger->warning('Context summary failed', ['run' => $run->id, 'failures' => $failures]);
-                if (!$force && $estimate < $critical) {
-                    return $pruned ? CacheMissCause::Prune : null;
+                if ($began !== null) {
+                    $began();
                 }
+                $body = $this->summarise($run, $compaction->summary, $this->originals($read), $window, $cancellation);
+            }
+            if ($body !== null) {
+                return $this->keep($run, $compaction, $body, $uptoId, count($read), false, $wayBack);
+            }
+            $failures = $this->conversations->compactionFailed(
+                $run->conversationId,
+                $now->modify(sprintf('+%d seconds', self::BACKOFF[max(0, min($compaction->failures, 2))])),
+            );
+            $this->logger->warning('Context summary failed', ['run' => $run->id, 'failures' => $failures]);
+        }
+        if (!$force) {
+            // No summary: old results are cut instead. Before a summary a cut only wrote the prompt cache anew for a
+            // request that lived until the next line. Down to a quarter of the volume under the threshold and no further:
+            // what the agent read last stays whole, and the next steps have room before the cache is broken again.
+            // ref: references/hermes-agent/agent/context_compressor.py@e96221fa:L3277 (_prune_old_tool_results) — in hermes the
+            //      cut is only the first phase of a compaction, there is none without a summary; here it is the way out
+            $before = self::sizes($entries);
+            $pruned = $this->cutOld($run, $middle, $estimate - $threshold + intdiv($window, 4), $wayBack);
+            if ($pruned) {
+                $entries = $this->entries($run, $historyLimit, $compaction);
+                // The estimate of the caller counts the whole request, the tools offered too; the texts alone say less.
+                $estimate = max($this->estimate($systemPrompt, ($this->summaryMessage($run->conversationId) ?? '') . ($this->inProgress($run) ?? ''), $entries), $estimate - max(0, $before - self::sizes($entries)));
+            }
+            // a stub is only for a request that does not fit without it
+            if ($estimate < ($given ? $threshold : $critical)) {
+                return $pruned ? CacheMissCause::Prune : null;
             }
         }
-        $stubbed = $body === null;
-        return $this->keep($run, $compaction, $body ?? $this->stub($compaction->summary, $read), $uptoId, count($read), $stubbed, $wayBack);
+        return $this->keep($run, $compaction, $this->stub($compaction->summary, $read), $uptoId, count($read), true, $wayBack);
+    }
+
+    /** @param list<TranscriptEntry> $middle */
+    private function cutOld(Run $run, array $middle, ?int $need, bool $wayBack): bool {
+        if ($this->prune($middle, $need, $wayBack ? $run->conversationId : null) === 0) {
+            return false;
+        }
+        $this->logger->info('Old tool results pruned', ['run' => $run->id]);
+        // The anchor counted the old texts: from now on the estimate goes by characters until the next call.
+        $this->runs->resetAnchor($run->id);
+        return true;
     }
 
     /** Saves the summary with the message the model gets instead of everything up to $uptoId. */
@@ -837,11 +828,11 @@ final class ContextCompactor {
 
     /**
      * Cuts the results of tools, the oldest first, until $need tokens are freed; null — all of them. Returns how many
-     * tokens that frees; $dry — only counts. $wayBack — the conversation where the run can read the whole of a cut result.
+     * tokens that frees. $wayBack — the conversation where the run can read the whole of a cut result.
      *
      * @param list<TranscriptEntry> $entries
      */
-    private function prune(array $entries, ?int $need, ?int $wayBack, bool $dry = false): int {
+    private function prune(array $entries, ?int $need, ?int $wayBack): int {
         $freed = 0;
         foreach ($entries as $entry) {
             if ($need !== null && $freed >= $need) {
@@ -858,9 +849,7 @@ final class ContextCompactor {
                 mb_strlen($content),
                 $path . ($wayBack === null ? '' : sprintf(t('context.context_compactor.cut_way_back'), $wayBack, $entry->id)),
             );
-            if (!$dry) {
-                $this->transcript->compactContent($entry->id, $short);
-            }
+            $this->transcript->compactContent($entry->id, $short);
             // one at the least: a result that was replaced is a change, however little it frees
             $freed += max(1, intdiv(mb_strlen($content) - mb_strlen($short), 4));
         }

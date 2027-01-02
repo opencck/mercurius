@@ -120,13 +120,14 @@ final class ContextCompactorTest extends AsyncTestCase {
         $this->tool(str_repeat('z', 4400));
         $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
 
-        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 5000));
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 5000, force: true));
 
-        self::assertStringNotContainsString('ФАКТ 42', $this->contents()[2]);
+        self::assertNotSame([], $this->transcript->compact);
         self::assertStringContainsString('ФАКТ 42', $this->llm->requests[0]->messages[1]->content);
     }
 
     public function testOnlyAsManyOldResultsAreCutAsNeeded(): void {
+        $this->summaryRests();
         $this->user('задача');
         $this->tool(str_repeat('a', 12_000));
         $this->tool(str_repeat('b', 4000));
@@ -259,8 +260,9 @@ final class ContextCompactorTest extends AsyncTestCase {
 
     /** spec: brief/memory.md#ушедшее-из-контекста */
     public function testACutResultNamesItsMessage(): void {
+        $this->summaryRests();
         $this->user('задача');
-        $this->tool(str_repeat('x', 500));
+        $this->tool(str_repeat('x', 5000));
         $this->tool(str_repeat('z', 4400));
 
         self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 4000, wayBack: true));
@@ -289,24 +291,26 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertStringNotContainsString('history_search', (string) $this->compactor()->summaryMessage(1));
     }
 
-    public function testOldToolResultsArePrunedFirst(): void {
+    public function testACutStandsInWhileTheSummaryRests(): void {
+        $this->summaryRests();
         $this->user('задача');
-        $this->tool(str_repeat('x', 500));
+        $this->tool(str_repeat('x', 5000));
         $this->tool(str_repeat('y', 150));
         $this->tool(str_repeat('z', 4400));
 
         self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 4000));
 
         $contents = $this->contents();
-        self::assertSame(str_repeat('x', 200) . "\n[Старый результат инструмента убран из контекста (500 символов).]", $contents[2]);
+        self::assertSame(str_repeat('x', 200) . "\n[Старый результат инструмента убран из контекста (5000 символов).]", $contents[2]);
         self::assertSame(str_repeat('y', 150), $contents[4]);
         self::assertSame(str_repeat('z', 4400), $contents[6]);
     }
 
     /** spec: brief/agent-loop.md#запуск-начатый-внешними-данными */
     public function testAPrunedOutsideResultKeepsItsFrameClosed(): void {
+        $this->summaryRests();
         $this->user('задача');
-        $this->tool(\OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::wrap('web', str_repeat('x', 900)));
+        $this->tool(\OpenCCK\App\Agent\Tool\Guard\UntrustedWrapper::wrap('web', str_repeat('x', 5000)));
         $this->tool(str_repeat('z', 4400));
 
         self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 4000));
@@ -315,8 +319,9 @@ final class ContextCompactorTest extends AsyncTestCase {
     }
 
     public function testPrunedSpilledResultKeepsItsPath(): void {
+        $this->summaryRests();
         $this->user('задача');
-        $this->tool(str_repeat('x', 1500) . "\n…\n[Полный результат (90000 символов) сохранён: /workspace/p1/.results/a.txt. Читай его через read_file.]");
+        $this->tool(str_repeat('x', 5000) . "\n…\n[Полный результат (90000 символов) сохранён: /workspace/p1/.results/a.txt. Читай его через read_file.]");
         $this->tool(str_repeat('z', 4400));
 
         $this->compactor()->ensure($this->run, 'system', 40, 4000);
@@ -326,6 +331,7 @@ final class ContextCompactorTest extends AsyncTestCase {
 
     /** spec: brief/operations.md#наблюдение-запроса-и-причина-промаха-кеша */
     public function testTheLastChangeTellsACutFromASummary(): void {
+        $this->summaryRests();
         $this->user('задача');
         $compactor = $this->compactor();
         $compactor->ensure($this->run, 'system', 40, 100);
@@ -342,16 +348,37 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertSame(\OpenCCK\Domain\Agent\CacheMissCause::Compaction, $compactor->lastChange());
     }
 
-    public function testPruningEnoughMeansNoSummary(): void {
+    public function testOldResultsAreCutOnlyWhenTheSummaryFailed(): void {
         $this->user('задача');
         $this->tool(str_repeat('x', 9000));
         $this->tool(str_repeat('z', 4400));
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
 
-        $this->compactor()->ensure($this->run, 'system', 40, 4000);
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 4000));
 
-        self::assertSame([], $this->llm->requests);
-        self::assertNull($this->conversations->compaction(1)->summary);
+        self::assertCount(1, $this->llm->requests, 'a cut would have been enough, yet the summary is written');
+        self::assertSame([], $this->transcript->compact);
+        self::assertSame('Резюме', $this->conversations->compaction(1)->summary);
         self::assertSame(0, $this->runs->find($this->run->id)?->promptAnchor);
+    }
+
+    public function testAFailedSummaryLeavesACut(): void {
+        $this->user('задача');
+        $this->tool(str_repeat('x', 9000));
+        $this->tool(str_repeat('z', 4400));
+        $down = new LlmException(ErrorKind::BadRequest, 'no');
+        $this->llm = new ScriptedLlm([$down, $down, $down, $down]);
+
+        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 4000));
+
+        self::assertCount(1, $this->transcript->compact);
+        self::assertNull($this->conversations->compaction(1)->summary, 'it fits after the cut: no stub');
+        self::assertSame(1, $this->conversations->compaction(1)->failures);
+    }
+
+    /** after a failed summary the model is not asked for a while */
+    private function summaryRests(): void {
+        $this->conversations->compactionFailed(1, $this->now->modify('+600 seconds'));
     }
 
     /** spec: brief/agent-loop.md#опорный-замер — only a request that was rewritten loses the count of the provider */
@@ -416,11 +443,10 @@ final class ContextCompactorTest extends AsyncTestCase {
         $this->tool(str_repeat('x', 500));
         $this->tool(str_repeat('z', 4400));
 
-        self::assertTrue($this->compactor()->ensure($this->run, 'system', 40, 9000));
         self::assertFalse($this->compactor()->ensure($this->run, 'system', 40, 9000));
 
         self::assertSame([], $this->llm->requests, 'what is over the threshold is not the conversation');
-        self::assertNull($this->conversations->compaction(1)->summary);
+        self::assertSame([], $this->transcript->compact, 'nor is it cut: that would not help either');
     }
 
     public function testASummaryTheCheapModelDoesNotWriteIsWrittenByTheModelOfTheRun(): void {
@@ -488,8 +514,10 @@ final class ContextCompactorTest extends AsyncTestCase {
         $this->user('задача');
         $this->tool(str_repeat('x', 9000));
         $this->tool(str_repeat('z', 4400));
+        $this->summaryRests();
         $this->compactor()->ensure($this->run, 'system', 40, 4000, began: $began);
         self::assertCount(0, $told, 'cutting old results takes no time');
+        $this->now = $this->now->modify('+700 seconds');
 
         $this->say(str_repeat('думаю ', 2000));
         $this->tool(str_repeat('z', 4400));
@@ -617,6 +645,7 @@ final class ContextCompactorTest extends AsyncTestCase {
 
     /** the mark of a cut is a column: the words of it in a fresh result say nothing, in whatever language they are */
     public function testWordsOfACutInAFreshResultDoNotHideIt(): void {
+        $this->summaryRests();
         $this->user('задача');
         $this->tool('[Старый результат инструмента убран ' . str_repeat('x', 9000));
         $this->tool(str_repeat('z', 4400));
