@@ -500,7 +500,7 @@ final class RunQueueTest extends AsyncTestCase {
 
         $stack->scheduler->submit($owner, $stack->message('нет, не надо', '42', false), $run->conversationId);
         $stack->scheduler->awaitIdle();
-        self::assertSame(RunStatus::Done, $stack->runs->find(1)?->status);
+        self::assertSame(RunStatus::Done, $stack->runs->runs[1]->status);
         self::assertNull($stack->scheduler->beginnerOf($run->conversationId));
     }
 
