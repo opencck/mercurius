@@ -228,7 +228,7 @@ final class ExecutorServer implements RequestHandler {
             'edit' => $this->files->edit($id, $limits, $request->string('path'), $request->edits()),
             'list' => ['entries' => $this->files->list($id, $limits, $request->string('path', '.'), $request->int('depth', 1, 1, Files::DEPTH_MAX))],
             'look' => $this->look($request),
-            'usage' => ['bytes' => $this->files->usage($id)],
+            'usage' => ['bytes' => $this->files->usage($id), 'memory' => (new ContainerMemory())->read()],
             'fetch' => ['content' => base64_encode($this->files->fetch($id, $limits, $request->string('path'), $request->int('max_bytes', 5_000_000, 1, Files::FETCH_MAX)))],
             'cancel' => ['cancelled' => $this->cancel($request->callId)],
             // spec: brief/agent-loop.md#потоковый-api-исполнителя — the streaming API: a process lives between the calls

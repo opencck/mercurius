@@ -14,7 +14,7 @@ use OpenCCK\Domain\Agent\SandboxLimits;
 /**
  * Files in memory per member; commands answer with $outcome. $failure makes every call fail.
  */
-final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\LooksInSandbox, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons, \OpenCCK\App\Agent\Sandbox\KeepsCommands {
+final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\SandboxMemory, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\LooksInSandbox, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons, \OpenCCK\App\Agent\Sandbox\KeepsCommands {
     /** @var array<string, string> the environment of the last command that had one */
     public array $env = [];
     /** @var array<int, array<string, string>> */
@@ -215,6 +215,13 @@ final class FakeSandbox implements Sandbox, SandboxEnv, \OpenCCK\App\Agent\Sandb
         if ($this->failure !== null) {
             throw new SandboxFailure($this->failure);
         }
+    }
+
+    /** @var array{used: int, limit: ?int}|null */
+    public ?array $memory = null;
+
+    public function memory(int $holder, SandboxLimits $limits, Cancellation $cancellation): ?array {
+        return $this->memory;
     }
 
     public function usage(int $memberId, SandboxLimits $limits, Cancellation $cancellation): int {

@@ -213,6 +213,17 @@ final class ToolSearchTest extends TestCase {
         self::assertSame(ToolSearch::CALL, $calls[3]->call->name);
     }
 
+    /** spec: brief/agent-loop.md#редкие-инструменты--за-мостом — a refusal tells the way on, else the model goes in circles */
+    public function testARefusalOfTheBridgeNamesTheWayOn(): void {
+        $calls = (new ToolCallValidator(self::registry()))->validate([
+            new ToolCall('c1', ToolSearch::CALL, '{"name":"mcp_github_create_issue","arguments":{}}'),
+            new ToolCall('c2', ToolSearch::CALL, '{"name":"tool_describe","arguments":{"names":["read_file"]}}'),
+        ], self::policy())->calls;
+        self::assertStringContainsString('title', (string) $calls[0]->error);
+        self::assertStringContainsString(ToolSearch::DESCRIBE, (string) $calls[0]->error);
+        self::assertStringContainsString(ToolSearch::DESCRIBE, (string) $calls[1]->error);
+    }
+
     public function testSearchAndDescribeShowOnlyToolsOfTheMember(): void {
         $registry = self::registry();
         $context = new ToolContext(1, 1, new Member(1, MemberType::Human, Role::admin(), null), new NullCancellation(), self::policy());

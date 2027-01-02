@@ -39,10 +39,13 @@ final class LevelSettings {
     public const CAPABILITY = 'settings';
     private const TIMEOUT = 5.0;
     private const MACHINE_TIMEOUT = 3.0;
+    /** seconds what was read before stands for a level that does not answer, and until a level never read is asked again */
+    private const STALE = 600.0;
+    private const SOON = 3.0;
     /** files kept in memory for a while: the app asks at every turn */
     private const KEPT = 500;
 
-    /** @var array<string, array{at: float, settings: ViewSettings}> */
+    /** @var array<string, array{at: ?float, until: float, settings: ViewSettings}> at — when it was read; null — it has not been */
     private array $cache = [];
 
     /**
@@ -141,20 +144,26 @@ final class LevelSettings {
     private function kept(string $key, Closure $read): array {
         $now = ($this->clock)();
         $had = $this->cache[$key] ?? null;
-        if ($had !== null && $now - $had['at'] < $this->ttl) {
+        if ($had !== null && $now < $had['until']) {
             return $had['settings'];
         }
+        $read_at = $now;
+        $until = $now + $this->ttl;
         try {
             $settings = $read() ?? [];
         } catch (Throwable $e) {
             $this->logger->info('A settings file was not read', ['level' => str_starts_with($key, 'm') ? 'machine' : 'sandbox', 'error' => $e::class]);
-            $settings = [];
+            // spec: brief/client-app.md#файл-настроек — a level that did not answer in time has not lost its settings
+            $known = $had !== null && $had['at'] !== null && $now - $had['at'] < self::STALE;
+            $settings = $known ? $had['settings'] : [];
+            $read_at = $known ? $had['at'] : null;
+            $until = $now + ($known ? $this->ttl : self::SOON);
         }
         unset($this->cache[$key]);
         if (count($this->cache) >= self::KEPT) {
             array_shift($this->cache);
         }
-        $this->cache[$key] = ['at' => $now, 'settings' => $settings];
+        $this->cache[$key] = ['at' => $read_at, 'until' => $until, 'settings' => $settings];
         return $settings;
     }
 }

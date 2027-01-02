@@ -30,7 +30,7 @@ use function Mercurius\I18n\t;
  *
  * spec: brief/agent-loop.md#исполнитель — executor behind a token
  */
-final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\LooksInSandbox, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons, \OpenCCK\App\Agent\Sandbox\KeepsCommands {
+final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\SandboxStreams, \OpenCCK\App\Agent\Sandbox\SandboxEnv, \OpenCCK\App\Agent\Sandbox\SandboxUsage, \OpenCCK\App\Agent\Sandbox\SandboxMemory, \OpenCCK\App\Agent\Sandbox\StreamsFiles, \OpenCCK\App\Agent\Sandbox\LooksInSandbox, \OpenCCK\App\Agent\Sandbox\ForwardsPorts, \OpenCCK\App\Agent\Sandbox\RunsDaemons, \OpenCCK\App\Agent\Sandbox\KeepsCommands {
     private const FILE_TIMEOUT = 60;
     private const EXTRA_SECONDS = 10;
     /** the archive of all working folders: an hour, up to 8 GB */
@@ -205,6 +205,16 @@ final class HttpSandboxClient implements Sandbox, \OpenCCK\App\Agent\Sandbox\San
         /** @var mixed $bytes */
         $bytes = $body['bytes'] ?? 0;
         return is_int($bytes) && $bytes > 0 ? $bytes : 0;
+    }
+
+    public function memory(int $holder, SandboxLimits $limits, Cancellation $cancellation): ?array {
+        /** @var mixed $memory */
+        $memory = $this->call('usage', $holder, $limits, [], self::FILE_TIMEOUT, $cancellation)['memory'] ?? null;
+        /** @var mixed $used */
+        $used = is_array($memory) ? $memory['used'] ?? null : null;
+        /** @var mixed $limit */
+        $limit = is_array($memory) ? $memory['limit'] ?? null : null;
+        return is_int($used) ? ['used' => $used, 'limit' => is_int($limit) ? $limit : null] : null;
     }
 
     public function list(int $memberId, SandboxLimits $limits, string $path, int $depth, Cancellation $cancellation): array {

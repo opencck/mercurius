@@ -185,6 +185,27 @@ final class MediaToolTest extends AsyncTestCase {
         self::assertSame(['fetch 1 inbox/dog.mp4'], $this->sandbox->calls, 'nothing runs in the sandbox, the video is only read');
     }
 
+    /** spec: brief/internet.md#модели-вложений — the refusal names the way on, and the way works */
+    public function testAFailedVideoModelSaysToGoByFramesAndAVisionModelDoes(): void {
+        $frames = json_encode(['seconds' => 4.0, 'frames' => [base64_encode('F1')], 'audio' => null], JSON_THROW_ON_ERROR);
+        $env = ['MEDIA_VISION_MODELS' => 'openrouter:z-ai/glm-5.3-flash', 'MEDIA_VIDEO_MODELS' => 'openrouter:google/gemini-video'];
+        $module = ['http://media-video:8091/health' => [200, [], '{"status":"ok"}'], 'http://media-video:8091/frames?count=8' => [200, [], $frames]];
+
+        $tool = $this->tool($env, ['https://openrouter.ai/api/v1/chat/completions' => [400, [], '{"error":{"message":"no such model"}}']] + $module, video: true);
+        $this->sandbox->files[1]['dog.mp4'] = 'MP4';
+        $refused = $tool->execute(['action' => 'video', 'path' => 'dog.mp4'], self::context());
+        self::assertTrue($refused->isError);
+        self::assertStringContainsString('no such model', $refused->content);
+        self::assertStringContainsString('action=models', $refused->content);
+
+        $tool = $this->tool($env, ['https://openrouter.ai/api/v1/chat/completions' => self::chat('Собака бежит.')] + $module, video: true);
+        $this->sandbox->files[1]['dog.mp4'] = 'MP4';
+        $seen = $tool->execute(['action' => 'video', 'path' => 'dog.mp4', 'model' => 'openrouter:z-ai/glm-5.3-flash'], self::context());
+        self::assertFalse($seen->isError, $seen->content);
+        self::assertStringContainsString('Собака бежит.', $seen->content);
+        self::assertContains('POST http://media-video:8091/frames?count=8', $this->http->requested);
+    }
+
     /** spec: brief/internet.md#модели-вложений — an error of a model is not what is on the video */
     public function testFramesWithNoAnswerAtAllAreAnErrorAndOneFailedPartIsNamed(): void {
         $frames = json_encode(['seconds' => 4.0, 'frames' => [base64_encode('F1')], 'audio' => base64_encode('M4A')], JSON_THROW_ON_ERROR);

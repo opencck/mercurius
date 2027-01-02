@@ -40,6 +40,9 @@ final class LevelSettingsTest extends AsyncTestCase {
     /** @var list<string> */
     private array $asked = [];
 
+    /** @var (\Closure(int): SandboxLimits)|null */
+    private ?\Closure $limits = null;
+
     protected function setUp(): void {
         parent::setUp();
         $this->sandbox = new FakeSandbox();
@@ -53,7 +56,7 @@ final class LevelSettingsTest extends AsyncTestCase {
     private function settings(): LevelSettings {
         return new LevelSettings(
             $this->sandbox,
-            static fn(int $id): SandboxLimits => new SandboxLimits(1, 1, 60, 1, 1),
+            fn(int $id): SandboxLimits => $this->limits === null ? new SandboxLimits(1, 1, 60, 1, 1) : ($this->limits)($id),
             fn(): int => $this->agentOwner->id,
             fn(Member $m, ?Project $p): array => array_values(array_filter($this->machines->live(), static fn(Machine $x): bool => true)),
             $this->hub,
@@ -121,6 +124,24 @@ final class LevelSettingsTest extends AsyncTestCase {
         $this->sandbox->files[$this->agentOwner->id]['projects/' . $this->project->id . '/' . self::FILE] = $this->word('Project');
         $this->member = false;
         self::assertSame([], $this->settings()->of($this->agentOwner, $this->project));
+    }
+
+    public function testAFailedReadKeepsWhatWasReadBefore(): void {
+        $this->sandbox->files[$this->agentOwner->id][self::FILE] = $this->word('Mine', 'replace');
+        $settings = $this->settings();
+        $settings->of($this->agentOwner, null);
+        $this->limits = static function (int $id): SandboxLimits {
+            throw new \RuntimeException('no answer');
+        };
+        foreach ([16.0, 300.0] as $later) {
+            $this->now += $later;
+            self::assertSame(['Mine'], $settings->of($this->agentOwner, null)['spinnerVerbs']['verbs'] ?? null);
+        }
+        $this->now += 300.0;
+        self::assertSame([], $settings->of($this->agentOwner, null), 'not for ever');
+        $this->limits = null;
+        $this->now += 4.0;
+        self::assertNotSame([], $settings->of($this->agentOwner, null), 'a level never read is asked again soon');
     }
 
     public function testABrokenLevelIsPassedOverAndAFileIsKeptForAWhile(): void {

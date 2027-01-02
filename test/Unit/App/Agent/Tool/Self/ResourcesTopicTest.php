@@ -35,6 +35,11 @@ final class ResourcesTopicTest extends AsyncTestCase {
 
         self::assertStringContainsString(sprintf(t('self.resources.sandbox'), sprintf(t('self.resources.mb'), 25), sprintf(t('self.resources.mb'), 100), 25, 64, 60, t('self.resources.no_limit'), 4), $text);
         self::assertStringContainsString(sprintf(t('self.resources.memory'), t('self.resources.unknown')), $text, 'the server comes first');
+        $gb = static fn(int $n): string => sprintf(t('self.resources.gb'), $n);
+        $line = sprintf(t('self.resources.sandbox_memory'), $gb(6), $gb(8));
+        self::assertStringNotContainsString($line, $text);
+        $sandbox->memory = ['used' => 6 * 1024 ** 3, 'limit' => 8 * 1024 ** 3];
+        self::assertStringEndsWith($line, (new ResourcesTopic(new HostResources('/nonexistent', '/nonexistent', sys_get_temp_dir()), $sandbox))->text($context));
     }
 
     public function testWithoutASandboxItIsSaidSo(): void {

@@ -118,8 +118,9 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
             'speech' => $refs === [] ? self::notSet('speech') : (($args['speakers'] ?? null) === true
                 ? $this->withSpeakers($context, $refs, $bytes, $name, $call)
                 : self::answer($models->first($refs, static fn(string $ref): MediaAnswer => $models->transcribe($ref, $bytes, $name, $call)))),
-            default => $refs !== []
-                ? self::answer($models->first($refs, static fn(string $ref): MediaAnswer => $models->video($ref, $bytes, self::mime($name), $question, $call)))
+            // a vision model asked for a video: by its frames and speech, the way the refusal of the video models names
+            default => $refs !== [] && ($asked === null || $asked === '' || in_array($asked, $settings->models('video'), true))
+                ? self::ofVideo($models->first($refs, static fn(string $ref): MediaAnswer => $models->video($ref, $bytes, self::mime($name), $question, $call)))
                 : $this->byFrames($context, $bytes, $question, $asked, $call),
         };
     }
@@ -233,6 +234,11 @@ final class MediaTool extends SandboxTool implements ReadsOutside {
         $piece = mb_substr($text, $offset, $limit);
         $rest = mb_strlen($text) - $offset - mb_strlen($piece);
         return ToolResult::ok(SecretMasker::mask($piece) . ($rest > 0 || mb_strlen($piece) === $limit ? sprintf(t('tool.media.more'), $offset + mb_strlen($piece)) : ''));
+    }
+
+    /** spec: brief/internet.md#модели-вложений — the way on when every video model refused */
+    private static function ofVideo(MediaAnswer $answer): ToolResult {
+        return $answer->text === null ? ToolResult::error(sprintf(t('tool.media.video_failed'), $answer->error ?? '')) : self::answer($answer);
     }
 
     private static function answer(MediaAnswer $answer): ToolResult {

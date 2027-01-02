@@ -25,7 +25,22 @@ final class ResourcesTopic {
     ) {}
 
     public function text(ToolContext $context): string {
-        return $this->host->text() . "\n\n" . $this->sandboxLine($context);
+        $memory = $this->memoryLine($context);
+        return $this->host->text() . "\n\n" . $this->sandboxLine($context) . ($memory === '' ? '' : "\n" . $memory);
+    }
+
+    /** The container every command shares; '' — its numbers are not known. */
+    private function memoryLine(ToolContext $context): string {
+        $limits = $context->policy?->sandbox;
+        if ($limits === null || !$this->sandbox instanceof \OpenCCK\App\Agent\Sandbox\SandboxMemory) {
+            return '';
+        }
+        try {
+            $memory = $this->sandbox->memory(\OpenCCK\App\Agent\Tool\Sandbox\SandboxTool::holderOf($context), $limits, $context->cancellation);
+        } catch (SandboxFailure) {
+            return '';
+        }
+        return $memory === null || $memory['limit'] === null ? '' : sprintf(t('self.resources.sandbox_memory'), self::mb($memory['used']), self::mb($memory['limit']));
     }
 
     private function sandboxLine(ToolContext $context): string {
