@@ -109,6 +109,9 @@ interface TranscriptRepository {
     /** @return list<StoredToolCall> calls of the run that have no result yet (pending, running, awaiting approval), in order */
     public function pendingCalls(int $runId): array;
 
+    /** @return list<StoredToolCall> every call of the run, in the order they began; those that did not begin stand last */
+    public function calls(int $runId): array;
+
     /** @return list<string> */
     public function callIds(int $runId): array;
 

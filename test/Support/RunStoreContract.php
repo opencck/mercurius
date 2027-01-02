@@ -310,6 +310,19 @@ abstract class RunStoreContract extends AsyncTestCase {
         self::assertSame(['c1', 'c2'], $this->transcript->callIds($id));
     }
 
+    /** spec: brief/agent-loop.md#заметка-о-действиях — what began is told from what was refused */
+    public function testCallsOfARunTellWhetherTheyBegan(): void {
+        $id = $this->startRun();
+        $this->transcript->appendAssistant($this->conversationId, $id, '', [self::call('c1', 0, DangerClass::Write), self::call('c2', 1, DangerClass::Irreversible)]);
+        $this->transcript->appendToolResult($this->conversationId, $id, 'c1', ToolCallStatus::Failed, 'отказано');
+        $this->transcript->startCall($id, 'c2');
+        $this->transcript->appendToolResult($this->conversationId, $id, 'c2', ToolCallStatus::Done, 'готово');
+
+        $calls = $this->transcript->calls($id);
+
+        self::assertSame([['c2', true, ToolCallStatus::Done, DangerClass::Irreversible], ['c1', false, ToolCallStatus::Failed, DangerClass::Write]], array_map(static fn(StoredToolCall $c): array => [$c->callId, $c->started, $c->status, $c->danger], $calls));
+    }
+
     public function testToolResultClosesTheCall(): void {
         $id = $this->startRun();
         $this->transcript->appendAssistant($this->conversationId, $id, '', [self::call('c1', 0), self::call('c2', 1)]);

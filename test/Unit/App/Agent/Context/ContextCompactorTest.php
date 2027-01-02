@@ -177,6 +177,23 @@ final class ContextCompactorTest extends AsyncTestCase {
         self::assertFalse((new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now))->ensure($this->run, 'system', 40, 100, turn: $turn), 'under the threshold');
     }
 
+    public function testMessagesTheRequestDoesNotShowAreInTheInstructionMasked(): void {
+        $this->transcript->appendUser(1, null, 'раннее слово, ключ sk-ant-api03-' . str_repeat('b', 40));
+        for ($i = 0; $i < 4; $i++) {
+            $this->transcript->appendUser(1, null, 'сообщение ' . $i . str_repeat(' слово', 2000));
+        }
+        $this->user('сейчас');
+        $this->llm = new ScriptedLlm([ScriptedLlm::text('Резюме')]);
+        $turn = static fn(string $instruction, int $limit): \Mercurius\Llm\ChatRequest => new \Mercurius\Llm\ChatRequest('main/model', [Message::user($instruction)], [], max(1, $limit));
+        $compactor = new ContextCompactor($this->llm, $this->transcript, $this->conversations, $this->runs, new InMemoryLlmCallRepository(), self::WINDOW, 'cheap/model', new NullLogger(), fn(): DateTimeImmutable => $this->now, fullWindowOf: static fn(string $model): int => 100_000);
+
+        self::assertTrue($compactor->ensure($this->run, 'system', 4, 20_000, turn: $turn));
+        $asked = $this->llm->requests[0];
+        self::assertSame('main/model', $asked->model);
+        self::assertStringContainsString('раннее слово', $asked->messages[0]->content);
+        self::assertStringNotContainsString(str_repeat('b', 40), $asked->messages[0]->content);
+    }
+
     public function testWithoutRoomTheTurnIsNotAsked(): void {
         $this->assertTheCheapModelWrites(25_000, false);
     }

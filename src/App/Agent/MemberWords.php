@@ -28,6 +28,10 @@ final class MemberWords {
         'agent.model_change.note', 'agent.model_change.run_note',
         'context.in_progress.header', 'context.summary_prompt.header',
     ];
+    /** how notes kept before their texts were changed begin */
+    private const FORMER_NOTES = [
+        '[Служебная заметка системы, не реплика пользователя: в ответе', '[System note, not the user\'s words: in the answer', '[系统备注，并非用户的话：在上面',
+    ];
     private const GROUP = 'service.group_gate.gruppa_pishet_eto_soobschenie';
 
     /** @var array<string, list<string>> */
@@ -61,7 +65,7 @@ final class MemberWords {
     }
 
     private static function isNote(string $content): bool {
-        foreach (self::beginnings(self::NOTES) as $beginning) {
+        foreach ([...self::beginnings(self::NOTES), ...self::FORMER_NOTES] as $beginning) {
             if (str_starts_with($content, $beginning)) {
                 return true;
             }

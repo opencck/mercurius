@@ -308,15 +308,27 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
     }
 
     public function pendingCalls(int $runId): array {
+        return $this->storedCalls($runId, "AND t.status IN ('pending', 'running', 'awaiting_approval') ORDER BY t.position");
+    }
+
+    public function calls(int $runId): array {
+        return $this->storedCalls($runId, 'ORDER BY t.started_at NULLS LAST, t.position');
+    }
+
+    /**
+     * @param literal-string $which
+     * @return list<StoredToolCall>
+     */
+    private function storedCalls(int $runId, string $which): array {
         $calls = [];
         foreach ($this->db->execute(
             // spec: brief/skills-mcp.md#mcp-ресурсы-и-поиск-инструментов — the row of a call through tool_call keeps the
             //       arguments of its tool; the call as the model made it, with the name of the tool, is in the history
-            "SELECT t.call_id, t.position, t.name, t.arguments::text AS arguments, t.danger, t.status,
+            "SELECT t.call_id, t.position, t.name, t.arguments::text AS arguments, t.danger, t.status, t.started_at IS NOT NULL AS started,
                     (SELECT c->>'arguments' FROM messages m, jsonb_array_elements(m.tool_calls) c
                       WHERE m.run_id = t.run_id AND m.role = 'assistant' AND c->>'id' = t.call_id LIMIT 1) AS wire
                FROM tool_calls t
-              WHERE t.run_id = ? AND t.status IN ('pending', 'running', 'awaiting_approval') ORDER BY t.position",
+              WHERE t.run_id = ? $which",
             [$runId],
         ) as $row) {
             $arguments = self::nullableString($row, 'arguments');
@@ -332,6 +344,7 @@ final class PostgresTranscriptRepository implements TranscriptRepository {
                 $wire ?? $arguments ?? '{}',
                 DangerClass::from(self::string($row, 'danger')),
                 ToolCallStatus::from(self::string($row, 'status')),
+                started: ($row['started'] ?? false) === true,
             );
         }
         return $calls;

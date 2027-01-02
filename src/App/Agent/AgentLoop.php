@@ -92,8 +92,8 @@ final class AgentLoop {
     private const LATER_ACT = '~(?<![\p{L}])(проверю|посмотрю|гляну|загляну|вернусь|напишу|отпишусь|сообщу|пришлю|скачаю|доделаю|продолжу|запущу|дам знать)(?![\p{L}])|\b(i\'ll|i will|i\'m going to|will)\s+(check|look|come back|get back|let you know|send|report|follow up)\b~u';
     /** a word of a later time */
     private const LATER_TIME = '~(?<![\p{L}])(позже|потом|через\s+(\d+|несколько|пару|минуту|полчаса|час)|когда\s+(будет|появится|закончится|заверш|придёт|придет)|как только|чуть позже)(?![\p{L}])|\b(later|in a (few|couple of) minutes|in \d+ minutes|once it|when it\b|shortly|soon)~u';
-    /** how the system note of done actions begins (now and before), in both languages */
-    private const ACTION_MARKERS = ['[Сделано в этом запуске', '[Done in this run', '[Служебная заметка системы', '[System note'];
+    /** how the system note of done actions begins (now and before), in every language */
+    private const ACTION_MARKERS = ['[Сделано в этом запуске', '[Done in this run', '[Служебная заметка системы', '[System note', '[系统备注'];
     private const SELF_INFO = 'self_info';
     /**
      * Words of an answer that says the agent cannot do something; lower case. Wide on purpose: a false alarm costs one
@@ -552,7 +552,7 @@ final class AgentLoop {
         // ref: references/hermes-agent/agent/prompt_builder.py@e96221fa:L420-L440 — hermes warns models that "claim
         //      completion without tool calls" in the prompt; here the loop also catches the copied note
         // a run that did act may repeat its own system note: it is reminded only when it did nothing
-        if (!$state->textActionRetried && self::reportsAnAction($text) && $this->actionsNote($state->run->id, $state->policy) === '') {
+        if (!$state->textActionRetried && self::reportsAnAction($text) && !ActionsNote::acted($this->callsOf($state->run->id))) {
             $state->textActionRetried = true;
             $state->textAction = $text;
             $this->retract($state);
@@ -566,7 +566,7 @@ final class AgentLoop {
         //      actions: it checks by commands and keeps quiet by its prompt; only an irreversible action must be told
         $alone = $this->scopes?->unattended($state->run) !== null;
         $silent = $alone ? Silence::autonomous($text) : Silence::opens($text);
-        if (!$state->silenceRetried && $silent && $this->actionsNote($state->run->id, $state->policy, $alone ? DangerClass::Irreversible : DangerClass::Write) !== '') {
+        if (!$state->silenceRetried && $silent && ActionsNote::acted($this->callsOf($state->run->id), $alone ? DangerClass::Irreversible : DangerClass::Write)) {
             $state->silenceRetried = true;
             $state->silenceAfterActions = true;
             $this->retract($state);
@@ -1303,41 +1303,21 @@ final class AgentLoop {
      * What the run did, kept with its answer. Later runs see earlier ones without their tool rounds, so without this note
      * the model doubts its own actions and repeats them (a message sent twice, a card shown twice). Reads are left out.
      *
-     * spec: brief/agent-loop.md#контекст-модели — history of earlier runs without tool rounds, with the actions they made
+     * spec: brief/agent-loop.md#заметка-о-действиях
      */
-    /** @param DangerClass $least the calls counted: from writes, or only irreversible ones */
-    private function actionsNote(int $runId, ?MemberPolicy $policy = null, DangerClass $least = DangerClass::Write): string {
-        $calls = [];
-        $lines = [];
+    private function actionsNote(int $runId, ?MemberPolicy $policy = null): string {
+        // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a tool of the run's context counts too
+        return ActionsNote::of($this->callsOf($runId), fn(string $name): ?Tool\Tool => $this->registry->get($name, $policy));
+    }
+
+    /** @return list<\OpenCCK\Domain\Agent\StoredToolCall> */
+    private function callsOf(int $runId): array {
         try {
-            foreach ($this->transcript->runEntries($runId) as $entry) {
-                foreach ($entry->message->toolCalls as $call) {
-                    $calls[$call->id] = $call;
-                }
-                $call = $entry->message->toolCallId === null ? null : ($calls[$entry->message->toolCallId] ?? null);
-                [$name, $json] = $call === null ? ['', ''] : self::target($call->name, $call->argumentsJson);
-                // spec: brief/skills-mcp.md#процессы-и-реестр-инструментов-по-контекстам — a tool of the run's context counts too
-                $tool = $call === null ? null : $this->registry->get($name, $policy);
-                if ($call === null || $tool === null || count($lines) >= 10) {
-                    continue;
-                }
-                /** @var mixed $args */
-                $args = json_decode($json, true);
-                if (!is_array($args)) {
-                    continue;
-                }
-                /** @var array<string, mixed> $args */
-                $danger = $tool->danger($args);
-                if ($danger === DangerClass::Read || ($least === DangerClass::Irreversible && $danger !== DangerClass::Irreversible)) {
-                    continue;
-                }
-                $result = preg_replace('~\s+~u', ' ', $entry->message->content) ?? '';
-                $lines[] = sprintf('%s %s → %s', $name, mb_substr($json, 0, 200), mb_substr($result, 0, 160));
-            }
+            return $this->transcript->calls($runId);
         } catch (Throwable $e) {
             $this->logger->warning('Actions of the run were not listed', ['run' => $runId, 'error' => $e::class]);
+            return [];
         }
-        return $lines === [] ? '' : sprintf(t('agent.agent_loop.actions_note'), implode('; ', $lines));
     }
 
     /**

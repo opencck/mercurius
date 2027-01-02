@@ -31,6 +31,7 @@ final class MemberWordsTest extends TestCase {
 
     public function testAServiceNoteHasNoWordsOfAPerson(): void {
         foreach ([
+            '[Служебная заметка системы, не реплика пользователя: в ответе выше агент действительно выполнил — mail {} → ok]',
             sprintf(t('agent.agent_loop.actions_note'), 'write_file ×2'),
             sprintf(t('agent.agent_loop.pages_note'), 'main — https://example.com'),
             ModelChangeNote::text('a/b', 'c/d', 'выбор'),

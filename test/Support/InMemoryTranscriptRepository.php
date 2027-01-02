@@ -70,7 +70,8 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
     }
 
     public function startCall(int $runId, string $callId): void {
-        $this->setStatus($runId, $callId, ToolCallStatus::Running);
+        $this->setStatus($runId, $callId, ToolCallStatus::Running, true);
+        $this->began[$runId][$callId] = count($this->began[$runId] ?? []);
     }
 
     public function setCallStatus(int $runId, string $callId, ToolCallStatus $status): void {
@@ -265,6 +266,16 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         return $pending;
     }
 
+    /** @var array<int, array<string, int>> run => call => its place among those that began */
+    private array $began = [];
+
+    public function calls(int $runId): array {
+        $calls = array_values($this->calls[$runId] ?? []);
+        $place = fn(StoredToolCall $c): int => $this->began[$runId][$c->callId] ?? PHP_INT_MAX;
+        usort($calls, static fn(StoredToolCall $a, StoredToolCall $b): int => [$place($a), $a->position] <=> [$place($b), $b->position]);
+        return $calls;
+    }
+
     public function callIds(int $runId): array {
         $ids = [];
         foreach ($this->calls[$runId] ?? [] as $call) {
@@ -301,8 +312,8 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         return $this->calls[$runId][$callId]->status;
     }
 
-    private function setStatus(int $runId, string $callId, ToolCallStatus $status): void {
+    private function setStatus(int $runId, string $callId, ToolCallStatus $status, bool $started = false): void {
         $call = $this->calls[$runId][$callId];
-        $this->calls[$runId][$callId] = new StoredToolCall($call->callId, $call->position, $call->name, $call->args, $call->argumentsJson, $call->danger, $status, $call->signature);
+        $this->calls[$runId][$callId] = new StoredToolCall($call->callId, $call->position, $call->name, $call->args, $call->argumentsJson, $call->danger, $status, $call->signature, $started || $call->started);
     }
 }
