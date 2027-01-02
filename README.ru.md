@@ -90,13 +90,13 @@ docker compose up -d --build
 ### Обновление
 
 ```sh
-bin/update.sh    # сначала копия (неудачная останавливает обновление), git pull, сабмодули модулей поставки, сборка и запуск
+bin/update.sh    # git pull, сабмодули модулей поставки, сборка и запуск
 ```
 
 То же вручную:
 
 ```sh
-bin/backup.sh                       # база, данные и .env; последние 7 копий — в backups/
+bin/backup.sh                       # если нужна копия: база, данные и .env; последние 7 — в backups/
 git pull --ff-only && git submodule update --init --depth 1 <ваши сабмодули>
 docker compose up -d --build        # новые миграции применяются при старте; они только добавляют схему
 ```

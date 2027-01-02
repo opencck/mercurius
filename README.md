@@ -91,13 +91,13 @@ docker compose up -d --build
 ### Updating
 
 ```sh
-bin/update.sh    # a backup first (a failed one stops the update), git pull, the submodules of the delivery modules, build and start
+bin/update.sh    # git pull, the submodules of the delivery modules, build and start
 ```
 
 The same by hand:
 
 ```sh
-bin/backup.sh                       # the database, data and .env; the last 7 copies stay in backups/
+bin/backup.sh                       # if you want one: the database, data and .env; the last 7 copies stay in backups/
 git pull --ff-only && git submodule update --init --depth 1 <the submodules you use>
 docker compose up -d --build        # new migrations apply at start; they only add to the schema
 ```

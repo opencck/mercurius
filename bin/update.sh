@@ -1,10 +1,11 @@
 #!/bin/sh
-# Обновление экземпляра Меркуриуса одной командой: копия → git pull → сабмодули модулей → сборка и запуск → уборка
-# старых образов проекта. Неудачная копия останавливает обновление: без копии нечем откатиться.
+# Обновление экземпляра Меркуриуса одной командой: git pull → сабмодули модулей → сборка и запуск → уборка
+# старых образов проекта. Копия сама не снимается (решение владельца агента 2027-01-02): на большом экземпляре это гигабайты.
 #
-#   bin/update.sh   — из каталога экземпляра на хосте (клон opencck/mercurius, ветка master)
+#   bin/update.sh            — из каталога экземпляра на хосте (клон opencck/mercurius, ветка master)
+#   bin/update.sh --backup   — сначала bin/backup.sh; неудачная копия останавливает обновление
 #
-# Откат: git checkout <прошлый коммит> && docker compose up -d --build; база — bin/restore.sh backups/<время>.
+# Откат: git checkout <прошлый коммит> && docker compose up -d --build; база — bin/restore.sh backups/<время>, если копия есть.
 #
 # spec: brief/operations.md#поставка-и-обслуживание
 set -eu
@@ -19,7 +20,9 @@ PROJECT="$(grep -E '^COMPOSE_PROJECT_NAME=' .env | cut -d= -f2-)"
 PROJECT="${PROJECT:-mercurius}"
 
 before="$(git rev-parse --short HEAD)"
-bin/backup.sh || { echo "update: копия не снята — обновление остановлено" >&2; exit 1; }
+if [ "${1:-}" = "--backup" ]; then
+    bin/backup.sh || { echo "update: копия не снята — обновление остановлено" >&2; exit 1; }
+fi
 git pull --ff-only
 # The list of submodules may have changed with the pull: the shell read this script before it, so the list is read again
 # from the new file — otherwise a module added by this update is fetched only by the next one.
