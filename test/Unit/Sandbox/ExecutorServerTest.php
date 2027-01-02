@@ -262,6 +262,8 @@ final class ExecutorServerTest extends AsyncTestCase {
     }
 
     public function testUsage(): void {
-        self::assertSame(['ok' => true, 'bytes' => 42], self::json($this->server()->handleRequest($this->request('/v1/usage', ['member_id' => 7, 'limits' => self::LIMITS]))));
+        $body = self::json($this->server()->handleRequest($this->request('/v1/usage', ['member_id' => 7, 'limits' => self::LIMITS])));
+        self::assertSame(['ok', 'bytes', 'memory'], array_keys($body));
+        self::assertSame(42, $body['bytes'], 'the memory is of the container the test runs in');
     }
 }
