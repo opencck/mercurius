@@ -205,6 +205,9 @@ final class InMemoryTranscriptRepository implements TranscriptRepository {
         foreach ($this->words as $id => $words) {
             $this->words[$id] = $words === null ? null : str_replace($text, $replacement, $words);
         }
+        foreach ($this->spoken as $i => [$conversation, $words, $at]) {
+            $this->spoken[$i] = [$conversation, str_replace($text, $replacement, $words), $at];
+        }
         foreach ($this->compact as $id => $content) {
             $this->compact[$id] = str_replace($text, $replacement, $content);
         }
